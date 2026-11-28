@@ -458,13 +458,17 @@ public final class PlayBillingCatalog {
 
             activity.runOnUiThread(() -> {
 
-                if (!paymentGate.isPreparing(ticket))
+                if (!paymentGate.isPreparing(ticket)) {
+                    releaseUnused(grant, accessToken);
                     return;
+                }
 
                 if (grant == null ||
                     !grant.isFresh() ||
                     allowed == null ||
                     !allowed.getAsBoolean()) {
+
+                    releaseUnused(grant, accessToken);
 
                     failPreparation(
                         ticket,
@@ -476,7 +480,7 @@ public final class PlayBillingCatalog {
                 }
 
                 connect(
-                    () -> lookupWelcome(ticket, grant, allowed),
+                    () -> lookupWelcome(ticket, grant, allowed, accessToken),
                     productId
                 );
             });
@@ -487,11 +491,14 @@ public final class PlayBillingCatalog {
     private void lookupWelcome(
         PaymentFlowGate.Ticket ticket,
         WelcomeLaunchAuthorization.Grant grant,
-        java.util.function.BooleanSupplier allowed
+        java.util.function.BooleanSupplier allowed,
+        String accessToken
     ) {
 
-        if (!paymentGate.isPreparing(ticket))
+        if (!paymentGate.isPreparing(ticket)) {
+            releaseUnused(grant, accessToken);
             return;
+        }
 
         QueryProductDetailsParams.Product item =
             QueryProductDetailsParams.Product.newBuilder()
@@ -509,8 +516,10 @@ public final class PlayBillingCatalog {
             params,
             (result, response) -> {
 
-                if (!paymentGate.isPreparing(ticket))
+                if (!paymentGate.isPreparing(ticket)) {
+                    releaseUnused(grant, accessToken);
                     return;
+                }
 
                 try {
 
@@ -521,6 +530,8 @@ public final class PlayBillingCatalog {
                             BillingClient.BillingResponseCode.OK
                         || products == null
                         || products.size() != 1) {
+
+                        releaseUnused(grant, accessToken);
 
                         failPreparation(
                             ticket,
@@ -538,6 +549,8 @@ public final class PlayBillingCatalog {
 
                     if (flow == null) {
 
+                        releaseUnused(grant, accessToken);
+
                         failPreparation(
                             ticket,
                             ticket.productId,
@@ -548,12 +561,15 @@ public final class PlayBillingCatalog {
                     }
 
                     activity.runOnUiThread(() ->
-                        launchLocked(
-                            ticket, flow, allowed, grant
+                        commitWelcome(
+                            ticket, flow, allowed,
+                            grant, accessToken
                         )
                     );
 
                 } catch (RuntimeException ignored) {
+
+                    releaseUnused(grant, accessToken);
 
                     failPreparation(
                         ticket,
@@ -563,6 +579,78 @@ public final class PlayBillingCatalog {
                 }
             }
         );
+    }
+
+
+    private void releaseUnused(
+        WelcomeLaunchAuthorization.Grant grant,
+        String accessToken
+    ) {
+
+        if (grant == null)
+            return;
+
+        new Thread(
+            () -> grant.release(accessToken),
+            "LidyaWelcomeRelease"
+        ).start();
+    }
+
+    private void commitWelcome(
+        PaymentFlowGate.Ticket ticket,
+        BillingFlowParams flow,
+        java.util.function.BooleanSupplier allowed,
+        WelcomeLaunchAuthorization.Grant grant,
+        String accessToken
+    ) {
+
+        if (!WELCOME_NATIVE_LAUNCH_ENABLED
+            || closed
+            || activity.isFinishing()
+            || activity.isDestroyed()
+            || !paymentGate.isPreparing(ticket)
+            || allowed == null
+            || !allowed.getAsBoolean()
+            || grant == null
+            || !grant.isFresh()) {
+
+            releaseUnused(grant, accessToken);
+
+            paymentGate.abortPreparing(ticket);
+
+            return;
+        }
+
+        new Thread(() -> {
+
+            boolean confirmed =
+                grant.commit(accessToken);
+
+            activity.runOnUiThread(() -> {
+
+                if (!paymentGate.isPreparing(ticket))
+                    return;
+
+                if (!confirmed) {
+
+                    // The server may have committed.
+                    // Never release an uncertain payment.
+
+                    failPreparation(
+                        ticket,
+                        ticket.productId,
+                        "payment_unknown"
+                    );
+
+                    return;
+                }
+
+                launchLocked(
+                    ticket, flow, allowed, grant
+                );
+            });
+
+        }, "LidyaWelcomeCommit").start();
     }
 
     // V10.17: Build validated welcome payment parameters.

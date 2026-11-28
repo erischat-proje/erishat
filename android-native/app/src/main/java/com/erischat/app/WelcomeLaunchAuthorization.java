@@ -9,13 +9,12 @@ import java.io.OutputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 final class WelcomeLaunchAuthorization {
 
-    private static final String ENDPOINT =
+    private static final String BASE =
         "https://erischat-api-production.up.railway.app"
-        + "/v1/welcome-packages/launch-authorize";
+        + "/v1/welcome-packages/";
 
     private WelcomeLaunchAuthorization() {}
 
@@ -26,17 +25,22 @@ final class WelcomeLaunchAuthorization {
         final String currency;
         final long priceMicros;
 
+        private final String permitId;
+        private final String requestId;
+
         private final long expiresAt;
         private final long monotonicExpiry;
 
-        private final AtomicBoolean used =
-            new AtomicBoolean(false);
+        private final WelcomePermitState state =
+            new WelcomePermitState();
 
         private Grant(
             String productId,
             String accountHash,
             String currency,
             long priceMicros,
+            String permitId,
+            String requestId,
             long expiresAt,
             long monotonicExpiry
         ) {
@@ -44,46 +48,108 @@ final class WelcomeLaunchAuthorization {
             this.accountHash = accountHash;
             this.currency = currency;
             this.priceMicros = priceMicros;
+            this.permitId = permitId;
+            this.requestId = requestId;
             this.expiresAt = expiresAt;
             this.monotonicExpiry = monotonicExpiry;
         }
 
         boolean isFresh() {
-            return !used.get()
+            return state.usable()
                 && System.currentTimeMillis() < expiresAt
                 && SystemClock.elapsedRealtime()
                     < monotonicExpiry;
         }
 
         boolean claim() {
-            return isFresh()
-                && used.compareAndSet(false, true);
+            return isFresh() && state.claim();
+        }
+
+        private boolean transition(
+            String accessToken,
+            boolean commit
+        ) {
+
+            try {
+
+                JSONObject payload = new JSONObject()
+                    .put("tier",
+                        PlayProductPolicy.welcomeTier(productId))
+                    .put("permit_id", permitId)
+                    .put("request_id", requestId);
+
+                JSONObject result = post(
+                    commit ? "launch-commit" : "launch-release",
+                    accessToken,
+                    payload
+                );
+
+                if (result == null)
+                    return false;
+
+                return permitId.equals(
+                        result.getString("permit_id"))
+                    && requestId.equals(
+                        result.getString("request_id"))
+                    && productId.equals(
+                        result.getString("product_id"))
+                    && accountHash.equals(
+                        result.getString("account_hash"))
+                    && (commit ? "committed" : "released")
+                        .equals(result.getString("status"))
+                    && Boolean.valueOf(commit).equals(
+                        result.get("launch_allowed"))
+                    && Boolean.FALSE.equals(
+                        result.get("credited"))
+                    && Boolean.FALSE.equals(
+                        result.get("wallet_changed"));
+
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+
+        boolean commit(String accessToken) {
+
+            if (!isFresh() || !state.beginCommit())
+                return false;
+
+            return state.finishCommit(
+                transition(accessToken, true)
+            ) && isFresh();
+        }
+
+        boolean release(String accessToken) {
+
+            if (!state.beginRelease())
+                return false;
+
+            return state.finishRelease(
+                transition(accessToken, false)
+            );
         }
     }
 
-    static Grant authorize(
-        String productId,
+    private static JSONObject post(
+        String action,
         String accessToken,
-        String requestId
+        JSONObject payload
     ) {
 
-        String tier =
-            PlayProductPolicy.welcomeTier(productId);
-
-        if (tier == null
-            || !PlayProductPolicy.validSessionToken(accessToken)
-            || !WelcomeLaunchPolicy.validRequest(requestId))
+        if (!PlayProductPolicy.validSessionToken(accessToken))
             return null;
 
-        long started =
-            SystemClock.elapsedRealtime();
+        if (!"launch-authorize".equals(action)
+            && !"launch-commit".equals(action)
+            && !"launch-release".equals(action))
+            return null;
 
         HttpsURLConnection connection = null;
 
         try {
 
             connection = (HttpsURLConnection)
-                new URL(ENDPOINT).openConnection();
+                new URL(BASE + action).openConnection();
 
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(10000);
@@ -102,19 +168,16 @@ final class WelcomeLaunchAuthorization {
                 "application/json"
             );
 
-            byte[] payload = new JSONObject()
-                .put("tier", tier)
-                .put("request_id", requestId)
-                .toString()
+            byte[] body = payload.toString()
                 .getBytes(StandardCharsets.UTF_8);
 
             connection.setFixedLengthStreamingMode(
-                payload.length
+                body.length
             );
 
             try (OutputStream out =
                      connection.getOutputStream()) {
-                out.write(payload);
+                out.write(body);
             }
 
             if (connection.getResponseCode() != 200)
@@ -139,18 +202,62 @@ final class WelcomeLaunchAuthorization {
                 }
             }
 
-            JSONObject data = new JSONObject(
+            return new JSONObject(
                 response.toString("UTF-8")
             );
 
-            if (!Boolean.TRUE.equals(
+        } catch (Exception ignored) {
+            return null;
+
+        } finally {
+
+            if (connection != null)
+                connection.disconnect();
+        }
+    }
+
+    static Grant authorize(
+        String productId,
+        String accessToken,
+        String requestId
+    ) {
+
+        String tier =
+            PlayProductPolicy.welcomeTier(productId);
+
+        if (tier == null
+            || !PlayProductPolicy.validSessionToken(accessToken)
+            || !WelcomeLaunchPolicy.validRequest(requestId))
+            return null;
+
+        long started = SystemClock.elapsedRealtime();
+
+        try {
+
+            JSONObject data = post(
+                "launch-authorize",
+                accessToken,
+                new JSONObject()
+                    .put("tier", tier)
+                    .put("request_id", requestId)
+            );
+
+            if (data == null
+                || !Boolean.FALSE.equals(
                     data.get("launch_allowed"))
+                || !Boolean.TRUE.equals(
+                    data.get("reservation_created"))
+                || !Boolean.TRUE.equals(
+                    data.get("commit_required"))
                 || !Boolean.FALSE.equals(
                     data.get("credited")))
                 return null;
 
             String accountHash =
                 data.getString("account_hash");
+
+            String permitId =
+                data.getString("permit_id");
 
             if (!WelcomeLaunchPolicy.validBinding(
                 productId,
@@ -159,7 +266,7 @@ final class WelcomeLaunchAuthorization {
                 data.getString("tier"),
                 data.getString("request_id"),
                 accountHash,
-                data.getString("permit_id"),
+                permitId,
                 data.getString("intent_id")
             )) return null;
 
@@ -211,19 +318,14 @@ final class WelcomeLaunchAuthorization {
                 accountHash,
                 currency,
                 priceMicros,
+                permitId,
+                requestId,
                 expiresAt,
                 monotonicExpiry
             );
 
         } catch (Exception ignored) {
-
-            // Never log session or payment authorization.
             return null;
-
-        } finally {
-
-            if (connection != null)
-                connection.disconnect();
         }
     }
 }
