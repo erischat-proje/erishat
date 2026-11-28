@@ -77,11 +77,20 @@ def pg(monkeypatch, tmp_path):
             },
         )
 
+        from backend.app.dealer_routes import DealerInventory
+        from backend.app.welcome_purchase_models import (
+            WelcomeLaunchPermit,
+            WelcomeLaunchAttempt,
+        )
+
         for model in (
             User, AdminRole, UserCosmetic,
             WelcomePurchase, PlayPurchaseRecord,
             WelcomePlayReceipt, PlayRefundCase,
             CosmeticLease, LidyaLedger,
+            DealerInventory,
+            WelcomeLaunchPermit,
+            WelcomeLaunchAttempt,
         ):
             model.__table__.create(engine)
 
@@ -293,3 +302,177 @@ def test_concurrent_recovery(
         assert len(ledger) == 1
         assert ledger[0].delta == 28000
         assert ledger[0].balance_after == 28100
+
+
+
+@pytest.mark.parametrize("scenario", [
+    "six_reservations",
+    "commit_release_race",
+])
+def test_atomic_launch_lifecycle(
+    pg, monkeypatch, scenario
+):
+    from fastapi import HTTPException
+    from backend.app import welcome_checkout as checkout
+    from backend.app.welcome_purchase_models import (
+        WelcomeLaunchPermit,
+        WelcomeLaunchAttempt,
+    )
+    from backend.tests.test_welcome_fulfillment_v7 import NOW
+
+    for flag in (
+        "LIDYACHAT_WELCOME_PREPARE_ENABLED",
+        "LIDYACHAT_WELCOME_DELIVERY_ENABLED",
+        "LIDYACHAT_WELCOME_RECOVERY_ENABLED",
+        "LIDYACHAT_WELCOME_LAUNCH_ENABLED",
+    ):
+        monkeypatch.setenv(flag, "true")
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_LAUNCH_PILOT_IDS",
+        "9900000001",
+    )
+
+    monkeypatch.setattr(
+        checkout, "_checkout_ready", lambda: True
+    )
+
+    with Session(pg) as db:
+
+        db.add(User(
+            id="launch-owner",
+            public_id="9900000001",
+            _nickname="LaunchTest",
+            gender="male",
+            profile_completed=True,
+            is_active=True,
+            created_at=NOW,
+            lidya=100,
+            lidya_gem=50,
+        ))
+
+        db.commit()
+
+    permit = None
+
+    if scenario == "commit_release_race":
+
+        with Session(pg) as db:
+
+            permit = checkout.reserve_launch(
+                db,
+                "launch-owner",
+                "gold",
+                uuid4().hex,
+                NOW,
+            )
+
+        actions = ["commit", "release"]
+
+    else:
+
+        actions = ["reserve"] * 6
+
+    barrier = Barrier(len(actions))
+
+    def worker(action):
+
+        with Session(pg) as db:
+
+            barrier.wait(timeout=15)
+
+            try:
+
+                if action == "reserve":
+
+                    checkout.reserve_launch(
+                        db,
+                        "launch-owner",
+                        "gold",
+                        uuid4().hex,
+                        NOW,
+                    )
+
+                else:
+
+                    checkout.transition_launch(
+                        db,
+                        "launch-owner",
+                        "gold",
+                        permit["permit_id"],
+                        permit["request_id"],
+                        action,
+                        NOW,
+                    )
+
+                return action, 200
+
+            except HTTPException as error:
+
+                return action, error.status_code
+
+    with ThreadPoolExecutor(
+        max_workers=len(actions)
+    ) as pool:
+
+        futures = [
+            pool.submit(worker, action)
+            for action in actions
+        ]
+
+        results = [
+            future.result(timeout=45)
+            for future in futures
+        ]
+
+    assert sum(
+        code == 200 for _, code in results
+    ) == 1
+
+    assert sum(
+        code == 409 for _, code in results
+    ) == len(actions) - 1
+
+    with Session(pg) as db:
+
+        history = db.scalars(
+            select(WelcomeLaunchAttempt)
+        ).all()
+
+        permits = db.scalars(
+            select(WelcomeLaunchPermit)
+        ).all()
+
+        assert len(history) == 1
+
+        if scenario == "six_reservations":
+
+            assert history[0].state == "reserved"
+            assert len(permits) == 1
+
+        elif ("commit", 200) in results:
+
+            assert history[0].state == "committed"
+            assert len(permits) == 1
+
+        else:
+
+            assert history[0].state == "released"
+            assert permits == []
+
+        user = db.get(User, "launch-owner")
+
+        assert user.lidya == 100
+        assert user.lidya_gem == 50
+
+        assert db.scalars(
+            select(PlayPurchaseRecord)
+        ).all() == []
+
+        assert db.scalars(
+            select(WelcomePlayReceipt)
+        ).all() == []
+
+        assert db.scalars(
+            select(CosmeticLease)
+        ).all() == []

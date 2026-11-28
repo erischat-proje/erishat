@@ -1,3 +1,4 @@
+from backend.app.welcome_purchase_models import WelcomeLaunchAttempt
 from datetime import datetime, timedelta, timezone
 import pytest
 
@@ -33,6 +34,7 @@ def sqlite_bigint(type_, compiler, **kw):
 @pytest.fixture
 def db(monkeypatch, tmp_path):
     from backend.app.system_data import LidyaLedger
+    from backend.app.welcome_purchase_models import WelcomeLaunchAttempt
     from backend.app import system_logs
 
     monkeypatch.setattr(system_logs, "ROOT", tmp_path)
@@ -57,6 +59,7 @@ def db(monkeypatch, tmp_path):
         WelcomePurchase, PlayPurchaseRecord,
         WelcomePlayReceipt, PlayRefundCase,
         WelcomeLaunchPermit,
+        WelcomeLaunchAttempt,
         CosmeticLease, LidyaLedger,
         VipStatus, DealerInventory, DealerDesignation,
         NobilityPointsLedger, NobilityPointLot,
@@ -2979,7 +2982,9 @@ def test_launch_authoritative_permit(
         tier, REQUEST_ID, NOW
     )
 
-    assert result["launch_allowed"] is True
+    assert result["launch_allowed"] is False
+    assert result["reservation_created"] is True
+    assert result["commit_required"] is True
     assert result["credited"] is False
     assert result["product_id"] == f"welcome_{tier}_v1"
     assert result["account_hash"] == _account_hash(
@@ -3102,7 +3107,8 @@ def test_launch_http_authentication(
     )
 
     assert response.status_code == 200
-    assert response.json()["launch_allowed"]
+    assert response.json()["launch_allowed"] is False
+    assert response.json()["commit_required"] is True
     assert "no-store" in response.headers["cache-control"]
 
     db.expire_all()
@@ -3428,3 +3434,268 @@ def test_payment_validation_redaction(
     assert secret not in result.text
     assert "no-store" in result.headers["cache-control"]
     assert checkout_customer.lidya == 100
+
+
+@pytest.fixture
+def reserved_attempt(
+    db, launch_ready, checkout_customer
+):
+    return checkout.reserve_launch(
+        db, checkout_customer.id,
+        "gold", REQUEST_ID, NOW
+    )
+
+
+def transition(
+    db, customer, permit, action,
+    now=NOW, **changes
+):
+    params = {
+        "tier": "gold",
+        "permit_id": permit["permit_id"],
+        "request_id": permit["request_id"],
+        "action": action,
+        "now": now,
+    }
+
+    params.update(changes)
+
+    return checkout.transition_launch(
+        db, customer.id, **params
+    )
+
+
+def test_two_phase_commit_once(
+    db, checkout_customer, reserved_attempt
+):
+    assert not reserved_attempt["launch_allowed"]
+
+    result = transition(
+        db, checkout_customer,
+        reserved_attempt, "commit"
+    )
+
+    assert result["launch_allowed"] is True
+    assert result["status"] == "committed"
+    assert result["wallet_changed"] is False
+
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "commit"
+        )
+
+    assert error.value.status_code == 409
+    assert checkout_customer.lidya == 100
+
+
+def test_uncommitted_release_and_reissue(
+    db, checkout_customer, reserved_attempt
+):
+    result = transition(
+        db, checkout_customer,
+        reserved_attempt, "release"
+    )
+
+    assert result["status"] == "released"
+    assert not result["launch_allowed"]
+
+    replacement = checkout.reserve_launch(
+        db, checkout_customer.id,
+        "gold", "b" * 32, NOW
+    )
+
+    assert replacement["permit_id"] != \
+        reserved_attempt["permit_id"]
+
+    history = db.get(
+        WelcomeLaunchAttempt,
+        reserved_attempt["permit_id"],
+    )
+
+    assert history.state == "released"
+
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "commit"
+        )
+
+    assert error.value.status_code == 409
+
+
+def test_expired_reservation_release(
+    db, checkout_customer, reserved_attempt
+):
+    result = transition(
+        db, checkout_customer,
+        reserved_attempt, "release",
+        NOW + timedelta(seconds=91),
+    )
+
+    assert result["status"] == "released"
+    assert db.scalars(
+        select(WelcomeLaunchPermit)
+    ).all() == []
+
+
+def test_expired_reservation_commit_blocked(
+    db, checkout_customer, reserved_attempt
+):
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "commit",
+            NOW + timedelta(seconds=90),
+        )
+
+    assert error.value.status_code == 409
+
+
+def test_committed_payment_release_blocked(
+    db, checkout_customer, reserved_attempt
+):
+    transition(
+        db, checkout_customer,
+        reserved_attempt, "commit"
+    )
+
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "release",
+            NOW + timedelta(days=10),
+        )
+
+    assert error.value.status_code == 409
+    assert len(db.scalars(
+        select(WelcomeLaunchPermit)
+    ).all()) == 1
+
+
+@pytest.mark.parametrize("changes", [
+    {
+        "permit_id":
+        "12345678-1234-1234-1234-123456789012"
+    },
+    {"request_id": "f" * 32},
+])
+def test_transition_wrong_binding(
+    db, checkout_customer,
+    reserved_attempt, changes
+):
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "release",
+            **changes
+        )
+
+    assert error.value.status_code == 409
+
+
+def test_legacy_reservation_cannot_release(
+    db, checkout_customer, reserved_attempt
+):
+    history = db.get(
+        WelcomeLaunchAttempt,
+        reserved_attempt["permit_id"],
+    )
+
+    db.delete(history)
+    db.commit()
+
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "release"
+        )
+
+    assert error.value.status_code == 409
+
+
+def test_transition_other_account_blocked(
+    db, reserved_attempt
+):
+    other = make_admin(db, None)
+
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, other,
+            reserved_attempt, "release"
+        )
+
+    assert error.value.status_code == 404
+
+
+def test_transition_commit_gate(
+    db, monkeypatch, checkout_customer,
+    reserved_attempt
+):
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_LAUNCH_ENABLED",
+        "false",
+    )
+
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "commit"
+        )
+
+    assert error.value.status_code == 403
+
+
+def test_transition_release_when_sales_disabled(
+    db, monkeypatch, checkout_customer,
+    reserved_attempt
+):
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_LAUNCH_ENABLED",
+        "false",
+    )
+
+    result = transition(
+        db, checkout_customer,
+        reserved_attempt, "release"
+    )
+
+    assert result["status"] == "released"
+
+
+def test_transition_http_authentication(
+    db, admin_client,
+    checkout_customer, reserved_attempt
+):
+    path = "/v1/welcome-packages/launch-release"
+
+    payload = {
+        "tier": "gold",
+        "permit_id": reserved_attempt["permit_id"],
+        "request_id": reserved_attempt["request_id"],
+    }
+
+    assert admin_client.post(
+        path, json=payload
+    ).status_code == 401
+
+    headers = auth_headers(
+        db, checkout_customer
+    )
+
+    invalid = admin_client.post(
+        path,
+        json={**payload, "wallet_changed": True},
+        headers=headers,
+    )
+
+    assert invalid.status_code == 422
+
+    result = admin_client.post(
+        path, json=payload, headers=headers
+    )
+
+    assert result.status_code == 200
+    assert result.json()["status"] == "released"
+    assert result.json()["wallet_changed"] is False
+    assert "no-store" in result.headers["cache-control"]

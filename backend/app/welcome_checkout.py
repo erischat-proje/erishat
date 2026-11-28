@@ -206,7 +206,9 @@ def reserve_launch(
     db, user_id, tier, request_id, now=None
 ):
     import re
-    from .welcome_purchase_models import WelcomeLaunchPermit
+    from .welcome_purchase_models import (
+        WelcomeLaunchPermit, WelcomeLaunchAttempt,
+    )
 
     if not isinstance(request_id, str) or not re.fullmatch(
         r"[a-f0-9]{32}", request_id
@@ -259,6 +261,15 @@ def reserve_launch(
         )
 
         db.add(permit)
+
+        db.add(WelcomeLaunchAttempt(
+            permit_id=permit.permit_id,
+            intent_id=intent.id,
+            request_id=request_id,
+            state="reserved",
+            created_at=now,
+        ))
+
         db.flush()
 
         result = {
@@ -272,7 +283,9 @@ def reserve_launch(
             "catalog_price_kurus": intent.price_kurus,
             "price_micros": intent.price_kurus * 10000,
             "expires_at": expiry.isoformat(),
-            "launch_allowed": True,
+            "launch_allowed": False,
+            "reservation_created": True,
+            "commit_required": True,
             "credited": False,
         }
 
@@ -283,6 +296,159 @@ def reserve_launch(
     except Exception:
         db.rollback()
         raise
+
+
+
+def transition_launch(
+    db, user_id, tier, permit_id, request_id,
+    action, now=None,
+):
+    from .welcome_purchase_models import (
+        WelcomePurchase, WelcomeLaunchPermit,
+        WelcomeLaunchAttempt, WelcomePlayReceipt,
+    )
+
+    if action not in ("commit", "release"):
+        raise HTTPException(422, "Gecersiz islem")
+
+    try:
+
+        user = db.scalar(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        if user is None or not user.is_active:
+            raise HTTPException(403, "Hesap uygun degil")
+
+        if action == "commit":
+
+            require_customer(db, user_id)
+
+            if not launch_enabled(user):
+                raise HTTPException(
+                    403, "Odeme baslatma kapali"
+                )
+
+        intent = db.scalar(
+            select(WelcomePurchase)
+            .where(
+                WelcomePurchase.user_id == user_id,
+                WelcomePurchase.tier == tier,
+            )
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+        if intent is None:
+            raise HTTPException(404, "Odeme izni yok")
+
+        permit = db.get(
+            WelcomeLaunchPermit,
+            intent.id,
+            populate_existing=True,
+        )
+
+        if (
+            permit is None
+            or permit.permit_id != permit_id
+            or permit.request_id != request_id
+        ):
+            raise HTTPException(409, "Odeme izni eslesmiyor")
+
+        attempt = db.get(
+            WelcomeLaunchAttempt,
+            permit_id,
+            populate_existing=True,
+        )
+
+        if (
+            attempt is None
+            or attempt.intent_id != intent.id
+            or attempt.request_id != request_id
+            or attempt.state != "reserved"
+        ):
+            raise HTTPException(
+                409, "Odeme incelemesi gerekiyor"
+            )
+
+        receipt = db.scalar(
+            select(WelcomePlayReceipt.receipt_id)
+            .where(
+                WelcomePlayReceipt.intent_id == intent.id
+            )
+            .limit(1)
+        )
+
+        if receipt is not None or intent.status != "prepared":
+            raise HTTPException(
+                409, "Odeme kaydi mevcut"
+            )
+
+        current = utc(
+            now or datetime.now(timezone.utc)
+        )
+
+        if action == "commit":
+
+            if (
+                current >= utc(permit.expires_at)
+                or current >= utc(intent.offer_expires_at)
+                or user.gender != intent.gender
+            ):
+                raise HTTPException(
+                    409, "Odeme izni gecersiz"
+                )
+
+            attempt.state = "committed"
+
+        else:
+
+            # Only a reservation that never reached
+            # server-side launch commitment may be released.
+            attempt.state = "released"
+            db.delete(permit)
+
+        attempt.resolved_at = current
+
+        result = {
+            "permit_id": permit_id,
+            "request_id": request_id,
+            "product_id": intent.product_id,
+            "account_hash": _account_hash(user_id),
+            "status": attempt.state,
+            "launch_allowed": action == "commit",
+            "credited": False,
+            "wallet_changed": False,
+        }
+
+        db.commit()
+
+        return result
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+class LaunchTransitionPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tier: Literal["bronze", "silver", "gold"]
+
+    permit_id: str = Field(
+        pattern=r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$",
+        min_length=36,
+        max_length=36,
+    )
+
+    request_id: str = Field(
+        pattern=r"^[a-f0-9]{32}$",
+        min_length=32,
+        max_length=32,
+    )
 
 
 class LaunchPayload(BaseModel):
@@ -418,6 +584,39 @@ def register_auth(current_user):
             payload.request_id,
         )
 
+
+
+    @router.post("/launch-commit")
+    def commit_launch(
+        payload: LaunchTransitionPayload,
+        response: Response,
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Vary"] = "Authorization"
+
+        return transition_launch(
+            db, user.id, payload.tier,
+            payload.permit_id, payload.request_id,
+            "commit",
+        )
+
+    @router.post("/launch-release")
+    def release_launch(
+        payload: LaunchTransitionPayload,
+        response: Response,
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Vary"] = "Authorization"
+
+        return transition_launch(
+            db, user.id, payload.tier,
+            payload.permit_id, payload.request_id,
+            "release",
+        )
 
     @router.post("/checkout-complete")
     def complete(

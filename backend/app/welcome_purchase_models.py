@@ -154,3 +154,45 @@ class WelcomeLaunchPermit(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+
+
+class WelcomeLaunchAttempt(Base):
+    __tablename__ = "welcome_package_launch_attempts"
+
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('reserved','committed','released')",
+            name="ck_welcome_launch_attempt_state",
+        ),
+    )
+
+    permit_id: Mapped[str] = mapped_column(
+        String(36), primary_key=True
+    )
+
+    intent_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "welcome_package_purchases.id",
+            ondelete="CASCADE",
+        ),
+        nullable=False,
+        index=True,
+    )
+
+    request_id: Mapped[str] = mapped_column(
+        String(32), nullable=False
+    )
+
+    state: Mapped[str] = mapped_column(
+        String(16), nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    resolved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
