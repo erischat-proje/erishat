@@ -18,6 +18,7 @@ from .models import User
 from .admin_models import AdminRole
 from .dealer_routes import DealerInventory
 from .welcome_purchase_service import prepare_intent
+from .welcome_payment_accounts import bind_account
 from .welcome_cosmetics import utc
 from .play_billing import _account_hash
 from .play_billing import _checkout_ready, settings
@@ -252,6 +253,9 @@ def reserve_launch(
         if expiry <= now:
             raise HTTPException(403, "Kampanya sona erdi")
 
+        # Persist account binding in the same transaction.
+        binding = bind_account(db, user.id)
+
         permit = WelcomeLaunchPermit(
             intent_id=intent.id,
             permit_id=str(uuid4()),
@@ -277,7 +281,7 @@ def reserve_launch(
             "intent_id": intent.id,
             "request_id": request_id,
             "product_id": intent.product_id,
-            "account_hash": _account_hash(user.id),
+            "account_hash": binding.account_hash,
             "tier": intent.tier,
             "currency": "TRY",
             "catalog_price_kurus": intent.price_kurus,

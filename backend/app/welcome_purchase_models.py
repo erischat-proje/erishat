@@ -196,3 +196,32 @@ class WelcomeLaunchAttempt(Base):
         DateTime(timezone=True),
         nullable=True,
     )
+
+
+class WelcomePaymentAccount(Base):
+    """Persistent Google Play account binding.
+
+    Stores no purchase tokens or payment credentials.
+    """
+
+    __tablename__ = "welcome_payment_accounts"
+
+    account_hash: Mapped[str] = mapped_column(
+        String(64),
+        primary_key=True,
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "users.id",
+            ondelete="CASCADE",
+        ),
+        unique=True,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )

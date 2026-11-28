@@ -8,6 +8,7 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
 from backend.app.models import User, UserCosmetic
+from backend.app.welcome_purchase_models import WelcomePaymentAccount
 from backend.app.admin_models import AdminRole
 from backend.app.play_billing import _account_hash
 from backend.app.play_billing_models import PlayPurchaseRecord
@@ -60,6 +61,7 @@ def db(monkeypatch, tmp_path):
         WelcomePlayReceipt, PlayRefundCase,
         WelcomeLaunchPermit,
         WelcomeLaunchAttempt,
+        WelcomePaymentAccount,
         CosmeticLease, LidyaLedger,
         VipStatus, DealerInventory, DealerDesignation,
         NobilityPointsLedger, NobilityPointLot,
@@ -4292,3 +4294,215 @@ def test_pending_to_purchased_lifecycle(
     )
 
     assert attempt.state == "committed"
+
+
+from backend.app.welcome_payment_accounts import (
+    bind_account,
+    resolve_account,
+)
+
+
+def test_payment_account_binding(
+    db, checkout_customer
+):
+    user = checkout_customer
+
+    binding = bind_account(db, user.id)
+
+    assert binding.account_hash == _account_hash(user.id)
+    assert binding.user_id == user.id
+
+    db.commit()
+
+    assert resolve_account(
+        db, binding.account_hash
+    ) == user.id
+
+    assert user.lidya == 100
+    assert user.lidya_gem == 50
+
+
+def test_payment_account_idempotency(
+    db, checkout_customer
+):
+    user = checkout_customer
+
+    for _ in range(5):
+        bind_account(db, user.id)
+        db.commit()
+
+    rows = db.scalars(
+        select(WelcomePaymentAccount)
+    ).all()
+
+    assert len(rows) == 1
+    assert rows[0].user_id == user.id
+
+
+@pytest.mark.parametrize("invalid", [
+    None,
+    "",
+    "a" * 63,
+    "a" * 65,
+    "G" * 64,
+    "A" * 64,
+    12345,
+])
+def test_payment_account_invalid_hash(
+    db, invalid
+):
+    with pytest.raises(HTTPException) as error:
+        resolve_account(db, invalid)
+
+    assert error.value.status_code == 422
+
+
+def test_payment_account_unknown_hash(db):
+    with pytest.raises(HTTPException) as error:
+        resolve_account(db, "f" * 64)
+
+    assert error.value.status_code == 404
+
+
+def test_payment_account_inactive_binding(
+    db, checkout_customer
+):
+    user = checkout_customer
+
+    user.is_active = False
+    db.commit()
+
+    with pytest.raises(HTTPException) as error:
+        bind_account(db, user.id)
+
+    assert error.value.status_code == 403
+
+    assert not db.scalars(
+        select(WelcomePaymentAccount)
+    ).all()
+
+
+def test_payment_account_inactive_resolution(
+    db, checkout_customer
+):
+    user = checkout_customer
+
+    binding = bind_account(db, user.id)
+    fingerprint = binding.account_hash
+
+    db.commit()
+
+    user.is_active = False
+    db.commit()
+
+    with pytest.raises(HTTPException) as error:
+        resolve_account(db, fingerprint)
+
+    assert error.value.status_code == 403
+
+
+def test_payment_account_corrupted_binding(
+    db, checkout_customer
+):
+    user = checkout_customer
+
+    db.add(WelcomePaymentAccount(
+        account_hash="f" * 64,
+        user_id=user.id,
+    ))
+
+    db.commit()
+
+    with pytest.raises(HTTPException) as error:
+        bind_account(db, user.id)
+
+    assert error.value.status_code == 409
+
+    with pytest.raises(HTTPException) as error:
+        resolve_account(db, "f" * 64)
+
+    assert error.value.status_code == 409
+
+    assert user.lidya == 100
+    assert user.lidya_gem == 50
+
+
+def test_payment_account_atomic_reservation(
+    db, checkout_customer, launch_ready
+):
+    user = checkout_customer
+
+    result = checkout.reserve_launch(
+        db, user.id,
+        "gold", REQUEST_ID, NOW
+    )
+
+    binding = db.get(
+        WelcomePaymentAccount,
+        result["account_hash"],
+    )
+
+    assert binding is not None
+    assert binding.user_id == user.id
+
+    assert result["account_hash"] == \
+        _account_hash(user.id)
+
+    assert resolve_account(
+        db, result["account_hash"]
+    ) == user.id
+
+    assert result["credited"] is False
+    assert result["launch_allowed"] is False
+
+    assert user.lidya == 100
+    assert user.lidya_gem == 50
+
+    assert not leases(db)
+
+
+def test_payment_account_atomic_rollback(
+    db, monkeypatch,
+    checkout_customer, launch_ready
+):
+    user_id = checkout_customer.id
+
+    original = checkout.bind_account
+
+    def fail_after_binding(session, uid):
+
+        original(session, uid)
+
+        raise RuntimeError(
+            "Simulated transaction interruption"
+        )
+
+    monkeypatch.setattr(
+        checkout,
+        "bind_account",
+        fail_after_binding,
+    )
+
+    with pytest.raises(RuntimeError):
+        checkout.reserve_launch(
+            db, user_id,
+            "gold", REQUEST_ID, NOW
+        )
+
+    for model in (
+        WelcomePaymentAccount,
+        WelcomePurchase,
+        WelcomeLaunchPermit,
+        WelcomeLaunchAttempt,
+        WelcomePlayReceipt,
+        PlayPurchaseRecord,
+        CosmeticLease,
+    ):
+        assert not db.scalars(
+            select(model)
+        ).all()
+
+    user = db.get(User, user_id)
+
+    assert user.lidya == 100
+    assert user.lidya_gem == 50

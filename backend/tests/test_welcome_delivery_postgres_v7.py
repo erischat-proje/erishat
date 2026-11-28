@@ -9,6 +9,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from backend.app.models import User, UserCosmetic
+from backend.app.welcome_purchase_models import WelcomePaymentAccount
 from backend.app.admin_models import AdminRole
 from backend.app.play_billing_models import PlayPurchaseRecord
 from backend.app.play_refund_models import PlayRefundCase
@@ -91,6 +92,7 @@ def pg(monkeypatch, tmp_path):
             DealerInventory,
             WelcomeLaunchPermit,
             WelcomeLaunchAttempt,
+            WelcomePaymentAccount,
         ):
             model.__table__.create(engine)
 
@@ -476,3 +478,106 @@ def test_atomic_launch_lifecycle(
         assert db.scalars(
             select(CosmeticLease)
         ).all() == []
+
+
+def test_concurrent_payment_account_binding(pg):
+    from backend.app.welcome_payment_accounts import (
+        bind_account,
+        resolve_account,
+    )
+    from backend.app.play_billing import _account_hash
+    from backend.tests.test_welcome_fulfillment_v7 import NOW
+
+    uid = "payment-binding-owner"
+
+    with Session(pg) as db:
+
+        db.add(User(
+            id=uid,
+            public_id="9900000001",
+            _nickname="BindingConcurrencyTest",
+            gender="male",
+            profile_completed=True,
+            is_active=True,
+            created_at=NOW,
+            lidya=100,
+            lidya_gem=50,
+        ))
+
+        db.commit()
+
+    barrier = Barrier(6)
+
+    def worker():
+
+        with Session(pg) as db:
+
+            barrier.wait(timeout=15)
+
+            binding = bind_account(db, uid)
+
+            result = (
+                binding.account_hash,
+                binding.user_id,
+            )
+
+            db.commit()
+
+            return result
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+
+        futures = [
+            pool.submit(worker)
+            for _ in range(6)
+        ]
+
+        results = [
+            future.result(timeout=45)
+            for future in futures
+        ]
+
+    expected = _account_hash(uid)
+
+    assert len(results) == 6
+
+    assert all(
+        result == (expected, uid)
+        for result in results
+    )
+
+    with Session(pg) as db:
+
+        rows = db.scalars(
+            select(WelcomePaymentAccount)
+        ).all()
+
+        assert len(rows) == 1
+        assert rows[0].account_hash == expected
+        assert rows[0].user_id == uid
+
+        assert resolve_account(
+            db, expected
+        ) == uid
+
+        user = db.get(User, uid)
+
+        assert user.lidya == 100
+        assert user.lidya_gem == 50
+
+        for model in (
+            WelcomePurchase,
+            WelcomePlayReceipt,
+            PlayPurchaseRecord,
+            CosmeticLease,
+        ):
+            assert not db.scalars(
+                select(model)
+            ).all()
+
+        assert not db.scalars(
+            select(LidyaLedger).where(
+                LidyaLedger.operation ==
+                "google_play_credit"
+            )
+        ).all()
