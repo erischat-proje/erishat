@@ -347,7 +347,11 @@ def unresolved_authorizations(
 ):
     from datetime import datetime, timezone
     from .welcome_cosmetics import utc
-    from .welcome_purchase_models import WelcomeLaunchPermit
+    from .welcome_purchase_models import (
+        WelcomeLaunchPermit,
+        WelcomeLaunchAttempt,
+    )
+    from .welcome_payment_status import authorization_stage
 
     require_da(db, user)
 
@@ -358,12 +362,18 @@ def unresolved_authorizations(
         select(
             WelcomePurchase,
             WelcomeLaunchPermit,
+            WelcomeLaunchAttempt,
             User.public_id,
         )
         .join(
             WelcomeLaunchPermit,
             WelcomeLaunchPermit.intent_id ==
             WelcomePurchase.id,
+        )
+        .outerjoin(
+            WelcomeLaunchAttempt,
+            WelcomeLaunchAttempt.permit_id ==
+            WelcomeLaunchPermit.permit_id,
         )
         .join(
             User,
@@ -397,7 +407,11 @@ def unresolved_authorizations(
 
     items = []
 
-    for intent, permit, pid in rows[:limit]:
+    for intent, permit, attempt, pid in rows[:limit]:
+
+        stage = authorization_stage(
+            permit, attempt
+        )
 
         expires = utc(permit.expires_at)
 
@@ -408,12 +422,13 @@ def unresolved_authorizations(
             "catalog_price_kurus": intent.price_kurus,
             "status": (
                 "authorization_reserved"
-                if expires > now
+                if stage == "reserved" and expires > now
                 else "payment_unknown"
             ),
             "created_at": utc(permit.created_at).isoformat(),
             "expires_at": expires.isoformat(),
             "receipt_recorded": False,
+            "authorization_stage": stage,
             "repurchase_blocked": True,
         })
 

@@ -3699,3 +3699,191 @@ def test_transition_http_authentication(
     assert result.json()["status"] == "released"
     assert result.json()["wallet_changed"] is False
     assert "no-store" in result.headers["cache-control"]
+
+
+@pytest.mark.parametrize("seconds", [1, 30, 90, 864000])
+def test_committed_payment_status_locked(
+    db, checkout_customer,
+    reserved_attempt, seconds
+):
+    transition(
+        db, checkout_customer,
+        reserved_attempt, "commit"
+    )
+
+    item = gold_payment_state(
+        db, checkout_customer,
+        NOW + timedelta(seconds=seconds)
+    )
+
+    assert item["status"] == "payment_unknown"
+    assert item["authorization_stage"] == "committed"
+    assert item["repurchase_blocked"] is True
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+
+def test_released_payment_status(
+    db, checkout_customer, reserved_attempt
+):
+    transition(
+        db, checkout_customer,
+        reserved_attempt, "release"
+    )
+
+    item = gold_payment_state(
+        db, checkout_customer, NOW
+    )
+
+    assert item["status"] == "prepared"
+    assert item["authorization_stage"] == "none"
+    assert item["repurchase_blocked"] is False
+
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        reserved_attempt["permit_id"]
+    )
+
+    assert attempt.state == "released"
+
+
+def test_replacement_payment_status(
+    db, checkout_customer, reserved_attempt
+):
+    transition(
+        db, checkout_customer,
+        reserved_attempt, "release"
+    )
+
+    replacement = checkout.reserve_launch(
+        db, checkout_customer.id,
+        "gold", "b" * 32, NOW
+    )
+
+    assert replacement["permit_id"] != \
+        reserved_attempt["permit_id"]
+
+    item = gold_payment_state(
+        db, checkout_customer, NOW
+    )
+
+    assert item["status"] == "authorization_reserved"
+    assert item["authorization_stage"] == "reserved"
+    assert item["repurchase_blocked"] is True
+
+
+def test_legacy_payment_status_locked(
+    db, checkout_customer, reserved_attempt
+):
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        reserved_attempt["permit_id"]
+    )
+
+    db.delete(attempt)
+    db.commit()
+
+    item = gold_payment_state(
+        db, checkout_customer, NOW
+    )
+
+    assert item["status"] == "payment_unknown"
+    assert item["authorization_stage"] == "legacy_unknown"
+    assert item["repurchase_blocked"] is True
+
+
+@pytest.mark.parametrize("invalid_state", [
+    "released",
+    "wrong_request",
+])
+def test_inconsistent_payment_status_locked(
+    db, checkout_customer,
+    reserved_attempt, invalid_state
+):
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        reserved_attempt["permit_id"]
+    )
+
+    if invalid_state == "released":
+        attempt.state = "released"
+    else:
+        attempt.request_id = "f" * 32
+
+    db.commit()
+
+    item = gold_payment_state(
+        db, checkout_customer, NOW
+    )
+
+    assert item["status"] == "payment_unknown"
+    assert item["authorization_stage"] == "invalid"
+    assert item["repurchase_blocked"] is True
+
+
+@pytest.mark.parametrize("stage", [
+    "reserved",
+    "committed",
+    "released",
+])
+def test_da_authorization_stage_lifecycle(
+    db, checkout_customer,
+    reserved_attempt, stage
+):
+    from backend.app.welcome_admin import (
+        unresolved_authorizations,
+    )
+
+    if stage == "committed":
+
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "commit"
+        )
+
+    elif stage == "released":
+
+        transition(
+            db, checkout_customer,
+            reserved_attempt, "release"
+        )
+
+    admin = make_admin(db, "DA")
+
+    result = unresolved_authorizations(
+        db, admin,
+        public_id=checkout_customer.public_id,
+        now=NOW,
+    )
+
+    assert result["read_only"] is True
+    assert result["wallet_changed"] is False
+    assert result["automatic_reissue"] is False
+
+    if stage == "released":
+
+        assert result["items"] == []
+
+    else:
+
+        assert len(result["items"]) == 1
+
+        item = result["items"][0]
+
+        assert item["authorization_stage"] == stage
+
+        assert item["status"] == (
+            "authorization_reserved"
+            if stage == "reserved"
+            else "payment_unknown"
+        )
+
+        assert item["repurchase_blocked"] is True
+        assert item["receipt_recorded"] is False
+
+        assert "permit_id" not in item
+        assert "request_id" not in item
+        assert "purchase_token" not in item
+
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50

@@ -9,6 +9,7 @@ from .welcome_cosmetics import utc
 from .welcome_purchase_models import (
     WelcomePurchase,
     WelcomeLaunchPermit,
+    WelcomeLaunchAttempt,
     WelcomePlayReceipt,
 )
 from .play_billing_models import PlayPurchaseRecord
@@ -16,6 +17,28 @@ from .play_refund_models import PlayRefundCase
 
 
 TIERS = ("bronze", "silver", "gold")
+
+
+
+def authorization_stage(permit, attempt):
+
+    if permit is None:
+        return "none"
+
+    if attempt is None:
+        return "legacy_unknown"
+
+    if (
+        attempt.permit_id != permit.permit_id
+        or attempt.intent_id != permit.intent_id
+        or attempt.request_id != permit.request_id
+    ):
+        return "invalid"
+
+    if attempt.state in ("reserved", "committed"):
+        return attempt.state
+
+    return "invalid"
 
 
 def payment_status(db, user, now=None):
@@ -29,6 +52,7 @@ def payment_status(db, user, now=None):
         select(
             WelcomePurchase,
             WelcomeLaunchPermit,
+            WelcomeLaunchAttempt,
             WelcomePlayReceipt,
             PlayPurchaseRecord,
             PlayRefundCase,
@@ -37,6 +61,11 @@ def payment_status(db, user, now=None):
             WelcomeLaunchPermit,
             WelcomeLaunchPermit.intent_id ==
             WelcomePurchase.id,
+        )
+        .outerjoin(
+            WelcomeLaunchAttempt,
+            WelcomeLaunchAttempt.permit_id ==
+            WelcomeLaunchPermit.permit_id,
         )
         .outerjoin(
             WelcomePlayReceipt,
@@ -72,10 +101,15 @@ def payment_status(db, user, now=None):
         state = "not_started"
         expires = None
         blocked = False
+        stage = "none"
 
         if entries:
 
-            intent, permit, _, _, _ = entries[0]
+            intent, permit, attempt, _, _, _ = entries[0]
+
+            stage = authorization_stage(
+                permit, attempt
+            )
 
             blocked = True
 
@@ -84,7 +118,7 @@ def payment_status(db, user, now=None):
 
             states = set()
 
-            for _, _, link, receipt, refund in entries:
+            for _, _, _, link, receipt, refund in entries:
 
                 if link is None:
                     continue
@@ -147,7 +181,7 @@ def payment_status(db, user, now=None):
                 state = "prepared"
                 blocked = False
 
-            elif expires > now:
+            elif stage == "reserved" and expires > now:
                 state = "authorization_reserved"
 
             else:
@@ -158,6 +192,7 @@ def payment_status(db, user, now=None):
             "product_id": f"welcome_{tier}_v1",
             "status": state,
             "repurchase_blocked": blocked,
+            "authorization_stage": stage,
             "authorization_expires_at": (
                 expires.isoformat()
                 if expires else None
