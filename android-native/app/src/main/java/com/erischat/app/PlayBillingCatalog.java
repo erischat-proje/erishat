@@ -33,6 +33,33 @@ public final class PlayBillingCatalog {
         billing = BillingClient.newBuilder(activity)
             .setListener((result, purchases) -> {
 
+                if (closed)
+                    return;
+
+                String welcomeProduct =
+                    paymentGate.launchedWelcomeProduct();
+
+                if (welcomeProduct != null &&
+                    (result.getResponseCode() !=
+                        BillingClient.BillingResponseCode.OK ||
+                     purchases == null ||
+                     purchases.isEmpty())) {
+
+                    String state =
+                        result.getResponseCode() ==
+                            BillingClient.BillingResponseCode.USER_CANCELED
+                        ? "cancel_reported"
+                        : "payment_unknown";
+
+                    // No correlated receipt: retain the lock.
+                    // This is advisory, never cancellation proof.
+
+                    welcomeNotice(welcomeProduct, state);
+
+                    return;
+                }
+
+
                 if (purchases != null &&
                     !purchases.isEmpty()) {
 
@@ -41,10 +68,42 @@ public final class PlayBillingCatalog {
                         if (purchase.getProducts() != null &&
                             purchase.getProducts().size() == 1) {
 
-                            paymentGate.finishCallback(
-                                purchase.getProducts().get(0),
-                                false
-                            );
+                            String product =
+                                purchase.getProducts().get(0);
+
+                            if (!PlayProductPolicy.isWelcome(product)
+                                || (
+                                    result.getResponseCode() ==
+                                        BillingClient.BillingResponseCode.OK
+                                    && (
+                                        purchase.getPurchaseState() ==
+                                            Purchase.PurchaseState.PENDING
+                                        || purchase.getPurchaseState() ==
+                                            Purchase.PurchaseState.PURCHASED
+                                    )
+                                )) {
+
+                                if (PlayProductPolicy.isWelcome(product)) {
+
+                                    AccountIdentifiers identifiers =
+                                        purchase.getAccountIdentifiers();
+
+                                    String accountHash =
+                                        identifiers == null
+                                        ? null
+                                        : identifiers.getObfuscatedAccountId();
+
+                                    paymentGate.finishWelcomeCallback(
+                                        product, accountHash
+                                    );
+
+                                } else {
+
+                                    paymentGate.finishCallback(
+                                        product, false
+                                    );
+                                }
+                            }
                         }
                     }
 
@@ -382,7 +441,15 @@ public final class PlayBillingCatalog {
             }
         }
 
-        if (!paymentGate.markLaunched(ticket))
+        boolean marked = PlayProductPolicy.isWelcome(
+            ticket.productId
+        )
+            ? paymentGate.markWelcomeLaunched(
+                ticket, grant.accountHash
+            )
+            : paymentGate.markLaunched(ticket);
+
+        if (!marked)
             return;
 
         try {
@@ -846,14 +913,59 @@ public final class PlayBillingCatalog {
             .build();
     }
 
+    private void welcomeNotice(
+        String productId, String state
+    ) {
+
+        if (!PlayProductPolicy.isWelcome(productId))
+            return;
+
+        try {
+
+            JSONObject detail = new JSONObject();
+
+            detail.put("productId", productId);
+            detail.put("state", state);
+            detail.put("advisoryOnly", true);
+            detail.put("googleVerified", false);
+            detail.put("repurchaseAllowed", false);
+            detail.put("credited", false);
+
+            emit(
+                "lidyachat:welcome-payment-notice",
+                detail
+            );
+
+        } catch (Exception ignored) {}
+    }
+
     private void onPurchase(Purchase purchase) {
         if (purchase.getProducts() == null || purchase.getProducts().size() != 1) return;
         String product = purchase.getProducts().get(0);
         if (!validProduct(product)) return;
         if (purchase.getPurchaseState() == Purchase.PurchaseState.PENDING) {
-            report(product, "pending", "Payment pending"); return;
+            if (PlayProductPolicy.isWelcome(product)) {
+
+                welcomeNotice(product, "pending");
+
+            } else {
+
+                report(product, "pending", "Payment pending");
+            }
+
+            return;
         }
-        if (purchase.getPurchaseState() != Purchase.PurchaseState.PURCHASED) return;
+        if (purchase.getPurchaseState() !=
+                Purchase.PurchaseState.PURCHASED) {
+
+            if (PlayProductPolicy.isWelcome(product))
+                welcomeNotice(product, "payment_unknown");
+
+            return;
+        }
+
+        if (PlayProductPolicy.isWelcome(product))
+            welcomeNotice(product, "receipt_observed");
         try {
             JSONObject detail = new JSONObject();
             detail.put("productId", product);

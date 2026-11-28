@@ -255,6 +255,57 @@
   );
 
 
+
+  // WELCOME_PAYMENT_NOTICE_V1035
+
+  window.addEventListener(
+    'lidyachat:welcome-payment-notice',
+    event=>{
+
+      const pending=checkoutPending;
+      const detail=event.detail;
+
+      if(!pending||
+         pending.mode!=='launch'||
+         !detail||
+         pending.owner!==token()||
+         pending.panel!==overlay||
+         !eligible()||
+         detail.productId!==pending.productId||
+         detail.advisoryOnly!==true||
+         detail.googleVerified!==false||
+         detail.repurchaseAllowed!==false||
+         detail.credited!==false)
+        return;
+
+      const messages=new Map([
+
+        ['cancel_reported',
+         'Google Play iptal bildirimi alındı. İşlem sonucu henüz doğrulanmadı. Tekrar ödeme yapmayın.'],
+
+        ['pending',
+         'Google Play bekleyen ödeme bildirimi alındı. Kesin sonuç doğrulanıyor.'],
+
+        ['receipt_observed',
+         'Google Play makbuz bildirimi alındı. Sunucu doğrulaması bekleniyor.'],
+
+        ['payment_unknown',
+         'Ödeme sonucu henüz doğrulanamadı. Tekrar ödeme yapmayın.']
+
+      ]);
+
+      if(!messages.has(detail.state))
+        return;
+
+      // Advisory notification only.
+      // Never unlock, credit or confirm payment.
+
+      checkoutMessage(messages.get(detail.state));
+
+    }
+  );
+
+
   const now=()=>performance.now();
   const remaining=()=>Math.max(0,Math.floor((deadline-now())/1000));
   const eligible=()=>!!(account&&token()===account&&state&&remaining()>0);

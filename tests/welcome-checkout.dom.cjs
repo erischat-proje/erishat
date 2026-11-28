@@ -22,6 +22,8 @@ const w=dom.window,d=w.document;
 let account='a'.repeat(64);
 let time=0;
 let enabled=false;
+let launchEnabled=false;
+let launchCalls=[];
 let tick;
 let calls=[];
 let cancellations=0;
@@ -101,7 +103,8 @@ w.ErisPlatform={
     if(path.endsWith('/checkout-status')){
       return {
         preparation_enabled:enabled,
-        launch_allowed:false,
+        launch_allowed:launchEnabled,
+        launch_tiers:launchEnabled?['bronze','gold']:[],
         available_tiers:enabled
           ?['bronze','gold']:[],
         read_only:true
@@ -113,6 +116,15 @@ w.ErisPlatform={
 };
 
 w.ErisChatAndroid={
+
+  welcomeLaunchAvailable:()=>launchEnabled,
+
+  startWelcomePurchase:(product,token,id)=>{
+    launchCalls.push({product,token,id});
+  },
+
+  cancelWelcomeLaunch:()=>{},
+
   prepareWelcomePurchase:(product,token,id)=>{
     calls.push({product,token,id});
   },
@@ -286,6 +298,127 @@ function close(){
 
   console.log('PASS 11: Timeout recovery');
 
+
+  close();
+  launchEnabled=true;
+  await open();
+
+  assert.equal(buttons()[2].disabled,false);
+  assert(buttons()[2].textContent.includes('Google Play'));
+
+  console.log('PASS 13: Native launch eligibility');
+
+  buttons()[2].click();
+
+  assert.equal(launchCalls.length,1);
+  assert.equal(launchCalls[0].token,account);
+  assert(buttons().every(b=>b.disabled));
+
+  console.log('PASS 14: Launch request binding');
+
+  const notice=(extra={})=>{
+    w.dispatchEvent(new w.CustomEvent(
+      'lidyachat:welcome-payment-notice',
+      {
+        detail:{
+          productId:'welcome_gold_v1',
+          state:'cancel_reported',
+          advisoryOnly:true,
+          googleVerified:false,
+          repurchaseAllowed:false,
+          credited:false,
+          ...extra
+        }
+      }
+    ));
+  };
+
+  let balanceEvents=0;
+
+  w.addEventListener(
+    'lidyachat:balance-refresh',
+    ()=>balanceEvents++
+  );
+
+  notice();
+
+  assert(status().includes('iptal bildirimi'));
+  assert(buttons().every(b=>b.disabled));
+
+  console.log('PASS 15: Cancellation retains payment lock');
+
+  notice({state:'pending'});
+
+  assert(status().includes('bekleyen ödeme'));
+  assert(buttons().every(b=>b.disabled));
+
+  console.log('PASS 16: Pending payment remains locked');
+
+  notice({state:'receipt_observed'});
+
+  assert(status().includes('Sunucu doğrulaması'));
+  assert.equal(balanceEvents,0);
+
+  console.log('PASS 17: Receipt notice cannot credit');
+
+  notice({state:'payment_unknown'});
+
+  assert(status().includes('Tekrar ödeme yapmayın'));
+
+  console.log('PASS 18: Unknown payment warning');
+
+  const previousMessage=status();
+
+  notice({productId:'welcome_bronze_v1'});
+
+  assert.equal(status(),previousMessage);
+
+  console.log('PASS 19: Wrong product rejected');
+
+  notice({googleVerified:true});
+
+  assert.equal(status(),previousMessage);
+
+  console.log('PASS 20: Forged verification rejected');
+
+  notice({repurchaseAllowed:true});
+
+  assert.equal(status(),previousMessage);
+  assert(buttons().every(b=>b.disabled));
+
+  console.log('PASS 21: Forged repurchase permission rejected');
+
+  notice({credited:true});
+
+  assert.equal(status(),previousMessage);
+  assert.equal(balanceEvents,0);
+
+  console.log('PASS 22: Forged credit rejected');
+
+  notice({advisoryOnly:false});
+  notice({state:'<script>alert(1)</script>'});
+
+  assert.equal(status(),previousMessage);
+
+  console.log('PASS 23: Invalid notice rejected');
+
+  account='c'.repeat(64);
+
+  notice();
+
+  assert.equal(status(),previousMessage);
+
+  w.dispatchEvent(new w.Event('erischat:auth'));
+
+  await settle();
+
+  assert(!d.querySelector('.lwp-overlay'));
+
+  console.log('PASS 24: Account switch isolation');
+
+  launchEnabled=false;
+  await open();
+
   buttons()[2].click();
 
   time+=121000;
@@ -298,7 +431,7 @@ function close(){
   console.log('PASS 12: Campaign expiry cancellation');
 
   console.log(
-    '=== WELCOME CHECKOUT DOM V10.10: 12/12 PASS ==='
+    '=== WELCOME CHECKOUT DOM V10.35: 24/24 PASS ==='
   );
 
  }finally{

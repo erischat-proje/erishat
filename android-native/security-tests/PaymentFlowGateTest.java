@@ -52,7 +52,12 @@ public class PaymentFlowGateTest {
         check(!gate.markLaunched(standard),
             "Old ticket cannot launch");
 
-        check(gate.markLaunched(welcome),
+        String ownerHash = "a".repeat(64);
+        String otherHash = "b".repeat(64);
+
+        check(gate.markWelcomeLaunched(
+            welcome, ownerHash
+        ),
             "Current ticket launches once");
 
         check(!gate.markLaunched(welcome),
@@ -64,18 +69,119 @@ public class PaymentFlowGateTest {
         check(!gate.finishCallback("lidya_001", false),
             "Unrelated product callback rejected");
 
-        check(gate.finishCallback(
-            "welcome_gold_v1", false
+        check(gate.finishWelcomeCallback(
+            "welcome_gold_v1", ownerHash
         ), "Matching callback releases lock");
 
         check(!gate.isBusy(),
             "Payment gate available again");
 
-        if (passed != 16)
+
+        PaymentFlowGate secure =
+            new PaymentFlowGate();
+
+        PaymentFlowGate.Ticket ticket =
+            secure.acquire("welcome_silver_v1");
+
+        check(ticket != null,
+            "Welcome account-bound ticket");
+
+        check(!secure.markLaunched(ticket),
+            "Unbound welcome launch rejected");
+
+        check(!secure.markWelcomeLaunched(ticket, null),
+            "Missing account hash rejected");
+
+        check(!secure.markWelcomeLaunched(ticket, ""),
+            "Empty account hash rejected");
+
+        check(!secure.markWelcomeLaunched(ticket, "abc"),
+            "Short account hash rejected");
+
+        check(!secure.markWelcomeLaunched(
+            ticket, "A".repeat(64)
+        ), "Invalid account hash rejected");
+
+        check(!secure.finishWelcomeCallback(
+            "welcome_silver_v1", ownerHash
+        ), "Callback during preparation rejected");
+
+        check(secure.markWelcomeLaunched(
+            ticket, ownerHash
+        ), "Valid account-bound launch");
+
+        check(!secure.markWelcomeLaunched(
+            ticket, ownerHash
+        ), "Duplicate welcome launch rejected");
+
+        check(!secure.finishCallback(null, true),
+            "Uncorrelated cancellation rejected");
+
+        check(!secure.finishCallback(
+            "welcome_silver_v1", false
+        ), "Legacy welcome callback rejected");
+
+        check(!secure.finishWelcomeCallback(
+            "welcome_silver_v1", otherHash
+        ), "Foreign account callback rejected");
+
+        check(!secure.finishWelcomeCallback(
+            "welcome_gold_v1", ownerHash
+        ), "Different product callback rejected");
+
+        check(!secure.finishWelcomeCallback(
+            "welcome_silver_v1", null
+        ), "Missing callback account rejected");
+
+        check(!secure.finishWelcomeCallback(
+            "welcome_silver_v1", ""
+        ), "Empty callback account rejected");
+
+        check(secure.isBusy(),
+            "Lock retained after invalid callbacks");
+
+        check(secure.acquire("lidya_001") == null,
+            "Second payment remains blocked");
+
+        check(secure.finishWelcomeCallback(
+            "welcome_silver_v1", ownerHash
+        ), "Matching account callback accepted");
+
+        check(!secure.finishWelcomeCallback(
+            "welcome_silver_v1", ownerHash
+        ), "Duplicate completion rejected");
+
+        PaymentFlowGate.Ticket next =
+            secure.acquire("welcome_silver_v1");
+
+        check(next != null &&
+            secure.markWelcomeLaunched(next, otherHash),
+            "New account payment binding");
+
+        check(!secure.finishWelcomeCallback(
+            "welcome_silver_v1", ownerHash
+        ), "Previous account callback rejected");
+
+        check(secure.finishWelcomeCallback(
+            "welcome_silver_v1", otherHash
+        ), "New account callback accepted");
+
+        PaymentFlowGate.Ticket legacy =
+            secure.acquire("lidya_001");
+
+        check(legacy != null &&
+            secure.markLaunched(legacy),
+            "Standard payment remains compatible");
+
+        check(secure.finishCallback(null, true)
+            && !secure.isBusy(),
+            "Standard cancellation remains compatible");
+
+        if (passed != 40)
             throw new AssertionError("Test count mismatch");
 
         System.out.println(
-            "=== PAYMENT FLOW GATE: 16/16 PASS ==="
+            "=== PAYMENT FLOW GATE: 40/40 PASS ==="
         );
     }
 }
