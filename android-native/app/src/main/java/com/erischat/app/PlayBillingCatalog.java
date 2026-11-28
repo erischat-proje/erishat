@@ -426,10 +426,16 @@ public final class PlayBillingCatalog {
         String productId,
         String accessToken,
         String requestId,
-        java.util.function.BooleanSupplier allowed
+        java.util.function.BooleanSupplier allowed,
+        java.util.function.Consumer<
+            java.util.function.Consumer<Boolean>
+        > sessionVerifier
     ) {
 
         if (!WELCOME_NATIVE_LAUNCH_ENABLED ||
+            allowed == null ||
+            !allowed.getAsBoolean() ||
+            sessionVerifier == null ||
             !PlayProductPolicy.isWelcome(productId) ||
             !PlayProductPolicy.validSessionToken(accessToken) ||
             !WelcomeLaunchPolicy.validRequest(requestId)) {
@@ -480,7 +486,10 @@ public final class PlayBillingCatalog {
                 }
 
                 connect(
-                    () -> lookupWelcome(ticket, grant, allowed, accessToken),
+                    () -> lookupWelcome(
+                        ticket, grant, allowed,
+                        accessToken, sessionVerifier
+                    ),
                     productId
                 );
             });
@@ -492,7 +501,10 @@ public final class PlayBillingCatalog {
         PaymentFlowGate.Ticket ticket,
         WelcomeLaunchAuthorization.Grant grant,
         java.util.function.BooleanSupplier allowed,
-        String accessToken
+        String accessToken,
+        java.util.function.Consumer<
+            java.util.function.Consumer<Boolean>
+        > sessionVerifier
     ) {
 
         if (!paymentGate.isPreparing(ticket)) {
@@ -563,7 +575,8 @@ public final class PlayBillingCatalog {
                     activity.runOnUiThread(() ->
                         commitWelcome(
                             ticket, flow, allowed,
-                            grant, accessToken
+                            grant, accessToken,
+                            sessionVerifier
                         )
                     );
 
@@ -596,61 +609,171 @@ public final class PlayBillingCatalog {
         ).start();
     }
 
+
+    private void checkWelcomeSession(
+        java.util.function.Consumer<
+            java.util.function.Consumer<Boolean>
+        > verifier,
+        java.util.function.Consumer<Boolean> callback
+    ) {
+
+        java.util.concurrent.atomic.AtomicBoolean answered =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        java.util.function.Consumer<Boolean> result =
+            confirmed -> {
+
+                if (!answered.compareAndSet(false, true))
+                    return;
+
+                activity.runOnUiThread(() ->
+                    callback.accept(Boolean.TRUE.equals(confirmed))
+                );
+            };
+
+        try {
+
+            if (verifier == null) {
+
+                result.accept(false);
+                return;
+            }
+
+            verifier.accept(result);
+
+        } catch (RuntimeException ignored) {
+
+            result.accept(false);
+        }
+    }
+
+    private boolean welcomeContextValid(
+        PaymentFlowGate.Ticket ticket,
+        java.util.function.BooleanSupplier allowed,
+        WelcomeLaunchAuthorization.Grant grant
+    ) {
+
+        return WELCOME_NATIVE_LAUNCH_ENABLED
+            && !closed
+            && !activity.isFinishing()
+            && !activity.isDestroyed()
+            && paymentGate.isPreparing(ticket)
+            && allowed != null
+            && allowed.getAsBoolean()
+            && grant != null
+            && grant.isFresh();
+    }
+
     private void commitWelcome(
         PaymentFlowGate.Ticket ticket,
         BillingFlowParams flow,
         java.util.function.BooleanSupplier allowed,
         WelcomeLaunchAuthorization.Grant grant,
-        String accessToken
+        String accessToken,
+        java.util.function.Consumer<
+            java.util.function.Consumer<Boolean>
+        > sessionVerifier
     ) {
 
-        if (!WELCOME_NATIVE_LAUNCH_ENABLED
-            || closed
-            || activity.isFinishing()
-            || activity.isDestroyed()
-            || !paymentGate.isPreparing(ticket)
-            || allowed == null
-            || !allowed.getAsBoolean()
-            || grant == null
-            || !grant.isFresh()) {
+        if (!welcomeContextValid(ticket, allowed, grant)) {
 
             releaseUnused(grant, accessToken);
-
             paymentGate.abortPreparing(ticket);
 
             return;
         }
 
-        new Thread(() -> {
+        // Verify the active session before committing.
 
-            boolean confirmed =
-                grant.commit(accessToken);
+        checkWelcomeSession(
+            sessionVerifier,
+            sessionConfirmed -> {
 
-            activity.runOnUiThread(() -> {
+                if (!sessionConfirmed ||
+                    !welcomeContextValid(
+                        ticket, allowed, grant
+                    )) {
 
-                if (!paymentGate.isPreparing(ticket))
-                    return;
-
-                if (!confirmed) {
-
-                    // The server may have committed.
-                    // Never release an uncertain payment.
-
-                    failPreparation(
-                        ticket,
-                        ticket.productId,
-                        "payment_unknown"
-                    );
+                    releaseUnused(grant, accessToken);
+                    paymentGate.abortPreparing(ticket);
 
                     return;
                 }
 
-                launchLocked(
-                    ticket, flow, allowed, grant
-                );
-            });
+                new Thread(() -> {
 
-        }, "LidyaWelcomeCommit").start();
+                    boolean committed =
+                        grant.commit(accessToken);
+
+                    activity.runOnUiThread(() -> {
+
+                        if (!paymentGate.isPreparing(ticket))
+                            return;
+
+                        if (!committed) {
+
+                            failPreparation(
+                                ticket,
+                                ticket.productId,
+                                "payment_unknown"
+                            );
+
+                            return;
+                        }
+
+                        // A committed grant must never
+                        // be released automatically.
+
+                        if (!welcomeContextValid(
+                            ticket, allowed, grant
+                        )) {
+
+                            failPreparation(
+                                ticket,
+                                ticket.productId,
+                                "payment_unknown"
+                            );
+
+                            return;
+                        }
+
+                        // Final active account verification
+                        // immediately before native launch.
+
+                        checkWelcomeSession(
+                            sessionVerifier,
+                            finalConfirmed -> {
+
+                                if (!paymentGate.isPreparing(ticket))
+                                    return;
+
+                                if (!finalConfirmed ||
+                                    !welcomeContextValid(
+                                        ticket, allowed, grant
+                                    )) {
+
+                                    failPreparation(
+                                        ticket,
+                                        ticket.productId,
+                                        "payment_unknown"
+                                    );
+
+                                    return;
+                                }
+
+                                launchLocked(
+                                    ticket,
+                                    flow,
+                                    allowed,
+                                    grant
+                                );
+                            }
+                        );
+                    });
+
+                }, "LidyaWelcomeCommit").start();
+            }
+        );
     }
 
     // V10.17: Build validated welcome payment parameters.

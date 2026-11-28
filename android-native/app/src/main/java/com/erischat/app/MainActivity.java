@@ -492,16 +492,39 @@ public class MainActivity extends Activity {
                 final int page = pageGeneration;
                 final int generation = welcomeLaunchGeneration;
 
-                playBillingCatalog.purchaseWelcome(
-                    productId,
+                java.util.function.BooleanSupplier allowed =
+                    () -> WelcomeSessionPolicy.allowed(
+                        page,
+                        pageGeneration,
+                        generation,
+                        welcomeLaunchGeneration,
+                        trustedPage(),
+                        activityResumed,
+                        isFinishing(),
+                        isDestroyed()
+                    );
+
+                verifyWelcomeSession(
                     accessToken,
-                    requestId,
-                    () -> page == pageGeneration
-                        && generation == welcomeLaunchGeneration
-                        && trustedPage()
-                        && activityResumed
-                        && !isFinishing()
-                        && !isDestroyed()
+                    allowed,
+                    confirmed -> {
+
+                        if (!confirmed ||
+                            !allowed.getAsBoolean())
+                            return;
+
+                        playBillingCatalog.purchaseWelcome(
+                            productId,
+                            accessToken,
+                            requestId,
+                            allowed,
+                            result -> verifyWelcomeSession(
+                                accessToken,
+                                allowed,
+                                result
+                            )
+                        );
+                    }
                 );
             });
         }
@@ -586,6 +609,50 @@ public class MainActivity extends Activity {
                 && uri.getUserInfo() == null
                 && (ERISCHAT_HOST.equals(uri.getHost())
                     || "lidyachat.com".equals(uri.getHost()));
+    }
+
+
+    private void verifyWelcomeSession(
+        String expectedToken,
+        java.util.function.BooleanSupplier allowed,
+        java.util.function.Consumer<Boolean> result
+    ) {
+
+        runOnUiThread(() -> {
+
+            if (webView == null
+                || allowed == null
+                || !allowed.getAsBoolean()
+                || !PlayProductPolicy.validSessionToken(
+                    expectedToken)) {
+
+                result.accept(false);
+                return;
+            }
+
+            try {
+
+                webView.evaluateJavascript(
+                    "(function(){try{"
+                    + "var p=window.ErisPlatform;"
+                    + "if(!p||typeof p.getAccessToken!=='function')return null;"
+                    + "var t=p.getAccessToken();"
+                    + "return typeof t==='string'?t:null;"
+                    + "}catch(e){return null;}})()",
+
+                    current -> result.accept(
+                        allowed.getAsBoolean()
+                        && WelcomeSessionPolicy.matches(
+                            expectedToken, current
+                        )
+                    )
+                );
+
+            } catch (RuntimeException ignored) {
+
+                result.accept(false);
+            }
+        });
     }
 
     private boolean trustedPage() {

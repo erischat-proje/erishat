@@ -413,6 +413,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/welcome-permit-tests"
           javac -d "$RUNNER_TEMP/welcome-permit-tests" android-native/app/src/main/java/com/erischat/app/WelcomePermitState.java android-native/security-tests/WelcomePermitStateTest.java
           java -cp "$RUNNER_TEMP/welcome-permit-tests" com.erischat.app.WelcomePermitStateTest
+          mkdir -p "$RUNNER_TEMP/welcome-session-tests"
+          javac -d "$RUNNER_TEMP/welcome-session-tests" android-native/app/src/main/java/com/erischat/app/PlayProductPolicy.java android-native/app/src/main/java/com/erischat/app/WelcomeSessionPolicy.java android-native/security-tests/WelcomeSessionPolicyTest.java
+          java -cp "$RUNNER_TEMP/welcome-session-tests" com.erischat.app.WelcomeSessionPolicyTest
 
 
       - name: Shared payment flow security tests
