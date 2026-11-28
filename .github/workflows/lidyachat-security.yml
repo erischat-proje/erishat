@@ -69,6 +69,8 @@ jobs:
             /tests/welcome-packages.dom.cjs
             /tests/welcome-checkout.dom.cjs
             /tests/welcome-payment.dom.cjs
+            /tests/welcome-history.dom.cjs
+            /frontend/welcome-history-live.js
             /frontend/welcome-payment-live.js
             /frontend/admin-workspace.js
             /tests/welcome-admin.dom.cjs
@@ -229,6 +231,7 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/lidya-da-tests/node_modules" node tests/welcome-packages.dom.cjs
           NODE_PATH="$RUNNER_TEMP/lidya-da-tests/node_modules" node tests/welcome-checkout.dom.cjs
           NODE_PATH="$RUNNER_TEMP/lidya-da-tests/node_modules" node tests/welcome-payment.dom.cjs
+          NODE_PATH="$RUNNER_TEMP/lidya-da-tests/node_modules" node tests/welcome-history.dom.cjs
 
       - name: Welcome Packages V5 PostgreSQL concurrency
         env:

@@ -575,6 +575,144 @@ async function welcomePremium(s, options={}){
 
    root.append(actions);
 
+   const unresolved=card(
+     root,'Belirsiz ödeme izinleri'
+   );
+
+   unresolved.classList.add(
+     'welcome-unresolved-authorizations'
+   );
+
+   note(
+     unresolved,
+     'Makbuzu henüz ulaşmamış ödeme izinleri. Bu kayıtlar tahsilat kanıtı değildir.'
+   );
+
+   const queue=el('div','welcome-unresolved-list');
+   let queueVersion=0;
+
+   async function loadUnresolved(before=null){
+
+     if(!valid())return;
+
+     const current=++queueVersion;
+
+     queue.replaceChildren();
+
+     note(queue,'Kayıtlar yükleniyor…');
+
+     try{
+
+       const params=new URLSearchParams({
+         limit:'20'
+       });
+
+       if(opts.public_id)
+         params.set('public_id',opts.public_id);
+
+       if(before)
+         params.set('before',String(before));
+
+       const data=await request(
+         s,
+         path+'/unresolved-authorizations?'+params
+       );
+
+       if(!valid()||current!==queueVersion)return;
+
+       if(data.read_only!==true||
+          data.wallet_changed!==false||
+          !Array.isArray(data.items))
+         throw Error('Invalid payment status');
+
+       queue.replaceChildren();
+
+       if(!data.items.length){
+
+         note(
+           queue,
+           'Bekleyen ödeme izni bulunamadı.'
+         );
+       }
+
+       for(const item of data.items){
+
+         const entry=card(
+           queue,
+           tiers[item.tier]||'Premium paket'
+         );
+
+         info(entry,'Profil ID',item.public_id);
+
+         info(entry,'Ürün kodu',item.product_id);
+
+         info(
+           entry,
+           'Katalog fiyatı',
+           money(item.catalog_price_kurus)
+         );
+
+         info(
+           entry,
+           'Durum',
+           item.status==='authorization_reserved'
+             ?'Ödeme izni oluşturuldu'
+             :'Ödeme durumu belirsiz'
+         );
+
+         info(
+           entry,
+           'İzin oluşturulma',
+           date(item.created_at)
+         );
+
+         info(
+           entry,
+           'İzin bitişi',
+           date(item.expires_at)
+         );
+
+         note(
+           entry,
+           'Yeniden satın alma engelli. Makbuz henüz ulaşmadı.'
+         );
+       }
+
+       if(data.has_more&&data.next_before){
+
+         button(
+           queue,
+           'Sonraki 20 ödeme izni',
+           ()=>loadUnresolved(data.next_before)
+         );
+       }
+
+       if(before){
+
+         button(
+           queue,
+           'İlk ödeme izinlerine dön',
+           ()=>loadUnresolved()
+         );
+       }
+
+     }catch(error){
+
+       if(valid()&&current===queueVersion)
+         redact();
+     }
+   }
+
+   button(
+     unresolved,
+     'Belirsiz ödemeleri göster',
+     ()=>loadUnresolved()
+   );
+
+   unresolved.append(queue);
+
+
+
    const list=el(
      'section','welcome-admin-list'
    );

@@ -100,6 +100,27 @@ w.fetch=async(url,options)=>{
     return response({id:me.id,role});
   }
 
+
+  if(u.pathname.endsWith('/unresolved-authorizations')){
+    return response({
+      read_only:true,
+      wallet_changed:false,
+      automatic_reissue:false,
+      items:[{
+        public_id:u.searchParams.has('before')
+          ?'9900000077':'9900000088',
+        tier:'gold',
+        product_id:'welcome_gold_v1',
+        catalog_price_kurus:49999,
+        status:'payment_unknown',
+        created_at:'2026-11-28T12:00:00Z',
+        expires_at:'2026-11-28T12:01:30Z'
+      }],
+      has_more:!u.searchParams.has('before'),
+      next_before:'12345678-1234-1234-1234-123456789012'
+    });
+  }
+
   if(u.pathname.endsWith('/overview')){
     if(hold)return hold;
     return response(summary);
@@ -209,6 +230,35 @@ const tick=async ms=>{
    assert(calls.some(c=>c.query.get('before')==='122'));
 
    console.log('PASS 3: Pagination');
+
+   click('Belirsiz ödemeleri göster');
+   await settle();
+
+   assert(body().textContent.includes('9900000088'));
+
+   console.log('PASS: Unresolved payment queue');
+
+   assert(body().textContent.includes(
+     'Ödeme durumu belirsiz'
+   ));
+
+   console.log('PASS: Unknown payment status');
+
+   assert(calls.some(c=>
+     c.path.endsWith('/unresolved-authorizations')&&
+     c.query.get('public_id')==='9900000001'
+   ));
+
+   console.log('PASS: Unresolved public ID filter');
+
+   click('Sonraki 20 ödeme izni');
+   await settle();
+
+   assert(body().textContent.includes('9900000077'));
+
+   console.log('PASS: Unresolved pagination');
+
+
 
    click('Finansal incelemeyi aç');
    await settle();
@@ -328,7 +378,7 @@ const tick=async ms=>{
    console.log('PASS 12: Timer lifecycle cleanup');
 
    console.log(
-     '=== WELCOME ADMIN V9.7: 13/13 PASS ==='
+     '=== WELCOME ADMIN V10.25: 17/17 PASS ==='
    );
 
  }finally{

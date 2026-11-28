@@ -37,3 +37,55 @@
 .lwp-checkout-status:empty {
   display:none;
 }
+
+/* Welcome Premium V10.25 payment history */
+
+#lidyaWelcomeHistory[hidden] {
+  display:none!important;
+}
+
+#lidyaWelcomeHistory {
+  width:100%;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  text-align:left;
+  padding:14px;
+  margin:0 0 12px;
+  border:1px solid #ac854c;
+  border-radius:16px;
+  background:var(--ui-panel,#fff8e8);
+  color:var(--ui-ink,#3a2b1b);
+  font:inherit;
+}
+
+#lidyaWelcomeHistory svg {
+  width:30px;
+  height:30px;
+  flex:none;
+  fill:none;
+  stroke:#b9904e;
+  stroke-width:1.6;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+
+#lidyaWelcomeHistory span {
+  display:grid;
+  gap:4px;
+}
+
+#lidyaWelcomeHistory small {
+  color:var(--ui-muted,#7b6547);
+}
+
+.lwp-history-action {
+  width:100%;
+  min-height:44px;
+  border:1px solid #b9904e;
+  border-radius:12px;
+  background:linear-gradient(135deg,#f2d9a0,#bf914c);
+  color:#342412;
+  font:inherit;
+  font-weight:750;
+}
