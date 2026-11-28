@@ -280,8 +280,214 @@ function purchase(
 
    console.log('PASS 12: No persistent receipt storage');
 
+
+   function pendingPurchase(receipt, product='welcome_gold_v1'){
+
+     w.dispatchEvent(new w.CustomEvent(
+       'lidyachat:welcome-play-pending',
+       {
+         detail:{
+           productId:product,
+           purchaseToken:receipt
+         }
+       }
+     ));
+   }
+
+   const nonfinalResult=(status='google_pending')=>({
+     status,
+     product_id:'welcome_gold_v1',
+     google_live_verified:true,
+     credited:false,
+     already_credited:false,
+     wallet_changed:false,
+     consumption:'not_attempted',
+     automatic_reissue:false,
+     repurchase_blocked:true
+   });
+
+   const pendingToken='welcome-pending-token-001';
+
+   result=nonfinalResult();
+
+   const initialCalls=calls.length;
+   const initialBalance=balance;
+   const initialAppearance=appearance;
+
+   pendingPurchase(pendingToken);
+   await settle();
+
+   assert.equal(calls.length,initialCalls+1);
+
+   assert.deepEqual(
+     JSON.parse(calls.at(-1).options.body),
+     {
+       product_id:'welcome_gold_v1',
+       purchase_token:pendingToken
+     }
+   );
+
+   console.log('PASS 13: Pending token server verification');
+
+   assert.equal(balance,initialBalance);
+   assert.equal(appearance,initialAppearance);
+   assert(notices.at(-1).includes('bekliyor'));
+
+   console.log('PASS 14: Pending payment cannot grant rewards');
+
+   pendingPurchase(pendingToken);
+   await settle();
+
+   assert.equal(calls.length,initialCalls+2);
+
+   console.log('PASS 15: Pending token remains recoverable');
+
+   result=nonfinalResult('google_cancelled');
+
+   pendingPurchase(pendingToken);
+   await settle();
+
+   assert(notices.at(-1).includes('iptalini'));
+   assert.equal(balance,initialBalance);
+   assert.equal(appearance,initialAppearance);
+
+   console.log('PASS 16: Verified cancellation cannot credit');
+
+   const noticeCount=notices.length;
+
+   result={
+     ...nonfinalResult(),
+     google_live_verified:false
+   };
+
+   pendingPurchase(pendingToken);
+   await settle();
+
+   assert.equal(notices.length,noticeCount);
+
+   console.log('PASS 17: Unverified Google state rejected');
+
+   result={
+     ...nonfinalResult(),
+     product_id:'welcome_bronze_v1'
+   };
+
+   pendingPurchase(pendingToken);
+   await settle();
+
+   assert.equal(notices.length,noticeCount);
+
+   console.log('PASS 18: Foreign product response rejected');
+
+   for(const invalid of [
+     {credited:true},
+     {already_credited:true},
+     {wallet_changed:true},
+     {automatic_reissue:true},
+     {repurchase_blocked:false},
+     {consumption:'completed'}
+   ]){
+
+     result={
+       ...nonfinalResult(),
+       ...invalid
+     };
+
+     pendingPurchase(pendingToken);
+     await settle();
+
+     assert.equal(notices.length,noticeCount);
+     assert.equal(balance,initialBalance);
+     assert.equal(appearance,initialAppearance);
+   }
+
+   console.log('PASS 19: Unsafe nonfinal responses rejected');
+
+   const transitionToken='welcome-pending-transition-001';
+
+   hold=new Promise(resolve=>release=resolve);
+
+   const beforeConcurrent=calls.length;
+
+   pendingPurchase(transitionToken);
+   purchase(transitionToken);
+
+   assert.equal(calls.length,beforeConcurrent+1);
+
+   release(nonfinalResult());
+   hold=null;
+
+   await settle();
+
+   assert.equal(balance,initialBalance);
+
+   console.log('PASS 20: Concurrent pending and purchased events isolated');
+
+   result={
+     status:'delivered',
+     credited:true,
+     already_credited:false,
+     consumption:'completed'
+   };
+
+   purchase(transitionToken);
+   await settle();
+
+   assert.equal(balance,initialBalance+1);
+   assert.equal(appearance,initialAppearance+1);
+
+   const completedCalls=calls.length;
+
+   purchase(transitionToken);
+   pendingPurchase(transitionToken);
+
+   await settle();
+
+   assert.equal(calls.length,completedCalls);
+
+   console.log('PASS 21: Pending to purchased delivery and deduplication');
+
+   hold=new Promise(resolve=>release=resolve);
+
+   pendingPurchase('welcome-pending-old-account');
+
+   const beforeSwitch=notices.length;
+
+   account='d'.repeat(64);
+
+   w.dispatchEvent(new w.Event('erischat:auth'));
+
+   release(nonfinalResult());
+   hold=null;
+
+   await settle();
+
+   assert.equal(notices.length,beforeSwitch);
+   assert.equal(balance,initialBalance+1);
+
+   console.log('PASS 22: Stale pending response ignored');
+
+   account='';
+
+   w.dispatchEvent(new w.Event('erischat:auth'));
+
+   const beforeLogout=calls.length;
+
+   pendingPurchase('welcome-pending-logout');
+
+   await settle();
+
+   assert.equal(calls.length,beforeLogout);
+
+   console.log('PASS 23: Logout blocks pending token submission');
+
+   assert.equal(w.localStorage.length,0);
+   assert.equal(w.sessionStorage.length,0);
+
+   console.log('PASS 24: Pending tokens never persist in browser storage');
+
    console.log(
-     '=== WELCOME PAYMENT V10.13: 12/12 PASS ==='
+     '=== WELCOME PAYMENT V10.37: 24/24 PASS ==='
    );
 
  }finally{

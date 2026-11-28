@@ -88,6 +88,40 @@
 
       if(!valid())return;
 
+
+      // Nonfinal Google states never grant rewards,
+      // mark delivery completed or unlock purchases.
+
+      if(result.status==='google_pending'||
+         result.status==='google_cancelled'){
+
+        if(result.product_id!==product||
+           result.google_live_verified!==true||
+           result.credited!==false||
+           result.already_credited!==false||
+           result.wallet_changed!==false||
+           result.automatic_reissue!==false||
+           result.repurchase_blocked!==true||
+           result.consumption!=='not_attempted')
+          return;
+
+        if(result.status==='google_pending'){
+
+          notify(
+            'Google Play ödemeniz bekliyor. Tamamlanmadan paket teslim edilmeyecek.'
+          );
+
+        }else{
+
+          notify(
+            'Google Play ödeme iptalini doğruladı. Yeni ödeme yapmadan önce işlem durumunu kontrol edin.'
+          );
+
+        }
+
+        return;
+      }
+
       if(result.status==='review_required'){
 
         notify(
@@ -178,6 +212,12 @@
     'lidyachat:welcome-play-purchased',
     event=>deliver(event.detail)
   );
+
+  window.addEventListener(
+    'lidyachat:welcome-play-pending',
+    event=>deliver(event.detail)
+  );
+
 
   for(const event of [
     'erischat:auth',

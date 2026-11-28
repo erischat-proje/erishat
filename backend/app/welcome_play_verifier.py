@@ -84,3 +84,59 @@ def verify_welcome_receipt(
         "credited": False,
         "delivery_enabled": False,
     }
+
+
+def verify_nonfinal_payment(data, product_id, user_id):
+    """Verify Google payment state without granting rewards."""
+
+    if product_id not in PRODUCTS:
+        raise ValueError("Unknown welcome product")
+
+    if not isinstance(data, dict):
+        raise ValueError("Invalid Google response")
+
+    context = data.get("purchaseStateContext")
+
+    if not isinstance(context, dict):
+        raise ValueError("Missing purchase state")
+
+    state = context.get("purchaseState")
+
+    if state == "PURCHASED":
+        # Existing full receipt verification remains mandatory.
+        return None
+
+    if state not in ("PENDING", "CANCELLED"):
+        raise ValueError("Unknown purchase state")
+
+    if "testPurchaseContext" in data:
+        raise ValueError("Test payment rejected")
+
+    items = data.get("productLineItem")
+
+    if (
+        not isinstance(items, list)
+        or len(items) != 1
+        or not isinstance(items[0], dict)
+        or items[0].get("productId") != product_id
+    ):
+        raise ValueError("Product mismatch")
+
+    if data.get("obfuscatedExternalAccountId") != _account_hash(user_id):
+        raise ValueError("Account mismatch")
+
+    return {
+        "status": (
+            "google_pending"
+            if state == "PENDING"
+            else "google_cancelled"
+        ),
+        "product_id": product_id,
+        "google_live_verified": True,
+        "credited": False,
+        "already_credited": False,
+        "wallet_changed": False,
+        "consumption": "not_attempted",
+        "automatic_reissue": False,
+        "repurchase_blocked": True,
+    }

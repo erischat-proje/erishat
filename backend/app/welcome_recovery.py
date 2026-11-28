@@ -12,7 +12,10 @@ from .play_refund_models import PlayRefundCase
 from .welcome_purchase_models import (
     WelcomePurchase, WelcomePlayReceipt,
 )
-from .welcome_play_verifier import PRODUCTS
+from .welcome_play_verifier import (
+    PRODUCTS,
+    verify_nonfinal_payment,
+)
 from .welcome_receipt_service import capture_verified_receipt
 
 
@@ -124,6 +127,23 @@ def recover(db, user_id, product_id, purchase_token, now=None):
                 raise HTTPException(
                     503, "Google verification unavailable"
                 ) from None
+
+
+            # Only Google's server response is authoritative.
+            # Pending and cancelled payments cannot enter
+            # receipt capture or reward delivery.
+
+            nonfinal = verify_nonfinal_payment(
+                data,
+                product_id,
+                user_id,
+            )
+
+            if nonfinal is not None:
+
+                db.rollback()
+
+                return nonfinal
 
             link = capture_verified_receipt(
                 db, user_id, intent_id,

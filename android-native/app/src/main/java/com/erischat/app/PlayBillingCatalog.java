@@ -948,6 +948,31 @@ public final class PlayBillingCatalog {
 
                 welcomeNotice(product, "pending");
 
+                // Pending tokens are sent only for
+                // authenticated server-side verification.
+                // No native callback grants rewards.
+
+                try {
+
+                    String token = purchase.getPurchaseToken();
+
+                    if (token == null ||
+                        token.length() < 8 ||
+                        token.length() > 4096)
+                        return;
+
+                    JSONObject detail = new JSONObject();
+
+                    detail.put("productId", product);
+                    detail.put("purchaseToken", token);
+
+                    emit(
+                        "lidyachat:welcome-play-pending",
+                        detail
+                    );
+
+                } catch (Exception ignored) {}
+
             } else {
 
                 report(product, "pending", "Payment pending");

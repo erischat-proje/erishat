@@ -3887,3 +3887,408 @@ def test_da_authorization_stage_lifecycle(
 
     assert checkout_customer.lidya == 100
     assert checkout_customer.lidya_gem == 50
+
+
+def nonfinal_google_payload(user, state):
+    return {
+        "purchaseStateContext": {
+            "purchaseState": state,
+        },
+        "obfuscatedExternalAccountId":
+            _account_hash(user.id),
+        "productLineItem": [{
+            "productId": "welcome_gold_v1",
+        }],
+    }
+
+
+@pytest.fixture
+def committed_nonfinal_payment(
+    db, checkout_customer, reserved_attempt
+):
+    transition(
+        db, checkout_customer,
+        reserved_attempt, "commit"
+    )
+
+    return reserved_attempt
+
+
+def assert_nonfinal_integrity(db, user, permit):
+    from backend.app.system_data import LidyaLedger
+
+    db.expire_all()
+
+    assert user.lidya == 100
+    assert user.lidya_gem == 50
+
+    for model in (
+        PlayPurchaseRecord,
+        WelcomePlayReceipt,
+        CosmeticLease,
+    ):
+        assert not db.scalars(select(model)).all()
+
+    assert not db.scalars(
+        select(LidyaLedger).where(
+            LidyaLedger.operation == "google_play_credit"
+        )
+    ).all()
+
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        permit["permit_id"]
+    )
+
+    assert attempt.state == "committed"
+
+    item = gold_payment_state(db, user, DELIVERED)
+
+    assert item["repurchase_blocked"] is True
+    assert item["authorization_stage"] == "committed"
+
+
+@pytest.mark.parametrize("state,expected", [
+    ("PENDING", "google_pending"),
+    ("CANCELLED", "google_cancelled"),
+])
+def test_nonfinal_recovery_integrity(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    recovery_enabled, state, expected
+):
+    data = nonfinal_google_payload(
+        checkout_customer, state
+    )
+
+    monkeypatch.setattr(
+        service, "fetch_from_google",
+        lambda token: data,
+    )
+
+    for _ in range(3):
+
+        result = recover_call(
+            db, uid=checkout_customer.id
+        )
+
+        assert result["status"] == expected
+        assert result["google_live_verified"] is True
+        assert result["credited"] is False
+        assert result["already_credited"] is False
+        assert result["wallet_changed"] is False
+        assert result["automatic_reissue"] is False
+        assert result["repurchase_blocked"] is True
+        assert result["consumption"] == "not_attempted"
+
+    assert not recovery_enabled
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+@pytest.mark.parametrize("mode", [
+    "foreign_account",
+    "missing_account",
+    "wrong_product",
+    "test_payment",
+    "unknown_state",
+    "missing_context",
+    "multiple_products",
+    "invalid_line_item",
+])
+def test_nonfinal_invalid_google_response(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    recovery_enabled, mode
+):
+    data = nonfinal_google_payload(
+        checkout_customer, "PENDING"
+    )
+
+    if mode == "foreign_account":
+        data["obfuscatedExternalAccountId"] = \
+            _account_hash("foreign-user")
+
+    elif mode == "missing_account":
+        del data["obfuscatedExternalAccountId"]
+
+    elif mode == "wrong_product":
+        data["productLineItem"][0]["productId"] = \
+            "welcome_bronze_v1"
+
+    elif mode == "test_payment":
+        data["testPurchaseContext"] = {}
+
+    elif mode == "unknown_state":
+        data["purchaseStateContext"][
+            "purchaseState"
+        ] = "UNKNOWN"
+
+    elif mode == "missing_context":
+        del data["purchaseStateContext"]
+
+    elif mode == "multiple_products":
+        data["productLineItem"].append({
+            "productId": "welcome_gold_v1",
+        })
+
+    elif mode == "invalid_line_item":
+        data["productLineItem"] = [None]
+
+    monkeypatch.setattr(
+        service, "fetch_from_google",
+        lambda token: data,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        recover_call(db, uid=checkout_customer.id)
+
+    assert error.value.status_code == 422
+    assert not recovery_enabled
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+@pytest.mark.parametrize("state,expected", [
+    ("PENDING", "google_pending"),
+    ("CANCELLED", "google_cancelled"),
+])
+def test_nonfinal_http_security(
+    db, monkeypatch, admin_client,
+    checkout_customer,
+    committed_nonfinal_payment,
+    recovery_enabled, state, expected
+):
+    data = nonfinal_google_payload(
+        checkout_customer, state
+    )
+
+    monkeypatch.setattr(
+        service, "fetch_from_google",
+        lambda token: data,
+    )
+
+    path = "/v1/welcome-packages/checkout-complete"
+
+    payload = {
+        "product_id": "welcome_gold_v1",
+        "purchase_token": TOKEN,
+    }
+
+    assert admin_client.post(
+        path, json=payload
+    ).status_code == 401
+
+    response = admin_client.post(
+        path,
+        json=payload,
+        headers=auth_headers(db, checkout_customer),
+    )
+
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+
+    result = response.json()
+
+    assert result["status"] == expected
+    assert result["credited"] is False
+    assert result["repurchase_blocked"] is True
+    assert result["automatic_reissue"] is False
+
+    assert TOKEN not in response.text
+    assert _account_hash(checkout_customer.id) \
+        not in response.text
+
+    assert not recovery_enabled
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+@pytest.mark.parametrize("scenario", [
+    "normal",
+    "late_completion",
+    "consumption_retry",
+])
+def test_pending_to_purchased_lifecycle(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    recovery_enabled, scenario
+):
+    from backend.app.system_data import LidyaLedger
+
+    user = checkout_customer
+
+    intent = db.scalars(
+        select(WelcomePurchase).where(
+            WelcomePurchase.user_id == user.id,
+            WelcomePurchase.tier == "gold",
+        )
+    ).one()
+
+    # Synchronize simulated payment timeline.
+    # Production receipt checks remain unchanged.
+
+    intent.created_at = NOW
+    db.commit()
+
+    data = nonfinal_google_payload(
+        user, "PENDING"
+    )
+
+    monkeypatch.setattr(
+        service,
+        "fetch_from_google",
+        lambda token: data,
+    )
+
+    for _ in range(3):
+
+        pending = recover_call(
+            db, uid=user.id
+        )
+
+        assert pending["status"] == "google_pending"
+        assert pending["credited"] is False
+        assert pending["repurchase_blocked"] is True
+
+    assert_nonfinal_integrity(
+        db, user,
+        committed_nonfinal_payment
+    )
+
+    assert not recovery_enabled
+
+    completed_at = NOW + (
+        timedelta(days=8)
+        if scenario == "late_completion"
+        else timedelta(minutes=1)
+    )
+
+    data["purchaseStateContext"][
+        "purchaseState"
+    ] = "PURCHASED"
+
+    data["purchaseCompletionTime"] = \
+        completed_at.isoformat()
+
+    data["orderId"] = "WELCOME-PENDING-ORDER-001"
+
+    data["acknowledgementState"] = \
+        "ACKNOWLEDGEMENT_STATE_PENDING"
+
+    data["productLineItem"][0][
+        "productOfferDetails"
+    ] = {
+        "purchaseOptionId": "standart",
+        "quantity": 1,
+        "refundableQuantity": 1,
+        "consumptionState":
+            "CONSUMPTION_STATE_YET_TO_BE_CONSUMED",
+    }
+
+    if scenario == "consumption_retry":
+
+        def consume_failure(*args):
+            raise RuntimeError(
+                "Simulated Google consumption failure"
+            )
+
+        monkeypatch.setattr(
+            recovery,
+            "_consume_google",
+            consume_failure,
+        )
+
+    result = recover_call(
+        db, uid=user.id
+    )
+
+    if scenario == "late_completion":
+
+        assert result["status"] == "review_required"
+        assert result["credited"] is False
+        assert user.lidya == 100
+        assert user.lidya_gem == 50
+        assert not leases(db)
+        assert not recovery_enabled
+
+        link = db.scalars(
+            select(WelcomePlayReceipt)
+        ).one()
+
+        assert link.disposition == "review"
+
+        return
+
+    assert result["status"] == "delivered"
+    assert result["credited"] is True
+    assert user.lidya == 28100
+    assert user.lidya_gem == 50
+    assert len(leases(db)) == 5
+
+    if scenario == "consumption_retry":
+
+        assert result["consumption"] == "retry_required"
+
+        monkeypatch.setattr(
+            recovery,
+            "_consume_google",
+            lambda *args: recovery_enabled.append(args),
+        )
+
+    else:
+
+        assert result["consumption"] == "completed"
+
+        data["productLineItem"][0][
+            "productOfferDetails"
+        ]["consumptionState"] = \
+            "CONSUMPTION_STATE_CONSUMED"
+
+    repeated = recover_call(
+        db, uid=user.id
+    )
+
+    assert repeated["status"] == "delivered"
+    assert repeated["already_credited"] is True
+    assert repeated["credited"] is False
+    assert repeated["consumption"] == "completed"
+
+    assert user.lidya == 28100
+    assert user.lidya_gem == 50
+    assert len(leases(db)) == 5
+
+    assert len(db.scalars(
+        select(PlayPurchaseRecord)
+    ).all()) == 1
+
+    assert len(db.scalars(
+        select(WelcomePlayReceipt)
+    ).all()) == 1
+
+    credits = db.scalars(
+        select(LidyaLedger).where(
+            LidyaLedger.operation == "google_play_credit"
+        )
+    ).all()
+
+    assert len(credits) == 1
+    assert credits[0].delta == 28000
+
+    assert len(recovery_enabled) == 1
+
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        committed_nonfinal_payment["permit_id"],
+    )
+
+    assert attempt.state == "committed"
