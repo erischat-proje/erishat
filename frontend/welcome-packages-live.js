@@ -306,6 +306,27 @@
   );
 
 
+  // V11: catalogue preview is separate from the authenticated purchase overlay.
+  let previewOverlay=null, previewFocus=null;
+  function closePreview(restore=true){
+    if(!previewOverlay)return;
+    previewOverlay.remove();previewOverlay=null;
+    if(restore&&previewFocus?.isConnected&&!previewFocus.hidden)previewFocus.focus();
+    previewFocus=null;
+  }
+  function openPreview(){
+    if(!account||account!==token()||previewOverlay||overlay)return;
+    previewFocus=document.activeElement;
+    const panel=node('div',undefined,'lwp-overlay lwp-preview-overlay');
+    panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','lwp-preview-title');
+    const head=node('header',undefined,'lwp-head');const title=node('h2','Hoş Geldin Paketleri');title.id='lwp-preview-title';
+    const x=node('button','×','lwp-close');x.type='button';x.setAttribute('aria-label','Kapat');x.onclick=()=>closePreview();head.append(title,x);
+    const body=node('div',undefined,'lwp-body');body.append(node('p','Paketleri inceleyebilirsin. Satın alma uygunluğun doğrulanmadıysa bu ekrandan ödeme başlatılamaz. Uygunluk değişirse ekranı yeniden aç.','lwp-note'));
+    if(window.LidyaWelcomeCatalogPreview)window.LidyaWelcomeCatalogPreview.render(body);
+    else body.append(node('p','Katalog yüklenemedi. Sayfayı yenileyin.','lwp-note'));
+    panel.append(head,body);panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closePreview()}});
+    previewOverlay=panel;document.body.append(panel);x.focus();
+  }
   const now=()=>performance.now();
   const remaining=()=>Math.max(0,Math.floor((deadline-now())/1000));
   const eligible=()=>!!(account&&token()===account&&state&&remaining()>0);
@@ -316,10 +337,10 @@
     if(restore&&priorFocus?.isConnected&&!priorFocus.hidden)priorFocus.focus();
     priorFocus=null;
   }
-  function clear(){state=null;deadline=0;trigger.hidden=true;close(false)}
+  function clear(){state=null;deadline=0;trigger.hidden=!account;trigger.querySelector('small').textContent='Paketleri incele · Önizleme';close(false)}
   function syncAccount(){const next=token();if(next!==account){
       try{bridge()?.cancelWelcomeLaunch?.()}catch(_){}
-      account=next;revision++;pending=false;lastRequest=-Infinity;clear()}return !!account}
+      closePreview(false);account=next;revision++;pending=false;lastRequest=-Infinity;clear()}return !!account}
   function valid(data){
     if(data?.eligible_for_offer!==true||!['male','female'].includes(data.collection)||!Number.isInteger(data.remaining_seconds)||data.remaining_seconds<=0||data.remaining_seconds>604800||!Array.isArray(data.packages)||data.packages.length!==3)return false;
     const tiers=['bronze','silver','gold'];
@@ -342,7 +363,8 @@
   }
   const labels={frame:'Çerçeve',bubble:'Sohbet balonu',profile:'Profil kartı',entrance:'Oda girişi',title:'Ünvan'};
   function open(){
-    if(!syncAccount()||!eligible()||overlay)return;
+    if(!syncAccount()||overlay||previewOverlay)return;
+    if(!eligible()){openPreview();return;}
     priorFocus=document.activeElement;overlay=node('div',undefined,'lwp-overlay');
     overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','lwp-title');
     const head=node('header',undefined,'lwp-head'), headText=node('div');headText.append(node('small','LİDYACHAT • PREMIUM'));const title=node('h2','Hoş Geldin Paketleri');title.id='lwp-title';headText.append(title);
@@ -356,7 +378,7 @@
     checkoutInfo.setAttribute('role','status');
     checkoutInfo.setAttribute('aria-live','polite');
     body.append(checkoutInfo);
-    body.append(node('p','Önizleme fiyatlarıdır. Google Play satış fiyatı ve ödeme doğrulaması henüz etkin değildir.','lwp-note'));
+    body.append(node('p','Gösterilen fiyat katalog fiyatıdır. Satın almadan önce Google Play ödeme ekranındaki fiyatı kontrol edin.','lwp-note'));
     overlay.append(head,body);overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}});document.body.append(overlay);x.focus();
     loadCheckout();
     refresh(true);
@@ -373,5 +395,5 @@
     window.addEventListener(event,tick);
   }
   setInterval(tick,1000);tick();
-  window.LidyaWelcomePackages={refresh:()=>refresh(true),close};
+  window.LidyaWelcomePackages={refresh:()=>refresh(true),close:()=>{close();closePreview()}};
 })();

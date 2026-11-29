@@ -48,18 +48,6 @@ html body .eris-admin-overlay .aw-button:disabled{color:var(--ea-muted)!importan
   box-sizing:border-box;
 }
 
-html body .eris-admin-overlay #eaBody .welcome-admin-menu {
-  width:100%!important;
-  min-height:76px!important;
-  padding:16px!important;
-  border:1px solid #b99552!important;
-  border-radius:16px!important;
-  background:linear-gradient(145deg,#fff7e5,#e7ce97)!important;
-  color:#523510!important;
-  font-weight:800!important;
-  white-space:normal!important;
-}
-
 .welcome-admin-hero {
   padding:24px 18px;
   border-radius:20px;
@@ -187,8 +175,7 @@ html body .eris-admin-overlay #eaBody .welcome-admin-menu {
   border-top:3px solid #c6a04b;
 }
 
-html[data-eris-theme="dark"] .welcome-admin-hero,
-html[data-eris-theme="dark"] body .eris-admin-overlay #eaBody .welcome-admin-menu {
+html[data-eris-theme="dark"] .welcome-admin-hero {
   background:linear-gradient(145deg,#382418,#68482b)!important;
   color:#fff1d4!important;
   border-color:#a77b43!important;
@@ -209,3 +196,11 @@ html[data-eris-theme="dark"] body .eris-admin-overlay #eaBody .welcome-admin-men
     font-size:23px;
   }
 }
+
+/* V11: use the shared management action palette, not standalone menu art. */
+html body .eris-admin-overlay #eaBody .welcome-admin .aw-button.aw-primary,
+html body .eris-admin-overlay #eaBody .welcome-admin .lwp-preview-tab[aria-pressed=true] {
+  background:var(--ea-gold)!important;color:var(--ea-page)!important;border-color:var(--ea-line)!important;
+}
+.eris-admin-overlay .lwp-admin-preview-details {min-width:0;width:100%;}
+.eris-admin-overlay .lwp-admin-preview-details>summary {cursor:pointer;padding:12px 0;font-weight:750;color:var(--ea-ink);overflow-wrap:anywhere;}
