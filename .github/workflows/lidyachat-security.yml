@@ -75,6 +75,7 @@ jobs:
             /frontend/admin-workspace.js
             /tests/welcome-admin.dom.cjs
             /frontend/welcome-packages-live.js
+            /frontend/welcome-catalog-preview-v11.js
             /frontend/welcome-packages.css
             /frontend/welcome-premium-v3/
             /frontend/social-feed-live.js
