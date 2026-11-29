@@ -224,7 +224,7 @@ def register_family_auth(current_user_dependency):
                 "nickname": contributor.nickname if contributor else "Eski üye",
                 "avatar": contributor.avatar if contributor else None,
                 "avatar_asset": contributor.avatar_asset if contributor else None,
-                "frame_asset": contributor.frame_asset if contributor else None,
+                "frame_asset": _welcome_key(db, contributor, "frame") if contributor else None,
                 "vip_level": int(vip.level if vip else 0),
                 "total": int(total),
             })
@@ -432,7 +432,7 @@ def register_family_auth(current_user_dependency):
             if not member: continue
             vip=db.get(VipStatus,member.id)
             result.append({"nobility":royal.get(member.id),"user_id":member.id,"public_id":member.public_id,"nickname":member.nickname,"avatar":member.avatar,
-                           "avatar_asset":member.avatar_asset,"frame_asset":member.frame_asset,"vip_level":int(vip.level if vip else 0),
+                           "avatar_asset":member.avatar_asset,"frame_asset":_welcome_key(db, member, "frame"),"vip_level":int(vip.level if vip else 0),
                            "role":r.role,"joined_at":r.created_at})
         return result
 
@@ -636,3 +636,8 @@ def register_family_auth(current_user_dependency):
             locked=_folder(db,row.user_id,family.chat_conversation_id)
             db.add(Notification(user_id=row.user_id, kind="dm_message", title=family.name + " aile sohbeti", body="Kilitli sohbette yeni mesaj" if locked and locked.locked else payload.text.strip()[:180]))
         db.commit(); db.refresh(message); return message
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

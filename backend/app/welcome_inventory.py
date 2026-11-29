@@ -66,6 +66,9 @@ def inventory(db, user, now=None):
 
     paid_tiers = {purchase.tier for purchase, _ in purchases}
 
+    # Imported here to avoid an import cycle with the selection service.
+    from .welcome_appearance import pilot_allowed, selected_key
+    activation = pilot_allowed(user)
     result = []
 
     for lease in leases:
@@ -84,6 +87,17 @@ def inventory(db, user, now=None):
         if expires.tzinfo is None:
             expires = expires.replace(tzinfo=timezone.utc)
 
+        can_activate = activation
+        if can_activate and item["type"] == "frame":
+            from fastapi import HTTPException
+            from .dealer_routes import require_role_cosmetics_unlocked
+            try:
+                require_role_cosmetics_unlocked(db, user.id)
+            except HTTPException as exc:
+                if exc.status_code != 403:
+                    raise
+                can_activate = False
+
         result.append({
             "type": item["type"],
             "asset_key": item["asset_key"],
@@ -95,10 +109,10 @@ def inventory(db, user, now=None):
             "level": 0,
             "expires_at": expires.isoformat(),
             "expired": False,
-            "equipped": False,
-            "locked": True,
+            "equipped": bool(can_activate and selected_key(db, user, item["type"]) == item["asset_key"]),
+            "locked": not can_activate,
             "compatible": True,
-            "activation_enabled": False,
+            "activation_enabled": can_activate,
         })
 
     return result

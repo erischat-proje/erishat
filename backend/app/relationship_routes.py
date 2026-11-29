@@ -76,7 +76,7 @@ class Marriage(TextRequest):
 
 def portrait(user):
     return {'id':user.id, 'nickname':user.nickname, 'avatar':user.avatar,
-            'avatar_asset':user.avatar_asset, 'frame_asset':user.frame_asset}
+            'avatar_asset':user.avatar_asset, 'frame_asset':_portrait_frame(user)}
 
 
 def blocked(db, a, b):
@@ -672,3 +672,14 @@ async def send_couple_gift(house_id: str,payload: CoupleGiftSend,db: Session=Dep
     db.commit()
     if not replay:await broadcast_gift(db,row,user)
     return {'id':row.id,'gross':row.gross,'percent':row.percent,'each_amount':row.each_amount,'already_processed':replay}
+
+
+def _portrait_frame(user):
+    from sqlalchemy.orm import object_session
+    from .welcome_inventory import is_welcome_key
+    from .welcome_appearance import public_key
+    key = user.frame_asset
+    if not is_welcome_key(key):
+        return key
+    db = object_session(user)
+    return public_key(db, user, 'frame') if db is not None else None

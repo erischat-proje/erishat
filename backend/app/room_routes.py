@@ -333,7 +333,7 @@ def room_view(db: Session, room: Room, user: User | None = None) -> dict:
                 db, seat_user.id if seat_user else None,
                 nobility_at,
             ),
-            "seat_number": s.seat_number, "user_id": s.user_id, "user_name": (getattr(seat_user, "nickname", None) or getattr(seat_user, "username", None) or str(s.user_id)) if seat_user else None, "avatar": getattr(seat_user, "avatar", None) if seat_user else None, "avatar_asset": getattr(seat_user, "avatar_asset", None) if seat_user else None, "frame_asset": getattr(seat_user, "frame_asset", None) if seat_user else None, "locked": bool(s.locked), **({"muted": bool(s.muted)} if can_manage else {})})
+            "seat_number": s.seat_number, "user_id": s.user_id, "user_name": (getattr(seat_user, "nickname", None) or getattr(seat_user, "username", None) or str(s.user_id)) if seat_user else None, "avatar": getattr(seat_user, "avatar", None) if seat_user else None, "avatar_asset": getattr(seat_user, "avatar_asset", None) if seat_user else None, "frame_asset": _welcome_key(db, seat_user, "frame"), "locked": bool(s.locked), **({"muted": bool(s.muted)} if can_manage else {})})
     wallpaper = db.get(RoomWallpaper, room.id)
     wallpaper_expiry = wallpaper.paid_until if wallpaper and wallpaper.paid_until.tzinfo else (wallpaper.paid_until.replace(tzinfo=timezone.utc) if wallpaper else None)
     if wallpaper:
@@ -354,7 +354,7 @@ def room_view(db: Session, room: Room, user: User | None = None) -> dict:
         "owner_nobility": public_appearance(
             db, room.owner_id, nobility_at,
         ),
-        "vip_benefits": room_style(db,room), "couple_id":couple_house.id if couple_house and couple_house.active else None, "id": room.id, "public_id": room.public_id, "name": room.name, "owner_id": room.owner_id, "owner_name": (getattr(db.get(User, room.owner_id), "nickname", None) or getattr(db.get(User, room.owner_id), "username", None) or str(room.owner_id)), "owner_avatar_asset": getattr(db.get(User, room.owner_id), "avatar_asset", None), "owner_frame_asset": getattr(db.get(User, room.owner_id), "frame_asset", None), "owner_avatar": getattr(db.get(User, room.owner_id), "avatar", None), "level": room.level,
+        "vip_benefits": room_style(db,room), "couple_id":couple_house.id if couple_house and couple_house.active else None, "id": room.id, "public_id": room.public_id, "name": room.name, "owner_id": room.owner_id, "owner_name": (getattr(db.get(User, room.owner_id), "nickname", None) or getattr(db.get(User, room.owner_id), "username", None) or str(room.owner_id)), "owner_avatar_asset": getattr(db.get(User, room.owner_id), "avatar_asset", None), "owner_frame_asset": _welcome_key(db, db.get(User, room.owner_id), "frame"), "owner_avatar": getattr(db.get(User, room.owner_id), "avatar", None), "level": room.level,
         "seat_count": int(room.seat_count or LEVELS[room.level]["seats"]), "seat_permission":seat_workflow.enabled(db,room.id),
         "theme": room.theme, "is_active": room.is_active, "is_following": is_following, "capacity": LEVELS[room.level]["capacity"], "chat_enabled": room.chat_enabled, "locked": room_is_locked(room), "password_set": db.get(RoomPassword, room.id) is not None, "member_count": members, "spent_lidya": int(spend), "wallpaper_asset": wallpaper.asset_key if wallpaper_active and wallpaper_applied else None, "wallpaper_asset_path": wallpaper_item["asset"] if wallpaper_active and wallpaper_applied and wallpaper_item else default_wallpaper(db.get(User, room.owner_id)), "wallpaper_owned_asset": wallpaper.asset_key if wallpaper_active else None, "wallpaper_owned_asset_path": wallpaper_item["asset"] if wallpaper_active and wallpaper_item else None, "wallpaper_applied": bool(wallpaper_active and wallpaper_applied), "wallpaper_expires_at": wallpaper.paid_until if wallpaper_active and not vip_unlocked else None, "moderators": moderators if can_manage else [], "seats": public_seats, "current_user_id": current_id or None, "current_user_seat": current_seat, "is_owner": is_owner, "is_moderator": is_moderator, "can_manage": can_manage, "management": {"rename": can_manage and is_owner, "lock_room": can_manage, "password": can_manage, "moderators": is_owner, "seat_controls": can_manage, "chat_settings": can_manage}}
 
@@ -1683,3 +1683,8 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         seated = set(db.scalars(select(RoomSeat.user_id).where(RoomSeat.room_id == room.id, RoomSeat.muted.is_(False), RoomSeat.user_id.is_not(None))))
         return [{"id":m.id,"user_id":m.user_id,"slot":m.slot,"title":m.title,"audio_url":f"/rooms/{room.id}/music/{m.id}/audio" if has_audio else None,"needs_reupload":not bool(has_audio),"paid_until":m.paid_until,"is_playing":m.is_playing and bool(has_audio) and m.user_id in seated,"position_seconds":m.position_seconds,"started_at":m.started_at} for m, has_audio in rows]
 
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

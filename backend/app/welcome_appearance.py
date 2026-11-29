@@ -9,6 +9,10 @@ from .models import User
 from .platform_models import VipStatus
 from .welcome_inventory import inventory, is_welcome_key
 from .welcome_cosmetics import find_reward
+from .db import get_db
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
 from . import staff_identity
 
 
@@ -27,6 +31,22 @@ def enabled():
     ).strip().lower() == "true"
 
 
+def pilot_allowed(user):
+    # Internal account IDs only. Empty allowlist is fail closed.
+    allowed = {v.strip() for v in os.getenv(
+        "LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", ""
+    ).split(",") if v.strip()}
+    return bool(enabled() and user.is_active and str(user.id) in allowed
+                and not staff_identity.role_for(user))
+
+
+def selected_key(db, user, kind):
+    if kind == "entrance":
+        status = db.get(VipStatus, user.id)
+        return status.entry_effect if status else None
+    return getattr(user, COLUMNS[kind], None)
+
+
 def locked_user(db, user_id):
     user = db.scalar(
         select(User)
@@ -42,12 +62,13 @@ def locked_user(db, user_id):
 
 
 def active_keys(db, user, now=None):
-    if not enabled():
+    if not pilot_allowed(user):
         return set()
 
     return {
         (item["type"], item["asset_key"])
         for item in inventory(db, user, now)
+        if item["activation_enabled"]
     }
 
 
@@ -160,3 +181,72 @@ def cleanup_if_selected(db, user, now=None):
     db.flush()
 
     return clear_invalid(db, user.id, now)
+
+
+class WelcomePreference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cosmetic_type: Literal["frame", "bubble", "profile", "entrance", "title"]
+    asset_key: str = Field(min_length=1, max_length=128)
+    enabled: bool = Field(strict=True)
+
+
+def set_preference(db, user_id, kind, key, activate, now=None):
+    if not enabled():
+        raise HTTPException(503, "Appearance disabled")
+    if not find_reward(key, kind):
+        raise HTTPException(404, "Reward not found")
+    user = locked_user(db, user_id)
+    if not pilot_allowed(user):
+        raise HTTPException(403, "Appearance pilot unavailable")
+    if kind == "frame":
+        from .dealer_routes import require_role_cosmetics_unlocked
+        require_role_cosmetics_unlocked(db, user.id)
+    if activate:
+        select_reward(db, user.id, kind, key, now)
+    elif selected_key(db, user, kind) == key:
+        # Never clear a replacement (shop, VIP, asalet or another reward).
+        if kind == "entrance":
+            db.get(VipStatus, user.id).entry_effect = None
+        else:
+            setattr(user, COLUMNS[kind], None)
+        db.flush()
+    return {"ok": True, "cosmetic_type": kind, "asset_key": key,
+            "equipped": selected_key(db, user, kind) == key}
+
+
+def register_auth(current_user):
+    router = APIRouter(prefix="/v1/welcome-packages", tags=["welcome-appearance"])
+
+    @router.post("/appearance/preference")
+    def preference(payload: WelcomePreference, user=Depends(current_user),
+                   db=Depends(get_db)):
+        try:
+            result = set_preference(db, user.id, payload.cosmetic_type,
+                                    payload.asset_key, payload.enabled)
+            db.commit()
+            return result
+        except Exception:
+            db.rollback()
+            raise
+
+    return router
+
+
+def public_key(db, user, kind, now=None):
+    """Project a selected appearance without writes or trusting a raw key."""
+    if user is None:
+        return None
+    key = selected_key(db, user, kind)
+    if not is_welcome_key(key):
+        return key
+    if not find_reward(key, kind) or not pilot_allowed(user):
+        return None
+    return key if (kind, key) in active_keys(db, user, now) else None
+
+
+def public_value(db, user_id, kind, key, now=None):
+    """Validate a key from a bounded row projection; ordinary assets unchanged."""
+    if not is_welcome_key(key):
+        return key
+    current = public_key(db, db.get(User, user_id), kind, now)
+    return key if current == key else None

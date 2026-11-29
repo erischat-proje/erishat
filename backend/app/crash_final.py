@@ -78,7 +78,12 @@ def leaderboard(db,user,period='hour'):
         .where(User.is_active.is_(True), ~select(STAFF.c.user_id).where(STAFF.c.user_id == User.id, STAFF.c.role.in_(ROLES)).correlate(User).exists()).order_by(scores.c.winnings.desc(),User.public_id.asc()).limit(50)).all()
     mine=db.scalar(select(scores.c.winnings).where(scores.c.user_id==user.id)) or 0
     items=[dict(rank=i+1,user_id=u.id,public_id=u.public_id,nickname=u.nickname,avatar=u.avatar,
-        avatar_asset=u.avatar_asset,frame_asset=u.frame_asset,winnings=int(amount)) for i,(u,amount) in enumerate(rows)]
+        avatar_asset=u.avatar_asset,frame_asset=_welcome_key(db, u, "frame"),winnings=int(amount)) for i,(u,amount) in enumerate(rows)]
     return dict(game='crash',period=period,timezone='Europe/Istanbul',starts_at=start,ends_at=end,
         metric='paid_winnings',items=items,my_winnings=int(mine),limit=50)
 
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

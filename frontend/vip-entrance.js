@@ -76,9 +76,16 @@
     const holder={el,resolve,timer:null,loadTimer:null,raf:null,started:false};active=holder;
     function start(){if(active!==holder||holder.started)return;holder.started=true;clearTimeout(holder.loadTimer);document.body.append(el);if(!reduced())paint(canvas,theme,theme.duration,holder);holder.timer=setTimeout(finish,reduced()?2200:theme.duration)}
     artwork.onload=()=>{if(active!==holder)return;banner.classList.add('has-art');start()};
-    artwork.onerror=()=>{if(active!==holder)return;artwork.hidden=true;start()};
-    holder.loadTimer=setTimeout(start,1200);artwork.src=d.vip_benefits?.level_entry_frame?window.ErisVIPPrivileges.assetUrl(d.vip_benefits.level_entry_frame.asset):theme.entryFrame;
+    artwork.onerror=()=>{if(active!==holder)return;if(theme.still&&artwork.src!==theme.still){artwork.src=theme.still;return}artwork.hidden=true;start()};
+    holder.loadTimer=setTimeout(start,1200);artwork.src=theme.still?theme.entryFrame:d.vip_benefits?.level_entry_frame?window.ErisVIPPrivileges.assetUrl(d.vip_benefits.level_entry_frame.asset):theme.entryFrame;
   });}
+  function welcomeTheme(d){
+    const key=String(d?.welcome_entry||'');
+    if(!/^welcome_(male|female)_(silver|gold)_entrance_v1$/.test(key))return null;
+    const gold=key.includes('_gold_');
+    const still=asset(key);
+    return {level:0,name:gold?'Altın Hoş Geldin':'Gümüş Hoş Geldin',motion:gold?'imperial':'prism',color:gold?'#f6d57a':'#c9d4e7',metal:gold?'#c99335':'#a7b7ca',duration:2400,entryFrame:reduced()?still:new URL('welcome-premium-v3/'+key+'.webp',document.baseURI).href,still};
+  }
   function nobilityRank(d){
     const n=d?.nobility;
     return !d?.preview &&
@@ -92,7 +99,7 @@
   async function next(){
     if(pumping||active||!queue.length)return;const ticket=epoch,d=queue.shift();
     if(document.hidden||(!d.preview&&window.ErisRoomBlocks?.has?.(d.user_id))){next();return}
-    pumping=true;if(d.shop_entry)await shopReady;if(ticket!==epoch)return;const custom=shopThemes[d.shop_entry];const theme=custom?{...custom,entryFrame:asset(custom.entryFrame)}:d.normal_entry?window.ErisVIPDesigns?.normal:window.ErisVIPDesigns?.get(d.vip_entry_level,d.vip_entry_style);
+    pumping=true;if(d.shop_entry)await shopReady;if(ticket!==epoch)return;const custom=shopThemes[d.shop_entry];const theme=welcomeTheme(d)||(custom?{...custom,entryFrame:asset(custom.entryFrame)}:d.normal_entry?window.ErisVIPDesigns?.normal:window.ErisVIPDesigns?.get(d.vip_entry_level,d.vip_entry_style));
     if(theme)await play(d,theme);
     if(ticket!==epoch)return;
     if(!d.preview&&d.entrance_asset)await window.ErisRelationshipEntrance?.show?.(d);
@@ -111,7 +118,7 @@
   }
   function show(d){
     if(!d||document.hidden||window.ErisRoomBlocks?.has?.(d.user_id))return;
-    if(!d.shop_entry&&!d.normal_entry&&!window.ErisVIPDesigns?.get(d.vip_entry_level)&&!d.entrance_asset&&!nobilityRank(d))return;
+    if(!welcomeTheme(d)&&!d.shop_entry&&!d.normal_entry&&!window.ErisVIPDesigns?.get(d.vip_entry_level)&&!d.entrance_asset&&!nobilityRank(d))return;
     if(d.event_id){if(seen.has(d.event_id))return;seen.add(d.event_id);if(seen.size>120)seen.delete(seen.values().next().value)}
     if(queue.length<8){queue.push({...d});next()}
   }

@@ -526,6 +526,8 @@ app.include_router(purchase_routes.router)
 from . import welcome_packages
 from . import welcome_purchase_models
 app.include_router(welcome_packages.register_auth(current_user))
+from . import welcome_appearance
+app.include_router(welcome_appearance.register_auth(current_user))
 from . import welcome_checkout
 app.include_router(welcome_checkout.register_auth(current_user))
 from . import welcome_rtdn_routes
@@ -1228,7 +1230,7 @@ def get_conversation(conversation_id: str, x_eris_dm_vault: str | None = Header(
             "nickname": member_user.nickname if member_user else None,
             "avatar": member_user.avatar if member_user else None,
             "avatar_asset": member_user.avatar_asset if member_user else None,
-            "frame_asset": member_user.frame_asset if member_user else None,
+            "frame_asset": _welcome_key(db, member_user, "frame"),
             "nobility": royal.get(member.user_id)})
     return {"id": conversation.id, "type": "family" if family_name else conversation.type,
         "created_at": conversation.created_at, "members": member_details, "avatar_url": avatar_url,
@@ -1405,7 +1407,7 @@ def _message_out(db: Session, message: Message, viewer_id: str, context=None) ->
         "sender_nobility":None if is_system else context.get("royal",{}).get(message.sender_id),
         "sender_nickname":"LidyaChat" if is_system else (sender.nickname if sender else "Silinmiş kullanıcı"),
         "sender_avatar":None if is_system else (sender.avatar if sender else None), "sender_avatar_asset":"/assets/lidyachat-system-avatar.png?v=welcome-v3" if is_system else (sender.avatar_asset if sender else None),
-        "sender_frame_asset":None if is_system else (sender.frame_asset if sender else None), "bubble_asset":None if is_system else context.get("bubbles",{}).get(message.sender_id),
+        "sender_frame_asset":None if is_system else (_welcome_key(db, sender, "frame")), "bubble_asset":None if is_system else context.get("bubbles",{}).get(message.sender_id),
         **context.get("details",{}).get(message.id,{}),
         **context.get("actions",{}).get(message.id,{}),
         "text": message.text, "created_at": message.created_at,
@@ -2144,7 +2146,7 @@ def list_stories(limit: int = Query(default=100, ge=1, le=200), db: Session = De
         result.append({"id": story.id, "user_id": author.id, "nickname": author.nickname,
             "avatar": author.avatar,
             "avatar_asset": author.avatar_asset,
-            "frame_asset": author.frame_asset,
+            "frame_asset": _welcome_key(db, author, "frame"),
             "nobility": royal.get(author.id),
             "caption": story.caption,
             "created_at": story.created_at, "expires_at": story.expires_at, "viewed": viewed,
@@ -2536,8 +2538,8 @@ async def _send_dm_event(db: Session, user_id: str, event: dict) -> None:
             event={**event,
                 'sender_nobility':royal.get(event['sender_id']),'sender_avatar':sender.avatar if sender else None,
                 'sender_avatar_asset':sender.avatar_asset if sender else None,
-                'sender_frame_asset':sender.frame_asset if sender else None,
-                'bubble_asset':(sender.bubble_asset if sender else None) or relationship_routes.rewards.selected(db,event['sender_id'],'bubble')}
+                'sender_frame_asset':_welcome_key(db, sender, "frame"),
+                'bubble_asset':_welcome_key(db, sender, "bubble") or relationship_routes.rewards.selected(db,event['sender_id'],'bubble')}
         await manager.send_user(user_id, event)
 
 
@@ -2565,7 +2567,7 @@ def _room_history_page(db,internal_room_id,room_id,before=None,limit=200):
     if before is not None:query=query.filter(RoomChatMessage.id<before)
     history=query.order_by(RoomChatMessage.id.desc()).limit(limit).all()
     history.reverse()
-    history_users = {row.id: row for row in db.query(User.id, User.nickname, User.avatar, User.avatar_asset, User.frame_asset, User.bubble_asset).filter(User.id.in_({m.user_id for m in history})).all()} if history else {}
+    history_users = {row.id: row for row in db.query(User).filter(User.id.in_({m.user_id for m in history})).all()} if history else {}
     history_ids = {m.user_id for m in history}
     fan_totals = gift_totals(db, history_ids)
     system_ids=set(db.scalars(select(seat_workflow.RoomSystemEntry.message_id).where(seat_workflow.RoomSystemEntry.message_id.in_([m.id for m in history]))))
@@ -2578,7 +2580,7 @@ def _room_history_page(db,internal_room_id,room_id,before=None,limit=200):
         .join(UserCosmetic,(UserCosmetic.user_id==CoupleRewardSelection.user_id)&(UserCosmetic.cosmetic_type=='bubble')&(UserCosmetic.asset_key==CoupleRewardSelection.asset_key))
         .where(CoupleRewardSelection.user_id.in_(history_ids),CoupleRewardSelection.kind=='bubble',Couple.active.is_(True))).all()) if history_ids else {}
 
-    history_payload = [{"type":"room_chat","bubble_asset":(history_users[m.user_id].bubble_asset if m.user_id in history_users else None) or reward_bubbles.get(m.user_id),"system":m.id in system_ids,"id":m.id,"room_id":room_id,"user_id":m.user_id,"nickname":history_users[m.user_id].nickname if m.user_id in history_users else "Kullanıcı","avatar":history_users[m.user_id].avatar if m.user_id in history_users else None,"avatar_asset":history_users[m.user_id].avatar_asset if m.user_id in history_users else None,"frame_asset":history_users[m.user_id].frame_asset if m.user_id in history_users else None,"fan_level":level_for_total(fan_totals.get(m.user_id, 0)),"text":m.text,"created_at":m.created_at.isoformat() if m.created_at else None} for m in history]
+    history_payload = [{"type":"room_chat","bubble_asset":(_welcome_key(db, history_users.get(m.user_id), "bubble")) or reward_bubbles.get(m.user_id),"system":m.id in system_ids,"id":m.id,"room_id":room_id,"user_id":m.user_id,"nickname":history_users[m.user_id].nickname if m.user_id in history_users else "Kullanıcı","avatar":history_users[m.user_id].avatar if m.user_id in history_users else None,"avatar_asset":history_users[m.user_id].avatar_asset if m.user_id in history_users else None,"frame_asset":_welcome_key(db, history_users.get(m.user_id), "frame"),"fan_level":level_for_total(fan_totals.get(m.user_id, 0)),"text":m.text,"created_at":m.created_at.isoformat() if m.created_at else None} for m in history]
     return history_payload
 
 def _load_room_socket(token, room_id):
@@ -2601,12 +2603,18 @@ def _load_room_socket(token, room_id):
         if entry_mode != 'relationship':
             entrance_asset = None
         entrance_house=relationship_routes.my_couple(db,user.id)
-        entrance_payload={'type':'room_entrance','user_id':user.id,'nickname':user.nickname,'avatar':user.avatar,'avatar_asset':user.avatar_asset,'frame_asset':user.frame_asset,'entrance_asset':entrance_asset,'ring_asset':relationship_routes.ring_asset(entrance_house.ring) if entrance_house and entrance_house.ring else None}
+        entrance_payload={'type':'room_entrance','user_id':user.id,'nickname':user.nickname,'avatar':user.avatar,'avatar_asset':user.avatar_asset,'frame_asset':_welcome_key(db, user, 'frame'),'entrance_asset':entrance_asset,'ring_asset':relationship_routes.ring_asset(entrance_house.ring) if entrance_house and entrance_house.ring else None}
         from .nobility_appearance import public_appearance
         entrance_payload['nobility'] = public_appearance(
             db, user.id
         )
-        entrance_payload['vip_entry_level'] = visible_entry_level(db, user.id)
+        welcome_entry = _welcome_key(db, user, 'entrance')
+        if isinstance(welcome_entry, str) and welcome_entry.startswith('welcome_'):
+            entrance_asset = None
+            entrance_payload['entrance_asset'] = None
+            entrance_payload['welcome_entry'] = welcome_entry
+            entry_mode = 'welcome'
+        entrance_payload['vip_entry_level'] = 0 if entry_mode == 'welcome' else visible_entry_level(db, user.id)
         entrance_payload['vip_entry_style'] = entry_style(user)
         entrance_payload['vip_benefits'] = vip_privileges.entry_style(db,user.id)
         if entrance_house and entrance_house.active:
@@ -2707,7 +2715,7 @@ def _room_socket_chat(internal_room_id, room_id, user, text_value):
         db.commit()
         db.refresh(msg)
         fan_total = gift_totals(db, {user.id})[user.id]
-        payload = {"type":"room_chat","vip_benefits":vip_privileges.name_style(db,user.id),"bubble_asset":user.bubble_asset or relationship_routes.rewards.selected(db,user.id,"bubble"),"fan_level":level_for_total(fan_total),"id":msg.id,"room_id":room_id,"user_id":user.id,"nickname":user.nickname,"avatar":user.avatar,"avatar_asset":user.avatar_asset,"frame_asset":user.frame_asset,"text":msg.text,"created_at":msg.created_at.isoformat() if msg.created_at else None}
+        payload = {"type":"room_chat","vip_benefits":vip_privileges.name_style(db,user.id),"bubble_asset":_welcome_key(db, user, "bubble") or relationship_routes.rewards.selected(db,user.id,"bubble"),"fan_level":level_for_total(fan_total),"id":msg.id,"room_id":room_id,"user_id":user.id,"nickname":user.nickname,"avatar":user.avatar,"avatar_asset":user.avatar_asset,"frame_asset":_welcome_key(db, user, "frame"),"text":msg.text,"created_at":msg.created_at.isoformat() if msg.created_at else None}
     return {"payload": payload}
 
 
@@ -3237,7 +3245,7 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
                     "Nobility room entry announcement failed"
                 )
 
-            if entrance_asset or entrance_payload['vip_entry_level'] or entrance_payload['normal_entry'] or entrance_payload.get('shop_entry') or 'entrance' in entrance_payload.get('nobility', {}).get('privileges', []):
+            if entrance_asset or entrance_payload['vip_entry_level'] or entrance_payload['normal_entry'] or entrance_payload.get('shop_entry') or entrance_payload.get('welcome_entry') or 'entrance' in entrance_payload.get('nobility', {}).get('privileges', []):
                 await _broadcast_room_chat(internal_room_id,entrance_payload)
             await _broadcast_room_chat(internal_room_id,{'type':'room_chat','system':True,'user_id':user.id,'nickname':'LidyaChat','text':user.nickname+' odaya geldi','created_at':datetime.now(timezone.utc).isoformat()})
         existing_peers = list(set(room_rtc_users.get(internal_room_id, {}).values()) - {user.id})
@@ -3416,3 +3424,8 @@ if static_dir.exists():
 
 
 
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

@@ -34,7 +34,7 @@ def fan_leaderboard(db, recipient_id):
         .group_by(User.id,User.nickname,User.avatar,User.avatar_asset,User.frame_asset)
         .order_by(total.desc(),User.id).limit(50)).all()
     return [{'rank':rank,'user_id':uid,'nickname':name,'avatar':avatar,
-             'avatar_asset':asset,'frame_asset':frame,'total_lidya':int(amount),
+             'avatar_asset':asset,'frame_asset':_welcome_value(db, uid, frame),'total_lidya':int(amount),
              'fan_level':level_for_total(amount)}
             for rank,(uid,name,avatar,asset,frame,amount) in enumerate(rows,1)]
 
@@ -53,3 +53,8 @@ def received_total(db, recipient_id):
     room = db.scalar(select(func.sum(RoomGiftEvent.total_price)).where(RoomGiftEvent.recipient_id == recipient_id))
     dm = db.scalar(select(func.sum(DirectMessageGift.unit_price)).where(DirectMessageGift.recipient_id == recipient_id))
     return int(room or 0) + int(dm or 0)
+
+
+def _welcome_value(db, uid, key):
+    from .welcome_appearance import public_value
+    return public_value(db, uid, 'frame', key)

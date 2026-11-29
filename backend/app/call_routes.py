@@ -75,7 +75,7 @@ def summary(db: Session, call: DirectCall, user_id: str):
             "status": call.status, "incoming": call.callee_id == user_id,
             "peer_id": peer_id, "peer_name": peer.nickname if peer else "Kullanıcı",
             "avatar_asset": peer.avatar_asset if peer else None,
-            "frame_asset": peer.frame_asset if peer else None,
+            "frame_asset": _welcome_key(db, peer, "frame") if peer else None,
             "accepted_at": call.accepted_at.isoformat() if call.accepted_at else None}
 
 
@@ -196,7 +196,7 @@ def admin_call_history(user_key: str, db: Session = Depends(get_db), user: User 
     if not target:
         raise HTTPException(404, "Kullanıcı bulunamadı")
     return {"user": {"id": target.id, "public_id": target.public_id, "nickname": target.nickname,
-                     "avatar_asset": target.avatar_asset, "frame_asset": target.frame_asset},
+                     "avatar_asset": target.avatar_asset, "frame_asset": _welcome_key(db, target, "frame")},
             "calls": history_rows(db, target.id)}
 
 
@@ -272,3 +272,8 @@ def call_events(call_id: str, after: int = 0, db: Session = Depends(get_db), use
         DirectCallSignal.sender_id != user.id, DirectCallSignal.id > max(0, after), DirectCallSignal.id <= latest).order_by(DirectCallSignal.id).limit(100)).all()
     return {"call": summary(db, call, user.id), "cursor": latest,
             "events": [{"kind": event.kind, "payload": json.loads(event.payload)} for event in events]}
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

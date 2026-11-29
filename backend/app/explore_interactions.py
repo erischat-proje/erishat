@@ -47,7 +47,7 @@ def comment_rows(db,items,viewer):
     replies=dict(db.execute(select(Comment.parent_id,func.count()).where(Comment.post_id.in_({c.post_id for c in items}),Comment.parent_id.in_(ids),Comment.user_id.in_(allowed_authors(viewer))).group_by(Comment.parent_id)).all())
     return [dict(id=c.id,post_id=c.post_id,parent_id=c.parent_id,user_id=c.user_id,nickname=authors[c.user_id].nickname,
         avatar=authors[c.user_id].avatar,avatar_asset=authors[c.user_id].avatar_asset,gender=authors[c.user_id].gender,
-        frame_asset=authors[c.user_id].frame_asset,nobility=royal.get(c.user_id),
+        frame_asset=_welcome_key(db, authors[c.user_id], "frame"),nobility=royal.get(c.user_id),
         body=c.body,created_at=c.created_at,is_pinned=c.is_pinned,is_mine=c.user_id==viewer.id,
         liked_by_me=c.id in liked,like_count=likes.get(c.id,0),reply_count=replies.get(c.id,0)) for c in items]
 
@@ -129,3 +129,8 @@ def story_like(db,sid,viewer,enabled):
             if not db.get(SocialStoryLike,(sid,viewer.id)):raise
     elif not enabled and row:db.delete(row);db.commit()
     return {'liked':enabled,'like_count':int(db.scalar(select(func.count()).select_from(SocialStoryLike).where(SocialStoryLike.story_id==sid)) or 0)}
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

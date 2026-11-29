@@ -26,7 +26,7 @@ def leaderboard(db, user, period='hour'):
         .order_by(scores.c.winnings.desc(), User.public_id.asc()).limit(50)).all()
     mine = db.scalar(select(scores.c.winnings).where(scores.c.user_id == user.id)) or 0
     items = [dict(rank=i+1, user_id=u.id, public_id=u.public_id, nickname=u.nickname,
-        avatar=u.avatar, avatar_asset=u.avatar_asset, frame_asset=u.frame_asset, winnings=int(n))
+        avatar=u.avatar, avatar_asset=u.avatar_asset, frame_asset=_welcome_key(db, u, "frame"), winnings=int(n))
         for i, (u, n) in enumerate(rows)]
     return dict(game='vault', period=period, timezone='Europe/Istanbul', starts_at=start,
                 ends_at=end, metric='paid_winnings', items=items, my_winnings=int(mine), limit=50)
@@ -40,3 +40,8 @@ class VaultBetRequest(BaseModel):
     amount: StrictInt
 
 
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

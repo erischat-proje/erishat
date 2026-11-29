@@ -23,6 +23,11 @@
   const premiumAssets = new Set(["shop-expansion/bubble-female-01.svg", "shop-expansion/bubble-female-02.svg", "shop-expansion/bubble-female-03.svg", "shop-expansion/bubble-female-04.svg", "shop-expansion/bubble-female-05.svg", "shop-expansion/bubble-female-08.svg", "shop-expansion/entrance-female-01.svg", "shop-expansion/entrance-female-02.svg", "shop-expansion/entrance-female-03.svg", "shop-expansion/entrance-female-04.svg", "shop-expansion/entrance-female-05.svg", "shop-expansion/entrance-female-08.svg", "shop-expansion/frame-female-01.svg", "shop-expansion/frame-female-02.svg", "shop-expansion/frame-female-03.svg", "shop-expansion/frame-female-04.svg", "shop-expansion/frame-female-07.svg", "shop-expansion/bubble-male-01.svg", "shop-expansion/bubble-male-02.svg", "shop-expansion/bubble-male-03.svg", "shop-expansion/bubble-male-04.svg", "shop-expansion/bubble-male-05.svg", "shop-expansion/bubble-male-08.svg", "shop-expansion/entrance-male-01.svg", "shop-expansion/entrance-male-02.svg", "shop-expansion/entrance-male-03.svg", "shop-expansion/entrance-male-04.svg", "shop-expansion/entrance-male-05.svg", "shop-expansion/entrance-male-07.svg", "shop-expansion/frame-male-02.svg", "shop-expansion/profile-female-01.svg", "shop-expansion/profile-female-02.svg", "shop-expansion/profile-female-03.svg", "shop-expansion/profile-female-04.svg", "shop-expansion/profile-female-05.svg", "shop-expansion/profile-female-08.svg", "shop-expansion/profile-male-01.svg", "shop-expansion/profile-male-02.svg", "shop-expansion/profile-male-03.svg", "shop-expansion/profile-male-04.svg", "shop-expansion/profile-male-08.svg"]);
   const assetUrl = key => {
     if (!key) return '';
+    // Welcome identifiers are server-issued keys, not relative shop paths.
+    if (typeof key==='string' && key.startsWith('welcome_')) {
+      if (!/^welcome_(male|female)_(?:bronze_(?:frame|bubble)|silver_(?:frame|bubble|profile|entrance)|gold_(?:frame|bubble|profile|entrance|title))_v1$/.test(key)) return '';
+      key='welcome-premium-v3/'+key+'.svg';
+    }
     if (String(key).includes('/role-icons/management-v1/')) return window.ErisStaffIdentity?.asset(key)||key;
     key=window.ErisShopArt?.resolve(key)||key;
     if (/^(https?:|data:|blob:|\/)/.test(key)) return key;

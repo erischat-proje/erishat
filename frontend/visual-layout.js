@@ -3,11 +3,12 @@
   'use strict';
   const metadata=new Map(),pending=new Map(),mounted=new Set();
   const base=new URL('.',document.currentScript?.src||location.href);
-  const clean=value=>{try{return decodeURIComponent(new URL(value,document.baseURI).pathname).replace(/^.*?(?=(?:vip-assets|vip-designs|shop-expansion|shop-premium-v2|shop-lydia-premium|shop-lydia|relationship-assets)\/)/,'').replace(/^\//,'')}catch{return String(value||'').split(/[?#]/)[0].replace(/^\.\//,'')}};
+  const clean=value=>{try{return decodeURIComponent(new URL(value,document.baseURI).pathname).replace(/^.*?(?=(?:vip-assets|vip-designs|shop-expansion|shop-premium-v2|shop-lydia-premium|shop-lydia|relationship-assets|welcome-premium-v3)\/)/,'').replace(/^\//,'')}catch{return String(value||'').split(/[?#]/)[0].replace(/^\.\//,'')}};
   const manifest=fetch(new URL('visual-layout.json?v=shop-fit-20261020',base),{signal:window.AbortSignal?.timeout?.(6000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{for(const [key,value] of Object.entries(data.assets||{}))metadata.set(key,value)}).catch(()=>{});
   const url=key=>window.ErisChatCosmetics?.assetUrl?.(key)||new URL(key,base).href;
   async function describe(key){
     if(!key)return null;
+    const match=String(key).match(/(?:^|\/)(welcome_(?:male|female)_(?:bronze|silver|gold)_(?:bubble|profile|frame)_v1)(?:\.svg)?(?:[?#].*)?$/);
     const path=clean(key),premium=window.ErisLidyaPremium?.describe(path),shop=window.ErisShopArt?.describe(path);
     if(premium||shop)return premium||shop;
     await manifest;
@@ -19,6 +20,11 @@
       const timer=setTimeout(()=>finish(known||null),6000);
       image.onload=()=>{
         const width=image.naturalWidth,height=image.naturalHeight;
+        const apertures={welcome_male_bronze_frame_v1:[.501,.531,.66],welcome_female_bronze_frame_v1:[.5,.544,.73],welcome_male_silver_frame_v1:[.502,.525,.68],welcome_female_silver_frame_v1:[.5,.512,.67],welcome_male_gold_frame_v1:[.514,.499,.60],welcome_female_gold_frame_v1:[.5,.533,.59]};
+        const opening=match&&apertures[match[1]];
+        if(opening)return finish({width,height,aperture:{x:opening[0],y:opening[1],diameter:opening[2]}});
+        if(match&&/_bubble_v1$/.test(match[1]))return finish({width,height,slice:[Math.round(height*.27),Math.round(width*.23),Math.round(height*.28),Math.round(width*.23)],border_cap:[18,32,20,32],ink:'#3b2418',fill:true});
+        if(match&&/_profile_v1$/.test(match[1]))return finish({width,height,slice:[Math.round(height*.18),Math.round(width*.18),Math.round(height*.16),Math.round(width*.18)],border_cap:[32,32,32,32],fill:false});
         if(/relationship-assets\/rewards\/sohbet-(?:male|female)-l(?:[1-9]|1[0-2])\.png$/.test(path))return finish({width,height,slice:[Math.round(height*.25),Math.round(width*.22),Math.round(height*.25),Math.round(width*.22)],border_cap:[18,34,18,34]});
         if(known&&known.width===width&&known.height===height)return finish(known);
         const value={width,height,name:null};
