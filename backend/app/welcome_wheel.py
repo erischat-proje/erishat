@@ -1,0 +1,221 @@
+"""Free welcome campaign. No balance, purchase, or paid lease mutations."""
+import os
+import secrets
+from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, JSON, String, UniqueConstraint, select
+from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.exc import IntegrityError
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
+from .db import Base, get_db
+from .models import User
+from . import staff_identity
+from .welcome_admin import require_da
+from .welcome_packages import offer_status
+from .welcome_cosmetics import rewards_for, find_reward, entitlement_valid
+from .welcome_wheel_rotation import ISTANBUL, WHEELS, Rotation, resolve
+
+NAMES = dict(zip(WHEELS, ('Bronz Savaşçı','Bronz Zarafet','Gümüş Hükümdar','Gümüş Prenses','Altın İmparator','Altın Kraliçe','Ejderha Efsanesi','Anka Tanrıçası','Lidya Fatihi','Lidya İmparatoriçesi')))
+THEMES = dict(zip(WHEELS, ('bronze','rose','silver','pearl','gold','queen','dragon','phoenix','conqueror','empress')))
+DEFAULT_WEIGHTS = [24, 20, 16, 12, 10, 8, 6, 4]
+
+class WheelConfig(Base):
+    __tablename__ = 'welcome_wheel_config'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+class WheelAudit(Base):
+    __tablename__ = 'welcome_wheel_audit'
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    actor: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+class WheelAward(Base):
+    __tablename__ = 'welcome_wheel_awards'
+    __table_args__ = (UniqueConstraint('user_id','local_day',name='uq_welcome_wheel_daily'),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id',ondelete='CASCADE'), index=True)
+    local_day: Mapped[date] = mapped_column(Date, nullable=False)
+    wheel: Mapped[str] = mapped_column(String(32), nullable=False)
+    slot: Mapped[int] = mapped_column(Integer, nullable=False)
+    cosmetic_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    asset_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    mode: Literal['off','manual','auto'] = 'off'
+    anchor_monday: date | None = None
+    order: list[int] = Field(default_factory=lambda:[0,1,2,3,4])
+    manual_male: str | None = None
+    manual_female: str | None = None
+    weights: dict[str,list[int]] = Field(default_factory=dict)
+
+    def rotation(self):
+        return Rotation(self.mode,self.anchor_monday,tuple(self.order),self.manual_male,self.manual_female)
+
+    def validate_policy(self):
+        self.rotation()
+        for key, weights in self.weights.items():
+            if key not in WHEELS or len(weights)!=8 or any(type(w) is not int or w<1 or w>10000 for w in weights):
+                raise ValueError('Her çark için sekiz pozitif ağırlık gerekli')
+        return self
+
+class Update(Settings):
+    revision: int = Field(ge=0)
+
+class Spin(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    wheel: str = Field(max_length=32)
+    week_id: date
+    revision: int = Field(ge=0)
+    local_day: date
+
+
+def enabled():
+    return os.getenv('LIDYACHAT_WELCOME_WHEEL_ENABLED','false').strip().lower()=='true'
+
+
+def appearance_allowed(user):
+    return bool(enabled() and user.is_active and user.gender in ('male','female') and not staff_identity.role_for(user))
+
+
+def now_utc():
+    return datetime.now(timezone.utc)
+
+
+def read_config(db, lock=False):
+    stmt = select(WheelConfig).where(WheelConfig.id==1)
+    if lock: stmt=stmt.with_for_update().execution_options(populate_existing=True)
+    row=db.scalar(stmt)
+    return row, Settings.model_validate(row.payload).validate_policy() if row else Settings()
+
+
+def slots_for(wheel, config):
+    gender=WHEELS[wheel]
+    tier=wheel.split('_',1)[1]
+    if tier not in ('bronze','silver','gold'): tier='gold'
+    rewards=rewards_for(gender,tier)
+    weights=config.weights.get(wheel,DEFAULT_WEIGHTS)
+    total=sum(weights)
+    return [{**rewards[i%len(rewards)],'slot':i,'duration_days':1 if i<4 else 3,'weight':w,'probability':w/total} for i,w in enumerate(weights)]
+
+
+def award_json(a):
+    reward=find_reward(a.asset_key,a.cosmetic_type)
+    return {'wheel':a.wheel,'slot':a.slot,'asset_key':a.asset_key,'name':reward['name'] if reward else a.asset_key,'type':a.cosmetic_type,'expires_at':(a.expires_at.replace(tzinfo=timezone.utc) if a.expires_at.tzinfo is None else a.expires_at).isoformat(),'local_day':a.local_day.isoformat()}
+
+
+def status(db,user,now=None):
+    now=now or now_utc()
+    if not appearance_allowed(user) or not offer_status(user,now)['eligible_for_offer']:
+        return {'available':False}
+    row,config=read_config(db)
+    week=resolve(config.rotation(),now)
+    wheel=week['selected'].get(user.gender)
+    if not wheel: return {'available':False}
+    day=now.astimezone(ISTANBUL).date()
+    previous=db.scalar(select(WheelAward).where(WheelAward.user_id==user.id,WheelAward.local_day==day))
+    return {'available':True,'wheel':wheel,'name':NAMES[wheel],'theme':THEMES[wheel], 'revision':row.revision,'week_id':week['week_id'],'ends_at':week['ends_at'],'local_day':day.isoformat(),'remaining':0 if previous else 1,'slots':slots_for(wheel,config),'last_award':award_json(previous) if previous else None}
+
+
+def draw(db,user_id,payload,now=None):
+    # Always lock configuration then user. No debit or purchase endpoint.
+    row,config=read_config(db,lock=True)
+    user=db.scalar(select(User).where(User.id==user_id).with_for_update().execution_options(populate_existing=True))
+    now=now or now_utc()
+    if user is None or not appearance_allowed(user) or not offer_status(user,now)['eligible_for_offer']:
+        raise HTTPException(403,'Kampanyaya uygun hesap gerekli')
+    day=now.astimezone(ISTANBUL).date()
+    previous=db.scalar(select(WheelAward).where(WheelAward.user_id==user.id,WheelAward.local_day==day))
+    if previous: return {'award':award_json(previous),'already_used':True}
+    week=resolve(config.rotation(),now)
+    wheel=week['selected'].get(user.gender)
+    if not row or not wheel or payload.wheel!=wheel or payload.week_id.isoformat()!=week['week_id'] or payload.revision!=row.revision or payload.local_day!=day:
+        raise HTTPException(409,'Çark değişti; yenile')
+    slots=slots_for(wheel,config)
+    point=secrets.randbelow(sum(x['weight'] for x in slots))
+    for slot in slots:
+        point-=slot['weight']
+        if point<0: break
+    a=WheelAward(user_id=user.id,local_day=day,wheel=wheel,slot=slot['slot'],cosmetic_type=slot['type'],asset_key=slot['asset_key'],created_at=now,expires_at=now+timedelta(days=slot['duration_days']))
+    db.add(a)
+    db.flush()
+    return {'award':award_json(a),'already_used':False}
+
+
+def update(db,user,payload):
+    require_da(db,user)
+    try:
+        config=Settings.model_validate(payload.model_dump(exclude={'revision'})).validate_policy()
+    except ValueError as e:
+        raise HTTPException(422,str(e)) from e
+    if config.mode!='off' and not enabled():
+        raise HTTPException(503,'Çark altyapısı kapalı')
+    row,_=read_config(db,lock=True)
+    if payload.revision!=(row.revision if row else 0): raise HTTPException(409,'Ayar değişti; yenile')
+    data=config.model_dump(mode='json')
+    if row is None:
+        row=WheelConfig(id=1,revision=1,payload=data);db.add(row)
+    else:
+        row.revision+=1;row.payload=data
+    db.add(WheelAudit(actor=user.id,created_at=now_utc(),payload={'revision':row.revision,'settings':data}))
+    db.flush()
+    return {'revision':row.revision,'settings':data}
+
+
+def items(db,user,now=None):
+    if not appearance_allowed(user): return []
+    now=now or now_utc()
+    from .welcome_appearance import selected_key
+    awards=db.scalars(select(WheelAward).where(WheelAward.user_id==user.id,WheelAward.expires_at>now).order_by(WheelAward.expires_at.desc())).all()
+    result=[];seen=set()
+    for a in awards:
+        if a.asset_key in seen or not entitlement_valid(user,a,now): continue
+        seen.add(a.asset_key)
+        item=find_reward(a.asset_key,a.cosmetic_type)
+        allowed=True
+        if item['type']=='frame':
+            from .dealer_routes import require_role_cosmetics_unlocked
+            try: require_role_cosmetics_unlocked(db,user.id)
+            except HTTPException as e:
+                if e.status_code!=403: raise
+                allowed=False
+        result.append({'type':item['type'],'asset_key':item['asset_key'],'asset':item['preview_asset'],'equip_key':item['asset_key'],'name':item['name']+' · Çark','source':'welcome_wheel','tier':item['tier'],'level':0,'expires_at':award_json(a)['expires_at'],'expired':False,'equipped':bool(allowed and selected_key(db,user,item['type'])==a.asset_key),'locked':not allowed,'compatible':True,'activation_enabled':allowed})
+    return result
+
+
+def register_auth(current_user):
+    router=APIRouter(prefix='/v1',tags=['Welcome wheel'])
+    def no_cache(response): response.headers['Cache-Control']='private, no-store';response.headers['Vary']='Authorization'
+    @router.get('/welcome-wheel/status')
+    def get_status(response:Response,user=Depends(current_user),db=Depends(get_db)):
+        no_cache(response);return status(db,user)
+    @router.post('/welcome-wheel/spin')
+    def spin(payload:Spin,response:Response,user=Depends(current_user),db=Depends(get_db)):
+        no_cache(response)
+        try:
+            result=draw(db,user.id,payload);db.commit();return result
+        except IntegrityError:
+            db.rollback();raise HTTPException(409,'Günlük hak kullanıldı veya ayar değişti; yenile')
+        except Exception:
+            db.rollback();raise
+    @router.get('/admin/welcome-wheel')
+    def admin(response:Response,user=Depends(current_user),db=Depends(get_db)):
+        no_cache(response);require_da(db,user);row,config=read_config(db)
+        return {'enabled':enabled(),'revision':row.revision if row else 0,'settings':config.model_dump(mode='json'),'names':NAMES,'default_weights':DEFAULT_WEIGHTS,'current':resolve(config.rotation(),now_utc()),'recent':[{**award_json(a),'public_id':pid} for a,pid in db.execute(select(WheelAward,User.public_id).join(User,User.id==WheelAward.user_id).order_by(WheelAward.id.desc()).limit(50)).all()]}
+    @router.put('/admin/welcome-wheel')
+    def save(payload:Update,response:Response,user=Depends(current_user),db=Depends(get_db)):
+        no_cache(response)
+        try:
+            result=update(db,user,payload);db.commit();return result
+        except IntegrityError:
+            db.rollback();raise HTTPException(409,'Ayar değişti; yenile')
+        except Exception:
+            db.rollback();raise
+    return router

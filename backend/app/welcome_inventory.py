@@ -17,7 +17,7 @@ def is_welcome_key(key):
     return isinstance(key, str) and key.startswith("welcome_")
 
 
-def inventory(db, user, now=None):
+def _package_inventory(db, user, now=None):
     now = now or datetime.now(timezone.utc)
 
     if not user.is_active:
@@ -122,3 +122,18 @@ def inventory(db, user, now=None):
         })
 
     return result
+
+
+def inventory(db, user, now=None):
+    # Wheel grants use independent records, never paid receipts or paid leases.
+    from .welcome_wheel import items
+    package = _package_inventory(db, user, now)
+    result = {item["asset_key"]: item for item in package}
+    for item in items(db, user, now):
+        previous = result.get(item["asset_key"])
+        if previous is None or (item["activation_enabled"] and (
+            not previous["activation_enabled"] or
+            datetime.fromisoformat(item["expires_at"]) > datetime.fromisoformat(previous["expires_at"])
+        )):
+            result[item["asset_key"]] = item
+    return list(result.values())
