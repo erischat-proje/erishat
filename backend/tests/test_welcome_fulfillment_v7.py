@@ -4506,3 +4506,805 @@ def test_payment_account_atomic_rollback(
 
     assert user.lidya == 100
     assert user.lidya_gem == 50
+
+
+import base64
+import json
+
+from backend.app.welcome_rtdn import parse_rtdn
+
+RTDN_PACKAGE = "com.erischat.app"
+RTDN_SUBSCRIPTION = (
+    "projects/test-project/subscriptions/welcome-test"
+)
+RTDN_TOKEN = "welcome-rtdn-test-token-001"
+
+
+def rtdn_payload(product="welcome_gold_v1", kind=1):
+    return {
+        "version": "1.0",
+        "packageName": RTDN_PACKAGE,
+        "eventTimeMillis": "1795824000000",
+        "oneTimeProductNotification": {
+            "version": "1.0",
+            "notificationType": kind,
+            "purchaseToken": RTDN_TOKEN,
+            "sku": product,
+        },
+    }
+
+
+def rtdn_envelope(data):
+    return {
+        "subscription": RTDN_SUBSCRIPTION,
+        "message": {
+            "messageId": "test-message-001",
+            "data": base64.b64encode(
+                json.dumps(data).encode()
+            ).decode(),
+        },
+    }
+
+
+def parse_test_rtdn(envelope):
+    return parse_rtdn(
+        envelope,
+        RTDN_PACKAGE,
+        RTDN_SUBSCRIPTION,
+    )
+
+
+@pytest.mark.parametrize("tier", [
+    "bronze", "silver", "gold",
+])
+@pytest.mark.parametrize("kind,expected", [
+    (1, "purchase"),
+    (2, "cancel"),
+])
+def test_rtdn_valid_payment(tier, kind, expected):
+
+    product = f"welcome_{tier}_v1"
+
+    event = parse_test_rtdn(
+        rtdn_envelope(rtdn_payload(product, kind))
+    )
+
+    assert event.kind == expected
+    assert event.product_id == product
+    assert event.purchase_token == RTDN_TOKEN
+    assert event.message_id == "test-message-001"
+    assert event.event_time_ms == 1795824000000
+
+    assert RTDN_TOKEN not in repr(event)
+
+
+def test_rtdn_test_notification():
+
+    data = rtdn_payload()
+
+    del data["oneTimeProductNotification"]
+
+    data["testNotification"] = {
+        "version": "1.0",
+    }
+
+    event = parse_test_rtdn(
+        rtdn_envelope(data)
+    )
+
+    assert event.kind == "test"
+    assert event.purchase_token == ""
+    assert event.product_id == ""
+
+
+@pytest.mark.parametrize("kind", [
+    "standard_product",
+    "subscription",
+    "voided_purchase",
+])
+def test_rtdn_unhandled_notification(kind):
+
+    data = rtdn_payload()
+
+    if kind == "standard_product":
+
+        data["oneTimeProductNotification"][
+            "sku"
+        ] = "lidya_001"
+
+    else:
+
+        del data["oneTimeProductNotification"]
+
+        key = (
+            "subscriptionNotification"
+            if kind == "subscription"
+            else "voidedPurchaseNotification"
+        )
+
+        data[key] = {
+            "purchaseToken": RTDN_TOKEN,
+        }
+
+    event = parse_test_rtdn(
+        rtdn_envelope(data)
+    )
+
+    assert event.kind == "unhandled"
+    assert event.purchase_token == ""
+
+
+@pytest.mark.parametrize("mode", [
+    "invalid_envelope",
+    "wrong_subscription",
+    "invalid_message",
+    "missing_message_id",
+    "invalid_message_id",
+    "invalid_base64",
+    "oversized_data",
+    "wrong_package",
+    "wrong_version",
+    "integer_time",
+    "zero_time",
+    "negative_time",
+    "multiple_notifications",
+    "missing_notification",
+    "wrong_inner_version",
+    "boolean_type",
+    "unknown_type",
+    "short_token",
+    "unsafe_token",
+    "missing_product",
+])
+def test_rtdn_invalid_notification(mode):
+
+    data = rtdn_payload()
+
+    item = data["oneTimeProductNotification"]
+
+    if mode == "wrong_package":
+        data["packageName"] = "foreign.application"
+
+    elif mode == "wrong_version":
+        data["version"] = "2.0"
+
+    elif mode == "integer_time":
+        data["eventTimeMillis"] = 1795824000000
+
+    elif mode == "zero_time":
+        data["eventTimeMillis"] = "0"
+
+    elif mode == "negative_time":
+        data["eventTimeMillis"] = "-1"
+
+    elif mode == "multiple_notifications":
+        data["testNotification"] = {
+            "version": "1.0",
+        }
+
+    elif mode == "missing_notification":
+        del data["oneTimeProductNotification"]
+
+    elif mode == "wrong_inner_version":
+        item["version"] = "2.0"
+
+    elif mode == "boolean_type":
+        item["notificationType"] = True
+
+    elif mode == "unknown_type":
+        item["notificationType"] = 999
+
+    elif mode == "short_token":
+        item["purchaseToken"] = "short"
+
+    elif mode == "unsafe_token":
+        item["purchaseToken"] = RTDN_TOKEN + "\n"
+
+    elif mode == "missing_product":
+        del item["sku"]
+
+    envelope = rtdn_envelope(data)
+
+    if mode == "invalid_envelope":
+        envelope = []
+
+    elif mode == "wrong_subscription":
+        envelope["subscription"] = "foreign"
+
+    elif mode == "invalid_message":
+        envelope["message"] = None
+
+    elif mode == "missing_message_id":
+        del envelope["message"]["messageId"]
+
+    elif mode == "invalid_message_id":
+        envelope["message"]["messageId"] = "\n"
+
+    elif mode == "invalid_base64":
+        envelope["message"]["data"] = "@@@"
+
+    elif mode == "oversized_data":
+        envelope["message"]["data"] = "A" * 16385
+
+    with pytest.raises(ValueError) as error:
+        parse_test_rtdn(envelope)
+
+    assert str(error.value) == \
+        "Invalid RTDN notification"
+
+    assert RTDN_TOKEN not in str(error.value)
+
+
+@pytest.mark.parametrize("raw", [
+    b'{"version":"1.0","version":"2.0"}',
+    b'{"version":NaN}',
+    b'\xff\xfe\xff',
+])
+def test_rtdn_malformed_raw_data(raw):
+
+    envelope = rtdn_envelope(rtdn_payload())
+
+    envelope["message"]["data"] = \
+        base64.b64encode(raw).decode()
+
+    with pytest.raises(ValueError) as error:
+        parse_test_rtdn(envelope)
+
+    assert str(error.value) == \
+        "Invalid RTDN notification"
+
+
+from backend.app import welcome_rtdn_auth as rtdn_auth
+
+RTDN_AUTH_AUDIENCE = "https://example.invalid/rtdn"
+RTDN_AUTH_EMAIL = "rtdn@test.iam.gserviceaccount.com"
+RTDN_AUTH_SUBJECT = "123456789012345678901"
+RTDN_AUTH_HEADER = "Bearer fake.token.signature"
+
+
+@pytest.fixture
+def rtdn_auth_config(monkeypatch):
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_RTDN_ENABLED", "true"
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_RTDN_AUDIENCE", RTDN_AUTH_AUDIENCE
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_RTDN_SERVICE_EMAIL", RTDN_AUTH_EMAIL
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_RTDN_SERVICE_SUBJECT", RTDN_AUTH_SUBJECT
+    )
+
+
+def rtdn_auth_claims():
+
+    return {
+        "iss": "https://accounts.google.com",
+        "aud": RTDN_AUTH_AUDIENCE,
+        "email": RTDN_AUTH_EMAIL,
+        "email_verified": True,
+        "sub": RTDN_AUTH_SUBJECT,
+    }
+
+
+def test_rtdn_auth_valid_sender(
+    monkeypatch, rtdn_auth_config
+):
+
+    calls = []
+
+    def verify(token, request, **kwargs):
+
+        calls.append(token)
+
+        assert kwargs["audience"] == RTDN_AUTH_AUDIENCE
+        assert kwargs["clock_skew_in_seconds"] == 0
+
+        return rtdn_auth_claims()
+
+    monkeypatch.setattr(
+        rtdn_auth.id_token,
+        "verify_oauth2_token",
+        verify,
+    )
+
+    assert rtdn_auth.authenticate_push(
+        RTDN_AUTH_HEADER
+    ) is True
+
+    assert calls == ["fake.token.signature"]
+
+
+def test_rtdn_auth_disabled(
+    monkeypatch, rtdn_auth_config
+):
+
+    monkeypatch.delenv(
+        "LIDYACHAT_WELCOME_RTDN_ENABLED",
+        raising=False,
+    )
+
+    with pytest.raises(HTTPException) as error:
+
+        rtdn_auth.authenticate_push(
+            RTDN_AUTH_HEADER
+        )
+
+    assert error.value.status_code == 503
+
+
+@pytest.mark.parametrize("variable", [
+    "LIDYACHAT_RTDN_AUDIENCE",
+    "LIDYACHAT_RTDN_SERVICE_EMAIL",
+    "LIDYACHAT_RTDN_SERVICE_SUBJECT",
+])
+def test_rtdn_auth_missing_configuration(
+    monkeypatch, rtdn_auth_config, variable
+):
+
+    monkeypatch.delenv(variable, raising=False)
+
+    with pytest.raises(HTTPException) as error:
+
+        rtdn_auth.authenticate_push(
+            RTDN_AUTH_HEADER
+        )
+
+    assert error.value.status_code == 503
+
+
+@pytest.mark.parametrize("header", [
+    None,
+    "",
+    "Basic fake.token.signature",
+    "Bearer invalid",
+    "Bearer fake.token.signature\n",
+    "Bearer " + "a" * 8192,
+])
+def test_rtdn_auth_invalid_header(
+    rtdn_auth_config, header
+):
+
+    with pytest.raises(HTTPException) as error:
+
+        rtdn_auth.authenticate_push(header)
+
+    assert error.value.status_code == 401
+
+
+@pytest.mark.parametrize("field,value", [
+    ("iss", "https://foreign.invalid"),
+    ("aud", "foreign-audience"),
+    ("email", "foreign@other.iam.gserviceaccount.com"),
+    ("email_verified", False),
+    ("email_verified", "true"),
+    ("sub", "999999999999999999999"),
+    ("sub", None),
+    ("email", None),
+])
+def test_rtdn_auth_invalid_claims(
+    monkeypatch, rtdn_auth_config, field, value
+):
+
+    claims = rtdn_auth_claims()
+
+    claims[field] = value
+
+    monkeypatch.setattr(
+        rtdn_auth.id_token,
+        "verify_oauth2_token",
+        lambda *args, **kwargs: claims,
+    )
+
+    with pytest.raises(HTTPException) as error:
+
+        rtdn_auth.authenticate_push(
+            RTDN_AUTH_HEADER
+        )
+
+    assert error.value.status_code == 403
+
+
+def test_rtdn_auth_verification_failure(
+    monkeypatch, rtdn_auth_config
+):
+
+    def reject(*args, **kwargs):
+
+        raise ValueError(
+            "Sensitive JWT verification diagnostic"
+        )
+
+    monkeypatch.setattr(
+        rtdn_auth.id_token,
+        "verify_oauth2_token",
+        reject,
+    )
+
+    with pytest.raises(HTTPException) as error:
+
+        rtdn_auth.authenticate_push(
+            RTDN_AUTH_HEADER
+        )
+
+    assert error.value.status_code == 401
+
+    assert error.value.detail == \
+        "RTDN authentication failed"
+
+    assert "fake.token.signature" not in str(
+        error.value
+    )
+
+    assert "Sensitive" not in str(error.value)
+
+
+@pytest.mark.parametrize("scenario", [
+    "valid",
+    "wrong_key",
+    "expired",
+    "future_token",
+    "wrong_audience",
+])
+def test_rtdn_auth_real_rsa_verification(
+    monkeypatch, rtdn_auth_config, scenario
+):
+
+    import time
+
+    from types import SimpleNamespace
+
+    from google.auth import crypt, jwt
+
+    from cryptography.hazmat.primitives import serialization
+
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    trusted_key = rsa.generate_private_key(
+        public_exponent=65537,
+        key_size=2048,
+    )
+
+    signing_key = trusted_key
+
+    if scenario == "wrong_key":
+
+        signing_key = rsa.generate_private_key(
+            public_exponent=65537,
+            key_size=2048,
+        )
+
+    private_pem = signing_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+
+    public_pem = trusted_key.public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+
+    signer = crypt.RSASigner.from_string(
+        private_pem,
+        key_id="rtdn-test-key",
+    )
+
+    current = int(time.time())
+
+    claims = rtdn_auth_claims()
+
+    claims.update(
+        iat=current - 10,
+        exp=current + 300,
+    )
+
+    if scenario == "expired":
+
+        claims["iat"] = current - 600
+        claims["exp"] = current - 60
+
+    elif scenario == "future_token":
+
+        claims["iat"] = current + 300
+        claims["exp"] = current + 600
+
+    elif scenario == "wrong_audience":
+
+        claims["aud"] = "foreign-audience"
+
+    token = jwt.encode(
+        signer, claims
+    ).decode("ascii")
+
+    calls = []
+
+    def fake_certificate_response(
+        self, url, *args, **kwargs
+    ):
+
+        calls.append(url)
+
+        return SimpleNamespace(
+            status=200,
+            data=json.dumps({
+                "rtdn-test-key":
+                    public_pem.decode("ascii")
+            }).encode("utf-8"),
+        )
+
+    monkeypatch.setattr(
+        rtdn_auth.BoundedGoogleRequest,
+        "__call__",
+        fake_certificate_response,
+    )
+
+    if scenario == "valid":
+
+        assert rtdn_auth.authenticate_push(
+            "Bearer " + token
+        ) is True
+
+    else:
+
+        with pytest.raises(HTTPException) as error:
+
+            rtdn_auth.authenticate_push(
+                "Bearer " + token
+            )
+
+        assert error.value.status_code == 401
+
+        assert token not in str(error.value)
+
+    assert len(calls) == 1
+
+
+# V10.41.8/9: RTDN orchestration and HTTP boundary regression tests.
+from dataclasses import replace as rtdn_replace
+from backend.app import welcome_rtdn_service as rtdn_service
+from backend.app import welcome_rtdn_routes as rtdn_routes
+from backend.app.welcome_rtdn import RTDNEvent
+from backend.app.welcome_purchase_models import WelcomeRTDNEvent
+from backend.app.welcome_rtdn_events import RTDNEventConflict
+from backend.app.welcome_payment_accounts import bind_account
+
+
+@pytest.fixture
+def rtdn_event_db():
+    # Separate SQLite engines simulate distinct transactions; the actual
+    # production row-lock behavior is tested on PostgreSQL separately.
+    engine = create_engine("sqlite://")
+    WelcomeRTDNEvent.__table__.create(engine)
+    with Session(engine) as session:
+        yield session
+    engine.dispose()
+
+
+@pytest.fixture
+def rtdn_purchase_setup(db, monkeypatch, recovery_enabled):
+    intent, link = seed(db, monkeypatch)
+    bind_account(db, "owner")
+    db.commit()
+    monkeypatch.setenv("LIDYACHAT_WELCOME_RTDN_ENABLED", "true")
+    original = recovery.recover
+    monkeypatch.setattr(recovery, "recover", lambda db, uid, product, token:
+                        original(db, uid, product, token, DELIVERED))
+    return RTDNEvent("purchase-001", 1795824000000, "purchase", intent.product_id, TOKEN)
+
+
+def test_rtdn_real_delivery_and_replay(db, rtdn_event_db, rtdn_purchase_setup, recovery_enabled):
+    e = rtdn_purchase_setup
+    assert rtdn_service.process_event(rtdn_event_db, db, e) == "delivered"
+    assert rtdn_service.process_event(rtdn_event_db, db, e) == "duplicate"
+    assert rtdn_service.process_event(rtdn_event_db, db, rtdn_replace(e, message_id="purchase-002")) == "delivered"
+    assert db.get(User, "owner").lidya == 28100
+    assert db.get(User, "owner").lidya_gem == 50
+    assert len(leases(db)) == 5
+    assert len(db.scalars(select(PlayPurchaseRecord)).all()) == 1
+
+
+def test_rtdn_real_missing_receipt(db, rtdn_event_db, rtdn_purchase_setup):
+    record = db.scalars(select(PlayPurchaseRecord)).one()
+    link = db.get(WelcomePlayReceipt, record.id)
+    intent = db.get(WelcomePurchase, link.intent_id)
+    db.delete(link)
+    db.flush()
+    db.delete(record)
+    intent.status = "prepared"
+    db.commit()
+    assert rtdn_service.process_event(rtdn_event_db, db, rtdn_purchase_setup) == "delivered"
+    assert db.get(User, "owner").lidya == 28100
+    assert len(leases(db)) == 5
+
+
+def test_rtdn_real_consume_retry(db, rtdn_event_db, rtdn_purchase_setup, monkeypatch):
+    e = rtdn_purchase_setup
+    def fail(*args):
+        raise RuntimeError("Simulated failure")
+    monkeypatch.setattr(recovery, "_consume_google", fail)
+    with pytest.raises(rtdn_service.RTDNRetry):
+        rtdn_service.process_event(rtdn_event_db, db, e)
+    assert db.get(User, "owner").lidya == 28100
+    assert rtdn_event_db.get(WelcomeRTDNEvent, e.message_id).state == "pending"
+    rtdn_event_db.rollback()
+    monkeypatch.setattr(recovery, "_consume_google", lambda *args: None)
+    assert rtdn_service.process_event(rtdn_event_db, db, e) == "delivered"
+    assert db.get(User, "owner").lidya == 28100
+    assert len(leases(db)) == 5
+
+
+def test_rtdn_real_event_commit_failure(db, rtdn_event_db, rtdn_purchase_setup, monkeypatch):
+    e = rtdn_purchase_setup
+    original = rtdn_service.complete_event
+    def fail(*args):
+        raise RuntimeError("Interrupted after credit")
+    monkeypatch.setattr(rtdn_service, "complete_event", fail)
+    with pytest.raises(RuntimeError):
+        rtdn_service.process_event(rtdn_event_db, db, e)
+    assert db.get(User, "owner").lidya == 28100
+    assert rtdn_event_db.get(WelcomeRTDNEvent, e.message_id).state == "pending"
+    rtdn_event_db.rollback()
+    monkeypatch.setattr(rtdn_service, "complete_event", original)
+    assert rtdn_service.process_event(rtdn_event_db, db, e) == "delivered"
+    assert db.get(User, "owner").lidya == 28100
+    assert len(leases(db)) == 5
+
+
+@pytest.mark.parametrize("mode", ["account", "product", "test", "pending", "disabled", "cancel_purchased"])
+def test_rtdn_real_rejected_payment(db, rtdn_event_db, rtdn_purchase_setup, monkeypatch, mode):
+    e = rtdn_purchase_setup
+    data = deepcopy(service.fetch_from_google(TOKEN))
+    if mode == "account":
+        data["obfuscatedExternalAccountId"] = "0" * 64
+    elif mode == "product":
+        data["productLineItem"][0]["productId"] = "welcome_silver_v1"
+    elif mode == "test":
+        data["testPurchaseContext"] = {}
+    elif mode == "pending":
+        data["purchaseStateContext"]["purchaseState"] = "PENDING"
+    elif mode == "disabled":
+        monkeypatch.setenv("LIDYACHAT_WELCOME_DELIVERY_ENABLED", "false")
+    elif mode == "cancel_purchased":
+        e = rtdn_replace(e, kind="cancel")
+    monkeypatch.setattr(service, "fetch_from_google", lambda token: data)
+    with pytest.raises((rtdn_service.RTDNRetry, HTTPException)):
+        rtdn_service.process_event(rtdn_event_db, db, e)
+    unchanged(db)
+    assert not leases(db)
+    assert rtdn_event_db.get(WelcomeRTDNEvent, e.message_id).state == "pending"
+    rtdn_event_db.rollback()
+    with pytest.raises(RTDNEventConflict):
+        rtdn_service.process_event(rtdn_event_db, db, rtdn_replace(e, event_time_ms=e.event_time_ms+1))
+
+
+@pytest.mark.parametrize("credited", [False, True])
+def test_rtdn_real_cancel(db, rtdn_event_db, rtdn_purchase_setup, monkeypatch, credited):
+    e = rtdn_purchase_setup
+    if credited:
+        assert rtdn_service.process_event(rtdn_event_db, db, e) == "delivered"
+    data = nonfinal_google_payload(db.get(User, "owner"), "CANCELLED")
+    monkeypatch.setattr(service, "fetch_from_google", lambda token: data)
+    cancelled = rtdn_replace(e, message_id="cancel-001", kind="cancel")
+    if credited:
+        with pytest.raises(rtdn_service.RTDNRetry):
+            rtdn_service.process_event(rtdn_event_db, db, cancelled)
+        assert db.get(User, "owner").lidya == 28100
+        assert len(leases(db)) == 5
+    else:
+        assert rtdn_service.process_event(rtdn_event_db, db, cancelled) == "cancelled"
+        unchanged(db)
+        assert not leases(db)
+
+
+@pytest.fixture
+def rtdn_http(monkeypatch):
+    monkeypatch.setenv("LIDYACHAT_RTDN_PACKAGE_NAME", RTDN_PACKAGE)
+    monkeypatch.setenv("LIDYACHAT_RTDN_SUBSCRIPTION", RTDN_SUBSCRIPTION)
+    calls = []
+    def process(event):
+        calls.append(event)
+        return "ignored"
+    monkeypatch.setattr(rtdn_routes, "_process", process)
+    app = FastAPI()
+    app.include_router(rtdn_routes.router)
+    with TestClient(app) as client:
+        yield client, calls
+
+
+@pytest.mark.parametrize("mode,expected", [("disabled",503),("unauthorized",401),("bad_json",400),
+    ("wrong_subscription",400),("large",413),("valid",204),("processing_error",503),
+    ("duplicate_keys",400),("conflict",409)])
+def test_rtdn_http_boundary(rtdn_http, monkeypatch, mode, expected):
+    client, calls = rtdn_http
+    monkeypatch.setenv("LIDYACHAT_WELCOME_RTDN_ENABLED", "false")
+    if mode != "disabled":
+        def auth(value):
+            if mode == "unauthorized":
+                raise HTTPException(401, "RTDN authentication failed")
+            return True
+        monkeypatch.setattr(rtdn_routes, "authenticate_push", auth)
+    env = rtdn_envelope(rtdn_payload())
+    body = json.dumps(env)
+    if mode == "wrong_subscription":
+        env["subscription"] = "wrong"
+        body = json.dumps(env)
+    elif mode == "bad_json":
+        body = "{"
+    elif mode == "duplicate_keys":
+        body = '{"message":{},"message":{}}'
+    elif mode == "large":
+        body = "x" * 32769
+    elif mode in ("processing_error", "conflict"):
+        def fail(event):
+            if mode == "conflict":
+                raise RTDNEventConflict("secret")
+            raise RuntimeError(RTDN_TOKEN)
+        monkeypatch.setattr(rtdn_routes, "_process", fail)
+    response = client.post("/v1/welcome-packages/rtdn", content=body,
+                           headers={"Authorization":"Bearer fake.token.sig"})
+    assert response.status_code == expected
+    assert RTDN_TOKEN not in response.text
+    assert len(calls) == (1 if mode == "valid" else 0)
+    if expected == 204:
+        assert response.content == b""
+
+
+def test_rtdn_http_real_delivery(db, rtdn_purchase_setup, monkeypatch):
+    e = rtdn_purchase_setup
+    event_engine = create_engine("sqlite://", poolclass=StaticPool,
+                                 connect_args={"check_same_thread": False})
+    WelcomeRTDNEvent.__table__.create(event_engine)
+    payment_engine = db.get_bind()
+    db.rollback()
+    monkeypatch.setenv("LIDYACHAT_RTDN_PACKAGE_NAME", RTDN_PACKAGE)
+    monkeypatch.setenv("LIDYACHAT_RTDN_SUBSCRIPTION", RTDN_SUBSCRIPTION)
+    monkeypatch.setattr(rtdn_routes, "authenticate_push", lambda auth: True)
+    def process(event):
+        with Session(event_engine) as events, Session(payment_engine) as payments:
+            return rtdn_service.process_event(events, payments, event)
+    monkeypatch.setattr(rtdn_routes, "_process", process)
+    app = FastAPI()
+    app.include_router(rtdn_routes.router)
+    payload = rtdn_payload()
+    payload["oneTimeProductNotification"]["purchaseToken"] = e.purchase_token
+    envelope = rtdn_envelope(payload)
+    try:
+        with TestClient(app) as client:
+            for _ in range(2):
+                response = client.post("/v1/welcome-packages/rtdn", json=envelope,
+                                       headers={"Authorization": "Bearer fake.token.sig"})
+                assert response.status_code == 204
+        assert db.get(User, "owner").lidya == 28100
+        assert len(leases(db)) == 5
+    finally:
+        event_engine.dispose()
+
+
+def test_rtdn_real_review(db, rtdn_event_db, rtdn_purchase_setup, monkeypatch):
+    e = rtdn_purchase_setup
+    assert rtdn_service.process_event(rtdn_event_db, db, e) == "delivered"
+    data = deepcopy(service.fetch_from_google(TOKEN))
+    data["orderId"] = "RTDN-SECOND-ORDER"
+    monkeypatch.setattr(service, "fetch_from_google", lambda token: data)
+    other = rtdn_replace(e, message_id="second-order", purchase_token="rtdn-second-token")
+    assert rtdn_service.process_event(rtdn_event_db, db, other) == "review_required"
+    assert db.get(User, "owner").lidya == 28100
+    assert len(leases(db)) == 5
+    assert len(db.scalars(select(WelcomePlayReceipt)).all()) == 2
+
+
+@pytest.mark.parametrize("kind", ["test", "unhandled"])
+def test_rtdn_ignored_no_payment(db, rtdn_event_db, monkeypatch, kind):
+    def fail(*args):
+        pytest.fail("Ignored notification entered payment service")
+    monkeypatch.setattr(rtdn_service, "handle_payment", fail)
+    e = RTDNEvent("ignored-001", 1795824000000, kind)
+    assert rtdn_service.process_event(rtdn_event_db, db, e) == "ignored"
+    assert rtdn_service.process_event(rtdn_event_db, db, e) == "duplicate"

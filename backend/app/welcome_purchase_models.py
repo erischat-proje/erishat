@@ -1,6 +1,8 @@
 """Welcome package purchase intent and immutable offer snapshot."""
 from datetime import datetime
 
+import sqlalchemy as sa
+
 from sqlalchemy import (
     CheckConstraint, DateTime, ForeignKey,
     Integer, String, UniqueConstraint, func,
@@ -224,4 +226,54 @@ class WelcomePaymentAccount(Base):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
+    )
+
+
+class WelcomeRTDNEvent(Base):
+    """Persistent RTDN notification identity."""
+
+    __tablename__ = "welcome_rtdn_events"
+
+    __table_args__ = (
+        sa.CheckConstraint(
+            "length(event_sha256) = 64",
+            name="ck_welcome_rtdn_digest",
+        ),
+        sa.CheckConstraint(
+            "state IN ('pending','completed')",
+            name="ck_welcome_rtdn_state",
+        ),
+        sa.CheckConstraint(
+            "(state = 'pending' AND completed_at IS NULL) OR "
+            "(state = 'completed' AND completed_at IS NOT NULL)",
+            name="ck_welcome_rtdn_completion",
+        ),
+    )
+
+    message_id = sa.Column(
+        sa.String(128),
+        primary_key=True,
+        nullable=False,
+    )
+
+    event_sha256 = sa.Column(
+        sa.String(64),
+        nullable=False,
+    )
+
+    state = sa.Column(
+        sa.String(16),
+        nullable=False,
+        server_default="pending",
+    )
+
+    created_at = sa.Column(
+        sa.DateTime(timezone=True),
+        nullable=False,
+        server_default=sa.func.now(),
+    )
+
+    completed_at = sa.Column(
+        sa.DateTime(timezone=True),
+        nullable=True,
     )

@@ -250,13 +250,15 @@ jobs:
       - name: Welcome Premium V7 delivery regression
         env:
           DATABASE_URL: "sqlite://"
-        run: PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_fulfillment_v7.py
+        run: PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_fulfillment_v7.py backend/tests/test_welcome_rtdn_events_v1.py backend/tests/test_welcome_rtdn_events_v2.py
 
       - name: Welcome Premium V7 PostgreSQL delivery concurrency
         env:
           DATABASE_URL: "sqlite://"
           WELCOME_PG_CONFIRM: 'YES'
-        run: PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_delivery_postgres_v7.py
+        run: |
+          PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_delivery_postgres_v7.py
+          LIDYACHAT_RTDN_REQUIRE_PG=1 PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_rtdn_postgres_v3.py
 
       - name: Custom Referral V1 PostgreSQL concurrency
         env:
