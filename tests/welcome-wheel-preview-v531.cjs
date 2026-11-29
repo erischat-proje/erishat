@@ -166,7 +166,7 @@ function profileFixture(){
   return {card,classes,styles,apply};
 }
 
-test('All mini profiles use existing transparent assets',()=>{
+test('All mini profiles use original premium assets',()=>{
   for(const collection of collections){
     const f=profileFixture();
 
@@ -178,11 +178,11 @@ test('All mini profiles use existing transparent assets',()=>{
     const art=f.styles.get('--wheel-profile-art');
 
     assert(art.includes(
-      '/profile-surfaces/'+key+'.svg'
+      '/welcome-wheel-v3/'+key+'.svg'
     ));
 
     assert(fs.existsSync(
-      'frontend/welcome-wheel-v3/profile-surfaces/'
+      'frontend/welcome-wheel-v3/'
       +key+'.svg'
     ));
 

@@ -274,3 +274,533 @@ html body .lidya-wheel-profile-surface .task-profile-title{
   font-weight:700;
   cursor:pointer;
 }
+
+
+/* ORIGINAL PROFILE FIT V532 */
+
+html body .eris-mini-card .eris-mini-head.lidya-wheel-profile{
+  display:block!important;
+  position:relative!important;
+  box-sizing:border-box!important;
+  width:min(100%,340px)!important;
+  aspect-ratio:360/512!important;
+  height:auto!important;
+  min-height:0!important;
+  padding:0!important;
+  margin:0 auto 12px!important;
+  border:0!important;
+  border-radius:14px!important;
+  background:
+    var(--wheel-profile-art)
+    center/100% 100% no-repeat!important;
+  overflow:hidden!important;
+}
+
+html body .eris-mini-card .lidya-wheel-profile
+> .eris-mini-portrait{
+  position:absolute!important;
+  inset:auto!important;
+  left:var(--wheel-fit-x)!important;
+  top:var(--wheel-fit-y)!important;
+  width:var(--wheel-fit-size)!important;
+  height:auto!important;
+  aspect-ratio:1!important;
+  max-width:none!important;
+  max-height:none!important;
+  transform:none!important;
+  overflow:visible!important;
+  border:0!important;
+}
+
+html body .eris-mini-card .lidya-wheel-profile
+> .eris-mini-identity{
+  position:absolute!important;
+  inset:auto!important;
+  left:var(--wheel-fit-ix)!important;
+  top:var(--wheel-fit-iy)!important;
+  width:var(--wheel-fit-iw)!important;
+  height:var(--wheel-fit-ih)!important;
+  max-height:none!important;
+  padding:3px!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:4px!important;
+  overflow:auto!important;
+  background:transparent!important;
+}
+
+html body .lidya-wheel-profile
+:is(.eris-mini-name,.eris-mini-name *,
+    [data-profile-age],.eris-mini-age){
+  color:#fff8e9!important;
+  -webkit-text-fill-color:#fff8e9!important;
+  text-shadow:0 1px 5px #000!important;
+  opacity:1!important;
+}
+
+html body .lidya-wheel-profile .eris-mini-id{
+  color:#fff3da!important;
+  -webkit-text-fill-color:#fff3da!important;
+  background:#120b08b0!important;
+  border:1px solid #d5af7770!important;
+  font-size:11px!important;
+  padding:4px 7px!important;
+}
+
+html body .lidya-wheel-profile .eris-mini-id *{
+  color:inherit!important;
+  -webkit-text-fill-color:inherit!important;
+}
+
+html body :is(.lidya-wheel-profile,
+.lidya-wheel-profile-surface)
+.task-profile-title{
+  display:block!important;
+  width:min(145px,80%)!important;
+  height:auto!important;
+  max-height:32px!important;
+  object-fit:contain!important;
+  margin:3px auto!important;
+  flex-shrink:0;
+}
+
+
+/* ORIGINAL ARTBOARD V533 */
+
+html body #profile
+.profile.card.profile.lidya-wheel-profile-surface.lidya-wheel-profile-surface{
+  position:relative!important;
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:auto!important;
+  width:min(100%,380px)!important;
+  height:auto!important;
+  min-height:0!important;
+  padding:9px!important;
+  margin-inline:auto!important;
+  gap:9px!important;
+  overflow:visible!important;
+}
+
+/* Remove the previous pseudo-element artwork. */
+
+html body #profile
+.profile.card.lidya-wheel-profile-surface::before{
+  display:none!important;
+  content:none!important;
+}
+
+/* Independent artwork coordinate system. */
+
+html body #profile
+.lidya-wheel-profile-surface > .lidya-wheel-artboard{
+  position:relative!important;
+  display:block!important;
+  grid-column:1/-1!important;
+  grid-row:1!important;
+  box-sizing:border-box!important;
+  width:100%!important;
+  height:auto!important;
+  aspect-ratio:360/512!important;
+  min-width:0!important;
+  padding:0!important;
+  margin:0!important;
+  border:0!important;
+  border-radius:15px!important;
+  background:
+    var(--wheel-surface-art)
+    center/100% 100% no-repeat!important;
+  overflow:hidden!important;
+  isolation:isolate;
+  container-type:inline-size;
+}
+
+/* Avatar opening: measured separately for every card. */
+
+html body #profile
+.profile.card.profile.lidya-wheel-profile-surface
+.lidya-wheel-artboard > .stage{
+  position:absolute!important;
+  display:grid!important;
+  place-items:center!important;
+  grid-area:auto!important;
+  inset:auto!important;
+  left:var(--wheel-fit-x)!important;
+  top:var(--wheel-fit-y)!important;
+  width:var(--wheel-fit-size)!important;
+  height:auto!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-width:none!important;
+  max-height:none!important;
+  aspect-ratio:1!important;
+  box-sizing:border-box!important;
+  margin:0!important;
+  padding:0!important;
+  transform:none!important;
+  overflow:visible!important;
+  z-index:2!important;
+}
+
+/* Default avatar without a cosmetic frame. */
+
+html body #profile
+.profile.card.lidya-wheel-profile-surface
+.lidya-wheel-artboard
+.stage:not(.visual-portrait) .face{
+  display:grid!important;
+  place-items:center!important;
+  position:relative!important;
+  inset:auto!important;
+  transform:none!important;
+  width:72%!important;
+  height:72%!important;
+  max-width:none!important;
+  max-height:none!important;
+  aspect-ratio:1!important;
+  margin:0!important;
+  padding:0!important;
+  border-radius:50%!important;
+  background-color:#302018;
+  background-size:cover!important;
+  background-position:center!important;
+  background-repeat:no-repeat!important;
+  box-shadow:none!important;
+}
+
+html body #profile
+.lidya-wheel-artboard
+.stage:not(.visual-portrait):not(:has(
+  .frameImg:not([hidden])[src]:not([src=""])
+)) .face{
+  width:100%!important;
+  height:100%!important;
+}
+
+/* Existing avatar-frame geometry remains supported. */
+
+html body #profile
+.profile.card.profile.lidya-wheel-profile-surface
+.lidya-wheel-artboard .stage .frameImg{
+  width:100%!important;
+  height:100%!important;
+  max-width:none!important;
+  max-height:none!important;
+  object-fit:contain!important;
+}
+
+html body #profile
+.lidya-wheel-artboard .frameImg[hidden]{
+  display:none!important;
+}
+
+/* Identity is positioned INSIDE the artwork. */
+
+html body #profile
+.profile.card.profile.lidya-wheel-profile-surface
+.lidya-wheel-artboard > .name{
+  position:absolute!important;
+  grid-area:auto!important;
+  inset:auto!important;
+  left:var(--wheel-fit-ix)!important;
+  top:var(--wheel-fit-iy)!important;
+  width:var(--wheel-fit-iw)!important;
+  height:var(--wheel-fit-ih)!important;
+  min-width:0!important;
+  max-width:none!important;
+  box-sizing:border-box!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  text-align:center!important;
+  gap:2px!important;
+  margin:0!important;
+  padding:2px!important;
+  background:transparent!important;
+  overflow:auto!important;
+  scrollbar-width:none;
+  z-index:3!important;
+}
+
+html body #profile
+.lidya-wheel-artboard .eris-profile-title{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  width:100%!important;
+  min-width:0!important;
+  gap:2px!important;
+  margin:0!important;
+  padding:0!important;
+  text-align:center!important;
+}
+
+html body #profile
+.profile.card.profile.lidya-wheel-profile-surface
+.lidya-wheel-artboard .name h2{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  text-align:center!important;
+  width:100%!important;
+  max-width:100%!important;
+  font-size:clamp(12px,4.7cqw,18px)!important;
+  line-height:1.15!important;
+  font-weight:800!important;
+  gap:2px!important;
+  margin:0!important;
+  padding:0!important;
+  overflow-wrap:anywhere!important;
+}
+
+html body #profile
+.lidya-wheel-artboard .name
+:is(h2,h2 span,[data-profile-age],
+[data-profile-public-id],[data-profile-public-id] *){
+  color:#fff8e9!important;
+  -webkit-text-fill-color:#fff8e9!important;
+  text-shadow:0 1px 4px #000!important;
+  opacity:1!important;
+}
+
+html body #profile
+.lidya-wheel-artboard [data-profile-age]{
+  display:block;
+  font-size:clamp(10px,3.5cqw,13px)!important;
+  line-height:1.2!important;
+  text-align:center!important;
+  margin:0!important;
+}
+
+html body #profile
+.lidya-wheel-artboard [data-profile-age][hidden]{
+  display:none!important;
+}
+
+html body #profile
+.profile.card.profile.lidya-wheel-profile-surface
+.lidya-wheel-artboard [data-profile-public-id]{
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  align-self:center!important;
+  width:auto!important;
+  max-width:100%!important;
+  min-height:0!important;
+  padding:2px 4px!important;
+  margin:0!important;
+  font-size:clamp(9px,3.3cqw,12px)!important;
+  line-height:1.2!important;
+  background:transparent!important;
+  border:0!important;
+  text-align:center!important;
+}
+
+html body #profile
+.lidya-wheel-artboard .task-profile-title{
+  position:static!important;
+  display:block!important;
+  width:min(78%,145px)!important;
+  max-width:100%!important;
+  height:auto!important;
+  max-height:26px!important;
+  object-fit:contain!important;
+  margin:2px auto!important;
+  flex-shrink:0!important;
+}
+
+/* Stats stay outside the 360 x 512 artwork. */
+
+html body #profile
+.profile.card.profile.lidya-wheel-profile-surface > .stats{
+  position:relative!important;
+  grid-column:1/-1!important;
+  grid-row:2!important;
+  inset:auto!important;
+  width:100%!important;
+  margin:0!important;
+  transform:none!important;
+}
+
+html body #profile
+.profile.card.profile.lidya-wheel-profile-surface
+> .eris-profile-badges{
+  grid-column:1/-1!important;
+  grid-row:3!important;
+  width:100%!important;
+  justify-content:center!important;
+  align-items:center!important;
+}
+
+
+/* MINI PORTRAIT FIT V534 */
+
+html body .eris-mini-card
+.eris-mini-head.lidya-wheel-profile{
+  container-type:inline-size;
+}
+
+/* Exact avatar opening. */
+
+html body .eris-mini-card
+.eris-mini-head.lidya-wheel-profile
+> .eris-mini-portrait{
+  position:absolute!important;
+  inset:auto!important;
+  left:var(--wheel-fit-x)!important;
+  top:var(--wheel-fit-y)!important;
+  width:var(--wheel-fit-size)!important;
+  height:auto!important;
+  aspect-ratio:1/1!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-width:none!important;
+  max-height:none!important;
+  display:grid!important;
+  place-items:center!important;
+  align-content:center!important;
+  justify-content:center!important;
+  box-sizing:border-box!important;
+  padding:0!important;
+  margin:0!important;
+  transform:none!important;
+  border:0!important;
+  border-radius:50%!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  overflow:visible!important;
+  font-size:clamp(32px,18cqw,70px)!important;
+  line-height:1!important;
+  text-align:center!important;
+}
+
+/* Avatar without an equipped frame. */
+
+html body .eris-mini-card
+.lidya-wheel-profile
+> .eris-mini-portrait:not(.visual-portrait)
+> img:not(.eris-mini-frame){
+  position:absolute!important;
+  inset:auto!important;
+  left:50%!important;
+  top:50%!important;
+  width:100%!important;
+  height:100%!important;
+  max-width:none!important;
+  max-height:none!important;
+  transform:translate(-50%,-50%)!important;
+  object-fit:cover!important;
+  border-radius:50%!important;
+  margin:0!important;
+  padding:0!important;
+}
+
+/* Avatar and equipped frame share one center. */
+
+html body .eris-mini-card
+.lidya-wheel-profile
+> .eris-mini-portrait:not(.visual-portrait):has(> .eris-mini-frame:not([hidden]))
+> img:not(.eris-mini-frame){
+  width:72%!important;
+  height:72%!important;
+}
+
+/* Preserve measured visual-portrait layouts. */
+
+html body .eris-mini-card
+.lidya-wheel-profile
+> .eris-mini-portrait:not(.visual-portrait)
+> .eris-mini-frame{
+  position:absolute!important;
+  inset:auto!important;
+  left:50%!important;
+  top:50%!important;
+  width:100%!important;
+  height:100%!important;
+  max-width:none!important;
+  max-height:none!important;
+  transform:translate(-50%,-50%)!important;
+  object-fit:contain!important;
+  margin:0!important;
+  pointer-events:none!important;
+  z-index:3!important;
+}
+
+/* Center the fallback avatar in previews. */
+
+html body .eris-mini-card
+.lidya-wheel-profile
+> .eris-mini-portrait > span{
+  display:grid!important;
+  place-items:center!important;
+  width:100%!important;
+  height:100%!important;
+  margin:0!important;
+  font-size:inherit!important;
+}
+
+/* Responsive identity area. */
+
+html body .eris-mini-card
+.lidya-wheel-profile
+> .eris-mini-identity{
+  box-sizing:border-box!important;
+  gap:clamp(2px,1cqw,4px)!important;
+  padding:2px!important;
+  scrollbar-width:none!important;
+  text-align:center!important;
+}
+
+html body .eris-mini-card
+.lidya-wheel-profile
+> .eris-mini-identity::-webkit-scrollbar{
+  display:none!important;
+}
+
+html body .eris-mini-card
+.lidya-wheel-profile .eris-mini-name{
+  font-size:clamp(12px,4.8cqw,18px)!important;
+  line-height:1.2!important;
+  text-align:center!important;
+  margin:0!important;
+  flex-shrink:0!important;
+}
+
+html body .eris-mini-card
+.lidya-wheel-profile [data-profile-age]{
+  font-size:clamp(10px,3.5cqw,13px)!important;
+  line-height:1.2!important;
+  margin:0!important;
+  flex-shrink:0!important;
+}
+
+html body .eris-mini-card
+.lidya-wheel-profile [data-profile-age][hidden]{
+  display:none!important;
+}
+
+html body .eris-mini-card
+.lidya-wheel-profile .eris-mini-id{
+  align-self:center!important;
+  min-height:0!important;
+  padding:3px 7px!important;
+  margin:0!important;
+  font-size:clamp(9px,3.3cqw,12px)!important;
+  line-height:1.2!important;
+  flex-shrink:0!important;
+}
+
+html body .eris-mini-card
+.lidya-wheel-profile .task-profile-title{
+  width:min(76%,140px)!important;
+  height:auto!important;
+  max-height:clamp(17px,7cqw,26px)!important;
+  object-fit:contain!important;
+  margin:2px auto!important;
+  flex-shrink:0!important;
+}
