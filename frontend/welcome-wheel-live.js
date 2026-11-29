@@ -1722,7 +1722,8 @@ async function wheelMode(){
  try{
    const data=await api('/welcome-wheel/paid/status');
 
-   if(data.available)return 'paid';
+   if(data.available||data.pilot_access===true)
+     return 'paid';
 
    if(data.account_public_id&&
       readPaidPending(data.account_public_id))
@@ -1731,7 +1732,7 @@ async function wheelMode(){
 
  const old=await api('/welcome-wheel/status');
 
- if(old.paid_only)return 'paid';
+
 
  if(old.available)return 'legacy';
 

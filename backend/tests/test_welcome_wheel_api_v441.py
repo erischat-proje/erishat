@@ -545,3 +545,135 @@ def test_private_no_cache(api,path):
     assert response.headers[
         "vary"
     ]=="Authorization"
+
+
+@pytest.mark.parametrize("global_sales",["true","false"])
+def test_v410_pilot_account_isolation(
+    api,monkeypatch,global_sales
+):
+    client,engine,ids,ledger=api
+
+    with Session(engine) as db:
+        pilot=str(db.get(User,ids["male"]).public_id)
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_WHEEL_PILOT_PUBLIC_IDS",
+        pilot,
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_WHEEL_PAID_ENABLED",
+        global_sales,
+    )
+
+    assert status(client,"male")["available"]
+
+    request=payload(client,"male")
+
+    for role in ("other","female","poor","staff"):
+        assert not status(client,role)["available"]
+
+        response=client.post(
+            SPIN,
+            headers=auth(role),
+            json=request,
+        )
+
+        assert response.status_code==403
+
+    with Session(engine) as db:
+        assert db.scalar(
+            select(func.count())
+            .select_from(p.PaidWheelSpin)
+        )==0
+
+        assert db.scalar(
+            select(func.count())
+            .select_from(ledger)
+        )==0
+
+    result=spin(client,"male",request)
+
+    assert result["charged_lidya"]==50000
+
+    with Session(engine) as db:
+        assert db.get(User,ids["male"]).lidya==9950000
+        assert db.get(User,ids["other"]).lidya==10000000
+
+        assert db.scalar(
+            select(func.count())
+            .select_from(p.PaidWheelSpin)
+        )==1
+
+        assert db.scalar(
+            select(func.count())
+            .select_from(ledger)
+        )==1
+
+
+def test_v410_invalid_pilot_configuration(
+    api,monkeypatch
+):
+    client,engine,ids,ledger=api
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_WHEEL_PILOT_PUBLIC_IDS",
+        "invalid",
+    )
+
+    assert p.pilot_mode()
+    assert p.legacy_blocked()
+    assert not p.pilot_ids()
+
+    assert not status(client,"male")["available"]
+    assert not status(client,"female")["available"]
+
+
+def test_v410_pilot_collection_before_rotation(
+    api,monkeypatch
+):
+    from datetime import date
+
+    client,engine,ids,ledger=api
+
+    with Session(engine) as db:
+        pilot=str(db.get(User,ids["male"]).public_id)
+
+        row=db.get(w.WheelConfig,1)
+
+        row.payload=w.Settings(
+            mode="auto",
+            anchor_monday=date(2026,12,7),
+            premium_rewards=True,
+        ).model_dump(mode="json")
+
+        db.commit()
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_WHEEL_PILOT_PUBLIC_IDS",
+        pilot,
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_WHEEL_PAID_ENABLED",
+        "false",
+    )
+
+    data=status(client,"male")
+
+    assert not data["available"]
+    assert data["pilot_access"] is True
+
+    other=status(client,"other")
+
+    assert not other["available"]
+    assert not other.get("pilot_access")
+
+    response=client.get(
+        COLLECTIONS,
+        headers=auth("male"),
+    )
+
+    assert response.status_code==200
+    assert response.json()["collection_count"]==5
+    assert response.json()["total_rewards"]==25
