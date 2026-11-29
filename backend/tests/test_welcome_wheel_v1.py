@@ -102,3 +102,31 @@ def test_wheel_entitlement_and_expiry(db,monkeypatch):
     assert appearance.public_key(db,u,'bubble',NOW+timedelta(days=1)) is None
     assert db.scalar(select(func.count()).select_from(CosmeticLease))==0
     assert u.lidya==500
+
+
+def test_premium_preview_catalog():
+    config = w.Settings()
+    previews = w.preview_catalog(config)
+    assert len(previews) == 10
+    assert set(previews) == set(w.WHEELS)
+    assert len({p["theme"] for p in previews.values()}) == 10
+
+    for key, item in previews.items():
+        assert item["wheel"] == key
+        assert item["name"] == w.NAMES[key]
+        assert item["slots"] == w.slots_for(key, config)
+        assert len(item["slots"]) == 8
+        assert abs(sum(
+            s["probability"] for s in item["slots"]
+        ) - 1) < 0.000001
+
+
+def test_premium_preview_custom_weights():
+    config = w.Settings(
+        weights={"male_dragon": [1,2,3,4,5,6,7,8]}
+    ).validate_policy()
+
+    slots = w.preview_catalog(config)["male_dragon"]["slots"]
+
+    assert [s["weight"] for s in slots] == [1,2,3,4,5,6,7,8]
+    assert slots[7]["probability"] == 8 / 36
