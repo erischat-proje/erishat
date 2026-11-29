@@ -19,6 +19,68 @@
 `;
   style.textContent+=`.eph-overlay .appearance-collection .appearance-item[data-type=ring] .appearance-preview,.appearance-collection .appearance-item[data-type=ring] .appearance-preview{height:auto!important;aspect-ratio:1/1;padding:12px;box-sizing:border-box}.eph-overlay .appearance-collection .appearance-item[data-type=ring] .appearance-preview img,.appearance-collection .appearance-item[data-type=ring] .appearance-preview img{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important;object-position:center!important;min-height:0!important}`;
   document.head.append(style);
+
+  // V4.7.4: Permanent premium wheel ownership.
+
+  function welcomePermanent(item){
+    return item.source==='welcome_wheel' &&
+      item.permanent===true &&
+      item.expires_at===null;
+  }
+
+  function welcomeTimeValid(item,now=Date.now()){
+    if(item.expired)return false;
+
+    if(welcomePermanent(item))return true;
+
+    const expiry=Date.parse(item.expires_at);
+
+    return Number.isFinite(expiry) && expiry>now;
+  }
+
+  function welcomeCanChange(item,now=Date.now()){
+    return item.activation_enabled===true &&
+      !item.locked &&
+      item.compatible!==false &&
+      welcomeTimeValid(item,now);
+  }
+
+  function welcomeSourceLabel(item){
+    if(welcomePermanent(item))
+      return 'Premium Çark · Kalıcı ödül';
+
+    const prefix=item.source==='welcome_wheel'
+      ?'Hoş Geldin Çarkı'
+      :'Hoş Geldin Paketi';
+
+    const expiry=Date.parse(item.expires_at);
+
+    if(item.expired)
+      return prefix+' · Süresi doldu';
+
+    if(!Number.isFinite(expiry))
+      return prefix+' · Geçerlilik doğrulanamadı';
+
+    return prefix+' · '+
+      new Date(expiry).toLocaleString('tr-TR')+
+      ' tarihine kadar';
+  }
+
+  function welcomeActionLabel(item){
+    if(item.expired||!welcomeTimeValid(item))
+      return 'Süresi doldu';
+
+    if(item.compatible===false)
+      return 'Kullanıma uygun değil';
+
+    if(item.activation_enabled!==true||item.locked)
+      return 'Kullanım henüz etkin değil';
+
+    return item.equipped===true
+      ?'Etkinliği kaldır'
+      :'Kullan';
+  }
+
   async function render(root,current=()=>true,initialCategory=null){
     const account=token(),marker=document.createElement('span');marker.hidden=true;const generation=(renders.get(root)||0)+1;renders.set(root,generation);const valid=()=>current()&&root.isConnected&&renders.get(root)===generation&&account===token()&&root.contains(marker);
     root.classList.add('appearance-collection');root.setAttribute('aria-busy','true');
@@ -28,7 +90,11 @@
     const controls=document.createElement('div');controls.className='appearance-tabs';const search=document.createElement('input');search.type='search';search.placeholder='Koleksiyonunda ara';search.setAttribute('aria-label',search.placeholder);search.style.cssText='width:100%;box-sizing:border-box;min-height:44px;padding:12px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel);color:var(--ui-ink)';search.oninput=()=>{query=search.value.trim().toLocaleLowerCase('tr-TR');limit=20;draw()};controls.append(search);
     for(const [label,options,change] of [['Görünüm durumu',[['all','Tümü'],['equipped','Kullanılıyor'],['available','Uygulanabilir'],['expired','Süresi dolan']],v=>state=v],['Koleksiyon sırası',[['default','Mevcut sıra'],['name','Ada göre']],v=>order=v]]){const select=document.createElement('select');select.setAttribute('aria-label',label);select.style.cssText=search.style.cssText;for(const [value,text] of options){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option)}select.onchange=()=>{change(select.value);limit=20;draw()};controls.append(select)}
     const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Yenile';refresh.onclick=()=>{if(valid()&&!pending.has(account))render(root,current,category)};controls.append(refresh);const notice=document.createElement('p');notice.setAttribute('role','status');root.insertBefore(controls,tabs);root.insertBefore(notice,grid);
-    const available=i=>!i.locked&&!i.equipped&&i.compatible!==false&&!i.expired;
+    const available=i=>(
+      i.source==='welcome_package'||i.source==='welcome_wheel'
+    )
+      ?!i.equipped&&welcomeCanChange(i)
+      :!i.locked&&!i.equipped&&i.compatible!==false&&!i.expired;
     async function mutate(path,payload){if(!valid()||pending.has(account))return;pending.add(account);draw();notice.textContent='Görünüm uygulanıyor…';let success=false;try{await api(path,{method:'POST',body:JSON.stringify(payload)});success=true;if(account!==token())return;await window.ErisChatCosmetics?.load?.();if(account!==token())return;window.dispatchEvent(new Event('erischat:cosmetics-updated'));await window.ErisProfile?.refresh?.();
     if(account!==token())return;}catch(e){if(valid())notice.textContent=(success?'Görünüm kaydedildi, önizleme yenilenemedi. Yenile düğmesini kullan.':e.message||'Görünüm uygulanamadı. Tekrar dene.');}finally{pending.delete(account);if(valid()){if(success)await render(root,current,category);else{const error=notice.textContent;draw();notice.textContent=error}}}}
     function draw(){if(!valid())return;refresh.disabled=pending.has(account);grid.replaceChildren();const items=data.items.filter(i=>i.type===category&&String(i.name||labels[i.type]||'').toLocaleLowerCase('tr-TR').includes(query)&&(state==='all'||state==='equipped'&&i.equipped||state==='expired'&&i.expired||state==='available'&&available(i)));if(order==='name')items.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'tr'));notice.textContent=items.length+' eşleşme';tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.category===category)));
@@ -42,12 +108,15 @@
 
         if(item.source==='welcome_package'||item.source==='welcome_wheel'){
           card.dataset.welcomePackage='true';
-          source.textContent=(item.source==='welcome_wheel'?'Hoş Geldin Çarkı · ':'Hoş Geldin Paketi · ')+
-            new Date(item.expires_at).toLocaleString('tr-TR')+
-            ' tarihine kadar';
+          card.dataset.permanent=String(welcomePermanent(item));
+          source.textContent=welcomeSourceLabel(item);
           const active=item.equipped===true;
-          const permitted=()=>valid()&&item.activation_enabled===true&&!item.locked&&!item.expired&&!pending.has(account)&&Date.parse(item.expires_at)>Date.now();
-          use.textContent=item.expired?'Süresi doldu':item.activation_enabled!==true||item.locked?'Kullanım henüz etkin değil':active?'Etkinliği kaldır':'Kullan';
+
+          const permitted=()=>valid()&&
+            !pending.has(account)&&
+            welcomeCanChange(item);
+
+          use.textContent=welcomeActionLabel(item);
           use.disabled=!permitted();
           use.onclick=()=>{if(!permitted())return;return mutate('/welcome-packages/appearance/preference',{cosmetic_type:item.type,asset_key:item.equip_key,enabled:!active})};
         }

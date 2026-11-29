@@ -34,6 +34,7 @@ def sqlite_bigint(type_, compiler, **kw):
 
 @pytest.fixture
 def db(monkeypatch, tmp_path):
+    from backend.app.welcome_wheel_paid import PaidWheelSpin
     from backend.app.system_data import LidyaLedger
     from backend.app.welcome_purchase_models import WelcomeLaunchAttempt
     from backend.app import system_logs
@@ -63,6 +64,7 @@ def db(monkeypatch, tmp_path):
         WelcomeLaunchAttempt,
         WelcomePaymentAccount,
         CosmeticLease, LidyaLedger,
+        PaidWheelSpin,
         VipStatus, DealerInventory, DealerDesignation,
         NobilityPointsLedger, NobilityPointLot,
         UserSession,

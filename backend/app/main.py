@@ -536,7 +536,12 @@ app.include_router(welcome_rtdn_routes.router)
 from . import welcome_admin
 app.include_router(welcome_admin.register_auth(current_user))
 from . import welcome_wheel
+from . import welcome_wheel_paid
 app.include_router(welcome_wheel.register_auth(current_user))
+app.include_router(welcome_wheel_paid.register_auth(current_user))
+from . import welcome_wheel_paid_admin
+app.include_router(welcome_wheel_paid_admin.register_auth(current_user))
+
 
 from . import woocommerce_account_link
 app.include_router(woocommerce_account_link.register_auth(current_user))

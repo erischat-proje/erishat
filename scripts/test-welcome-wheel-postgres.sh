@@ -45,5 +45,17 @@ python -m pytest \
 backend/tests/test_welcome_wheel_postgres_v352.py \
 -v --tb=short
 
+
+echo "=== LEGACY POSTGRES TESTS PASS ==="
+
+DATABASE_URL=sqlite:// \
+LIDYA_WHEEL_TEST_SOCKET="$work/socket" \
+PYTHONPATH=. \
+python -m pytest \
+backend/tests/test_welcome_wheel_paid_postgres_v463.py \
+-v --tb=short
+
+echo "=== PAID POSTGRES TESTS PASS ==="
+
 echo "=== POSTGRES SECURITY PASS ==="
 echo "=== PRODUCTION DATABASE NOT USED ==="
