@@ -201,6 +201,40 @@ const premiumThemes=Object.freeze({
 const slotLabels=Object.freeze({frame:'Çerçeve',bubble:'Balon',profile:'Profil',entrance:'Giriş',title:'Unvan'});
 const wheelArtworkGeometry=Object.freeze({"male_bronze":[264.5,327.9,197.3],"female_bronze":[250.3,331.3,210.6],"male_silver":[246.9,331.2,209.5],"female_silver":[257.3,328.9,210.8],"male_gold":[251.8,330.8,204.6],"female_gold":[263.0,304.6,203.3],"male_dragon":[259.8,306.8,192.5],"female_phoenix":[248.9,304.6,199.1],"male_conqueror":[254.5,306.8,196.9],"female_empress":[253.5,306.8,199.1]});
 let wheelSerial=0;
+function wheelDisplaySlots(slots, compact){
+ const visualSlots=[];
+ const slotToVisual=new Map();
+ const byType=new Map();
+
+ for(const slot of slots){
+   const key=compact?slot.type:slot.slot;
+
+   if(!byType.has(key)){
+     byType.set(key,visualSlots.length);
+     visualSlots.push({
+       ...slot,
+       probability:Number(slot.probability),
+       sourceSlots:[slot.slot]
+     });
+   }else{
+     const item=visualSlots[byType.get(key)];
+     if(item.preview_asset!==slot.preview_asset)
+       throw Error('Uyumsuz koleksiyon nesnesi.');
+     item.probability+=Number(slot.probability);
+     item.owned=item.owned===true||slot.owned===true;
+     item.sourceSlots.push(slot.slot);
+   }
+
+   slotToVisual.set(slot.slot,byType.get(key));
+ }
+
+ return {
+   visualSlots,
+   slotToVisual,
+   step:360/visualSlots.length
+ };
+}
+
 function wheel(data){
  const NS='http://www.w3.org/2000/svg', svg=document.createElementNS(NS,'svg');
  const t=premiumThemes[data.theme]||premiumThemes.gold, id='lww-premium-'+(++wheelSerial), C=180, Y=192;
@@ -243,6 +277,12 @@ function wheel(data){
    typeof s.preview_asset!=='string'||
    !validAsset(s)
  ))throw Error('Çark ödülleri doğrulanamadı.');
+
+ const compact=artEnabled&&slots.every(
+   slot=>slot.permanent===true&&slot.duration_days===null
+ );
+ const {visualSlots,slotToVisual,step}=
+   wheelDisplaySlots(slots,compact);
 
  function shape(tag,attrs={},parent=svg){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));parent.append(e);return e}
  const circle=(x,y,r,fill,stroke,sw,parent)=>shape('circle',{cx:x,cy:y,r,fill,...(stroke?{stroke,'stroke-width':sw}: {})},parent);
@@ -291,13 +331,18 @@ function wheel(data){
   else if(t.orn==='crystal')jewel(0,0,3.6,g);
   else path('M-4 4 Q-4 -4 4 -4 Q4 2 -4 4Z',metal,t.rim[0],.6,g);
  }
- // Eight equal graphic segments. Real probabilities are displayed separately.
+ // Dynamic unique reward segments. Server probabilities remain authoritative.
  const group=shape('g',{'data-layer':'rotor'}),sectors=[];
  group.style.transformBox='view-box';group.style.transformOrigin=`${C}px ${Y}px`;group.style.transform='rotate(0deg)';
- for(let i=0;i<8;i++){
-  const a=i*45-112.5,b=a+45,[x1,y1]=at(153,a),[x2,y2]=at(153,b),[x,y]=at(107,i*45-90),s=slots[i];
+ for(let i=0;i<visualSlots.length;i++){
+  const center=i*step-90;
+  const a=center-step/2,b=a+step;
+  const [x1,y1]=at(153,a),[x2,y2]=at(153,b);
+  const [x,y]=at(107,center),s=visualSlots[i];
   const seg=shape('g',{
-    'data-slot':i,
+    'data-slot':s.slot,
+   'data-visual-slot':i,
+   'data-source-slots':s.sourceSlots.join(','),
     'data-reward-type':s.type,
     'data-owned':String(s.owned===true)
   });group.append(seg);
@@ -369,17 +414,21 @@ function wheel(data){
  let epoch=0,angle=0;
  function spin(slot,animate=true){
   if(!Number.isInteger(slot)||slot<0||slot>7)throw Error('Geçersiz ödül sonucu.');
+  const visualIndex=slotToVisual.get(slot);
+  if(!Number.isInteger(visualIndex))
+    throw Error('Geçersiz görsel ödül sonucu.');
   const current=++epoch, duration=animate&&!reduced()?2400:0;
   sectors.forEach(s=>{s.setAttribute('stroke',t.rim[1]);s.setAttribute('stroke-width','1.6')});
   group.style.transition=duration?`transform ${duration}ms cubic-bezier(.13,.76,.16,1)`:'none';
   angle=(duration
     ?2160+(art?Math.ceil(angle/360)*360:0)
-    :0)-slot*45;
+    :0)-visualIndex*step;
 
   group.style.transform=`rotate(${angle}deg)`;
-  return new Promise(resolve=>{const done=()=>{if(current===epoch){sectors[slot].setAttribute('stroke',t.rim[0]);sectors[slot].setAttribute('stroke-width','4');svg.setAttribute('data-winning-slot',slot)}resolve()};if(duration)setTimeout(done,duration+40);else done()});
+  return new Promise(resolve=>{const done=()=>{if(current===epoch){sectors[visualIndex].setAttribute('stroke',t.rim[0]);sectors[visualIndex].setAttribute('stroke-width','4');svg.setAttribute('data-winning-slot',slot);
+    svg.setAttribute('data-winning-visual-slot',visualIndex)}resolve()};if(duration)setTimeout(done,duration+40);else done()});
  }
- return {svg,group,spin};
+ return {svg,group,spin,visualSlots};
 }
 
 function adminPreviews(data,premium=false,p=null){
@@ -442,10 +491,11 @@ function adminPreviews(data,premium=false,p=null){
    try{
      const visual=wheel(item);
      const artwork=visual.svg;
+     const previewSlots=visual.visualSlots;
      content.append(
        node('h3',item.name),
        artwork,
-       node('p','8 ödül bölmesi'),
+       node('p',previewSlots.length+' ödül bölmesi'),
        node('p','Salt okunur önizleme. Ödül verilmez.'),
        node('h3',premium
        ? 'Planlanan ödüller ve olasılıklar'
@@ -471,9 +521,9 @@ function adminPreviews(data,premium=false,p=null){
                '(prefers-reduced-motion: reduce)'
              ).matches)p.audio.play('spin');
 
-             const slot=item.slots[demoSlot];
+             const slot=previewSlots[demoSlot];
 
-             await visual.spin(demoSlot);
+             await visual.spin(slot.slot);
 
              if(!p.valid()||!content.contains(demo))
                return;
@@ -490,7 +540,7 @@ function adminPreviews(data,premium=false,p=null){
                },true)
              );
 
-             demoSlot=(demoSlot+1)%8;
+             demoSlot=(demoSlot+1)%previewSlots.length;
            }finally{
              demo.disabled=false;
            }
@@ -500,7 +550,7 @@ function adminPreviews(data,premium=false,p=null){
        content.append(demo,demoResult);
      }
 
-     for(const slot of item.slots){
+     for(const [index,slot] of previewSlots.entries()){
        const line=node('div');
        line.style.display='flex';
        line.style.alignItems='center';
@@ -516,7 +566,7 @@ function adminPreviews(data,premium=false,p=null){
        image.loading='lazy';
 
        line.append(image,node('p',
-         (slot.slot+1)+'. '+slot.name+
+         (index+1)+'. '+slot.name+
          ' · '+(slot.permanent===true
            ?'Kalıcı'
            :slot.duration_days+' gün')+
@@ -2506,9 +2556,14 @@ const style=node('style');style.textContent=`.lww-overlay{position:fixed;inset:0
 
 .lww-paid-stage{
  position:relative;
- flex:1 1 0;
- min-height:120px;
+ flex:0 0 auto;
  width:100%;
+ max-width:480px;
+ aspect-ratio:4 / 5;
+ height:auto;
+ min-height:0;
+ align-self:center;
+ margin-inline:auto;
  overflow:hidden;
  border-radius:10px;
 }
@@ -2618,7 +2673,7 @@ const style=node('style');style.textContent=`.lww-overlay{position:fixed;inset:0
 
 @media(max-height:650px){
  .lww-paid-fullscreen{gap:3px!important}
- .lww-paid-stage{min-height:100px}
+ .lww-paid-stage{min-height:0}
  .lww-paid-fullscreen .lww-paid-summary{
    padding:5px!important;
  }
