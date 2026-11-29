@@ -89,3 +89,258 @@ html body .eris-vip-entrance
     max-width: 94vw;
   }
 }
+
+
+/* PREMIUM WHEEL ENTRANCE V521 */
+
+html body .eris-vip-entrance[data-wheel-collection]
+.eris-vip-entry-stage{
+  isolation:isolate;
+}
+
+html body .eris-vip-entrance[data-wheel-collection]
+.eris-vip-entry-stage::before{
+  content:"";
+  position:absolute;
+  inset:-25% -8%;
+  z-index:-1;
+  pointer-events:none;
+  background:radial-gradient(
+    ellipse at center,
+    color-mix(in srgb,
+      var(--entry-accent) 44%,transparent),
+    transparent 68%
+  );
+  animation:wheelEntryAura
+    var(--entry-duration) ease both;
+}
+
+html body .eris-vip-entrance[data-wheel-collection]
+.eris-vip-entry-frame{
+  filter:drop-shadow(
+    0 0 12px
+    color-mix(in srgb,
+      var(--entry-metal) 55%,transparent)
+  );
+  animation:wheelEntryArt
+    var(--entry-duration) ease both;
+}
+
+html body .eris-vip-entrance[data-wheel-collection]
+.eris-vip-entry-identity{
+  animation:wheelEntryIdentity
+    var(--entry-duration) ease both;
+}
+
+html body .eris-vip-entrance[data-wheel-collection]
+.eris-vip-entry-identity strong{
+  color:#fff9eb!important;
+  font-weight:800!important;
+  text-shadow:0 2px 5px #000;
+}
+
+html body .eris-vip-entrance[data-wheel-collection]
+.eris-vip-entry-identity small{
+  color:var(--entry-accent)!important;
+  font-weight:800;
+}
+
+html body .eris-vip-entrance[data-wheel-collection]
+.eris-vip-entry-portrait{
+  animation:wheelEntryPortrait
+    var(--entry-duration) ease both;
+}
+
+@keyframes wheelEntryAura{
+  0%,100%{
+    opacity:0;
+    transform:scale(.65);
+  }
+  25%,75%{
+    opacity:1;
+    transform:scale(1.1);
+  }
+}
+
+@keyframes wheelEntryArt{
+  0%{
+    opacity:0;
+    transform:scale(.88);
+  }
+  22%,82%{
+    opacity:1;
+    transform:scale(1);
+  }
+  100%{
+    opacity:0;
+    transform:scale(1.04);
+  }
+}
+
+@keyframes wheelEntryIdentity{
+  0%,15%{
+    opacity:0;
+    transform:translateY(8px);
+  }
+  28%,85%{
+    opacity:1;
+    transform:translateY(0);
+  }
+  100%{
+    opacity:0;
+  }
+}
+
+@keyframes wheelEntryPortrait{
+  0%,10%{
+    opacity:0;
+  }
+  28%,85%{
+    opacity:1;
+  }
+  100%{
+    opacity:0;
+  }
+}
+
+@media(prefers-reduced-motion:reduce){
+  html body .eris-vip-entrance[data-wheel-collection]
+  .eris-vip-entry-stage::before,
+  html body .eris-vip-entrance[data-wheel-collection]
+  :is(.eris-vip-entry-frame,
+      .eris-vip-entry-identity,
+      .eris-vip-entry-portrait){
+    animation:none!important;
+  }
+}
+
+
+/* WHEEL ENTRANCE PREVIEW V522 */
+
+html body .eris-vip-entrance[data-wheel-collection]
+[data-preview-control]{
+  pointer-events:auto;
+}
+
+html body .eris-vip-entrance[data-wheel-collection][data-preview="true"]{
+  z-index:2147483600!important;
+}
+
+html body .eris-vip-entrance[data-wheel-collection][data-preview="true"]
+.eris-vip-entry-dismiss{
+  pointer-events:auto;
+  position:relative;
+  z-index:5;
+}
+
+
+/* WHEEL MOTION SCENES V523 */
+
+html body .lidya-wheel-entry-scene{
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:min(96vw,620px,130dvh);
+  height:auto;
+  transform:translate(-50%,-50%);
+  overflow:visible;
+  pointer-events:none!important;
+  z-index:0;
+  filter:drop-shadow(0 0 8px var(--entry-accent));
+  animation:lidyaSceneReveal
+    var(--entry-duration) ease both;
+}
+
+html body .eris-vip-entrance[data-wheel-collection]
+.eris-vip-entry-stage{
+  z-index:1;
+}
+
+.lidya-entry-emblem{
+  transform-box:fill-box;
+  transform-origin:center;
+  animation:lidyaEmblemRise
+    var(--entry-duration) ease both;
+}
+
+.lidya-entry-wing-left,
+.lidya-entry-wing-right{
+  transform-box:fill-box;
+  transform-origin:center;
+}
+
+.lidya-entry-wing-left{
+  animation:lidyaWingLeft
+    var(--entry-duration) ease both;
+}
+
+.lidya-entry-wing-right{
+  animation:lidyaWingRight
+    var(--entry-duration) ease both;
+}
+
+.lidya-entry-sparks{
+  animation:lidyaSparkRise
+    var(--entry-duration) ease both;
+}
+
+[data-wheel-collection="male_silver"] .lidya-entry-emblem,
+[data-wheel-collection="female_empress"] .lidya-entry-emblem{
+  animation-name:lidyaCrystalTurn;
+}
+
+[data-wheel-collection="male_dragon"] .lidya-entry-emblem,
+[data-wheel-collection="female_phoenix"] .lidya-entry-emblem{
+  animation-name:lidyaFireReveal;
+}
+
+@keyframes lidyaSceneReveal{
+  0%,100%{opacity:0}
+  24%,78%{opacity:1}
+}
+
+@keyframes lidyaEmblemRise{
+  0%{transform:translateY(70px) scale(.4)}
+  28%,72%{transform:translateY(0) scale(1)}
+  100%{transform:translateY(-25px) scale(1.1)}
+}
+
+@keyframes lidyaWingLeft{
+  0%{transform:translateX(75px) rotate(35deg) scale(.2)}
+  30%,72%{transform:translateX(0) rotate(0) scale(1)}
+  100%{transform:translateX(-30px) scale(1.15)}
+}
+
+@keyframes lidyaWingRight{
+  0%{transform:translateX(-75px) rotate(-35deg) scale(.2)}
+  30%,72%{transform:translateX(0) rotate(0) scale(1)}
+  100%{transform:translateX(30px) scale(1.15)}
+}
+
+@keyframes lidyaCrystalTurn{
+  0%{transform:rotate(-75deg) scale(.4)}
+  35%{transform:rotate(0) scale(1)}
+  75%{transform:rotate(15deg) scale(1.08)}
+  100%{transform:rotate(90deg) scale(.6)}
+}
+
+@keyframes lidyaFireReveal{
+  0%{transform:translateY(90px) scale(.35)}
+  30%{transform:translateY(0) scale(1.1)}
+  50%{transform:translateY(-5px) scale(.98)}
+  75%{transform:translateY(-10px) scale(1.08)}
+  100%{transform:translateY(-65px) scale(.7)}
+}
+
+@keyframes lidyaSparkRise{
+  0%{opacity:0;transform:translateY(50px)}
+  30%,70%{opacity:.9}
+  100%{opacity:0;transform:translateY(-80px)}
+}
+
+@media(prefers-reduced-motion:reduce){
+  .lidya-wheel-entry-scene{
+    display:none!important;
+    animation:none!important;
+  }
+}

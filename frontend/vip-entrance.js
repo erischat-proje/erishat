@@ -12,7 +12,9 @@
     const c=canvas.getContext('2d');if(!c)return;
     const w=Math.min(innerWidth,900),h=Math.min(innerHeight,1100),ratio=Math.min(devicePixelRatio||1,1.5);
     canvas.width=w*ratio;canvas.height=h*ratio;c.scale(ratio,ratio);
-    const start=performance.now(),count=Math.min(88,26+theme.level*5);
+    const start=performance.now(),count=theme.collection
+      ?(theme.duration>=5000?64:44)
+      :Math.min(88,26+theme.level*5);
     const particles=Array.from({length:count},(_,i)=>({a:i/count*Math.PI*2,r:.2+(i*37%101)/140,s:2+i%4,offset:i*.037}));
     function frame(now){
       if(active!==holder)return;const t=(now-start)/1000,p=t/(duration/1000);c.clearRect(0,0,w,h);
@@ -43,12 +45,165 @@
     }
     holder.raf=requestAnimationFrame(frame);
   }
+  const wheelSceneMotifs=Object.freeze({
+    male_bronze:[
+      'M-30 -35 H30 V8 Q20 30 0 42 Q-20 30 -30 8Z',
+      'M-42 35 L38 -45 M42 35 L-38 -45'
+    ],
+    female_bronze:[
+      'M0 40 C-65 10 -40 -55 0 -20 C40 -55 65 10 0 40Z',
+      'M0 0 C-35 -45 -55 5 0 30 C55 5 35 -45 0 0Z'
+    ],
+    male_silver:[
+      'M0 -50 L32 -10 L18 42 H-18 L-32 -10Z',
+      'M0 -50 V42 M-32 -10 H32'
+    ],
+    female_silver:[
+      'M20 -45 A48 48 0 1 0 20 45 A38 38 0 0 1 20 -45Z',
+      'M42 -35 V5 M22 -15 H62'
+    ],
+    male_gold:[
+      'M-48 -28 L-24 0 L0 -45 L24 0 L48 -28 L35 32 H-35Z',
+      'M-35 18 H35'
+    ],
+    female_gold:[
+      'M0 -45 L12 -15 L45 0 L12 15 L0 45 L-12 15 L-45 0 L-12 -15Z',
+      'M0 -62 V-49 M0 49 V62 M-62 0 H-49 M49 0 H62'
+    ],
+    male_dragon:[
+      'M-38 45 Q-60 0 -22 -22 L-40 -48 L-5 -35 L12 -55 L24 -27 L48 -14 L12 5 Q-15 0 -20 25 Q-8 45 30 40',
+      'M-25 38 Q-5 10 10 35 Q25 5 42 40'
+    ],
+    female_phoenix:[
+      'M0 45 Q-10 5 -48 -8 L-60 -48 Q-20 -30 0 0 Q20 -30 60 -48 L48 -8 Q10 5 0 45Z',
+      'M0 5 L-8 -25 L12 -42 M0 15 L-34 -20 M0 15 L34 -20'
+    ],
+    male_conqueror:[
+      'M0 45 Q-50 5 -35 -45 M0 45 Q50 5 35 -45',
+      'M-25 20 L-52 0 M-32 -8 L-50 -30 M25 20 L52 0 M32 -8 L50 -30'
+    ],
+    female_empress:[
+      'M-50 -15 L-28 -42 H28 L50 -15 L0 48Z',
+      'M-50 -15 H50 M-28 -42 L0 48 L28 -42'
+    ]
+  });
+
+  function wheelScene(theme){
+    const motif=wheelSceneMotifs[theme.collection];
+
+    if(!motif)return null;
+
+    const ns='http://www.w3.org/2000/svg';
+
+    function shape(tag,attrs,parent){
+      const el=document.createElementNS(ns,tag);
+
+      for(const [key,value] of Object.entries(attrs))
+        el.setAttribute(key,String(value));
+
+      if(parent)parent.append(el);
+      return el;
+    }
+
+    const svg=shape('svg',{
+      viewBox:'0 0 720 520',
+      class:'lidya-wheel-entry-scene',
+      'aria-hidden':'true',
+      focusable:'false'
+    });
+
+    const crest=shape('g',{
+      transform:'translate(360 95)'
+    },svg);
+
+    const emblem=shape('g',{
+      class:'lidya-entry-emblem',
+      fill:'none',
+      stroke:theme.color,
+      'stroke-width':3,
+      'stroke-linecap':'round',
+      'stroke-linejoin':'round'
+    },crest);
+
+    shape('circle',{
+      r:65,
+      stroke:theme.metal,
+      opacity:.8
+    },emblem);
+
+    shape('circle',{
+      r:56,
+      'stroke-dasharray':'3 8'
+    },emblem);
+
+    for(const d of motif)
+      shape('path',{d},emblem);
+
+    for(const side of [-1,1]){
+      const anchor=shape('g',{
+        transform:'translate('+
+          (360+side*195)+' 205)'
+      },svg);
+
+      const wing=shape('g',{
+        class:side<0
+          ?'lidya-entry-wing-left'
+          :'lidya-entry-wing-right',
+        fill:'none',
+        stroke:theme.color,
+        'stroke-width':2.5,
+        'stroke-linecap':'round'
+      },anchor);
+
+      const mirrored=shape('g',{
+        transform:'scale('+side+' 1)'
+      },wing);
+
+      for(let n=0;n<6;n++){
+        shape('path',{
+          d:'M0 0 Q'+(25+n*8)+' '+
+            (-35-n*12)+' '+(45+n*9)+' '+
+            (-85-n*10),
+          opacity:1-n*.12
+        },mirrored);
+      }
+    }
+
+    const sparks=shape('g',{
+      class:'lidya-entry-sparks',
+      fill:theme.color
+    },svg);
+
+    for(let n=0;n<16;n++){
+      shape('circle',{
+        cx:65+(n*103)%590,
+        cy:40+(n*79)%420,
+        r:1.5+n%3,
+        opacity:.3+(n%5)*.14
+      },sparks);
+    }
+
+    return svg;
+  }
+
   function play(d,theme){return new Promise(resolve=>{
     const el=document.createElement('section');el.className='eris-vip-entrance';el.dataset.motion=theme.motion;el.dataset.level=String(theme.level);el.dataset.preview=String(!!d.preview);if(d.shop_entry)el.dataset.shop="true";
     el.style.setProperty('--entry-accent',theme.color);el.style.setProperty('--entry-metal',theme.metal);el.style.setProperty('--entry-duration',theme.duration+'ms');
     el.dataset.userId=String(d.user_id||'');
-    el.setAttribute('aria-live','polite');el.setAttribute('aria-label',theme.level?'VIP '+theme.level+' oda girişi':'Normal oda girişi');
+    if(theme.collection){
+      el.dataset.wheelCollection=theme.collection;
+    }
+    el.setAttribute('aria-live','polite');el.setAttribute('aria-label',theme.collection
+      ?theme.name+' oda girişi'
+      :theme.level
+        ?'VIP '+theme.level+' oda girişi'
+        :'Normal oda girişi');
     const canvas=document.createElement('canvas');canvas.setAttribute('aria-hidden','true');el.append(canvas);
+    if(theme.collection&&!reduced()){
+      const scene=wheelScene(theme);
+      if(scene)el.append(scene);
+    }
+
     const stage=document.createElement('div');stage.className='eris-vip-entry-stage';el.append(stage);
     const banner=document.createElement('div');banner.className='eris-vip-entry-banner';stage.append(banner);
     const artwork=document.createElement('img');artwork.className='eris-vip-entry-frame';artwork.alt='';banner.append(artwork);
@@ -108,7 +263,19 @@
         motion,
         color,
         metal,
-        duration:3200,
+        duration:({
+          male_bronze:4000,
+          female_bronze:4000,
+          male_silver:4200,
+          female_silver:4200,
+          male_gold:4500,
+          female_gold:4500,
+          male_dragon:5000,
+          female_phoenix:5000,
+          male_conqueror:5000,
+          female_empress:5000
+        })[match[1]],
+        collection:match[1],
         entryFrame:still,
         still
       };
@@ -158,7 +325,31 @@
     queue.unshift({preview:true,normal_entry:theme.level===0,vip_entry_level:theme.level,vip_entry_style:style,nickname:user.nickname||'VIP misafiri',avatar_asset:user.avatar_asset,avatar:user.avatar,frame_asset:user.frame_asset});if(queue.length>8)queue.pop();next();
   }
   async function previewAsset(key){await shopReady;if(!shopThemes[key])return;const user=window.ErisAuth?.user||{};queue.unshift({preview:true,shop_entry:key,nickname:user.nickname||'LidyaChat misafiri',avatar_asset:user.avatar_asset,avatar:user.avatar,frame_asset:user.frame_asset});if(queue.length>8)queue.pop();next();}
-  window.ErisRoomEntrance={show,clear,preview,previewAsset};
+  function previewWheel(key){
+    const theme=welcomeTheme({welcome_entry:key});
+
+    if(!theme?.collection)return false;
+
+    const user=window.ErisAuth?.user||{};
+
+    queue.unshift({
+      preview:true,
+      welcome_entry:key,
+      nickname:user.nickname||'LidyaChat misafiri',
+      avatar_asset:user.avatar_asset,
+      avatar:user.avatar,
+      frame_asset:user.frame_asset
+    });
+
+    if(queue.length>8)queue.pop();
+
+    next();
+    return true;
+  }
+
+  window.ErisRoomEntrance={
+    show,clear,preview,previewAsset,previewWheel
+  };
   window.addEventListener('erischat:room-closed',clear);
   window.addEventListener('erischat:auth',e=>{if(e.detail?.state!=='ready'){clear();seen.clear()}});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});

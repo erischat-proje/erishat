@@ -214,7 +214,51 @@
           continue;
         }
 
-        if(item.entry_selection){card.dataset.entrance='true';name.textContent=(item.level?'VIP '+item.level+' · ':'')+item.name;const preview=document.createElement('button');preview.type='button';preview.textContent='Girişi izle';preview.onclick=()=>{if(valid())return item.source==='shop'?window.ErisRoomEntrance?.previewAsset(item.asset_key):window.ErisRoomEntrance?.preview(item.level,item.entry_style)};card.append(visual,name,source,preview,use,feedback)}else if(item.type==='bubble'||item.type==='profile'){const preview=document.createElement('button');preview.type='button';preview.textContent=item.type==='profile'?'Profili önizle':'Balonu önizle';preview.onclick=()=>{if(valid())window.ErisChatLiveShop?.preview?.({type:item.type,name:item.name,asset_key:item.asset_key||item.asset})};card.append(visual,name,source,preview,use,feedback)}else card.append(visual,name,source,use,feedback);grid.append(card);}if(items.length>limit){const more=document.createElement('button');more.type='button';more.textContent='Daha fazla görünüm';more.onclick=()=>{if(valid()){limit+=20;draw()}};grid.append(more)}}
+        if(item.source==='welcome_wheel'&&
+           item.type==='profile'&&
+           welcomePermanent(item)){
+          const preview=document.createElement('button');
+          preview.type='button';
+          preview.textContent='Profili önizle';
+
+          preview.onclick=()=>{
+            if(!valid())return;
+
+            if(!window.ErisChatVIP
+              ?.previewWheelProfile(
+                item.equip_key||item.asset_key
+              ))
+              feedback.textContent=
+                'Profil önizlemesi kullanılamıyor.';
+          };
+
+          card.append(
+            visual,name,source,preview,use,feedback
+          );
+        }else if(item.source==='welcome_wheel'&&
+           item.type==='entrance'&&
+           welcomePermanent(item)){
+          card.dataset.entrance='true';
+
+          const preview=document.createElement('button');
+          preview.type='button';
+          preview.textContent='Girişi izle';
+
+          preview.onclick=()=>{
+            if(!valid())return;
+
+            const played=window.ErisRoomEntrance
+              ?.previewWheel(item.equip_key||item.asset_key);
+
+            if(!played)
+              feedback.textContent=
+                'Giriş önizlemesi kullanılamıyor.';
+          };
+
+          card.append(
+            visual,name,source,preview,use,feedback
+          );
+        }else if(item.entry_selection){card.dataset.entrance='true';name.textContent=(item.level?'VIP '+item.level+' · ':'')+item.name;const preview=document.createElement('button');preview.type='button';preview.textContent='Girişi izle';preview.onclick=()=>{if(valid())return item.source==='shop'?window.ErisRoomEntrance?.previewAsset(item.asset_key):window.ErisRoomEntrance?.preview(item.level,item.entry_style)};card.append(visual,name,source,preview,use,feedback)}else if(item.type==='bubble'||item.type==='profile'){const preview=document.createElement('button');preview.type='button';preview.textContent=item.type==='profile'?'Profili önizle':'Balonu önizle';preview.onclick=()=>{if(valid())window.ErisChatLiveShop?.preview?.({type:item.type,name:item.name,asset_key:item.asset_key||item.asset})};card.append(visual,name,source,preview,use,feedback)}else card.append(visual,name,source,use,feedback);grid.append(card);}if(items.length>limit){const more=document.createElement('button');more.type='button';more.textContent='Daha fazla görünüm';more.onclick=()=>{if(valid()){limit+=20;draw()}};grid.append(more)}}
     for(const cat of categories){const b=document.createElement('button');b.type='button';b.dataset.category=cat;b.textContent=(labels[cat]||cat)+' ('+data.items.filter(i=>i.type===cat).length+')';b.onclick=()=>{if(valid()){category=cat;limit=20;draw()}};tabs.append(b);}draw();
   }
   window.ErisAppearanceInventory={render};

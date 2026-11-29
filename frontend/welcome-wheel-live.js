@@ -574,6 +574,40 @@ function adminPreviews(data,premium=false,p=null){
        ));
 
        content.append(line);
+
+       if(premium&&slot.type==='profile'){
+         content.append(button(
+           'Profil kartını önizle',
+           ()=>{
+             if(!p?.valid())return;
+
+             if(!window.ErisChatVIP
+               ?.previewWheelProfile(slot.asset_key))
+               window.toast?.(
+                 'Profil önizlemesi kullanılamıyor.'
+               );
+           }
+         ));
+       }
+
+       if(premium&&slot.type==='entrance'){
+         const preview=button(
+           'Odaya giriş efektini izle',
+           ()=>{
+             if(!p?.valid())return;
+
+             const played=window.ErisRoomEntrance
+               ?.previewWheel(slot.asset_key);
+
+             if(!played)
+               window.toast?.(
+                 'Giriş önizlemesi kullanılamıyor.'
+               );
+           }
+         );
+
+         content.append(preview);
+       }
      }
    }catch(error){
      content.append(node('p',error.message));

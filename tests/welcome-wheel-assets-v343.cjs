@@ -107,7 +107,19 @@ for(const wheel of wheels){
 
    assert(theme);
    assert.equal(theme.entryFrame,resolve(key));
-   assert.equal(theme.duration,3200);
+   assert.equal(theme.duration,({
+     male_bronze:4000,
+     female_bronze:4000,
+     male_silver:4200,
+     female_silver:4200,
+     male_gold:4500,
+     female_gold:4500,
+     male_dragon:5000,
+     female_phoenix:5000,
+     male_conqueror:5000,
+     female_empress:5000
+   })[wheel]);
+   assert.equal(theme.collection,wheel);
    assert(theme.name);
    assert(theme.motion);
  });
