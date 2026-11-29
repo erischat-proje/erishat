@@ -188,6 +188,9 @@ const tick=async ms=>{
 
 (async()=>{
  try{
+   w.eval(fs.readFileSync(
+     'frontend/welcome-catalog-preview-v11.js','utf8'
+   ));
    w.eval(source);
 
    await open();
@@ -199,6 +202,19 @@ const tick=async ms=>{
    assert(body().textContent.includes('9900000001'));
 
    console.log('PASS 1: DA dashboard');
+
+   const catalog=body().querySelector('.lwp-catalog-preview');
+   assert(catalog);
+   assert.equal(catalog.querySelectorAll('.lwp-card').length,3);
+   assert.equal(catalog.querySelectorAll('img').length,11);
+   assert([...catalog.querySelectorAll('img')].every(x=>x.src.includes('welcome_male_')));
+   const beforeCatalog=calls.length;
+   catalog.querySelectorAll('.lwp-preview-tab')[1].click();
+   assert.equal(catalog.querySelectorAll('img').length,11);
+   assert([...catalog.querySelectorAll('img')].every(x=>x.src.includes('welcome_female_')));
+   assert.equal(catalog.querySelectorAll('.lwp-buy').length,0);
+   assert.equal(calls.length,beforeCatalog);
+   console.log('PASS: DA read-only catalogue and both collections');
 
    const filter=body().querySelector('form');
 
@@ -309,6 +325,7 @@ const tick=async ms=>{
 
    assert(!d.querySelector('.welcome-admin-tile'));
 
+   assert(!d.querySelector('.lwp-catalog-preview'));
    console.log('PASS 7: Revoked DA authority');
 
    role='DA';
@@ -320,6 +337,7 @@ const tick=async ms=>{
 
    assert(!d.querySelector('.welcome-admin-tile'));
 
+   assert(!d.querySelector('.lwp-catalog-preview'));
    console.log('PASS 8: Logout clears data');
 
    w.localStorage.setItem(
@@ -378,7 +396,7 @@ const tick=async ms=>{
    console.log('PASS 12: Timer lifecycle cleanup');
 
    console.log(
-     '=== WELCOME ADMIN V10.25: 17/17 PASS ==='
+     '=== WELCOME ADMIN V11.3: 18/18 PASS ==='
    );
 
  }finally{
