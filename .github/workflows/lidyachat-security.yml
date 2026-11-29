@@ -68,6 +68,7 @@ jobs:
             /tests/explore-workspace.dom.cjs
             /tests/welcome-packages.dom.cjs
             /tests/welcome-runtime-v132.cjs
+            /tests/welcome-wheel-premium-v2.cjs
             /frontend/visual-layout.js
             /tests/welcome-checkout.dom.cjs
             /tests/welcome-payment.dom.cjs
@@ -237,6 +238,7 @@ jobs:
           PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_purchase_v5.py
           PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_wheel_rotation.py backend/tests/test_welcome_wheel_v1.py
           node --check frontend/welcome-wheel-live.js
+          node --test tests/welcome-wheel-premium-v2.cjs
           node tests/welcome-runtime-v132.cjs
           NODE_PATH="$RUNNER_TEMP/lidya-da-tests/node_modules" node tests/welcome-packages.dom.cjs
           NODE_PATH="$RUNNER_TEMP/lidya-da-tests/node_modules" node tests/welcome-checkout.dom.cjs
