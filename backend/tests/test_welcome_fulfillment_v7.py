@@ -425,6 +425,7 @@ def appearance_enabled(monkeypatch):
         "LIDYACHAT_WELCOME_APPEARANCE_ENABLED",
         "true",
     )
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", "owner")
 
 
 def equip_all(db):
@@ -1530,6 +1531,7 @@ def admin_client(db):
             authenticated_user
         )
     )
+    app.include_router(appearance.register_auth(authenticated_user))
 
     app.include_router(
         checkout.register_auth(
@@ -5308,3 +5310,97 @@ def test_rtdn_ignored_no_payment(db, rtdn_event_db, monkeypatch, kind):
     e = RTDNEvent("ignored-001", 1795824000000, kind)
     assert rtdn_service.process_event(rtdn_event_db, db, e) == "ignored"
     assert rtdn_service.process_event(rtdn_event_db, db, e) == "duplicate"
+
+
+# V13 pilot selection regressions. Real payment verification is not changed.
+@pytest.mark.parametrize("gender", ["male", "female"])
+@pytest.mark.parametrize("tier", ["bronze", "silver", "gold"])
+def test_v13_selection_all_rewards(db, monkeypatch, appearance_enabled, gender, tier):
+    _, link = seed(db, monkeypatch, tier, gender)
+    call(db, link)
+    user = db.get(User, "owner")
+    items = inventory(db, user, DELIVERED)
+    assert len(items) == len(rewards_for(gender, tier))
+    balance = user.lidya
+    for item in items:
+        kind, key = item["type"], item["asset_key"]
+        assert item["activation_enabled"] and not item["locked"]
+        assert appearance.set_preference(db, user.id, kind, key, True, DELIVERED)["equipped"]
+        assert next(i for i in inventory(db, user, DELIVERED) if i["asset_key"] == key)["equipped"]
+        assert not appearance.set_preference(db, user.id, kind, key, False, DELIVERED)["equipped"]
+        assert not appearance.set_preference(db, user.id, kind, key, False, DELIVERED)["equipped"]
+    assert user.lidya == balance
+
+
+def test_v13_pilot_revocation(db, monkeypatch, appearance_enabled):
+    _, link = seed(db, monkeypatch)
+    call(db, link)
+    equip_all(db)
+    monkeypatch.delenv("LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", raising=False)
+    user = db.get(User, "owner")
+    assert len(appearance.clear_invalid(db, user.id, DELIVERED)) == 5
+    assert all(i["locked"] and not i["activation_enabled"] for i in inventory(db, user, DELIVERED))
+    with pytest.raises(HTTPException) as exc:
+        appearance.set_preference(db, user.id, "frame", "welcome_male_gold_frame_v1", True, DELIVERED)
+    assert exc.value.status_code == 403
+
+
+def test_v13_remove_does_not_clear_replacement(db, monkeypatch, appearance_enabled):
+    _, link = seed(db, monkeypatch)
+    call(db, link)
+    user = db.get(User, "owner")
+    user.bubble_asset = "shop-expansion/bubble-male-01.svg"
+    db.flush()
+    assert not appearance.set_preference(db, user.id, "bubble", "welcome_male_gold_bubble_v1", False, DELIVERED)["equipped"]
+    assert user.bubble_asset == "shop-expansion/bubble-male-01.svg"
+
+
+def test_v13_preference_http_auth_and_gate(db, monkeypatch, admin_client, appearance_enabled):
+    _, link = seed(db, monkeypatch)
+    call(db, link)
+    path = "/v1/welcome-packages/appearance/preference"
+    payload = {"cosmetic_type": "frame", "asset_key": "welcome_male_gold_frame_v1", "enabled": True}
+    assert admin_client.post(path, json=payload).status_code == 401
+    headers = auth_headers(db, db.get(User, "owner"))
+    monkeypatch.delenv("LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", raising=False)
+    assert admin_client.post(path, json=payload, headers=headers).status_code == 403
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_ENABLED", "false")
+    assert admin_client.post(path, json=payload, headers=headers).status_code == 503
+    assert admin_client.post(path, json={**payload, "enabled": "true"}, headers=headers).status_code == 422
+    assert admin_client.post(path, json={**payload, "user_id": "other"}, headers=headers).status_code == 422
+
+
+@pytest.mark.parametrize("kind", ["frame", "bubble", "profile", "entrance", "title"])
+def test_v132_public_selection_expiry(db, monkeypatch, appearance_enabled, kind):
+    _, link = seed(db, monkeypatch)
+    call(db, link)
+    equip_all(db)
+    user = db.get(User, "owner")
+    key = appearance.selected_key(db, user, kind)
+    assert appearance.public_key(db, user, kind, DELIVERED) == key
+    assert appearance.public_value(db, user.id, kind, key, DELIVERED) == key
+    from datetime import timedelta
+    assert appearance.public_key(db, user, kind, DELIVERED + timedelta(days=31)) is None
+    assert appearance.selected_key(db, user, kind) == key
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_ENABLED", "false")
+    assert appearance.public_key(db, user, kind, DELIVERED) is None
+    assert appearance.public_value(db, user.id, kind, key, DELIVERED) is None
+
+
+def test_v132_public_selection_refund(db, monkeypatch, appearance_enabled):
+    intent, link = seed(db, monkeypatch)
+    call(db, link)
+    equip_all(db)
+    db.add(PlayRefundCase(receipt_id=link.receipt_id, user_id="owner", product_id=intent.product_id))
+    db.commit()
+    user = db.get(User, "owner")
+    for kind in ("frame", "bubble", "profile", "entrance", "title"):
+        assert appearance.public_key(db, user, kind, DELIVERED) is None
+
+
+def test_v132_public_nonwelcome_preserved(db, monkeypatch):
+    seed(db, monkeypatch)
+    user = db.get(User, "owner")
+    user.bubble_asset = "shop-expansion/bubble-male-01.svg"
+    assert appearance.public_key(db, user, "bubble") == user.bubble_asset
+    assert appearance.public_value(db, user.id, "bubble", user.bubble_asset) == user.bubble_asset

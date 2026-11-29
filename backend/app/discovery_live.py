@@ -93,7 +93,7 @@ def people(db,user,limit=100,online=None):
         if privacy and privacy.hide_location:continue
         d=distance(origin,loc)
         rows.append({'user_id':target.id,'public_id':None if admin else target.public_id,'nickname':target.nickname,'avatar':target.avatar,
-            'avatar_asset':target.avatar_asset,'frame_asset':target.frame_asset,'gender':target.gender,'city':loc.city,'online':True,'distance_km':round(d,1),'_distance':d})
+            'avatar_asset':target.avatar_asset,'frame_asset':_welcome_key(db, target, "frame"),'gender':target.gender,'city':loc.city,'online':True,'distance_km':round(d,1),'_distance':d})
     nobility_at=now()
     for r in rows:
         r['_nobility_rank']=active_rank(
@@ -215,3 +215,8 @@ def register_auth(current_user,engine,token_from_socket,user_from_token,session_
             pass
         finally:
             await run_in_threadpool(release_lease, uid, key)
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

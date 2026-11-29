@@ -28,7 +28,10 @@ def message_context(db, messages, viewer_id):
     bubbles=dict(db.execute(select(CoupleRewardSelection.user_id,CoupleRewardSelection.asset_key).join(
         CoupleMember,CoupleMember.user_id==CoupleRewardSelection.user_id).join(Couple,Couple.id==CoupleMember.couple_id).where(
         CoupleRewardSelection.user_id.in_(sender_ids),CoupleRewardSelection.kind=='bubble',Couple.active.is_(True))).all())
-    bubbles.update({uid:u.bubble_asset for uid,u in senders.items() if u.bubble_asset})
+    for uid, u in senders.items():
+        key = _welcome_key(db, u, "bubble")
+        if key:
+            bubbles[uid] = key
     from .message_info import summaries
     from .message_polls import annotations as poll_annotations
     from .message_stars import starred_ids
@@ -102,7 +105,7 @@ def conversation_page(db, user_id, folder, limit, offset, q='', view='all'):
         u = users.get(uid)
         members[cid].append({'user_id':uid, 'nickname':u.nickname if u else None, 'avatar':u.avatar if u else None,
             'avatar_asset':u.avatar_asset if u else None,
-            'frame_asset':u.frame_asset if u else None,
+            'frame_asset':_welcome_key(db, u, "frame"),
             'nobility':royal.get(uid)})
     families = dict(db.execute(select(Family.chat_conversation_id, Family.name).where(Family.chat_conversation_id.in_(ids))).all())
     family_images = dict(db.execute(select(Family.chat_conversation_id, Family.id).join(
@@ -125,3 +128,8 @@ def conversation_page(db, user_id, folder, limit, offset, q='', view='all'):
         'manual_unread':bool(preferences[c.id].manual_unread) if c.id in preferences else False,
         'unread_count':int(unread.get(c.id,0)), 'last_message':last[c.id].text if c.id in last else None,
         'last_message_at':last[c.id].created_at if c.id in last else None} for c in rows]
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

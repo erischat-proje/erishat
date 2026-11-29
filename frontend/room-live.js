@@ -270,7 +270,7 @@
       const isMe=occupied&&String(seat.user_id)===String(currentId);
       const user=seat.user||seat.profile||{};
       const avatarRaw=seat.avatar_url||seat.avatar_asset||seat.avatar||seat.profile_image||seat.photo_url||seat.user_avatar||user.avatar_url||user.avatar_asset||user.avatar||user.profile_image||(isMe?window.ErisChatCosmetics?.state?.user?.avatar_asset:'')||'';
-      const frameRaw=seat.frame_url||seat.frame_asset||seat.frame||seat.profile_frame||seat.user_frame||user.frame_url||user.frame_asset||user.frame||(isMe?window.ErisChatCosmetics?.state?.user?.frame_asset:'')||'';
+      const frameRaw=seat.frame_url||seat.frame_asset||seat.frame||seat.profile_frame||seat.user_frame||user.frame_url||user.frame_asset||user.frame||(isMe&&!String(window.ErisChatCosmetics?.state?.user?.frame_asset||'').startsWith('welcome_')?window.ErisChatCosmetics?.state?.user?.frame_asset:'')||'';
       const superAvatar=occupied &&
         !window.ErisStaffIdentity?.isStaff(user) &&
         !String(avatarRaw||'').includes(

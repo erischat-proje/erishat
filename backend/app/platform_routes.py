@@ -168,8 +168,8 @@ def profile_stats(db: Session, target: User, viewer: User) -> dict:
         **flags,
         "relationship": public_brief(db, target.id),
         "gender": target.gender,
-        "title_asset": target.title_asset,
-        "profile_asset": target.profile_asset,
+        "title_asset": _welcome_key(db, target, "title"),
+        "profile_asset": _welcome_key(db, target, "profile"),
         "vip_benefits": vip_profile(db,target),
         "vip_level": int(v.level or 0) if v and visible else 0,
         "vip_badge_hidden": not own and not user_can_show_vip(db, target.id, "hide_vip_badge"),
@@ -646,7 +646,7 @@ def register_platform_auth(current_user_dependency):
         banned=active_ban(db,target.id)
         if banned:
             return {"id":target.id,"public_id":None,"nickname":target.nickname,"avatar":target.avatar,
-                "avatar_asset":getattr(target,"avatar_asset",None),"frame_asset":getattr(target,"frame_asset",None),
+                "avatar_asset":getattr(target,"avatar_asset",None),"frame_asset":_welcome_key(db, target, "frame"),
                 "bio":None,"followers_count":0,"following_count":0,"gift_fan_count":0,"fan_level":0,
                 "is_self":target.id==user.id,"is_following":False,"banned":True,"ban_notice":profile_notice(banned)}
         if target.id != user.id:
@@ -680,7 +680,7 @@ def register_platform_auth(current_user_dependency):
         )
 
         flags=social_flags(db,target.id,user.id)
-        return {"nobility":nobility,"id":target.id,"public_id":visible_public_id,"nickname":target.nickname,"admin_role":(admin.role if admin and admin.role in {"SA","UA","FA","DA"} else None),"avatar":target.avatar,"gender":target.gender,"age":visible_age(target,user.id,private=_private(db,target.id),following=is_following,blocked=you_blocked or blocked_by_them,staff=bool(admin and admin.role in {"SA","UA","FA","DA"})),"bio":getattr(target,"bio",None),"avatar_asset":getattr(target,"avatar_asset",None),"frame_asset":getattr(target,"frame_asset",None),"gift_fan_count":None if flags["fans_hidden"] else fan_count(db,target.id),"fan_level":level_for_total(gift_totals(db,{target.id})[target.id]),"is_following":is_following,"is_private":_private(db,target.id),"follow_requested":bool(_follow_request(db,user.id,target.id)),"can_view_private":target.id==user.id or is_following,"is_self":target.id==user.id,"you_blocked":you_blocked,"blocked_by_them":blocked_by_them,**profile_stats(db,target,user)}
+        return {"nobility":nobility,"id":target.id,"public_id":visible_public_id,"nickname":target.nickname,"admin_role":(admin.role if admin and admin.role in {"SA","UA","FA","DA"} else None),"avatar":target.avatar,"gender":target.gender,"age":visible_age(target,user.id,private=_private(db,target.id),following=is_following,blocked=you_blocked or blocked_by_them,staff=bool(admin and admin.role in {"SA","UA","FA","DA"})),"bio":getattr(target,"bio",None),"avatar_asset":getattr(target,"avatar_asset",None),"frame_asset":_welcome_key(db, target, "frame"),"gift_fan_count":None if flags["fans_hidden"] else fan_count(db,target.id),"fan_level":level_for_total(gift_totals(db,{target.id})[target.id]),"is_following":is_following,"is_private":_private(db,target.id),"follow_requested":bool(_follow_request(db,user.id,target.id)),"can_view_private":target.id==user.id or is_following,"is_self":target.id==user.id,"you_blocked":you_blocked,"blocked_by_them":blocked_by_them,**profile_stats(db,target,user)}
     @router.get("/users/{user_id}/profile-stats")
     def user_profile_stats(user_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         target = db.get(User, user_id) or db.scalar(select(User).where(User.public_id == user_id))
@@ -696,7 +696,7 @@ def register_platform_auth(current_user_dependency):
             visitor=db.get(User,visit.visitor_user_id)
             if visitor and visitor.is_active:
                 result.append({"user_id":visitor.id,"nickname":visitor.nickname,"avatar":visitor.avatar,"avatar_asset":visitor.avatar_asset,
-                               "frame_asset":visitor.frame_asset,"visited_at":visit.visited_at})
+                               "frame_asset":_welcome_key(db, visitor, "frame"),"visited_at":visit.visited_at})
         return result
     @router.post("/users/{user_id}/follow", status_code=201)
     def follow_user(user_id:str,db:Session=Depends(get_db),user:User=Depends(current_user_dependency)):
@@ -739,7 +739,7 @@ def register_platform_auth(current_user_dependency):
                     "nickname":target.nickname,
                     "avatar":target.avatar,
                     "avatar_asset":target.avatar_asset,
-                    "frame_asset":target.frame_asset,
+                    "frame_asset":_welcome_key(db, target, "frame"),
                     "created_at":r.created_at,
                 })
         appearances = knight_follow_appearances(
@@ -774,7 +774,7 @@ def register_platform_auth(current_user_dependency):
                     "nickname":target.nickname,
                     "avatar":target.avatar,
                     "avatar_asset":target.avatar_asset,
-                    "frame_asset":target.frame_asset,
+                    "frame_asset":_welcome_key(db, target, "frame"),
                     "created_at":r.created_at,
                 })
         appearances = knight_follow_appearances(
@@ -823,7 +823,7 @@ def register_platform_auth(current_user_dependency):
         return [{"user_id":r.blocked_id,"created_at":r.created_at,
                  "nickname":getattr(targets.get(r.blocked_id),"nickname",None) or "Kullanıcı",
                  "avatar_asset":getattr(targets.get(r.blocked_id),"avatar_asset",None),
-                 "frame_asset":getattr(targets.get(r.blocked_id),"frame_asset",None)} for r in rows]
+                 "frame_asset":_welcome_key(db, targets.get(r.blocked_id), "frame")} for r in rows]
     @router.get("/me/notifications")
     def notifications(limit:int=Query(50,ge=1,le=100),db:Session=Depends(get_db),user:User=Depends(current_user_dependency)):
         if not user.notifications_enabled: return []
@@ -2186,3 +2186,8 @@ def register_platform_auth(current_user_dependency):
 
 
 
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

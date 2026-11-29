@@ -70,7 +70,7 @@ def search_directory(db, viewer, q, kind="people", limit=20, offset=0):
             vip = db.get(VipStatus, u.id)
             vip_visible = can_view and not (privacy and (privacy.hide_vip or privacy.hide_vip_badge))
             rows.append(dict(user_id=u.id, public_id=u.public_id, nickname=u.nickname,
-                avatar=u.avatar, avatar_asset=u.avatar_asset, frame_asset=u.frame_asset,
+                avatar=u.avatar, avatar_asset=u.avatar_asset, frame_asset=_welcome_key(db, u, "frame"),
                 online=u.id in online, vip_level=int(vip.level or 0) if vip and vip_visible else 0,
                 nobility=appearances.get(u.id) if can_view else None))
     elif kind == "rooms":
@@ -106,8 +106,13 @@ def search_directory(db, viewer, q, kind="people", limit=20, offset=0):
                 member_count=counts.get(r.id, 0),
                 locked=bool(r.locked and (not r.lock_expires_at or utc(r.lock_expires_at) > at)),
                 owner_avatar=owner.avatar, owner_avatar_asset=owner.avatar_asset,
-                owner_frame_asset=owner.frame_asset, owner_nobility=appearances.get(owner.id)))
+                owner_frame_asset=_welcome_key(db, owner, "frame"), owner_nobility=appearances.get(owner.id)))
     else:
         raise HTTPException(422, "Geçersiz arama türü.")
     more = more and offset+limit <= 10000
     return {"items": rows, "has_more": more, "next_offset": offset+limit if more else None}
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

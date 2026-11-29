@@ -45,9 +45,11 @@
           source.textContent='Hoş Geldin Paketi · '+
             new Date(item.expires_at).toLocaleString('tr-TR')+
             ' tarihine kadar';
-          use.textContent='Kullanım henüz etkin değil';
-          use.disabled=true;
-          use.onclick=null;
+          const active=item.equipped===true;
+          const permitted=()=>valid()&&item.activation_enabled===true&&!item.locked&&!item.expired&&!pending.has(account)&&Date.parse(item.expires_at)>Date.now();
+          use.textContent=item.expired?'Süresi doldu':item.activation_enabled!==true||item.locked?'Kullanım henüz etkin değil':active?'Etkinliği kaldır':'Kullan';
+          use.disabled=!permitted();
+          use.onclick=()=>{if(!permitted())return;return mutate('/welcome-packages/appearance/preference',{cosmetic_type:item.type,asset_key:item.equip_key,enabled:!active})};
         }
 
         if(item.source==='nobility'){

@@ -369,10 +369,10 @@ def register_admin_auth(current_user_dependency, ghost_transition=None, support_
                 "appeal_used":row.appeal_used,"workflow":db.get(BanWorkflow,row.id) is not None,"requester_id":row.requester_id,
                 "requester_name":requester.nickname if requester else "Yönetici",
                 "requester_avatar":requester.avatar_asset if requester else None,
-                "requester_frame":requester.frame_asset if requester else None,
+                "requester_frame":_welcome_key(db, requester, "frame") if requester else None,
                 "target_id":target.public_id if target else None,"target_name":target.name if row.target_room_id and target else target.nickname if target else "Kullanıcı",
                 "target_avatar":target.avatar_asset if target and not row.target_room_id else None,
-                "target_frame":target.frame_asset if target and not row.target_room_id else None,
+                "target_frame":_welcome_key(db, target, "frame") if target and not row.target_room_id else None,
                 "created_at":row.created_at.isoformat() if row.created_at else None}
 
     @router.get("/ban-requests")
@@ -558,3 +558,8 @@ def register_admin_auth(current_user_dependency, ghost_transition=None, support_
 
     return router
 
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

@@ -111,13 +111,13 @@ def register_auth(current_user):
             if a.kind=='invite' and a.user_id!=user.id and a.sender_id!=user.id:continue
             target=db.get(User,a.user_id)
             if not target:continue
-            actions.append({'id':a.id,'kind':a.kind,'seat_number':a.seat_number,'user_id':a.user_id,'nickname':target.nickname,'avatar':target.avatar,'avatar_asset':target.avatar_asset,'frame_asset':target.frame_asset,'own':a.user_id==user.id})
+            actions.append({'id':a.id,'kind':a.kind,'seat_number':a.seat_number,'user_id':a.user_id,'nickname':target.nickname,'avatar':target.avatar,'avatar_asset':target.avatar_asset,'frame_asset':_welcome_key(db, target, "frame"),'own':a.user_id==user.id})
         seated=set(db.scalars(select(RoomSeat.user_id).where(RoomSeat.room_id==room.id,RoomSeat.user_id.is_not(None))))
         members=[]
         if manager:
             from .room_routes import ghost_active
             for target in db.scalars(select(User).join(RoomMember,RoomMember.user_id==User.id).where(RoomMember.room_id==room.id,RoomMember.ghost.is_(False))):
-                if target.id not in seated and not ghost_active(db,target.id):members.append({'user_id':target.id,'nickname':target.nickname,'avatar':target.avatar,'avatar_asset':target.avatar_asset,'frame_asset':target.frame_asset})
+                if target.id not in seated and not ghost_active(db,target.id):members.append({'user_id':target.id,'nickname':target.nickname,'avatar':target.avatar,'avatar_asset':target.avatar_asset,'frame_asset':_welcome_key(db, target, "frame")})
         notices=[{'id':n.id,'text':n.text} for n in db.scalars(select(SeatNotice).where(SeatNotice.room_id==room.id,SeatNotice.user_id==user.id,SeatNotice.seen.is_(False)).order_by(SeatNotice.id).limit(30))]
         return {'enabled':enabled(db,room.id),'can_manage':manager,'actions':actions,'members':members,'notices':notices}
 
@@ -167,3 +167,8 @@ def register_auth(current_user):
         room=room_for(db,room_id);n=db.get(SeatNotice,notice_id)
         if not n or n.room_id!=room.id or n.user_id!=user.id:raise HTTPException(404,'Bildirim bulunamadı.')
         n.seen=True;db.commit();return {'seen':True}
+
+
+def _welcome_key(db, user, kind):
+    from .welcome_appearance import public_key
+    return public_key(db, user, kind)

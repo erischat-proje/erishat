@@ -78,6 +78,7 @@
 
   const assetUrl = value => {
     if (!value) return '';
+    if (typeof value==='string' && value.startsWith('welcome_')) return window.ErisChatCosmetics?.assetUrl?.(value)||'';
     if (/^(https?:|data:|blob:)/i.test(value)) return value;
     return value.startsWith('/') ? value : '/' + value;
   };

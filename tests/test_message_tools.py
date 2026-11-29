@@ -197,6 +197,8 @@ test_current_user.__test__=False
 def production_context(db,messages,uid):
  return {'details':mt.extras(db,messages,uid),'senders':{},'pinned':set(),'gifts':{},'media':{},'read':0}
 main_ns=dict(
+    __name__='app.main',
+    __package__='app',
     BackgroundTasks=BackgroundTasks,
     push_sender=SimpleNamespace(
         send_dm_push_background=Mock()
@@ -211,7 +213,7 @@ main_ns=dict(
     _dm_request_gate=lambda *a,**kw:False,_message_notifications_allowed=lambda *a:False,
     _folder=lambda *a:None,_send_dm_event=notify)
 main_tree=ast.parse((ROOT/'backend/app/main.py').read_text())
-for name in ['_message_out','create_message']:
+for name in ['_welcome_key','_message_out','create_message']:
  node=next(n for n in main_tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name==name);node.decorator_list=[]
  exec(compile(ast.Module(body=[node],type_ignores=[]),'production-main-message-handler','exec'),main_ns)
 app.add_api_route('/v1/messages/{conversation_id}',main_ns['create_message'],methods=['POST'],response_model=MessageOut)
@@ -236,3 +238,37 @@ def test_production_send_reply_rejects_unauthorized_context(env,kind):
  r=env[0].post('/v1/messages/'+cid,json={'text':'Sızmamalı','reply_to_id':original},headers={'Authorization':'Bearer '+uid})
  assert r.status_code in (403,404,409),r.text
  with Session(env[1]) as db:assert len(list(db.scalars(select(Message))))==before
+
+
+@pytest.mark.parametrize("key,expected", [
+    (None, None),
+    ("ordinary-frame.png", "ordinary-frame.png"),
+    ("welcome_male_gold_frame_v1", None),
+])
+def test_v134_message_frame_projection(
+    env, monkeypatch, key, expected
+):
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_APPEARANCE_ENABLED",
+        "false",
+    )
+
+    mid = add(env, sender="a")
+
+    with Session(env[1]) as db:
+        sender = db.get(User, "a")
+        sender._frame_asset = key
+
+        message = db.get(Message, mid)
+
+        context = production_context(
+            db, [message], "b"
+        )
+
+        context["senders"] = {"a": sender}
+
+        result = main_ns["_message_out"](
+            db, message, "b", context
+        )
+
+        assert result["sender_frame_asset"] == expected
