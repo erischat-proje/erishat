@@ -385,7 +385,6 @@
     body.append(checkoutInfo);
     body.append(node('p','Gösterilen fiyat katalog fiyatıdır. Satın almadan önce Google Play ödeme ekranındaki fiyatı kontrol edin.','lwp-note'));
     overlay.append(head,body);overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}});document.body.append(overlay);x.focus();
-    window.LidyaWelcomeWheel?.mount(body);
     loadCheckout();
     refresh(true);
   }

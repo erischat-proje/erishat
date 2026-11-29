@@ -2381,4 +2381,38 @@ const style=node('style');style.textContent=`.lww-overlay{position:fixed;inset:0
 for(const ev of ['erischat:auth','erischat:auth-state','erischat:auth-state-changed','storage'])window.addEventListener(ev,()=>{if(active&&token()!==activeAccount){removeWheelPanel(active);active=null}});document.addEventListener('visibilitychange',()=>{
  if(document.hidden)active?._wheelAudio?.stop();
 });
+// V4.11: independent home entry; server remains authoritative.
+function homeWheelVisibility(button,getAccount,readMode){
+ let account=null, sequence=0, flight=null;
+ return function refresh(){
+   const next=getAccount();
+   if(next!==account){
+     account=next; sequence++; flight=null; button.hidden=true;
+   }
+   if(!next){button.hidden=true;return Promise.resolve();}
+   if(flight)return flight;
+   const ticket=++sequence;
+   flight=Promise.resolve().then(()=>readMode()).then(mode=>{
+     if(ticket!==sequence||next!==getAccount())return;
+     button.hidden=mode!=='paid'&&mode!=='legacy';
+   }).catch(()=>{
+     if(ticket===sequence&&next===getAccount())button.hidden=true;
+   }).finally(()=>{if(ticket===sequence)flight=null;});
+   return flight;
+ };
+}
+function setupHomeWheel(){
+ const button=document.getElementById('lidyaHomeWheel');
+ if(!button)return;
+ const refresh=homeWheelVisibility(button,token,wheelMode);
+ button.addEventListener('click',()=>{if(!button.hidden&&token())open();});
+ for(const event of ['erischat:auth','erischat:auth-state','erischat:auth-ready','erischat:auth-state-changed','storage','focus'])
+   window.addEventListener(event,refresh);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+ setInterval(()=>{if(!document.hidden)refresh();},30000);
+ refresh();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setupHomeWheel,{once:true});
+else setupHomeWheel();
+
 window.LidyaWelcomeWheel={mount,open,admin};})();
