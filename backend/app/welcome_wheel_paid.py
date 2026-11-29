@@ -331,6 +331,47 @@ def enabled():
     )
 
 
+def pilot_mode():
+    return bool(os.getenv(
+        "LIDYACHAT_WELCOME_WHEEL_PILOT_PUBLIC_IDS",
+        "",
+    ))
+
+
+def pilot_ids():
+    raw = os.getenv(
+        "LIDYACHAT_WELCOME_WHEEL_PILOT_PUBLIC_IDS",
+        "",
+    )
+
+    values = [x.strip() for x in raw.split(",")]
+
+    if not all(
+        len(x)==10 and x.isascii() and x.isdigit()
+        for x in values
+    ):
+        return set()
+
+    return set(values)
+
+
+def pilot_allowed(user):
+    return bool(
+        user is not None
+        and str(user.public_id) in pilot_ids()
+    )
+
+
+def sales_allowed(user):
+    if not w.enabled():
+        return False
+
+    if pilot_mode():
+        return pilot_allowed(user)
+
+    return enabled()
+
+
 def paid_eligible(user):
     return bool(
         user is not None
@@ -374,7 +415,9 @@ def record_debit(db, spin):
 def draw_paid(db, user_id, payload, now=None):
     """Atomic paid spin. Caller commits or rolls back."""
 
-    if not enabled():
+    if not w.enabled() or not (
+        paid_mode() or pilot_mode()
+    ):
         raise HTTPException(
             503,
             "Ücretli çark sistemi kapalı",
@@ -405,6 +448,12 @@ def draw_paid(db, user_id, payload, now=None):
         raise HTTPException(
             403,
             "Çark kullanımına uygun hesap gerekli",
+        )
+
+    if not sales_allowed(user):
+        raise HTTPException(
+            403,
+            "Pilot çark erişimi bulunmuyor",
         )
 
     previous = db.scalar(
@@ -700,7 +749,7 @@ def paid_mode():
 
 
 def legacy_blocked():
-    return paid_mode() or os.getenv(
+    return paid_mode() or pilot_mode() or os.getenv(
         "LIDYACHAT_WELCOME_WHEEL_LEGACY_DISABLED",
         "false",
     ).strip().lower() == "true"
@@ -742,10 +791,13 @@ def visible_slots(wheel, config, owned_keys):
 def paid_status(db, user, now=None):
     now = now or w.now_utc()
 
-    if not enabled():
+    if not sales_allowed(user):
         return {
             "available": False,
-            "reason": "disabled",
+            "reason": (
+                "pilot_only" if pilot_mode()
+                else "disabled"
+            ),
         }
 
     if not paid_eligible(user):
@@ -776,6 +828,9 @@ def paid_status(db, user, now=None):
         return {
             "available": False,
             "reason": "no_active_wheel",
+            "pilot_access": (
+                pilot_mode() and pilot_allowed(user)
+            ),
         }
 
     state = collection_state(
