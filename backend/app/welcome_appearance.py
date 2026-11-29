@@ -79,9 +79,23 @@ def wheel_enabled():
     return enabled()
 
 
+def permanent_owned(db, user, kind, key):
+    if not find_wheel_reward(key, kind):
+        return False
+
+    from .welcome_wheel_paid import permanent_items
+
+    return any(
+        item["type"] == kind
+        and item["asset_key"] == key
+        for item in permanent_items(db, user)
+    )
+
+
 def active_keys(db, user, now=None):
     if not (pilot_allowed(user) or wheel_allowed(user)):
-        return set()
+        from .welcome_wheel_paid import permanent_keys
+        return permanent_keys(db, user, now)
 
     return {
         (item["type"], item["asset_key"])
@@ -92,13 +106,14 @@ def active_keys(db, user, now=None):
 
 def select_reward(db, user_id, kind, key, now=None):
     # Internal service only. Caller owns transaction.
-    if not (enabled() or wheel_enabled()):
-        raise HTTPException(503, "Appearance disabled")
-
     if not find_reward(key, kind):
         raise HTTPException(404, "Reward not found")
 
     user = locked_user(db, user_id)
+
+    if not (enabled() or wheel_enabled()):
+        if not permanent_owned(db, user, kind, key):
+            raise HTTPException(503, "Appearance disabled")
 
     if not user.is_active:
         raise HTTPException(403, "Inactive account")
@@ -209,12 +224,21 @@ class WelcomePreference(BaseModel):
 
 
 def set_preference(db, user_id, kind, key, activate, now=None):
-    if not (enabled() or wheel_enabled()):
-        raise HTTPException(503, "Appearance disabled")
     if not find_reward(key, kind):
         raise HTTPException(404, "Reward not found")
+
     user = locked_user(db, user_id)
-    if not (pilot_allowed(user) or wheel_allowed(user)):
+
+    permanent = permanent_owned(db, user, kind, key)
+
+    if not (enabled() or wheel_enabled() or permanent):
+        raise HTTPException(503, "Appearance disabled")
+
+    if not (
+        pilot_allowed(user)
+        or wheel_allowed(user)
+        or permanent
+    ):
         raise HTTPException(403, "Appearance pilot unavailable")
     if kind == "frame":
         from .dealer_routes import require_role_cosmetics_unlocked
@@ -257,7 +281,7 @@ def public_key(db, user, kind, now=None):
     key = selected_key(db, user, kind)
     if not is_welcome_key(key):
         return key
-    if not find_reward(key, kind) or not (pilot_allowed(user) or wheel_allowed(user)):
+    if not find_reward(key, kind):
         return None
     return key if (kind, key) in active_keys(db, user, now) else None
 

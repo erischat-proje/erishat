@@ -146,12 +146,23 @@ function rewardCard(data,award,demo=false){
  if(demo){
    card.append(
      node('p','Önizleme · Envantere eklenmez.'),
-     node('p',slot?slot.duration_days+' gün':'')
+     node('p',slot
+       ?slot.permanent===true
+         ?'Kalıcı ödül önizlemesi'
+         :slot.duration_days+' gün'
+       :'')
    );
  }else{
-   const expiry=new Date(award.expires_at);
+   const expiry=award.expires_at
+     ?new Date(award.expires_at):null;
 
-   if(Number.isFinite(expiry.getTime())){
+   if(award.permanent===true){
+     card.append(node(
+       'p','Kalıcı ödül · Süresiz kullanım'
+     ));
+   }
+
+   if(expiry&&Number.isFinite(expiry.getTime())){
      card.append(node(
        'p','Geçerlilik: '+expiry.toLocaleString('tr-TR')
      ));
@@ -225,8 +236,10 @@ function wheel(data){
  if(slots.length!==8||slots.some((s,i)=>
    s.slot!==i||
    !Object.hasOwn(slotLabels,s.type)||
-   !Number.isInteger(s.duration_days)||
-   s.duration_days<1||
+   !(artEnabled && s.permanent===true &&
+     s.duration_days===null) &&
+   (!Number.isInteger(s.duration_days) ||
+     s.duration_days<1)||
    typeof s.preview_asset!=='string'||
    !validAsset(s)
  ))throw Error('Çark ödülleri doğrulanamadı.');
@@ -283,13 +296,27 @@ function wheel(data){
  group.style.transformBox='view-box';group.style.transformOrigin=`${C}px ${Y}px`;group.style.transform='rotate(0deg)';
  for(let i=0;i<8;i++){
   const a=i*45-112.5,b=a+45,[x1,y1]=at(153,a),[x2,y2]=at(153,b),[x,y]=at(107,i*45-90),s=slots[i];
-  const seg=shape('g',{'data-slot':i,'data-reward-type':s.type});group.append(seg);
+  const seg=shape('g',{
+    'data-slot':i,
+    'data-reward-type':s.type,
+    'data-owned':String(s.owned===true)
+  });group.append(seg);
+
+  if(s.owned===true)seg.style.opacity='.48';
   const sector=path(`M${C} ${Y} L${x1} ${y1} A153 153 0 0 1 ${x2} ${y2} Z`,i%2?dim:bright,t.rim[1],1.6,seg);sectors.push(sector);
-  const title=shape('title',{},seg);title.textContent=`${s.name} · ${s.duration_days} gün · %${(Number(s.probability)*100).toFixed(2)}`;
+  const title=shape('title',{},seg);
+
+  const durationLabel=s.owned===true
+    ?'Kazanıldı'
+    :s.permanent===true
+      ?'Kalıcı'
+      :s.duration_days+' gün';
+
+  title.textContent=`${s.name} · ${durationLabel} · %${(Number(s.probability)*100).toFixed(2)}`;
   circle(x,y-8,25,'#181319',t.rim[1],1,seg);
   shape('image',{x:x-22,y:y-30,width:44,height:44,href:'./'+s.preview_asset,preserveAspectRatio:'xMidYMid meet'},seg);
   text(x,y+25,slotLabels[s.type],11,'#fff8e9',seg,{'paint-order':'stroke','stroke':'#1d1416','stroke-width':2});
-  text(x,y+38,s.duration_days+' gün',10,t.rim[0],seg,{'paint-order':'stroke','stroke':'#1d1416','stroke-width':2});
+  text(x,y+38,durationLabel,10,t.rim[0],seg,{'paint-order':'stroke','stroke':'#1d1416','stroke-width':2});
  }
  // Fixed central medallion, custom vector motif per collection (no emoji font dependency).
  const fixed=shape('g',{'data-layer':'medallion'});
@@ -359,12 +386,30 @@ function adminPreviews(data,premium=false,p=null){
  const box=node('details');
  box.setAttribute('data-wheel-preview','1');
  box.append(node('summary',premium
- ? 'Yeni 10 Premium Çark · Taslak Önizleme'
+ ? (data.paid_preview
+     ?'10 Kalıcı Premium Çark · Önizleme'
+     :'Yeni 10 Premium Çark · Taslak Önizleme')
  : 'Mevcut Çark Önizlemeleri'));
 
- const catalog=premium
+ const original=premium
  ? (data.premium_previews||{})
  : (data.previews||{});
+
+ const catalog=premium&&data.paid_preview
+   ?Object.fromEntries(
+     Object.entries(original).map(([key,item])=>[
+       key,{
+         ...item,
+         slots:item.slots.map(slot=>({
+           ...slot,
+           permanent:true,
+           duration_days:null,
+           owned:false
+         }))
+       }
+     ])
+   )
+   :original;
  const entries=Object.entries(catalog);
 
  if(!entries.length){
@@ -472,7 +517,9 @@ function adminPreviews(data,premium=false,p=null){
 
        line.append(image,node('p',
          (slot.slot+1)+'. '+slot.name+
-         ' · '+slot.duration_days+' gün'+
+         ' · '+(slot.permanent===true
+           ?'Kalıcı'
+           :slot.duration_days+' gün')+
          ' · %'+(slot.probability*100).toFixed(2)
        ));
 
@@ -490,9 +537,17 @@ function adminPreviews(data,premium=false,p=null){
  return box;
 }
 
-async function open(){
+async function openLegacy(){
  const p=panel('Hoş Geldin Çarkı');
  const status=node('p','Yükleniyor…');
+
+ api('/welcome-wheel/paid/collections').then(data=>{
+   if(p.valid()&&data.owned_count>0)
+     p.body.append(button(
+       'Kalıcı koleksiyonlarım',
+       ()=>openPaidLibrary('collections')
+     ));
+ }).catch(()=>{});
 
  p.body.append(status);
 
@@ -616,7 +671,1562 @@ async function open(){
    if(p.valid())status.textContent=e.message;
  }
 }
-function mount(parent){const account=token();api('/welcome-wheel/status').then(d=>{if(d.available&&parent.isConnected&&account===token()&&!parent.querySelector('[data-welcome-wheel]')){const b=button('✦ Haftanın ücretsiz Hoş Geldin Çarkı',open);b.dataset.welcomeWheel='1';parent.prepend(b)}}).catch(()=>{})}
+
+// === V4.5.1 PERMANENT PAID WHEEL ===
+
+const paidPending=new Map();
+
+function lidya(value){
+ return Number.isSafeInteger(value)&&value>=0
+   ?value.toLocaleString('tr-TR')+' Lidya'
+   :'—';
+}
+
+function paidRequestId(){
+ const c=window.crypto;
+
+ if(c?.randomUUID)return c.randomUUID();
+
+ if(!c?.getRandomValues)
+   throw Error('Güvenli ödeme anahtarı oluşturulamadı.');
+
+ const bytes=c.getRandomValues(new Uint8Array(16));
+
+ bytes[6]=(bytes[6]&15)|64;
+ bytes[8]=(bytes[8]&63)|128;
+
+ const h=Array.from(bytes,
+   n=>n.toString(16).padStart(2,'0')
+ ).join('');
+
+ return h.slice(0,8)+'-'+
+   h.slice(8,12)+'-'+
+   h.slice(12,16)+'-'+
+   h.slice(16,20)+'-'+
+   h.slice(20);
+}
+
+function paidPayload(data,requestId){
+ if(data.paid!==true||
+    data.available!==true||
+    data.can_spin!==true||
+    data.completed===true||
+    !Number.isSafeInteger(data.current_price)||
+    data.current_price<=0||
+    !Number.isInteger(data.owned_count)||
+    data.owned_count<0||
+    data.owned_count>4||
+    !Number.isInteger(data.revision)||
+    data.revision<1||
+    typeof data.week_id!=='string'||
+    typeof data.wheel!=='string')
+   throw Error('Geçerli ödeme bilgisi bulunamadı.');
+
+ return {
+   request_id:requestId,
+   wheel:data.wheel,
+   week_id:data.week_id,
+   revision:data.revision,
+   expected_spins:data.owned_count,
+   expected_price:data.current_price
+ };
+}
+
+function paidReceiptMatches(request,result){
+ return !!(
+   result&&
+   result.request_id===request.request_id&&
+   result.wheel===request.wheel&&
+   result.week_id===request.week_id&&
+   result.charged_lidya===request.expected_price&&
+   result.spin_number===request.expected_spins+1&&
+   result.award?.wheel===request.wheel&&
+   result.award?.permanent===true&&
+   result.award?.expires_at===null
+ );
+}
+
+
+// === V4.6.2 DURABLE PAYMENT RECOVERY ===
+
+function pendingStorageKey(account){
+ if(typeof account!=='string'||
+    !/^[0-9]{10}$/.test(account))
+   throw Error('Ödeme hesabı doğrulanamadı.');
+
+ return 'lidya.wheel.pending.v1.'+account;
+}
+
+function validatePendingRequest(request){
+ if(!request||
+    typeof request.request_id!=='string'||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(request.request_id)||
+    !Object.hasOwn(wheelArtworkGeometry,request.wheel)||
+    typeof request.week_id!=='string'||
+    !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(request.week_id)||
+    !Number.isSafeInteger(request.revision)||
+    request.revision<1||
+    !Number.isInteger(request.expected_spins)||
+    request.expected_spins<0||
+    request.expected_spins>4||
+    !Number.isSafeInteger(request.expected_price)||
+    request.expected_price<=0||
+    request.expected_price>1600000)
+   throw Error('Bekleyen ödeme kaydı geçersiz.');
+
+ return {
+   request_id:request.request_id,
+   wheel:request.wheel,
+   week_id:request.week_id,
+   revision:request.revision,
+   expected_spins:request.expected_spins,
+   expected_price:request.expected_price
+ };
+}
+
+function readPaidPending(account){
+ const key=pendingStorageKey(account);
+
+ const memory=paidPending.get(account);
+
+ if(memory?.inFlight)return memory;
+
+ const raw=window.localStorage.getItem(key);
+
+ if(raw===null){
+   paidPending.delete(account);
+   return null;
+ }
+
+ const data=JSON.parse(raw);
+
+ if(data.version!==1||data.account!==account)
+   throw Error('Ödeme kaydı hesapla uyuşmuyor.');
+
+ const request=validatePendingRequest(data.request);
+
+ if(memory&&
+    memory.request.request_id===request.request_id)
+   return memory;
+
+ const entry={
+   request,
+   inFlight:false
+ };
+
+ paidPending.set(account,entry);
+
+ return entry;
+}
+
+function storePaidPending(account,request){
+ const key=pendingStorageKey(account);
+
+ request=validatePendingRequest(request);
+
+ if(readPaidPending(account))
+   throw Error('Önce bekleyen ödeme kontrol edilmelidir.');
+
+ const value=JSON.stringify({
+   version:1,
+   account,
+   request
+ });
+
+ // Persist before sending any debit request.
+ window.localStorage.setItem(key,value);
+
+ if(window.localStorage.getItem(key)!==value)
+   throw Error('Ödeme anahtarı güvenli saklanamadı.');
+
+ const entry={
+   request,
+   inFlight:false
+ };
+
+ paidPending.set(account,entry);
+
+ return entry;
+}
+
+function clearPaidPending(account,entry){
+ const key=pendingStorageKey(account);
+
+ const raw=window.localStorage.getItem(key);
+
+ if(raw!==null){
+   const data=JSON.parse(raw);
+
+   // Do not delete a newer payment from another tab.
+   if(data.account===account&&
+      data.request?.request_id===
+        entry.request.request_id){
+     window.localStorage.removeItem(key);
+   }
+ }
+
+ const current=paidPending.get(account);
+
+ if(current?.request.request_id===
+    entry.request.request_id)
+   paidPending.delete(account);
+}
+
+function stalePaidQuote(request,current){
+ if(!current||
+    current.available!==true||
+    current.paid!==true)
+   return false;
+
+ return (
+   current.wheel!==request.wheel||
+   current.week_id!==request.week_id||
+   current.revision!==request.revision||
+   current.owned_count!==request.expected_spins||
+   current.current_price!==request.expected_price||
+   current.completed===true
+ );
+}
+
+function paidSummary(data){
+ const card=node('section',undefined,'lww-paid-summary');
+
+ card.append(
+   node('h3',data.name),
+   node('p',data.owned_count+'/5 kalıcı nesne'),
+   node('p','Bakiye: '+lidya(data.balance)),
+   node('p','Son ödeme: '+lidya(data.last_paid)),
+   node('p','Toplam harcama: '+lidya(data.total_spent)),
+   node('strong',data.completed
+     ?'Koleksiyon tamamlandı'
+     :'Çevirme ücreti: '+lidya(data.current_price)),
+   node('p',data.next_price===null
+     ?'Sonraki dönüş: Koleksiyon tamamlanır'
+     :'Sonraki dönüş: '+lidya(data.next_price))
+ );
+
+ const progress=node('progress');
+
+ progress.max=5;
+ progress.value=data.owned_count;
+
+ progress.setAttribute(
+   'aria-label','Koleksiyon ilerlemesi'
+ );
+
+ card.append(progress);
+
+ return card;
+}
+
+async function openPaid(){
+ let account=null;
+ const p=panel('Premium Koleksiyon Çarkı');
+
+ const status=node('p','Yükleniyor…');
+ const content=node('div');
+ const message=node('p','','lww-result');
+ const reward=node('div');
+
+ message.setAttribute('aria-live','polite');
+
+ p.body.append(
+   paidLibraryNavigation('active'),
+   status,
+   wheelSoundButton(p.audio),
+   content,
+   message,
+   reward
+ );
+
+ let loading=false,busy=false;
+ let latest=null,visual=null;
+
+ async function load(){
+   if(!p.valid()||loading)return;
+
+   loading=true;
+
+   try{
+     const data=await api('/welcome-wheel/paid/status');
+
+     if(!p.valid())return;
+
+     pendingStorageKey(data.account_public_id);
+
+     if(account&&account!==data.account_public_id)
+       throw Error('Ödeme hesabı değişti.');
+
+     account=data.account_public_id;
+
+     latest=data;
+
+     render(data);
+
+     return data;
+
+   }catch(e){
+     if(p.valid())
+       status.textContent=e.message;
+   }finally{
+     loading=false;
+   }
+ }
+
+ function showReceipt(result){
+   message.textContent=
+     'Kazanılan kalıcı ödül: '+result.award.name+
+     ' · Ödenen: '+lidya(result.charged_lidya);
+
+   reward.replaceChildren(
+     rewardCard(latest||{},result.award)
+   );
+ }
+
+ async function submit(entry){
+   if(!p.valid()||busy||entry.inFlight)return;
+
+   if(paidPending.get(account)!==entry)return;
+
+   busy=true;
+   entry.inFlight=true;
+
+   render(latest);
+   p.audio.prime();
+
+   message.textContent='Ödeme doğrulanıyor…';
+
+   try{
+     const result=await api(
+       '/welcome-wheel/paid/spin',
+       'POST',
+       entry.request
+     );
+
+     if(!paidReceiptMatches(entry.request,result))
+       throw Error('İşlem sonucu doğrulanamadı.');
+
+     clearPaidPending(account,entry);
+
+     if(!p.valid())return;
+
+     if(visual&&matchingAwardSlot(latest,result.award)){
+       message.textContent='Çark dönüyor…';
+
+       if(!result.already_used)
+         p.audio.play('spin');
+
+       await visual.spin(
+         result.award.slot,
+         !result.already_used
+       );
+
+       if(!p.valid())return;
+     }
+
+     showReceipt(result);
+
+     if(!result.already_used)p.audio.play('win');
+
+     await load();
+
+   }catch(e){
+     p.audio.stop();
+
+     if(p.valid()){
+       message.textContent=
+         e.message+
+         ' · Yeniden ödeme yapmadan önce işlem durumunu kontrol et.';
+     }
+   }finally{
+     entry.inFlight=false;
+     busy=false;
+
+     if(p.valid())render(latest);
+   }
+ }
+
+
+ async function checkHistory(entry,release=false){
+   if(!p.valid()||busy||entry.inFlight)return;
+
+   busy=true;
+
+   try{
+     const result=await api(
+       '/welcome-wheel/paid/receipt/'+
+       encodeURIComponent(entry.request.request_id)+
+       '?allow_missing=true'
+     );
+
+     if(!p.valid())return;
+
+     if(result.read_only!==true||
+        result.wallet_changed!==false)
+       throw Error('Makbuz cevabı doğrulanamadı.');
+
+     if(result.found===true){
+       if(!paidReceiptMatches(entry.request,result))
+         throw Error('Ödeme makbuzu uyuşmuyor.');
+
+       clearPaidPending(account,entry);
+
+       showReceipt(result);
+
+       await load();
+
+     }else if(result.found===false&&
+              result.request_id===
+                entry.request.request_id){
+
+       const current=await load();
+
+       if(!p.valid())return;
+
+       if(release&&stalePaidQuote(
+         entry.request,current
+       )){
+         clearPaidPending(account,entry);
+
+         message.textContent=
+           'Eski ödeme isteğinin fiyatı veya rotasyonu değişmiş. Yeni dönüş için güncel ücreti onaylamalısın.';
+
+       }else{
+         message.textContent=
+           'Henüz tamamlanmış makbuz bulunamadı. Aynı işlem anahtarıyla yeniden deneyebilirsin.';
+       }
+
+     }else{
+       throw Error('Geçersiz makbuz sonucu.');
+     }
+
+   }catch(e){
+     if(p.valid())
+       message.textContent=
+         e.message+' · Bekleyen işlem korunuyor.';
+   }finally{
+     busy=false;
+
+     if(p.valid())render(latest);
+   }
+ }
+
+ function render(data){
+   if(!p.valid())return;
+
+   content.replaceChildren();
+   visual=null;
+
+   status.textContent=data?.available
+     ?'Haftanın premium koleksiyonu'
+     :'Şu anda etkin premium çark yok.';
+
+   if(data?.available){
+     content.append(paidSummary(data));
+
+     visual=wheel(data);
+
+     content.append(visual.svg);
+
+     const odds=node('details');
+
+     odds.append(node(
+       'summary','Ödüller ve kazanma olasılıkları'
+     ));
+
+     const seen=new Set();
+
+     for(const slot of data.slots){
+       if(seen.has(slot.asset_key))continue;
+
+       seen.add(slot.asset_key);
+
+       const probability=data.slots
+         .filter(s=>s.asset_key===slot.asset_key)
+         .reduce((sum,s)=>sum+s.probability,0);
+
+       const line=node('div',undefined,'lww-paid-prize');
+
+       const image=node('img');
+       image.src='./'+slot.preview_asset;
+       image.alt=slot.name;
+       image.loading='lazy';
+
+       line.append(
+         image,
+         node('p',slot.name+' · '+(
+           slot.owned
+             ?'Kazanıldı'
+             :'Kalıcı · %'+(probability*100).toFixed(2)
+         ))
+       );
+
+       odds.append(line);
+     }
+
+     content.append(
+       odds,
+       node('p','Kazanılmış nesneler tekrar seçilmez. Her başarılı dönüşte ücret iki katına çıkar.')
+     );
+   }
+
+   let entry;
+
+   try{
+     entry=readPaidPending(account);
+   }catch(e){
+     content.append(node(
+       'p','Ödeme kaydı okunamıyor. Güvenlik nedeniyle yeni ödeme başlatılamaz.'
+     ));
+
+     return;
+   }
+
+   if(entry){
+     const retry=button(
+       'Aynı işlemi yeniden dene',
+       ()=>submit(entry)
+     );
+
+     const check=button(
+       'Ödeme geçmişinden kontrol et',
+       ()=>checkHistory(entry)
+     );
+
+     retry.disabled=busy||entry.inFlight;
+     check.disabled=busy||entry.inFlight;
+
+     content.append(
+       node('p','Bekleyen işlem: '+lidya(
+         entry.request.expected_price
+       )),
+       retry,
+       check
+     );
+
+
+     const abandon=button(
+       'Eski isteği kontrol et ve yenile',
+       ()=>checkHistory(entry,true)
+     );
+
+     abandon.disabled=busy||entry.inFlight;
+
+     content.append(
+       abandon,
+       button('Ekranı yenile',load)
+     );
+
+     return;
+   }
+
+   if(!data?.available)return;
+
+   if(data.completed){
+     content.append(node(
+       'p','Bu çarkın beş nesnesini de kazandın.'
+     ));
+
+     return;
+   }
+
+   if(!data.can_spin){
+     content.append(node(
+       'p',data.affordable===false
+         ?'Yetersiz Lidya.'
+         :'Dönüş şu anda kullanılamıyor.'
+     ));
+
+     content.append(button('Yenile',load));
+
+     return;
+   }
+
+   const start=button(
+     lidya(data.current_price)+' · Çevir',
+     ()=>{
+       if(!p.valid()||busy||paidPending.has(account))return;
+
+       confirmation.replaceChildren();
+
+       confirmation.append(node(
+         'p',lidya(data.current_price)+
+         ' harcanacak. Bir yeni kalıcı nesne kazanacaksın.'
+       ));
+
+       const accept=button(
+         'Ödemeyi onayla · '+lidya(data.current_price),
+         ()=>{
+           if(!p.valid()||busy||paidPending.has(account))return;
+
+           try{
+             const entry=storePaidPending(
+               account,
+               paidPayload(data,paidRequestId())
+             );
+
+             submit(entry);
+
+           }catch(e){
+             message.textContent=e.message;
+           }
+         }
+       );
+
+       confirmation.append(
+         accept,
+         button('Vazgeç',()=>{
+           confirmation.replaceChildren();
+           start.disabled=false;
+         })
+       );
+
+       start.disabled=true;
+     }
+   );
+
+   start.disabled=busy;
+
+   const confirmation=node('div');
+
+   content.append(start,confirmation);
+ }
+
+ await load();
+
+ if(p.valid()&&account){
+   try{
+     const pending=readPaidPending(account);
+
+     if(pending&&!pending.inFlight){
+       // Read-only recovery. Never automatically POST.
+       await checkHistory(pending);
+     }
+   }catch(e){
+     message.textContent=e.message;
+   }
+ }
+}
+
+
+// === V4.5.2 COLLECTION LIBRARY AND HISTORY ===
+
+const paidKinds=Object.freeze({
+ frame:'Avatar çerçevesi',
+ bubble:'Sohbet balonu',
+ profile:'Premium profil',
+ entrance:'Odaya giriş efekti',
+ title:'Özel unvan'
+});
+
+function collectionAsset(wheel,kind){
+ if(!Object.hasOwn(wheelArtworkGeometry,wheel)||
+    !Object.hasOwn(paidKinds,kind))
+   throw Error('Geçersiz koleksiyon nesnesi.');
+
+ const key='welcome_wheel_'+wheel+'_'+kind+'_v1';
+
+ return {
+   key,
+   image:'welcome-wheel-v3/'+key+'.svg'
+ };
+}
+
+function validatePaidLibrary(data){
+ if(!data||
+    !['male','female'].includes(data.gender)||
+    !Array.isArray(data.collections)||
+    data.collections.length!==5)
+   throw Error('Koleksiyon bilgileri doğrulanamadı.');
+
+ const seen=new Set();
+
+ for(const c of data.collections){
+   if(!Object.hasOwn(wheelArtworkGeometry,c.wheel)||
+      !c.wheel.startsWith(data.gender+'_')||
+      c.gender!==data.gender||
+      seen.has(c.wheel)||
+      !Array.isArray(c.owned_assets)||
+      c.owned_assets.length!==c.owned_count||
+      c.owned_count<0||
+      c.owned_count>5||
+      new Set(c.owned_assets).size!==c.owned_count)
+     throw Error('Geçersiz koleksiyon kaydı.');
+
+   const allowed=Object.keys(paidKinds).map(
+     kind=>collectionAsset(c.wheel,kind).key
+   );
+
+   if(c.owned_assets.some(key=>!allowed.includes(key)))
+     throw Error('Geçersiz ödül sahipliği.');
+
+   seen.add(c.wheel);
+ }
+
+ return data.collections;
+}
+
+function paidProgress(count,max){
+ const progress=node('progress');
+
+ progress.value=count;
+ progress.max=max;
+
+ progress.setAttribute(
+   'aria-label','Koleksiyon ilerlemesi'
+ );
+
+ return progress;
+}
+
+function paidAssetCard(wheel,kind,owned){
+ const asset=collectionAsset(wheel,kind);
+
+ const card=node(
+   'div',undefined,'lww-library-asset'
+ );
+
+ card.dataset.owned=String(owned);
+
+ const image=node('img');
+
+ image.src='./'+asset.image;
+ image.alt=paidKinds[kind];
+ image.loading='lazy';
+
+ card.append(
+   image,
+   node('strong',paidKinds[kind]),
+   node('p',owned?'✓ Kalıcı · Kazanıldı':'Henüz kazanılmadı')
+ );
+
+ return card;
+}
+
+function paidCollectionCard(c,activeWheel){
+ const card=node(
+   'article',undefined,'lww-library-card'
+ );
+
+ const head=node(
+   'div',undefined,'lww-library-head'
+ );
+
+ const image=node('img');
+
+ image.src='./welcome-wheel-v3/wheels/'+c.wheel+'.webp';
+ image.alt=c.name;
+ image.loading='lazy';
+
+ const info=node('div');
+
+ info.append(
+   node('h3',c.name),
+   node('p',c.completed
+     ?'✓ Koleksiyon tamamlandı'
+     :c.wheel===activeWheel
+       ?'Haftanın aktif çarkı'
+       :'Rotasyon bekleniyor'),
+   node('p',c.owned_count+'/5 kalıcı nesne'),
+   paidProgress(c.owned_count,5)
+ );
+
+ head.append(image,info);
+
+ card.append(
+   head,
+   node('p','Başlangıç ücreti: '+lidya(c.starting_price)),
+   node('p','Son ödeme: '+lidya(c.last_paid)),
+   node('p','Toplam harcama: '+lidya(c.total_spent)),
+   node('strong',c.completed
+     ?'Tüm nesneler kazanıldı'
+     :'Sonraki dönüş: '+lidya(c.current_price))
+ );
+
+ const details=node('details');
+
+ details.append(
+   node('summary','5 özel koleksiyon nesnesi')
+ );
+
+ const grid=node(
+   'div',undefined,'lww-library-grid'
+ );
+
+ for(const kind of Object.keys(paidKinds)){
+   const asset=collectionAsset(c.wheel,kind);
+
+   grid.append(paidAssetCard(
+     c.wheel,
+     kind,
+     c.owned_assets.includes(asset.key)
+   ));
+ }
+
+ details.append(grid);
+
+ card.append(details);
+
+ return card;
+}
+
+function renderPaidCollections(parent,data,activeWheel){
+ const collections=validatePaidLibrary(data);
+
+ const summary=node(
+   'section',undefined,'lww-paid-summary'
+ );
+
+ summary.append(
+   node('h3','Koleksiyonlarım'),
+   node('strong',data.owned_count+'/25 kalıcı nesne'),
+   paidProgress(data.owned_count,25),
+   node('p','Tamamlanan koleksiyon: '+
+     data.completed_collections+'/5'),
+   node('p','Toplam harcama: '+lidya(data.total_spent)),
+   node('p','Kazanılan nesneler süresiz olarak hesabında kalır.')
+ );
+
+ parent.replaceChildren(summary);
+
+ for(const collection of collections){
+   parent.append(
+     paidCollectionCard(collection,activeWheel)
+   );
+ }
+}
+
+function paidHistoryCard(record){
+ const award=record?.award;
+
+ if(!award||
+    award.permanent!==true||
+    award.expires_at!==null||
+    award.wheel!==record.wheel)
+   throw Error('Geçersiz kalıcı ödül kaydı.');
+
+ const asset=collectionAsset(
+   record.wheel,award.type
+ );
+
+ if(award.asset_key!==asset.key)
+   throw Error('Geçersiz ödül anahtarı.');
+
+ const card=node(
+   'article',undefined,'lww-library-card'
+ );
+
+ const head=node(
+   'div',undefined,'lww-library-head'
+ );
+
+ const image=node('img');
+
+ image.src='./'+asset.image;
+ image.alt=award.name;
+ image.loading='lazy';
+
+ const info=node('div');
+
+ info.append(
+   node('h3',award.name),
+   node('p','✓ Kalıcı ödül'),
+   node('p',record.spin_number+'. dönüş'),
+   node('strong',lidya(record.charged_lidya))
+ );
+
+ head.append(image,info);
+
+ const date=new Date(record.created_at);
+
+ card.append(
+   head,
+   node('p','İşlem tarihi: '+(
+     Number.isFinite(date.getTime())
+       ?date.toLocaleString('tr-TR',{
+         timeZone:'Europe/Istanbul'
+       })
+       :'—'
+   )),
+   node('p','İşlem haftası: '+record.week_id),
+   node('p','İşlem sonrası bakiye: '+lidya(record.balance_after)),
+   node('p','İşlem numarası: '+record.transaction_id)
+ );
+
+ return card;
+}
+
+function renderPaidHistory(parent,data,filter='all'){
+ if(!data||!Array.isArray(data.transactions))
+   throw Error('İşlem geçmişi doğrulanamadı.');
+
+ const summary=node(
+   'section',undefined,'lww-paid-summary'
+ );
+
+ summary.append(
+   node('h3','Çark geçmişim'),
+   node('strong','Toplam: '+lidya(data.total_spent)),
+   node('p',data.count+' başarılı dönüş')
+ );
+
+ parent.replaceChildren(summary);
+
+ const records=data.transactions.filter(
+   row=>filter==='all'||row.wheel===filter
+ );
+
+ if(!records.length){
+   parent.append(node(
+     'p','Bu bölümde henüz işlem bulunmuyor.'
+   ));
+
+   return;
+ }
+
+ for(const record of records)
+   parent.append(paidHistoryCard(record));
+}
+
+function paidLibraryNavigation(active){
+ const nav=node(
+   'nav',undefined,'lww-library-nav'
+ );
+
+ nav.setAttribute(
+   'aria-label','Premium çark bölümleri'
+ );
+
+ for(const [key,label,action] of [
+   ['active','Aktif Çark',()=>openPaid()],
+   ['collections','Koleksiyonlarım',()=>openPaidLibrary('collections')],
+   ['history','Geçmişim',()=>openPaidLibrary('history')]
+ ]){
+   const b=button(label,action);
+
+   if(active===key){
+     b.disabled=true;
+
+     b.setAttribute('aria-current','page');
+   }
+
+   nav.append(b);
+ }
+
+ return nav;
+}
+
+async function openPaidLibrary(tab='collections'){
+ const p=panel(
+   tab==='history'
+     ?'Çark Geçmişim'
+     :'Premium Koleksiyonlarım'
+ );
+
+ const info=node('p','Yükleniyor…');
+
+ const content=node('div');
+
+ p.body.append(
+   paidLibraryNavigation(tab),
+   info,
+   content
+ );
+
+ try{
+   if(tab==='collections'){
+     const [data,status]=await Promise.all([
+       api('/welcome-wheel/paid/collections'),
+       api('/welcome-wheel/paid/status')
+         .catch(()=>null)
+     ]);
+
+     if(!p.valid())return;
+
+     renderPaidCollections(
+       content,
+       data,
+       status?.available?status.wheel:null
+     );
+
+     info.textContent='';
+
+   }else{
+     const data=await api(
+       '/welcome-wheel/paid/history'
+     );
+
+     if(!p.valid())return;
+
+     if(!Array.isArray(data.transactions))
+       throw Error('Geçersiz işlem geçmişi.');
+
+     const filter=node('select');
+
+     filter.setAttribute(
+       'aria-label','Çarka göre geçmişi filtrele'
+     );
+
+     const all=node('option','Tüm çarklar');
+     all.value='all';
+
+     filter.append(all);
+
+     const wheels=new Set(
+       data.transactions.map(row=>row.wheel)
+     );
+
+     for(const wheel of wheels){
+       if(!Object.hasOwn(wheelArtworkGeometry,wheel))
+         throw Error('Geçersiz çark geçmişi.');
+
+       const option=node(
+         'option',
+         wheel.replace(/^(male|female)_/,'')
+       );
+
+       option.value=wheel;
+
+       filter.append(option);
+     }
+
+     const results=node('div');
+
+     content.append(filter,results);
+
+     const render=()=>{
+       if(!p.valid())return;
+
+       renderPaidHistory(
+         results,data,filter.value
+       );
+     };
+
+     filter.value='all';
+     filter.onchange=render;
+
+     render();
+
+     info.textContent='';
+   }
+
+ }catch(e){
+   if(p.valid()){
+     content.replaceChildren();
+     info.textContent=e.message;
+   }
+ }
+}
+
+async function wheelMode(){
+ try{
+   const data=await api('/welcome-wheel/paid/status');
+
+   if(data.available)return 'paid';
+
+   if(data.account_public_id&&
+      readPaidPending(data.account_public_id))
+     return 'paid';
+ }catch(_){}
+
+ const old=await api('/welcome-wheel/status');
+
+ if(old.paid_only)return 'paid';
+
+ if(old.available)return 'legacy';
+
+ try{
+   const library=await api(
+     '/welcome-wheel/paid/collections'
+   );
+
+   if(library.owned_count>0)return 'paid';
+ }catch(_){}
+
+ return 'off';
+}
+
+async function open(){
+ const account=token();
+
+ try{
+   const mode=await wheelMode();
+
+   if(!account||account!==token())return;
+
+   if(mode==='paid')return openPaid();
+
+   if(mode==='legacy')return openLegacy();
+
+   const p=panel('Premium Koleksiyon Çarkı');
+
+   p.body.append(node(
+     'p','Şu anda etkin bir çark yok.'
+   ));
+
+ }catch(e){
+   if(account!==token())return;
+
+   const p=panel('Premium Koleksiyon Çarkı');
+   p.body.append(node('p',e.message));
+ }
+}
+
+function mount(parent){
+ const account=token();
+
+ wheelMode().then(mode=>{
+   if(mode==='off'||!parent.isConnected||
+      account!==token()||
+      parent.querySelector('[data-welcome-wheel]'))
+     return;
+
+   const b=button(
+     mode==='paid'
+       ?'✦ Premium Koleksiyon Çarkı'
+       :'✦ Haftanın ücretsiz Hoş Geldin Çarkı',
+     open
+   );
+
+   b.dataset.welcomeWheel='1';
+
+   parent.prepend(b);
+ }).catch(()=>{});
+}
+
+
+// === V4.5.3 DA PERMANENT WHEEL MANAGEMENT ===
+
+function paidAdminPriceRows(base){
+ if(!Number.isSafeInteger(base)||
+    base<1000||base>100000)
+   throw Error('Başlangıç ücreti 1.000–100.000 Lidya olmalıdır.');
+
+ return Array.from(
+   {length:5},
+   (_,index)=>base*2**index
+ );
+}
+
+function paidAdminPricePayload(data,values){
+ if(!Number.isInteger(data.revision)||
+    data.revision<0)
+   throw Error('Geçersiz ayar sürümü.');
+
+ const wheels=Object.keys(wheelArtworkGeometry);
+
+ if(Object.keys(values).length!==wheels.length)
+   throw Error('10 çarkın fiyatı gerekli.');
+
+ const prices={};
+
+ for(const wheel of wheels){
+   const value=values[wheel];
+
+   paidAdminPriceRows(value);
+
+   prices[wheel]=value;
+ }
+
+ return {
+   revision:data.revision,
+   prices
+ };
+}
+
+function paidAdminPublicId(value){
+ const id=String(value).trim();
+
+ if(!/^[0-9]{10}$/.test(id))
+   throw Error('10 haneli kullanıcı ID giriniz.');
+
+ return id;
+}
+
+function renderPaidAdminAccount(parent,data){
+ if(!data||
+    data.read_only!==true||
+    data.wallet_changed!==false||
+    !Array.isArray(data.collections)||
+    data.collections.length>10)
+   throw Error('Kullanıcı kayıtları doğrulanamadı.');
+
+ const seen=new Set();
+
+ for(const c of data.collections){
+   if(!Object.hasOwn(wheelArtworkGeometry,c.wheel)||
+      seen.has(c.wheel)||
+      !Array.isArray(c.owned_assets)||
+      !Array.isArray(c.transactions)||
+      c.owned_count!==c.owned_assets.length||
+      c.owned_count!==c.transactions.length||
+      c.owned_count>5)
+     throw Error('Geçersiz koleksiyon kaydı.');
+
+   const allowed=Object.keys(paidKinds).map(
+     kind=>collectionAsset(c.wheel,kind).key
+   );
+
+   if(new Set(c.owned_assets).size!==c.owned_count||
+      c.owned_assets.some(key=>!allowed.includes(key)))
+     throw Error('Geçersiz sahiplik kaydı.');
+
+   seen.add(c.wheel);
+ }
+
+ const summary=node(
+   'section',undefined,'lww-paid-summary'
+ );
+
+ summary.append(
+   node('h3',data.nickname||'Kullanıcı'),
+   node('p','ID: '+data.public_id),
+   node('p','Hesap: '+(
+     data.is_active?'Aktif':'Pasif'
+   )),
+   node('p','Cinsiyet: '+(
+     data.gender==='male'?'Erkek':
+     data.gender==='female'?'Kadın':'Belirtilmemiş'
+   )),
+   node('strong','Kalıcı ödül: '+data.owned_count),
+   node('p','Tamamlanan koleksiyon: '+
+     data.completed_collections),
+   node('strong','Toplam harcama: '+
+     lidya(data.total_spent)),
+   node('p','Salt okunur kayıt. Bakiye veya ödül değiştirilemez.')
+ );
+
+ parent.replaceChildren(summary);
+
+ for(const c of data.collections){
+   const card=paidCollectionCard(c,null);
+
+   if(c.compatible===false){
+     card.prepend(node(
+       'p','Önceki cinsiyete ait arşivlenmiş koleksiyon'
+     ));
+   }
+
+   const history=node('details');
+
+   history.append(node(
+     'summary','İşlem kayıtları ('+
+     c.transactions.length+')'
+   ));
+
+   if(!c.transactions.length){
+     history.append(node('p','Henüz dönüş yapılmadı.'));
+   }
+
+   for(const record of c.transactions){
+     if(record.wheel!==c.wheel)
+       throw Error('Çark işlem kaydı uyuşmuyor.');
+
+     history.append(
+       paidHistoryCard(record)
+     );
+   }
+
+   card.append(history);
+
+   parent.append(card);
+ }
+}
+
+function paidAdminTools(p,legacyData){
+ const section=node(
+   'section',undefined,'lww-paid-summary'
+ );
+
+ section.append(
+   node('h3','Kalıcı Premium Çark Yönetimi'),
+   node('p','Fiyatlandırma ve hesap bazlı koleksiyon kayıtları')
+ );
+
+ // === Independent price administration ===
+
+ const priceBox=node('details');
+
+ priceBox.append(node(
+   'summary','10 çarkın başlangıç fiyatları'
+ ));
+
+ const priceInfo=node('p','');
+ const priceContent=node('div');
+
+ let priceBusy=false;
+
+ const loadPrices=button(
+   'Güncel fiyatları getir',
+   async()=>{
+     if(priceBusy||!p.valid())return;
+
+     priceBusy=true;
+     loadPrices.disabled=true;
+
+     priceContent.replaceChildren();
+
+     priceInfo.textContent='Yükleniyor…';
+
+     try{
+       const data=await api(
+         '/admin/welcome-wheel/paid/prices'
+       );
+
+       if(!p.valid())return;
+
+       renderPrices(data);
+
+       priceInfo.textContent='';
+
+     }catch(e){
+       if(p.valid())priceInfo.textContent=e.message;
+     }finally{
+       priceBusy=false;
+       loadPrices.disabled=false;
+     }
+   }
+ );
+
+ function renderPrices(data){
+   const inputs={};
+   const values={};
+
+   for(const wheel of Object.keys(wheelArtworkGeometry)){
+     values[wheel]=data.prices[wheel];
+   }
+
+   paidAdminPricePayload(data,values);
+
+   priceContent.replaceChildren();
+
+   for(const wheel of Object.keys(wheelArtworkGeometry)){
+     const card=node(
+       'section',undefined,'lww-library-card'
+     );
+
+     card.append(node(
+       'h3',data.names[wheel]||wheel
+     ));
+
+     const label=node('label','Başlangıç ücreti');
+
+     const input=node('input');
+
+     input.type='number';
+     input.min='1000';
+     input.max='100000';
+     input.step='1';
+     input.value=String(values[wheel]);
+
+     input.setAttribute(
+       'aria-label',wheel+' başlangıç ücreti'
+     );
+
+     inputs[wheel]=input;
+
+     label.append(input);
+
+     const preview=node('div');
+
+     const render=()=>{
+       preview.replaceChildren();
+
+       try{
+         const amounts=paidAdminPriceRows(
+           Number(input.value)
+         );
+
+         amounts.forEach((amount,index)=>{
+           preview.append(node(
+             'p',(index+1)+'. dönüş: '+lidya(amount)
+           ));
+         });
+
+         preview.append(node(
+           'strong','Tam koleksiyon: '+lidya(
+             amounts.reduce((a,b)=>a+b,0)
+           )
+         ));
+
+       }catch(e){
+         preview.append(node('p',e.message));
+       }
+     };
+
+     input.oninput=render;
+
+     render();
+
+     card.append(label,preview);
+
+     priceContent.append(card);
+   }
+
+   const confirm=node('input');
+   confirm.type='checkbox';
+
+   const confirmLabel=node(
+     'label','Yeni başlangıç ücretlerini onaylıyorum'
+   );
+
+   confirmLabel.append(confirm);
+
+   const save=button(
+     '10 çarkın fiyatlarını kaydet',
+     async()=>{
+       if(!p.valid()||priceBusy||!confirm.checked)
+         return;
+
+       priceBusy=true;
+       save.disabled=true;
+       loadPrices.disabled=true;
+
+       try{
+         const current=Object.fromEntries(
+           Object.entries(inputs).map(([key,input])=>[
+             key,Number(input.value)
+           ])
+         );
+
+         const payload=paidAdminPricePayload(
+           data,current
+         );
+
+         const result=await api(
+           '/admin/welcome-wheel/paid/prices',
+           'PUT',
+           payload
+         );
+
+         if(!p.valid())return;
+
+         // Keep the other admin settings form's revision
+         // synchronized only if it was current beforehand.
+         if(legacyData.revision===payload.revision)
+           legacyData.revision=result.revision;
+
+         renderPrices(result);
+
+         priceInfo.textContent=
+           'Fiyatlar kaydedildi. Mevcut koleksiyon ilerlemeleri korunuyor.';
+
+       }catch(e){
+         if(p.valid())priceInfo.textContent=e.message;
+       }finally{
+         priceBusy=false;
+         loadPrices.disabled=false;
+         save.disabled=!confirm.checked;
+       }
+     }
+   );
+
+   save.disabled=true;
+
+   confirm.onchange=()=>{
+     save.disabled=priceBusy||!confirm.checked;
+   };
+
+   priceContent.append(
+     node('p','Yeni fiyatlar yalnızca ilgili çarka henüz başlamamış kullanıcıları etkiler.'),
+     confirmLabel,
+     save
+   );
+ }
+
+ priceBox.append(
+   loadPrices,priceInfo,priceContent
+ );
+
+ // === Account history inspection ===
+
+ const accountBox=node('details');
+
+ accountBox.append(
+   node('summary','Kullanıcı ID sorgulaması')
+ );
+
+ const id=node('input');
+
+ id.type='text';
+ id.inputMode='numeric';
+ id.maxLength=10;
+ id.placeholder='10 haneli kullanıcı ID';
+
+ id.setAttribute(
+   'aria-label','Kullanıcı ID'
+ );
+
+ const accountInfo=node('p','');
+ const results=node('div');
+
+ accountInfo.setAttribute(
+   'aria-live','polite'
+ );
+
+ let lookupBusy=false;
+
+ const lookup=button(
+   'Kullanıcı kayıtlarını getir',
+   async()=>{
+     if(lookupBusy||!p.valid())return;
+
+     results.replaceChildren();
+
+     try{
+       const publicId=paidAdminPublicId(
+         id.value
+       );
+
+       lookupBusy=true;
+       lookup.disabled=true;
+
+       accountInfo.textContent='Sorgulanıyor…';
+
+       const data=await api(
+         '/admin/welcome-wheel/paid/account?public_id='+
+         encodeURIComponent(publicId)
+       );
+
+       if(!p.valid())return;
+
+       if(String(data.public_id)!==publicId)
+         throw Error('Kullanıcı ID uyuşmuyor.');
+
+       renderPaidAdminAccount(
+         results,data
+       );
+
+       accountInfo.textContent='';
+
+     }catch(e){
+       if(p.valid()){
+         results.replaceChildren();
+         accountInfo.textContent=e.message;
+       }
+     }finally{
+       lookupBusy=false;
+       lookup.disabled=false;
+     }
+   }
+ );
+
+ id.addEventListener('keydown',event=>{
+   if(event.key==='Enter'){
+     event.preventDefault();
+     lookup.click();
+   }
+ });
+
+ accountBox.append(
+   id,lookup,accountInfo,results
+ );
+
+ section.append(priceBox,accountBox);
+
+ return section;
+}
+
 async function admin(){const p=panel('DA · Hoş Geldin Çark Yönetimi'),info=node('p','Yükleniyor…');p.body.append(info);try{const d=await api('/admin/welcome-wheel');if(!p.valid())return;const s=d.settings;info.textContent=d.enabled?'Altyapı etkin · mevcut mod: '+s.mode+
     ' · Premium: '+(s.premium_rewards?'Açık':'Kapalı'):'Altyapı kapalı (Railway kilidi)';function field(label,input){const l=node('label',label);l.append(input);p.body.append(l);return input}function select(opts,value){const el=node('select');for(const [v,n] of opts){const o=node('option',n);o.value=v;el.append(o)}el.value=value;return el}const mode=field('Çalışma modu',select([['off','Kapalı'],['manual','Manuel'],['auto','Otomatik']],s.mode)),anchor=node('input');anchor.type='date';anchor.value=s.anchor_monday||d.current.week_id;field('Başlangıç pazartesisi',anchor);const order=node('input');order.value=s.order.map(n=>n+1).join(',');field('Haftalık sıra (1–5)',order);const pick=g=>select([['','Kapalı'],...Object.entries(d.names).filter(([k])=>k.startsWith(g+'_'))],s['manual_'+g]||'');const m=field('Erkek çarkı',pick('male')),f=field('Kadın çarkı',pick('female'));const premiumRewards=node('input');
 
@@ -639,9 +2249,112 @@ p.body.append(node(
 const weights={};const details=node('details');details.append(node('summary','10 çarkın ödül ağırlıkları'));for(const [k,n] of Object.entries(d.names)){const l=node('label',n),inp=node('input');inp.value=(s.weights[k]||d.default_weights).join(',');l.append(inp);details.append(l);weights[k]=inp}p.body.append(
       details,
       adminPreviews(d),
-      adminPreviews(d,true,p)
+      adminPreviews({...d,paid_preview:true},true,p),
+      paidAdminTools(p,d)
     );const feedback=node('p','','lww-result');const save=button('Ayarları kaydet',async()=>{if(!p.valid()||save.disabled)return;save.disabled=true;try{const data={revision:d.revision,mode:mode.value,premium_rewards:premiumRewards.checked,anchor_monday:anchor.value||null,order:order.value.split(',').map(x=>Number(x.trim())-1),manual_male:m.value||null,manual_female:f.value||null,weights:Object.fromEntries(Object.entries(weights).map(([k,v])=>[k,v.value.split(',').map(x=>Number(x.trim()))]))};await api('/admin/welcome-wheel','PUT',data);if(p.valid())feedback.textContent='Kaydedildi. Yeni ayarları görmek için paneli yeniden aç.'}catch(e){if(p.valid()){feedback.textContent=e.message;save.disabled=false}}});p.body.append(save,feedback,node('h3','Son ödüller'));for(const a of d.recent)p.body.append(node('p',a.local_day+' · '+a.public_id+' · '+a.name));}catch(e){if(p.valid())info.textContent=e.message}}
 const style=node('style');style.textContent=`.lww-overlay{position:fixed;inset:0;z-index:2147483500;background:rgba(22,15,10,.75);display:grid;place-items:center;padding:12px;box-sizing:border-box}.lww-panel{box-sizing:border-box;width:min(100%,480px);max-height:94dvh;overflow:auto;padding:18px;border-radius:20px;background:var(--ui-raised,#f7efdd);color:var(--ui-ink,#392719);border:1px solid #bd9452;box-shadow:0 10px 45px #0006}.lww-panel svg{display:block;width:min(100%,400px);margin:0 auto}.lww-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.lww-panel h2{font-size:18px;margin:0}.lww-head button,.lww-btn{border:1px solid #ac8245;border-radius:12px;background:#815529;color:#fff8e8;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer}.lww-btn{width:100%;margin:8px 0}.lww-btn:disabled{opacity:.5;cursor:default}.lww-panel p,.lww-panel label{font-size:14px;line-height:1.5}.lww-panel label{display:grid;gap:5px;margin:12px 0}.lww-panel input,.lww-panel select{background:var(--ui-raised,#fff8e8);color:inherit;border:1px solid #b58c56;border-radius:9px;padding:8px;font:inherit;min-width:0}.lww-result{font-weight:700}
+
+
+.lww-library-nav{
+ display:grid;
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:5px;
+ margin:12px 0
+}
+.lww-library-nav button{
+ padding:10px 4px;
+ font-size:12px;
+ overflow-wrap:anywhere
+}
+.lww-library-nav button[aria-current=page]{
+ background:#bd9452;
+ color:#24180c;
+ opacity:1
+}
+.lww-library-card{
+ display:grid;
+ gap:7px;
+ padding:14px;
+ margin:12px 0;
+ border:1px solid #bd9452;
+ border-radius:16px;
+ overflow-wrap:anywhere
+}
+.lww-library-card h3,.lww-library-card p{
+ margin:0
+}
+.lww-library-head{
+ display:grid;
+ grid-template-columns:85px minmax(0,1fr);
+ align-items:center;
+ gap:12px
+}
+.lww-library-head img{
+ width:85px;
+ height:105px;
+ object-fit:contain
+}
+.lww-library-head progress{
+ width:100%;
+ accent-color:#bd9452
+}
+.lww-library-grid{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:8px;
+ margin-top:12px
+}
+.lww-library-asset{
+ display:grid;
+ justify-items:center;
+ gap:6px;
+ text-align:center;
+ border:1px solid #b58c5666;
+ padding:8px;
+ border-radius:12px;
+ font-size:12px
+}
+.lww-library-asset img{
+ width:100%;
+ height:95px;
+ object-fit:contain
+}
+.lww-library-asset[data-owned=false] img{
+ opacity:.45;
+ filter:grayscale(.65)
+}
+.lww-library-asset[data-owned=true]{
+ border-color:#bd9452;
+ box-shadow:inset 0 0 14px #bd945222
+}
+.lww-paid-summary{
+ display:grid;
+ gap:7px;
+ border:1px solid #bd9452;
+ border-radius:16px;
+ padding:14px;
+ margin:12px 0
+}
+.lww-paid-summary h3,.lww-paid-summary p{
+ margin:0
+}
+.lww-paid-summary progress{
+ width:100%;
+ height:12px;
+ accent-color:#bd9452
+}
+.lww-paid-prize{
+ display:flex;
+ align-items:center;
+ gap:10px;
+ padding:8px 0;
+ border-bottom:1px solid #bd945244
+}
+.lww-paid-prize img{
+ width:52px;
+ height:52px;
+ object-fit:contain
+}
 .lww-reward-card{
  display:grid;
  justify-items:center;

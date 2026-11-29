@@ -7,7 +7,7 @@ from sqlalchemy import Date, DateTime, ForeignKey, Integer, JSON, String, Unique
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.exc import IntegrityError
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from typing import Literal
 from .db import Base, get_db
 from .models import User
@@ -57,12 +57,18 @@ class Settings(BaseModel):
     manual_female: str | None = None
     weights: dict[str,list[int]] = Field(default_factory=dict)
     premium_rewards: bool = Field(default=False, strict=True)
+    paid_start_prices: dict[str, StrictInt] = Field(default_factory=dict)
 
     def rotation(self):
         return Rotation(self.mode,self.anchor_monday,tuple(self.order),self.manual_male,self.manual_female)
 
     def validate_policy(self):
         self.rotation()
+
+        from .welcome_wheel_pricing import price_for_count
+
+        for wheel, price in self.paid_start_prices.items():
+            price_for_count(wheel, 0, price)
         for key, weights in self.weights.items():
             if key not in WHEELS or len(weights)!=8 or any(type(w) is not int or w<1 or w>10000 for w in weights):
                 raise ValueError('Her çark için sekiz pozitif ağırlık gerekli')
@@ -230,6 +236,14 @@ def award_json(a):
 
 
 def status(db,user,now=None):
+    from .welcome_wheel_paid import legacy_blocked
+
+    if legacy_blocked():
+        return {
+            'available': False,
+            'paid_only': True,
+        }
+
     now=now or now_utc()
     if not appearance_allowed(user) or not offer_status(user,now)['eligible_for_offer']:
         return {'available':False}
@@ -243,6 +257,13 @@ def status(db,user,now=None):
 
 
 def draw(db,user_id,payload,now=None):
+    from .welcome_wheel_paid import legacy_blocked
+
+    if legacy_blocked():
+        raise HTTPException(
+            403, 'Ücretsiz çark kaldırıldı'
+        )
+
     # Always lock configuration then user. No debit or purchase endpoint.
     row,config=read_config(db,lock=True)
     user=db.scalar(select(User).where(User.id==user_id).with_for_update().execution_options(populate_existing=True))
@@ -275,7 +296,11 @@ def update(db,user,payload):
         raise HTTPException(422,str(e)) from e
     if config.mode!='off' and not enabled():
         raise HTTPException(503,'Çark altyapısı kapalı')
-    row,_=read_config(db,lock=True)
+    row,previous=read_config(db,lock=True)
+
+    # Older admin clients must not reset paid prices.
+    if 'paid_start_prices' not in payload.model_fields_set:
+        config.paid_start_prices = dict(previous.paid_start_prices)
     if payload.revision!=(row.revision if row else 0): raise HTTPException(409,'Ayar değişti; yenile')
     data=config.model_dump(mode='json')
     if row is None:

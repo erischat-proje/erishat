@@ -68,6 +68,28 @@ jobs:
             backend/tests/test_welcome_wheel_http_v353.py \
             -q
 
+
+
+      - name: Legacy welcome fulfillment regression
+        run: |
+          LIDYACHAT_WELCOME_WHEEL_PAID_ENABLED=false \
+          python -m pytest \
+            backend/tests/test_welcome_fulfillment_v7.py \
+            -q --tb=short
+
+      - name: V4 permanent paid wheel security
+        run: |
+          python -m pytest \
+            backend/tests/test_welcome_wheel_pricing_v41.py \
+            backend/tests/test_welcome_wheel_paid_v42.py \
+            backend/tests/test_welcome_wheel_payment_v422.py \
+            backend/tests/test_welcome_wheel_inventory_v431.py \
+            backend/tests/test_welcome_wheel_appearance_v432.py \
+            backend/tests/test_welcome_wheel_api_v441.py \
+            backend/tests/test_welcome_wheel_admin_v442.py \
+            backend/tests/test_welcome_wheel_recovery_v461.py \
+            -q
+
       - name: Real PostgreSQL concurrency
         run: |
           bash scripts/test-welcome-wheel-postgres.sh

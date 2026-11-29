@@ -136,4 +136,10 @@ def inventory(db, user, now=None):
             datetime.fromisoformat(item["expires_at"]) > datetime.fromisoformat(previous["expires_at"])
         )):
             result[item["asset_key"]] = item
+    # Permanent ownership overrides temporary ownership.
+    from .welcome_wheel_paid import permanent_items
+
+    for item in permanent_items(db, user, now):
+        result[item["asset_key"]] = item
+
     return list(result.values())

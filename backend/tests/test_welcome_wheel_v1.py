@@ -15,7 +15,8 @@ NOW = datetime(2026, 11, 29, 21, tzinfo=timezone.utc)
 def db(monkeypatch):
     monkeypatch.setenv('LIDYACHAT_WELCOME_WHEEL_ENABLED','true')
     engine=create_engine('sqlite://')
-    for t in (User,AdminRole,w.WheelConfig,w.WheelAudit,w.WheelAward): t.__table__.create(engine)
+    from backend.app.welcome_wheel_paid import PaidWheelSpin
+    for t in (User,AdminRole,w.WheelConfig,w.WheelAudit,w.WheelAward,PaidWheelSpin): t.__table__.create(engine)
     with Session(engine,expire_on_commit=False) as db:
         yield db
     engine.dispose()
