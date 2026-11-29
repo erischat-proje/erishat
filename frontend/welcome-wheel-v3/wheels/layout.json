@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "status": "static_concept_art",
+  "wheels": {
+    "male_bronze": {
+      "file": "male_bronze.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        264.5,
+        327.9
+      ],
+      "approx_inner_radius": 197.3
+    },
+    "female_bronze": {
+      "file": "female_bronze.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        250.3,
+        331.3
+      ],
+      "approx_inner_radius": 210.6
+    },
+    "male_silver": {
+      "file": "male_silver.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        246.9,
+        331.2
+      ],
+      "approx_inner_radius": 209.5
+    },
+    "female_silver": {
+      "file": "female_silver.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        257.3,
+        328.9
+      ],
+      "approx_inner_radius": 210.8
+    },
+    "male_gold": {
+      "file": "male_gold.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        251.8,
+        330.8
+      ],
+      "approx_inner_radius": 204.6
+    },
+    "female_gold": {
+      "file": "female_gold.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        263.0,
+        304.6
+      ],
+      "approx_inner_radius": 203.3
+    },
+    "male_dragon": {
+      "file": "male_dragon.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        259.8,
+        306.8
+      ],
+      "approx_inner_radius": 192.5
+    },
+    "female_phoenix": {
+      "file": "female_phoenix.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        248.9,
+        304.6
+      ],
+      "approx_inner_radius": 199.1
+    },
+    "male_conqueror": {
+      "file": "male_conqueror.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        254.5,
+        306.8
+      ],
+      "approx_inner_radius": 196.9
+    },
+    "female_empress": {
+      "file": "female_empress.webp",
+      "width": 512,
+      "height": 640,
+      "approx_center": [
+        253.5,
+        306.8
+      ],
+      "approx_inner_radius": 199.1
+    }
+  }
+}

@@ -130,3 +130,366 @@ def test_premium_preview_custom_weights():
 
     assert [s["weight"] for s in slots] == [1,2,3,4,5,6,7,8]
     assert slots[7]["probability"] == 8 / 36
+
+
+def test_premium_wheel_inventory_v342(db, monkeypatch):
+    from backend.app.cosmetic_leases import CosmeticLease
+    from backend.app import welcome_appearance as appearance
+    from backend.app.welcome_inventory import inventory
+    from backend.app.welcome_cosmetics import find_reward
+
+    CosmeticLease.__table__.create(db.bind)
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_APPEARANCE_ENABLED",
+        "false",
+    )
+
+    owner = account(db)
+    other = account(db)
+    female = account(db, gender="female")
+
+    key = "welcome_wheel_male_dragon_bubble_v1"
+
+    award = w.WheelAward(
+        user_id=owner.id,
+        local_day=NOW.date(),
+        wheel="male_dragon",
+        slot=1,
+        cosmetic_type="bubble",
+        asset_key=key,
+        created_at=NOW,
+        expires_at=NOW+timedelta(days=1),
+    )
+
+    db.add(award)
+    db.commit()
+
+    # New wheel assets must never enter the paid package catalog.
+    assert find_reward(key, "bubble") is None
+
+    assert w.wheel_entitlement_valid(owner, award, NOW)
+    assert not w.wheel_entitlement_valid(other, award, NOW)
+
+    owner.gender = "female"
+    assert not w.wheel_entitlement_valid(owner, award, NOW)
+    owner.gender = "male"
+
+    award.wheel = "male_gold"
+    assert not w.wheel_entitlement_valid(owner, award, NOW)
+    award.wheel = "male_dragon"
+
+    assert not w.wheel_entitlement_valid(
+        owner, award, NOW+timedelta(days=1)
+    )
+
+    items = inventory(db, owner, NOW)
+
+    assert len(items) == 1
+    assert items[0]["asset_key"] == key
+    assert items[0]["source"] == "welcome_wheel"
+    assert items[0]["activation_enabled"]
+    assert inventory(db, other, NOW) == []
+    assert inventory(db, female, NOW) == []
+
+    result = appearance.set_preference(
+        db, owner.id, "bubble", key, True, NOW
+    )
+
+    assert result["equipped"]
+
+    assert appearance.public_key(
+        db, owner, "bubble", NOW
+    ) == key
+
+    with pytest.raises(HTTPException):
+        appearance.set_preference(
+            db, other.id, "bubble", key, True, NOW
+        )
+
+    with pytest.raises(HTTPException):
+        appearance.set_preference(
+            db, female.id, "bubble", key, True, NOW
+        )
+
+    assert appearance.public_key(
+        db, owner, "bubble", NOW+timedelta(days=1)
+    ) is None
+
+    result = appearance.set_preference(
+        db, owner.id, "bubble", key, False, NOW
+    )
+
+    assert not result["equipped"]
+
+    assert db.scalar(
+        select(func.count()).select_from(CosmeticLease)
+    ) == 0
+
+    assert owner.lidya == 500
+    assert owner.lidya_gem == 7
+    assert other.lidya == 500
+
+    # Existing daily spin still uses the legacy registry.
+    assert all(
+        not slot["asset_key"].startswith("welcome_wheel_")
+        for slot in w.slots_for("male_dragon", w.Settings())
+    )
+
+
+@pytest.mark.parametrize("wheel", list(w.WHEELS))
+@pytest.mark.parametrize("slot_index", range(8))
+def test_premium_real_draw_v351(
+    db, monkeypatch, wheel, slot_index
+):
+    gender = w.WHEELS[wheel]
+
+    da = account(db, role="DA")
+    user = account(db, gender=gender)
+
+    w.update(
+        db, da,
+        w.Update(
+            revision=0,
+            mode="manual",
+            premium_rewards=True,
+            **{"manual_"+gender: wheel}
+        )
+    )
+    db.commit()
+
+    s = w.status(db, user, NOW)
+
+    assert s["available"]
+    assert s["wheel"] == wheel
+    assert s["remaining"] == 1
+
+    assert s["wheel_asset"] == (
+        f"welcome-wheel-v3/wheels/{wheel}.webp"
+    )
+
+    assert len(s["slots"]) == 8
+
+    slot = s["slots"][slot_index]
+
+    point = sum(
+        item["weight"]
+        for item in s["slots"][:slot_index]
+    )
+
+    monkeypatch.setattr(
+        w.secrets,
+        "randbelow",
+        lambda n: point
+    )
+
+    result = w.draw(
+        db, user.id, payload(s), NOW
+    )
+    db.commit()
+
+    a = result["award"]
+
+    assert not result["already_used"]
+    assert a["slot"] == slot_index
+    assert a["wheel"] == wheel
+    assert a["asset_key"] == slot["asset_key"]
+    assert a["type"] == slot["type"]
+    assert a["name"] == slot["name"]
+
+    assert a["asset_key"] == (
+        f"welcome_wheel_{wheel}_{slot['type']}_v1"
+    )
+
+    assert datetime.fromisoformat(
+        a["expires_at"]
+    ) == NOW + timedelta(
+        days=slot["duration_days"]
+    )
+
+    record = db.scalar(
+        select(w.WheelAward).where(
+            w.WheelAward.user_id == user.id
+        )
+    )
+
+    assert record.asset_key == a["asset_key"]
+
+    assert w.wheel_entitlement_valid(
+        user, record, NOW
+    )
+
+    assert not w.wheel_entitlement_valid(
+        user, record,
+        NOW+timedelta(days=slot["duration_days"])
+    )
+
+    again = w.draw(
+        db,user.id,payload(s),NOW
+    )
+
+    assert again["already_used"]
+    assert again["award"] == a
+
+    assert db.scalar(
+        select(func.count())
+        .select_from(w.WheelAward)
+    ) == 1
+
+    assert user.lidya == 500
+    assert user.lidya_gem == 7
+
+
+def test_premium_default_and_preview_v351():
+    config = w.Settings()
+
+    assert not config.premium_rewards
+
+    for wheel in w.WHEELS:
+        legacy = w.slots_for(wheel,config)
+
+        assert legacy == w.legacy_slots_for(
+            wheel,config
+        )
+
+        assert "wheel_asset" not in (
+            w.preview_catalog(config)[wheel]
+        )
+
+    config = w.Settings(premium_rewards=True)
+
+    assert w.preview_catalog(config) == (
+        w.premium_preview_catalog(config)
+    )
+
+    with pytest.raises(ValueError):
+        w.Settings(premium_rewards="true")
+
+
+@pytest.mark.parametrize("slot_index", range(8))
+def test_premium_switch_preserves_award_v351(
+    db, monkeypatch, slot_index
+):
+    from backend.app import welcome_appearance as appearance
+    from backend.app.cosmetic_leases import CosmeticLease
+
+    from backend.app.platform_models import VipStatus
+    from backend.app.dealer_routes import DealerInventory
+
+    for model in (
+        CosmeticLease,
+        VipStatus,
+        DealerInventory,
+    ):
+        model.__table__.create(
+            db.bind,
+            checkfirst=True,
+        )
+
+    da = account(db,role="DA")
+    user = account(db)
+    other = account(db)
+
+    w.update(db,da,w.Update(
+        revision=0,
+        mode="manual",
+        manual_male="male_dragon",
+        premium_rewards=True
+    ))
+    db.commit()
+
+    s = w.status(db,user,NOW)
+    stale = w.status(db,other,NOW)
+
+    point = sum(
+        item["weight"]
+        for item in s["slots"][:slot_index]
+    )
+
+    monkeypatch.setattr(
+        w.secrets,
+        "randbelow",
+        lambda n: point
+    )
+
+    result = w.draw(
+        db,user.id,payload(s),NOW
+    )
+
+    assert result["award"]["slot"] == slot_index
+    db.commit()
+
+    award = result["award"]
+
+    w.update(db,da,w.Update(
+        revision=1,
+        mode="manual",
+        manual_male="male_dragon",
+        premium_rewards=False
+    ))
+    db.commit()
+
+    current = w.status(db,user,NOW)
+
+    assert current["remaining"] == 0
+    assert current["last_award"] == award
+    assert "wheel_asset" not in current
+
+    again = w.draw(
+        db,user.id,payload(current),NOW
+    )
+
+    assert again["already_used"]
+    assert again["award"] == award
+
+    assert (
+        award["type"],award["asset_key"]
+    ) in appearance.active_keys(db,user,NOW)
+
+    with pytest.raises(HTTPException) as error:
+        w.draw(
+            db,other.id,payload(stale),NOW
+        )
+
+    assert error.value.status_code == 409
+
+    assert db.scalar(
+        select(func.count())
+        .select_from(w.WheelAward)
+    ) == 1
+
+    assert user.lidya == 500
+    assert other.lidya == 500
+
+
+@pytest.mark.parametrize("offset", [-5,0,3,9])
+def test_award_timezone_v3521(offset):
+    expiry = NOW + timedelta(days=1)
+
+    award = w.WheelAward(
+        user_id="timezone-test",
+        local_day=NOW.date(),
+        wheel="male_dragon",
+        slot=1,
+        cosmetic_type="bubble",
+        asset_key="welcome_wheel_male_dragon_bubble_v1",
+        created_at=NOW,
+        expires_at=expiry,
+    )
+
+    original = w.award_json(award)
+
+    award.expires_at = expiry.astimezone(
+        timezone(timedelta(hours=offset))
+    )
+
+    assert w.award_json(award) == original
+
+    assert original["expires_at"] == (
+        expiry.isoformat()
+    )
+
+    # SQLite may return a naive UTC timestamp.
+    award.expires_at = expiry.replace(tzinfo=None)
+
+    assert w.award_json(award) == original

@@ -3,9 +3,58 @@
   'use strict';
   const metadata=new Map(),pending=new Map(),mounted=new Set();
   const base=new URL('.',document.currentScript?.src||location.href);
-  const clean=value=>{try{return decodeURIComponent(new URL(value,document.baseURI).pathname).replace(/^.*?(?=(?:vip-assets|vip-designs|shop-expansion|shop-premium-v2|shop-lydia-premium|shop-lydia|relationship-assets|welcome-premium-v3)\/)/,'').replace(/^\//,'')}catch{return String(value||'').split(/[?#]/)[0].replace(/^\.\//,'')}};
+  const clean=value=>{try{return decodeURIComponent(new URL(value,document.baseURI).pathname).replace(/^.*?(?=(?:vip-assets|vip-designs|shop-expansion|shop-premium-v2|shop-lydia-premium|shop-lydia|relationship-assets|welcome-premium-v3|welcome-wheel-v3)\/)/,'').replace(/^\//,'')}catch{return String(value||'').split(/[?#]/)[0].replace(/^\.\//,'')}};
   const manifest=fetch(new URL('visual-layout.json?v=shop-fit-20261020',base),{signal:window.AbortSignal?.timeout?.(6000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{for(const [key,value] of Object.entries(data.assets||{}))metadata.set(key,value)}).catch(()=>{});
   const url=key=>window.ErisChatCosmetics?.assetUrl?.(key)||new URL(key,base).href;
+  const wheelApertures=Object.freeze({
+    male_bronze:[.499,.464,.770],
+    female_bronze:[.496,.505,.726],
+    male_silver:[.498,.490,.706],
+    female_silver:[.499,.471,.666],
+    male_gold:[.499,.477,.652],
+    female_gold:[.499,.491,.632],
+    male_dragon:[.498,.487,.693],
+    female_phoenix:[.496,.534,.697],
+    male_conqueror:[.499,.451,.672],
+    female_empress:[.498,.504,.645]
+  });
+
+  function wheelGeometry(key,width,height){
+    const match=String(key||'').match(
+      /(?:^|\/)welcome_wheel_(male_(?:bronze|silver|gold|dragon|conqueror)|female_(?:bronze|silver|gold|phoenix|empress))_(frame|bubble|profile)_v1(?:\.svg)?(?:[?#].*)?$/
+    );
+
+    if(!match)return null;
+
+    const [,wheel,kind]=match;
+
+    if(kind==='frame'&&width===512&&height===512){
+      const [x,y,diameter]=wheelApertures[wheel];
+      return {width,height,aperture:{x,y,diameter}};
+    }
+
+    if(kind==='bubble'&&width===640&&height===240){
+      return {
+        width,height,
+        slice:[85,110,85,210],
+        border_cap:[18,24,18,36],
+        ink:'#fff8ed',
+        fill:true
+      };
+    }
+
+    if(kind==='profile'&&width===360&&height===512){
+      return {
+        width,height,
+        slice:[32,32,32,32],
+        border_cap:[22,24,22,24],
+        fill:false
+      };
+    }
+
+    return null;
+  }
+
   async function describe(key){
     if(!key)return null;
     const match=String(key).match(/(?:^|\/)(welcome_(?:male|female)_(?:bronze|silver|gold)_(?:bubble|profile|frame)_v1)(?:\.svg)?(?:[?#].*)?$/);
@@ -20,6 +69,8 @@
       const timer=setTimeout(()=>finish(known||null),6000);
       image.onload=()=>{
         const width=image.naturalWidth,height=image.naturalHeight;
+        const wheelArt=wheelGeometry(key,width,height);
+        if(wheelArt)return finish(wheelArt);
         const apertures={welcome_male_bronze_frame_v1:[.501,.531,.66],welcome_female_bronze_frame_v1:[.5,.544,.73],welcome_male_silver_frame_v1:[.502,.525,.68],welcome_female_silver_frame_v1:[.5,.512,.67],welcome_male_gold_frame_v1:[.514,.499,.60],welcome_female_gold_frame_v1:[.5,.533,.59]};
         const opening=match&&apertures[match[1]];
         if(opening)return finish({width,height,aperture:{x:opening[0],y:opening[1],diameter:opening[2]}});
