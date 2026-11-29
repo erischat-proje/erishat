@@ -180,6 +180,9 @@ function close(){
 
 (async()=>{
  try{
+  w.eval(fs.readFileSync(
+    'frontend/welcome-catalog-preview-v11.js','utf8'
+  ));
   w.eval(source);
   await settle();
 
@@ -419,19 +422,47 @@ function close(){
   launchEnabled=false;
   await open();
 
-  buttons()[2].click();
+  const beforeExpiry=cancellations;
+  const beforePrepare=calls.length;
+  const beforeLaunch=launchCalls.length;
+  const expiredButton=buttons()[2];
+  expiredButton.click();
+  assert.equal(calls.length,beforePrepare+1);
+  const expiredRequest=calls.at(-1);
+  assert(timeoutFn);
 
   time+=121000;
   seconds=0;
   tick();
 
   assert(!d.querySelector('.lwp-overlay'));
+  assert.equal(trigger.hidden,false);
+  assert.equal(cancellations,beforeExpiry+1);
+  assert.equal(timeoutFn,null);
+  await settle();
+  await open();
+  assert(d.querySelector('.lwp-preview-overlay'));
+  assert.equal(d.querySelectorAll('.lwp-card').length,3);
+  assert.equal(buttons().length,0);
+  assert.equal(d.querySelector('[data-wp-time]'),null);
+  expiredButton.dispatchEvent(new w.Event('click'));
+  reply(expiredRequest,{launchAllowed:true});
+  notice({credited:true});
+  await settle();
+  assert(d.querySelector('.lwp-preview-overlay'));
+  assert.equal(buttons().length,0);
+  assert.equal(calls.length,beforePrepare+1);
+  assert.equal(launchCalls.length,beforeLaunch);
+  assert.equal(balanceEvents,0);
+  account='';
+  tick();
   assert(trigger.hidden);
+  assert(!d.querySelector('.lwp-overlay'));
 
-  console.log('PASS 12: Campaign expiry cancellation');
+  console.log('PASS 12: Campaign expiry cancellation and read-only preview');
 
   console.log(
-    '=== WELCOME CHECKOUT DOM V10.35: 24/24 PASS ==='
+    '=== WELCOME CHECKOUT DOM V11.3: 24/24 PASS ==='
   );
 
  }finally{

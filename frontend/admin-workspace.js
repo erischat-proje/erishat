@@ -465,6 +465,15 @@ async function welcomePremium(s, options={}){
 
  root.append(hero);
 
+ // V11 catalogue is public, read-only data, independent of payment requests.
+ const preview=card(root,'Paket içerikleri ve görselleri');
+ const previewDetails=el('details','lwp-admin-preview-details');
+ const previewSummary=el('summary','','Bronz · Gümüş · Altın — 6 koleksiyon / 22 görsel');
+ previewDetails.append(previewSummary);preview.append(previewDetails);
+ if(window.LidyaWelcomeCatalogPreview)window.LidyaWelcomeCatalogPreview.render(previewDetails);
+ else note(previewDetails,'Katalog yüklenemedi. Sayfayı yenileyin.',true);
+ previewDetails.open=true;
+
  const loading=note(
    root,'Güvenli kayıtlar yükleniyor…'
  );
@@ -950,7 +959,7 @@ async function welcomePremium(s, options={}){
 
    if(!valid())return;
 
-   root.replaceChildren();
+   root.replaceChildren(hero,preview);
 
    note(
      root,
