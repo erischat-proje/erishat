@@ -32,6 +32,9 @@ def verify_welcome_receipt(
     ):
         raise ValueError("Invalid package snapshot")
 
+    if isinstance(data, dict) and "testPurchaseContext" in data and not isinstance(data["testPurchaseContext"], dict):
+        raise ValueError("Invalid test context")
+
     verdict = verify_payload(
         data,
         intent.product_id,

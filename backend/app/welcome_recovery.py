@@ -45,6 +45,14 @@ def recover(db, user_id, product_id, purchase_token, now=None):
     ):
         raise HTTPException(422, "Invalid purchase token")
 
+    from . import welcome_pilot_test as pilot
+    if pilot.enabled():
+        from .models import User
+        if pilot.allowed(db.get(User, user_id)):
+            return pilot.recover(db, user_id, product_id, purchase_token, now,
+                                 fulfillment.fetch_from_google, _consume_google)
+        db.rollback()
+
     fingerprint = hashlib.sha256(
         purchase_token.encode("utf-8")
     ).hexdigest()

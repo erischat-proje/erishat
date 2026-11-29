@@ -125,10 +125,17 @@ def payment_status(db, user, now=None):
 
                 if (
                     receipt is None
-                    or receipt.test_purchase
                     or receipt.user_id != user.id
                     or receipt.product_id != intent.product_id
                     or receipt.google_order_id != link.google_order_id
+                ):
+                    states.add("review_required")
+                    continue
+
+                if receipt.test_purchase and not (
+                    receipt.purchase_status in ("pilot_test_verified", "pilot_test_pending_consume")
+                    and intent.status == receipt.purchase_status
+                    and link.disposition == "verified"
                 ):
                     states.add("review_required")
                     continue
@@ -142,6 +149,14 @@ def payment_status(db, user, now=None):
                         states.add("review_required")
                     else:
                         states.add("refund_recorded")
+
+                elif receipt.test_purchase:
+                    if (receipt.purchase_status in ("pilot_test_verified", "pilot_test_pending_consume")
+                        and intent.status == receipt.purchase_status
+                        and link.disposition == "verified"):
+                        states.add(receipt.purchase_status)
+                    else:
+                        states.add("review_required")
 
                 elif link.disposition == "review":
                     states.add("review_required")
@@ -168,6 +183,8 @@ def payment_status(db, user, now=None):
                     "review_required",
                     "delivery_pending",
                     "delivered",
+                    "pilot_test_pending_consume",
+                    "pilot_test_verified",
                     "refund_recorded",
                 ):
                     if candidate in states:

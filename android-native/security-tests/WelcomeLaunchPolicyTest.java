@@ -23,6 +23,12 @@ public class WelcomeLaunchPolicyTest {
             "12345678-1234-1234-1234-123456789012";
 
         String product = "welcome_gold_v1";
+        check(WelcomeLaunchPolicy.validPurchaseOption(product,"gold-buy-v1"), "Gold alias");
+        check(WelcomeLaunchPolicy.validPurchaseOption("welcome_bronze_v1","bronze-buy-v1"), "Bronze alias");
+        check(WelcomeLaunchPolicy.validPurchaseOption("welcome_silver_v1","silver-buy-v1"), "Silver alias");
+        check(WelcomeLaunchPolicy.validPurchaseOption(product,"standart"), "Original option");
+        check(!WelcomeLaunchPolicy.validPurchaseOption(product,"silver-buy-v1"), "Wrong tier option rejected");
+        check(!WelcomeLaunchPolicy.validPurchaseOption("lidya_001","gold-buy-v1"), "Normal product alias rejected");
 
         check(WelcomeLaunchPolicy.validRequest(request),
             "Valid request");
@@ -104,11 +110,11 @@ public class WelcomeLaunchPolicyTest {
             "TRY",499990000L,"TRY",599990000L
         ), "Google Play price mismatch rejected");
 
-        if (passed != 20)
+        if (passed != 26)
             throw new AssertionError("Test count mismatch");
 
         System.out.println(
-            "=== WELCOME LAUNCH POLICY: 20/20 PASS ==="
+            "=== WELCOME LAUNCH POLICY: 26/26 PASS ==="
         );
     }
 }

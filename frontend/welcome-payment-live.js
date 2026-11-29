@@ -131,6 +131,24 @@
         return;
       }
 
+      if(result.status==='pilot_test_pending_consume' && result.test_purchase===true &&
+         result.credited===false && result.wallet_changed===false){
+        notify('Ücretsiz test için Google Play onayı bekleniyor. Tekrar satın almayın.');
+        return;
+      }
+
+      if(result.status==='pilot_test_verified' && result.test_purchase===true &&
+         result.credited===false && result.wallet_changed===false){
+        if(result.consumption==='completed'){
+          if(completed.size>=64) completed.delete(completed.values().next().value);
+          completed.add(key);
+        }
+        notify('Ücretsiz test doğrulandı. Gerçek Lidya yüklenmedi; test kozmetiklerini kontrol edin.');
+        window.dispatchEvent(new Event('lidyachat:appearance-refresh'));
+        window.LidyaWelcomePackages?.refresh?.();
+        return;
+      }
+
       if(result.status!=='delivered'||
          !(result.credited===true||
            result.already_credited===true))

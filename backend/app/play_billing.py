@@ -39,7 +39,13 @@ def verify_payload(data, product_id, expected_account_id):
     if not isinstance(items, list) or len(items) != 1 or items[0].get('productId') != product_id:
         raise ValueError('Google Play ürün kimliği eşleşmiyor')
     offer = items[0].get('productOfferDetails') or {}
-    if offer.get('purchaseOptionId') != 'standart':
+    option = offer.get('purchaseOptionId')
+    welcome_option = {
+        'welcome_bronze_v1': 'bronze-buy-v1',
+        'welcome_silver_v1': 'silver-buy-v1',
+        'welcome_gold_v1': 'gold-buy-v1',
+    }.get(product_id)
+    if option != 'standart' and (welcome_option is None or option != welcome_option):
         raise ValueError('Satın alma seçeneği eşleşmiyor')
     # Require explicit server-authoritative quantities; missing values fail closed.
     if type(offer.get('quantity')) is not int or offer['quantity'] != 1:

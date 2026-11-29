@@ -5404,3 +5404,123 @@ def test_v132_public_nonwelcome_preserved(db, monkeypatch):
     user.bubble_asset = "shop-expansion/bubble-male-01.svg"
     assert appearance.public_key(db, user, "bubble") == user.bubble_asset
     assert appearance.public_value(db, user.id, "bubble", user.bubble_asset) == user.bubble_asset
+
+
+@pytest.fixture
+def license_pilot(db, monkeypatch, launch_ready, checkout_customer, recovery_enabled):
+    from backend.app import welcome_pilot_test as pilot
+    u = checkout_customer
+    monkeypatch.setenv("LIDYACHAT_WELCOME_LICENSE_TEST_ENABLED", "true")
+    monkeypatch.setenv("LIDYACHAT_WELCOME_LICENSE_TEST_USER_ID", u.id)
+    monkeypatch.setenv("LIDYACHAT_WELCOME_LICENSE_TEST_PUBLIC_ID", str(u.public_id))
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_ENABLED", "true")
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", u.id)
+    assert pilot.allowed(u)
+    return u
+
+
+def pilot_payload(db, monkeypatch, user, tier):
+    permit = checkout.reserve_launch(db, user.id, tier, REQUEST_ID, NOW)
+    checkout.transition_launch(db, user.id, tier, permit["permit_id"], REQUEST_ID, "commit", NOW)
+    intent = db.get(WelcomePurchase, permit["intent_id"])
+    intent.created_at = NOW
+    db.commit()
+    data = {
+        "purchaseStateContext": {"purchaseState": "PURCHASED"},
+        "purchaseCompletionTime": (NOW + timedelta(minutes=1)).isoformat(),
+        "orderId": "LICENSE-" + tier,
+        "obfuscatedExternalAccountId": _account_hash(user.id),
+        "acknowledgementState": "ACKNOWLEDGEMENT_STATE_PENDING",
+        "testPurchaseContext": {},
+        "productLineItem": [{"productId": intent.product_id,
+            "productOfferDetails": {"purchaseOptionId": tier + "-buy-v1", "quantity": 1,
+                "refundableQuantity": 1, "consumptionState": "CONSUMPTION_STATE_YET_TO_BE_CONSUMED"}}],
+    }
+    monkeypatch.setattr(service, "fetch_from_google", lambda token: data)
+    return intent, data
+
+
+@pytest.mark.parametrize("tier,amount,count", [("bronze",6000,2),("silver",14000,4),("gold",28000,5)])
+def test_v145_license_preview_no_real_balance(db, monkeypatch, license_pilot, recovery_enabled, tier, amount, count):
+    from backend.app.welcome_inventory import inventory
+    from backend.app.welcome_appearance import set_preference
+    from backend.app.system_data import LidyaLedger
+    from backend.app.welcome_payment_status import payment_status
+    user = license_pilot
+    intent, data = pilot_payload(db, monkeypatch, user, tier)
+    result = recovery.recover(db, user.id, intent.product_id, TOKEN, DELIVERED)
+    assert result["status"] == "pilot_test_verified"
+    assert result["test_lidya"] == amount and result["test_cosmetics"] == count
+    assert not result["credited"] and not result["wallet_changed"]
+    assert result["consumption"] == "completed"
+    assert len(recovery_enabled) == 1
+    record = db.get(PlayPurchaseRecord, result["receipt_id"])
+    assert record.test_purchase and record.purchase_status == "pilot_test_verified"
+    assert db.get(User, user.id).lidya == 100 and db.get(User, user.id).lidya_gem == 50
+    assert not leases(db)
+    assert not db.scalars(select(LidyaLedger).where(LidyaLedger.operation == "google_play_credit")).all()
+    t = datetime.now(timezone.utc)
+    previews = inventory(db, user, t)
+    assert len(previews) == count
+    assert all(x["activation_enabled"] and "(Test)" in x["name"] for x in previews)
+    for x in previews:
+        assert set_preference(db, user.id, x["type"], x["asset_key"], True, t)["equipped"]
+    db.commit()
+    assert next(x for x in payment_status(db, user)["items"] if x["tier"] == tier)["status"] == "pilot_test_verified"
+    data["productLineItem"][0]["productOfferDetails"]["consumptionState"] = "CONSUMPTION_STATE_CONSUMED"
+    again = recovery.recover(db, user.id, intent.product_id, TOKEN, DELIVERED)
+    assert again["status"] == result["status"] and len(recovery_enabled) == 1
+    assert inventory(db, user, t + timedelta(hours=25)) == []
+    monkeypatch.setenv("LIDYACHAT_WELCOME_LICENSE_TEST_ENABLED", "false")
+    assert inventory(db, user, t) == []
+    with pytest.raises(HTTPException):
+        recovery.recover(db, user.id, intent.product_id, TOKEN, DELIVERED)
+    assert db.get(User, user.id).lidya == 100
+
+
+@pytest.mark.parametrize("scenario", ["real", "wrong_account", "wrong_product", "refunded", "wrong_option"])
+def test_v145_bad_pilot_receipt(db, monkeypatch, license_pilot, recovery_enabled, scenario):
+    user = license_pilot
+    intent, data = pilot_payload(db, monkeypatch, user, "gold")
+    offer = data["productLineItem"][0]["productOfferDetails"]
+    if scenario == "real": del data["testPurchaseContext"]
+    elif scenario == "wrong_account": data["obfuscatedExternalAccountId"] = "x"*64
+    elif scenario == "wrong_product": data["productLineItem"][0]["productId"] = "welcome_silver_v1"
+    elif scenario == "refunded": offer["refundableQuantity"] = 0
+    elif scenario == "wrong_option": offer["purchaseOptionId"] = "silver-buy-v1"
+    with pytest.raises(HTTPException):
+        recovery.recover(db, user.id, intent.product_id, TOKEN, DELIVERED)
+    assert not recovery_enabled and not leases(db)
+    assert db.get(User, user.id).lidya == 100
+    assert not db.scalars(select(PlayPurchaseRecord)).all()
+
+
+def test_v145_dual_allowlist(db, monkeypatch, license_pilot):
+    from backend.app import welcome_pilot_test as pilot
+    assert checkout.launch_enabled(license_pilot)
+    monkeypatch.setenv("LIDYACHAT_WELCOME_LICENSE_TEST_USER_ID", "different-id")
+    assert not pilot.allowed(license_pilot)
+    assert not checkout.launch_enabled(license_pilot)
+    with pytest.raises(HTTPException):
+        checkout.prepare_checkout(db, license_pilot.id, "bronze", NOW)
+
+
+
+def test_v145_consumption_retry_no_preview(db, monkeypatch, license_pilot, recovery_enabled):
+    from backend.app.welcome_inventory import inventory
+    user = license_pilot
+    intent, data = pilot_payload(db, monkeypatch, user, "gold")
+    def fail(*args):
+        raise RuntimeError("Google temporarily unavailable")
+    monkeypatch.setattr(recovery, "_consume_google", fail)
+    result = recovery.recover(db, user.id, intent.product_id, TOKEN, DELIVERED)
+    assert result["status"] == "pilot_test_pending_consume"
+    assert result["consumption"] == "retry_required"
+    assert inventory(db, user) == []
+    assert db.get(User, user.id).lidya == 100
+    monkeypatch.setattr(recovery, "_consume_google", lambda *args: recovery_enabled.append(args))
+    result = recovery.recover(db, user.id, intent.product_id, TOKEN, DELIVERED)
+    assert result["status"] == "pilot_test_verified"
+    assert len(inventory(db, user)) == 5
+    assert len(recovery_enabled) == 1
+    assert not leases(db)
