@@ -106,6 +106,18 @@ def slots_for(wheel, config):
     return [{**rewards[i%len(rewards)],'slot':i,'duration_days':1 if i<4 else 3,'weight':w,'probability':w/total} for i,w in enumerate(weights)]
 
 
+def preview_catalog(config):
+    return {
+        key: {
+            'wheel': key,
+            'name': NAMES[key],
+            'theme': THEMES[key],
+            'slots': slots_for(key, config),
+        }
+        for key in WHEELS
+    }
+
+
 def award_json(a):
     reward=find_reward(a.asset_key,a.cosmetic_type)
     return {'wheel':a.wheel,'slot':a.slot,'asset_key':a.asset_key,'name':reward['name'] if reward else a.asset_key,'type':a.cosmetic_type,'expires_at':(a.expires_at.replace(tzinfo=timezone.utc) if a.expires_at.tzinfo is None else a.expires_at).isoformat(),'local_day':a.local_day.isoformat()}
@@ -208,7 +220,7 @@ def register_auth(current_user):
     @router.get('/admin/welcome-wheel')
     def admin(response:Response,user=Depends(current_user),db=Depends(get_db)):
         no_cache(response);require_da(db,user);row,config=read_config(db)
-        return {'enabled':enabled(),'revision':row.revision if row else 0,'settings':config.model_dump(mode='json'),'names':NAMES,'default_weights':DEFAULT_WEIGHTS,'current':resolve(config.rotation(),now_utc()),'recent':[{**award_json(a),'public_id':pid} for a,pid in db.execute(select(WheelAward,User.public_id).join(User,User.id==WheelAward.user_id).order_by(WheelAward.id.desc()).limit(50)).all()]}
+        return {'enabled':enabled(),'revision':row.revision if row else 0,'settings':config.model_dump(mode='json'),'names':NAMES,'previews':preview_catalog(config),'default_weights':DEFAULT_WEIGHTS,'current':resolve(config.rotation(),now_utc()),'recent':[{**award_json(a),'public_id':pid} for a,pid in db.execute(select(WheelAward,User.public_id).join(User,User.id==WheelAward.user_id).order_by(WheelAward.id.desc()).limit(50)).all()]}
     @router.put('/admin/welcome-wheel')
     def save(payload:Update,response:Response,user=Depends(current_user),db=Depends(get_db)):
         no_cache(response)

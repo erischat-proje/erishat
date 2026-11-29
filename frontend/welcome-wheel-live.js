@@ -101,8 +101,85 @@ function wheel(data){
  }
  return {svg,group,spin};
 }
+
+function adminPreviews(data){
+ const box=node('details');
+ box.setAttribute('data-wheel-preview','1');
+ box.append(node('summary','10 Premium Çark Önizlemesi'));
+
+ const entries=Object.entries(data.previews||{});
+
+ if(!entries.length){
+   box.append(node('p','Önizleme bulunamadı.'));
+   return box;
+ }
+
+ const selector=node('select');
+ selector.setAttribute('aria-label','Çark seçiniz');
+ selector.style.width='100%';
+ selector.style.margin='12px 0';
+
+ for(const [key,item] of entries){
+   const option=node('option',item.name);
+   option.value=key;
+   selector.append(option);
+ }
+
+ const content=node('div');
+ box.append(selector,content);
+
+ function render(){
+   content.replaceChildren();
+   const item=data.previews[selector.value];
+   if(!item)return;
+
+   try{
+     const visual=wheel(item);
+     content.append(
+       node('h3',item.name),
+       visual.svg,
+       node('p','8 ödül bölmesi'),
+       node('p','Salt okunur önizleme. Ödül verilmez.'),
+       node('h3','Kayıtlı ödüller ve olasılıklar')
+     );
+
+     for(const slot of item.slots){
+       const line=node('div');
+       line.style.display='flex';
+       line.style.alignItems='center';
+       line.style.gap='10px';
+       line.style.padding='8px 0';
+       line.style.borderBottom='1px solid #b58c5640';
+
+       const image=node('img');
+       image.src='./'+slot.preview_asset;
+       image.alt=slot.name;
+       image.width=52;
+       image.height=52;
+       image.loading='lazy';
+
+       line.append(image,node('p',
+         (slot.slot+1)+'. '+slot.name+
+         ' · '+slot.duration_days+' gün'+
+         ' · %'+(slot.probability*100).toFixed(2)
+       ));
+
+       content.append(line);
+     }
+   }catch(error){
+     content.append(node('p',error.message));
+   }
+ }
+
+ selector.value=entries[0][0];
+ selector.onchange=render;
+ render();
+
+ return box;
+}
+
 async function open(){const p=panel('Hoş Geldin Çarkı'),status=node('p','Yükleniyor…');p.body.append(status);try{const d=await api('/welcome-wheel/status');if(!p.valid())return;if(!d.available){status.textContent='Şu anda etkin bir çark yok.';return}status.textContent=d.name+' · Haftalık koleksiyon';const w=wheel(d);p.body.append(w.svg,node('p','Günlük ücretsiz hak: '+d.remaining+'/1'));const odds=node('details'),summary=node('summary','Ödüller ve olasılıklar');odds.append(summary,node('p','Dilimler görsel olarak eşit; gerçek kazanma olasılıkları aşağıdadır.'));for(const s of d.slots)odds.append(node('p',`${s.name} · ${s.duration_days} gün · %${(s.probability*100).toFixed(2)}`));p.body.append(odds);const result=node('p',d.last_award?'Bugünkü ödül: '+d.last_award.name:'','lww-result');result.setAttribute('aria-live','polite');if(d.last_award?.wheel===d.wheel)w.spin(d.last_award.slot,false);const spin=button('Ücretsiz çevir',async()=>{if(!p.valid()||spin.disabled)return;spin.disabled=true;try{const r=await api('/welcome-wheel/spin','POST',{wheel:d.wheel,week_id:d.week_id,local_day:d.local_day,revision:d.revision});if(!p.valid())return;if(r.award.wheel===d.wheel){result.textContent='Çark dönüyor…';await w.spin(r.award.slot,!r.already_used);if(!p.valid())return;}result.textContent='Kazandın: '+r.award.name+' · '+new Date(r.award.expires_at).toLocaleString('tr-TR')+' tarihine kadar';spin.textContent='Bugünkü hak kullanıldı';}catch(e){if(p.valid()){result.textContent=e.message;spin.textContent='Yeniden açıp kontrol et';}}});spin.disabled=!d.remaining;p.body.append(spin,result,node('p','Ücretsizdir. Lidya harcanmaz; ödüller görünüm koleksiyonuna eklenir.'));}catch(e){if(p.valid())status.textContent=e.message}}
 function mount(parent){const account=token();api('/welcome-wheel/status').then(d=>{if(d.available&&parent.isConnected&&account===token()&&!parent.querySelector('[data-welcome-wheel]')){const b=button('✦ Haftanın ücretsiz Hoş Geldin Çarkı',open);b.dataset.welcomeWheel='1';parent.prepend(b)}}).catch(()=>{})}
-async function admin(){const p=panel('DA · Hoş Geldin Çark Yönetimi'),info=node('p','Yükleniyor…');p.body.append(info);try{const d=await api('/admin/welcome-wheel');if(!p.valid())return;const s=d.settings;info.textContent=d.enabled?'Altyapı etkin · mevcut mod: '+s.mode:'Altyapı kapalı (Railway kilidi)';function field(label,input){const l=node('label',label);l.append(input);p.body.append(l);return input}function select(opts,value){const el=node('select');for(const [v,n] of opts){const o=node('option',n);o.value=v;el.append(o)}el.value=value;return el}const mode=field('Çalışma modu',select([['off','Kapalı'],['manual','Manuel'],['auto','Otomatik']],s.mode)),anchor=node('input');anchor.type='date';anchor.value=s.anchor_monday||d.current.week_id;field('Başlangıç pazartesisi',anchor);const order=node('input');order.value=s.order.map(n=>n+1).join(',');field('Haftalık sıra (1–5)',order);const pick=g=>select([['','Kapalı'],...Object.entries(d.names).filter(([k])=>k.startsWith(g+'_'))],s['manual_'+g]||'');const m=field('Erkek çarkı',pick('male')),f=field('Kadın çarkı',pick('female'));const weights={};const details=node('details');details.append(node('summary','10 çarkın ödül ağırlıkları'));for(const [k,n] of Object.entries(d.names)){const l=node('label',n),inp=node('input');inp.value=(s.weights[k]||d.default_weights).join(',');l.append(inp);details.append(l);weights[k]=inp}p.body.append(details);const feedback=node('p','','lww-result');const save=button('Ayarları kaydet',async()=>{if(!p.valid()||save.disabled)return;save.disabled=true;try{const data={revision:d.revision,mode:mode.value,anchor_monday:anchor.value||null,order:order.value.split(',').map(x=>Number(x.trim())-1),manual_male:m.value||null,manual_female:f.value||null,weights:Object.fromEntries(Object.entries(weights).map(([k,v])=>[k,v.value.split(',').map(x=>Number(x.trim()))]))};await api('/admin/welcome-wheel','PUT',data);if(p.valid())feedback.textContent='Kaydedildi. Yeni ayarları görmek için paneli yeniden aç.'}catch(e){if(p.valid()){feedback.textContent=e.message;save.disabled=false}}});p.body.append(save,feedback,node('h3','Son ödüller'));for(const a of d.recent)p.body.append(node('p',a.local_day+' · '+a.public_id+' · '+a.name));}catch(e){if(p.valid())info.textContent=e.message}}
+async function admin(){const p=panel('DA · Hoş Geldin Çark Yönetimi'),info=node('p','Yükleniyor…');p.body.append(info);try{const d=await api('/admin/welcome-wheel');if(!p.valid())return;const s=d.settings;info.textContent=d.enabled?'Altyapı etkin · mevcut mod: '+s.mode:'Altyapı kapalı (Railway kilidi)';function field(label,input){const l=node('label',label);l.append(input);p.body.append(l);return input}function select(opts,value){const el=node('select');for(const [v,n] of opts){const o=node('option',n);o.value=v;el.append(o)}el.value=value;return el}const mode=field('Çalışma modu',select([['off','Kapalı'],['manual','Manuel'],['auto','Otomatik']],s.mode)),anchor=node('input');anchor.type='date';anchor.value=s.anchor_monday||d.current.week_id;field('Başlangıç pazartesisi',anchor);const order=node('input');order.value=s.order.map(n=>n+1).join(',');field('Haftalık sıra (1–5)',order);const pick=g=>select([['','Kapalı'],...Object.entries(d.names).filter(([k])=>k.startsWith(g+'_'))],s['manual_'+g]||'');const m=field('Erkek çarkı',pick('male')),f=field('Kadın çarkı',pick('female'));const weights={};const details=node('details');details.append(node('summary','10 çarkın ödül ağırlıkları'));for(const [k,n] of Object.entries(d.names)){const l=node('label',n),inp=node('input');inp.value=(s.weights[k]||d.default_weights).join(',');l.append(inp);details.append(l);weights[k]=inp}p.body.append(details,adminPreviews(d));const feedback=node('p','','lww-result');const save=button('Ayarları kaydet',async()=>{if(!p.valid()||save.disabled)return;save.disabled=true;try{const data={revision:d.revision,mode:mode.value,anchor_monday:anchor.value||null,order:order.value.split(',').map(x=>Number(x.trim())-1),manual_male:m.value||null,manual_female:f.value||null,weights:Object.fromEntries(Object.entries(weights).map(([k,v])=>[k,v.value.split(',').map(x=>Number(x.trim()))]))};await api('/admin/welcome-wheel','PUT',data);if(p.valid())feedback.textContent='Kaydedildi. Yeni ayarları görmek için paneli yeniden aç.'}catch(e){if(p.valid()){feedback.textContent=e.message;save.disabled=false}}});p.body.append(save,feedback,node('h3','Son ödüller'));for(const a of d.recent)p.body.append(node('p',a.local_day+' · '+a.public_id+' · '+a.name));}catch(e){if(p.valid())info.textContent=e.message}}
 const style=node('style');style.textContent=`.lww-overlay{position:fixed;inset:0;z-index:2147483500;background:rgba(22,15,10,.75);display:grid;place-items:center;padding:12px;box-sizing:border-box}.lww-panel{box-sizing:border-box;width:min(100%,480px);max-height:94dvh;overflow:auto;padding:18px;border-radius:20px;background:var(--ui-raised,#f7efdd);color:var(--ui-ink,#392719);border:1px solid #bd9452;box-shadow:0 10px 45px #0006}.lww-panel svg{display:block;width:min(100%,400px);margin:0 auto}.lww-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.lww-panel h2{font-size:18px;margin:0}.lww-head button,.lww-btn{border:1px solid #ac8245;border-radius:12px;background:#815529;color:#fff8e8;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer}.lww-btn{width:100%;margin:8px 0}.lww-btn:disabled{opacity:.5;cursor:default}.lww-panel p,.lww-panel label{font-size:14px;line-height:1.5}.lww-panel label{display:grid;gap:5px;margin:12px 0}.lww-panel input,.lww-panel select{background:var(--ui-raised,#fff8e8);color:inherit;border:1px solid #b58c56;border-radius:9px;padding:8px;font:inherit;min-width:0}.lww-result{font-weight:700}.lww-panel details{border:1px solid #b58c56;border-radius:10px;padding:10px} @media(prefers-reduced-motion:reduce){.lww-panel svg g{transition:none!important}}`;document.head.append(style);
 for(const ev of ['erischat:auth','erischat:auth-state','erischat:auth-state-changed','storage'])window.addEventListener(ev,()=>{if(active&&token()!==activeAccount){active.remove();active=null}});window.LidyaWelcomeWheel={mount,open,admin};})();
