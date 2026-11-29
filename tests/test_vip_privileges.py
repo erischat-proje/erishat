@@ -43,6 +43,7 @@ def sqlite_bigint(type_, compiler, **kw):
 
 # Register the real gift and ledger models before creating test tables.
 from app import room_routes, system_data, system_logs
+from app import welcome_wheel_paid
 
 
 class Benefits(unittest.TestCase):
