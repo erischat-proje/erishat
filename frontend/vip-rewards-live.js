@@ -154,8 +154,59 @@
     hero.hidden=!visible;
     if(visible){hero.querySelector('img').src=material('logo',n);hero.querySelector('img').alt='VIP '+n;hero.querySelector('strong').textContent='VIP '+n;hero.querySelector('span').textContent=theme?.name||'Özel profil görünümü';}
   }
+  const wheelTitles=Object.freeze({"welcome_wheel_male_bronze_title_v1": "Savaşçı", "welcome_wheel_female_bronze_title_v1": "İmparatoriçe", "welcome_wheel_male_silver_title_v1": "Kraliyet Muhafızı", "welcome_wheel_female_silver_title_v1": "Ay Işığı", "welcome_wheel_male_gold_title_v1": "Altın Lejyon", "welcome_wheel_female_gold_title_v1": "Kraliyet Üyesi", "welcome_wheel_male_dragon_title_v1": "Ejderha Ruhu", "welcome_wheel_female_phoenix_title_v1": "Anka Efsanesi", "welcome_wheel_male_conqueror_title_v1": "Olimpos Soylusu", "welcome_wheel_female_empress_title_v1": "Efsanevi Lider"});
+  function premiumTitle(key){
+    return Object.hasOwn(wheelTitles,key)?wheelTitles[key]:null;
+  }
+  function premiumProfileKey(key){
+    return typeof key==='string' &&
+      /^welcome_wheel_(male_(?:bronze|silver|gold|dragon|conqueror)|female_(?:bronze|silver|gold|phoenix|empress))_profile_v1$/.test(key);
+  }
+
+  function applyWheelProfile(card,key){
+    const head=card.querySelector('.eris-mini-head');
+
+    if(!head)return false;
+
+    const clear=()=>{
+      head.classList.remove('lidya-wheel-profile');
+      head.style.removeProperty('--wheel-profile-art');
+    };
+
+    if(!premiumProfileKey(key)){
+      clear();
+      return false;
+    }
+
+    const url=window.ErisChatCosmetics?.assetUrl(key);
+
+    if(!url){
+      clear();
+      return false;
+    }
+
+    if(card.classList.contains('eris-mini-paid')){
+      window.ErisVisualLayout?.reset(card);
+      card.classList.remove('eris-mini-paid');
+    }
+
+    card.querySelector('.eris-mini-vip-hero')
+      ?.setAttribute('hidden','');
+
+    head.style.setProperty(
+      '--wheel-profile-art',
+      'url("'+url.replace(/"/g,'%22')+'")'
+    );
+
+    head.classList.add('lidya-wheel-profile');
+
+    return true;
+  }
+
   function paidProfile(card,key){
-    const supported=/(?:shop-expansion|shop-premium-v2|shop-lydia|shop-lydia-premium)\/profile-(?:female|male)-\d{2}\.(?:svg|png|webp)(?:[?#].*)?$/.test(String(key||''))||/^welcome_(male|female)_(silver|gold)_profile_v1$/.test(String(key||''));
+    if(applyWheelProfile(card,key))return;
+
+    const supported=premiumProfileKey(key)||/(?:shop-expansion|shop-premium-v2|shop-lydia|shop-lydia-premium)\/profile-(?:female|male)-\d{2}\.(?:svg|png|webp)(?:[?#].*)?$/.test(String(key||''))||/^welcome_(male|female)_(silver|gold)_profile_v1$/.test(String(key||''));
     if(!supported){if(card.classList.contains('eris-mini-paid'))window.ErisVisualLayout?.reset(card);card.classList.remove('eris-mini-paid');return;}
     card.classList.add('eris-mini-paid');card.querySelector('.eris-mini-vip-hero')?.setAttribute('hidden','');
     window.ErisVisualLayout?.popup(card,key);
@@ -172,7 +223,7 @@
     window.ErisRelationship?.decorate?.(root,u.relationship);
     window.ErisVIPPrivileges?.profile(root,u.vip_benefits||{},u.relationship);
     root.querySelector('.task-profile-title')?.remove();
-    if(u.title_asset&&(/(?:shop-expansion|shop-lydia|shop-lydia-premium)\/title-/.test(u.title_asset)||/^welcome_(male|female)_gold_title_v1$/.test(u.title_asset))){root.querySelector('.rel-title')?.remove();const badge=document.createElement('img');badge.className='rel-title task-profile-title';badge.src=window.ErisChatCosmetics.assetUrl(u.title_asset);badge.alt=u.title_asset.startsWith('welcome_')?(u.title_asset.includes('_female_')?'Altın Kraliçe':'Altın İmparator'):'Görev ünvanı';badge.style.cssText='width:100px;height:30px;object-fit:contain';let area=root.querySelector('.eris-profile-badges,.eris-mini-relationship');if(!area){const anchor=root.querySelector('.eris-mini-head,.eris-profile-title,.name');if(anchor){area=document.createElement('div');area.className='eris-profile-badges';anchor.after(area);}}if(area)area.append(badge);}
+    if(u.title_asset&&(/(?:shop-expansion|shop-lydia|shop-lydia-premium)\/title-/.test(u.title_asset)||/^welcome_(male|female)_gold_title_v1$/.test(u.title_asset)||premiumTitle(u.title_asset))){root.querySelector('.rel-title')?.remove();const badge=document.createElement('img');badge.className='rel-title task-profile-title';badge.src=window.ErisChatCosmetics.assetUrl(u.title_asset);badge.alt=premiumTitle(u.title_asset)||(u.title_asset.startsWith('welcome_')?(u.title_asset.includes('_female_')?'Altın Kraliçe':'Altın İmparator'):'Görev ünvanı');badge.style.cssText='width:100px;height:30px;object-fit:contain';let area=root.querySelector('.eris-profile-badges,.eris-mini-relationship');if(!area){const anchor=root.querySelector('.eris-mini-head,.eris-profile-title,.name');if(anchor){area=document.createElement('div');area.className='eris-profile-badges';anchor.after(area);}}if(area)area.append(badge);}
   }
   const watchers=new Map();
   function watch(root,id){if(!root||!id)return;const existing=watchers.get(root);if(existing?.id===id)return;const entry={id,busy:false};watchers.set(root,entry);refreshOne(root,entry)}

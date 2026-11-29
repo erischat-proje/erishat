@@ -21,9 +21,16 @@
   // The new avatar and wallpaper collection lives at the repository root.
   // Frames and earlier non-replaced assets live under Gereken_icerikler.
   const premiumAssets = new Set(["shop-expansion/bubble-female-01.svg", "shop-expansion/bubble-female-02.svg", "shop-expansion/bubble-female-03.svg", "shop-expansion/bubble-female-04.svg", "shop-expansion/bubble-female-05.svg", "shop-expansion/bubble-female-08.svg", "shop-expansion/entrance-female-01.svg", "shop-expansion/entrance-female-02.svg", "shop-expansion/entrance-female-03.svg", "shop-expansion/entrance-female-04.svg", "shop-expansion/entrance-female-05.svg", "shop-expansion/entrance-female-08.svg", "shop-expansion/frame-female-01.svg", "shop-expansion/frame-female-02.svg", "shop-expansion/frame-female-03.svg", "shop-expansion/frame-female-04.svg", "shop-expansion/frame-female-07.svg", "shop-expansion/bubble-male-01.svg", "shop-expansion/bubble-male-02.svg", "shop-expansion/bubble-male-03.svg", "shop-expansion/bubble-male-04.svg", "shop-expansion/bubble-male-05.svg", "shop-expansion/bubble-male-08.svg", "shop-expansion/entrance-male-01.svg", "shop-expansion/entrance-male-02.svg", "shop-expansion/entrance-male-03.svg", "shop-expansion/entrance-male-04.svg", "shop-expansion/entrance-male-05.svg", "shop-expansion/entrance-male-07.svg", "shop-expansion/frame-male-02.svg", "shop-expansion/profile-female-01.svg", "shop-expansion/profile-female-02.svg", "shop-expansion/profile-female-03.svg", "shop-expansion/profile-female-04.svg", "shop-expansion/profile-female-05.svg", "shop-expansion/profile-female-08.svg", "shop-expansion/profile-male-01.svg", "shop-expansion/profile-male-02.svg", "shop-expansion/profile-male-03.svg", "shop-expansion/profile-male-04.svg", "shop-expansion/profile-male-08.svg"]);
+  const wheelKeyPattern = /^welcome_wheel_(male_(?:bronze|silver|gold|dragon|conqueror)|female_(?:bronze|silver|gold|phoenix|empress))_(frame|bubble|profile|entrance|title)_v1$/;
+
   const assetUrl = key => {
     if (!key) return '';
     // Welcome identifiers are server-issued keys, not relative shop paths.
+    if (typeof key==='string' && key.startsWith('welcome_wheel_')) {
+      if (!wheelKeyPattern.test(key)) return '';
+      key='welcome-wheel-v3/'+key+'.svg';
+    }
+
     if (typeof key==='string' && key.startsWith('welcome_')) {
       if (!/^welcome_(male|female)_(?:bronze_(?:frame|bubble)|silver_(?:frame|bubble|profile|entrance)|gold_(?:frame|bubble|profile|entrance|title))_v1$/.test(key)) return '';
       key='welcome-premium-v3/'+key+'.svg';
@@ -35,7 +42,11 @@
     clean = window.ErisShopArt?.resolve(clean) || clean;
     clean = window.ErisVIPArt?.resolve(clean) || clean;
     if (premiumAssets.has(clean)) clean = clean.replace('shop-expansion/', 'shop-premium-v2/').replace(/\.svg$/, '.webp');
-    if (!/^(welcome-premium-v3|shop-lydia-premium|shop-lydia|shop-premium-v2|Gereken_icerikler|avatarveduvarkağıdı|vip-assets|vip-designs|shop-expansion|relationship-assets|anonymous-assets|fan-levels|hediyesistemi|assets)\//.test(clean)) clean = `Gereken_icerikler/${clean}`;
+    if (clean.startsWith('welcome-wheel-v3/')) {
+      const match=clean.match(/^welcome-wheel-v3\/([^/]+)\.svg$/);
+      if (!match || !wheelKeyPattern.test(match[1])) return '';
+    }
+    if (!/^(welcome-wheel-v3|welcome-premium-v3|shop-lydia-premium|shop-lydia|shop-premium-v2|Gereken_icerikler|avatarveduvarkağıdı|vip-assets|vip-designs|shop-expansion|relationship-assets|anonymous-assets|fan-levels|hediyesistemi|assets)\//.test(clean)) clean = `Gereken_icerikler/${clean}`;
     const encodedPath = clean.split('/').map(encodeURIComponent).join('/');
     const result = new URL(`./${encodedPath}`, document.baseURI);
     if (/^(?:shop-expansion|shop-premium-v2)\/(?:frame|bubble|entrance|profile|title)-/.test(clean)) result.searchParams.set('v', 'premium720-20261004');

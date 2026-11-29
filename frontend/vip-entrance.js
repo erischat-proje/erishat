@@ -79,8 +79,40 @@
     artwork.onerror=()=>{if(active!==holder)return;if(theme.still&&artwork.src!==theme.still){artwork.src=theme.still;return}artwork.hidden=true;start()};
     holder.loadTimer=setTimeout(start,1200);artwork.src=theme.still?theme.entryFrame:d.vip_benefits?.level_entry_frame?window.ErisVIPPrivileges.assetUrl(d.vip_benefits.level_entry_frame.asset):theme.entryFrame;
   });}
+  const wheelEntryThemes=Object.freeze({
+    male_bronze:['Bronz Savaşçı','laurel','#f0ad68','#a16d43'],
+    female_bronze:['Bronz Zarafet','rose','#ffd0d8','#c48288'],
+    male_silver:['Gümüş Hükümdar','crystal','#d6edff','#9aafc2'],
+    female_silver:['Gümüş Prenses','moon','#eef4ff','#b9a6bd'],
+    male_gold:['Altın İmparator','imperial','#ffe195','#ce9a31'],
+    female_gold:['Altın Kraliçe','sun','#ffd77a','#d8ac45'],
+    male_dragon:['Ejderha Efsanesi','flame','#ff7940','#ba3932'],
+    female_phoenix:['Anka Tanrıçası','phoenix','#ffb449','#e07936'],
+    male_conqueror:['Lidya Fatihi','laurel','#ffe19b','#997a39'],
+    female_empress:['Lidya İmparatoriçesi','prism','#fff0d8','#d6b97e']
+  });
+
   function welcomeTheme(d){
     const key=String(d?.welcome_entry||'');
+    const match=key.match(/^welcome_wheel_(male_(?:bronze|silver|gold|dragon|conqueror)|female_(?:bronze|silver|gold|phoenix|empress))_entrance_v1$/);
+
+    if(match){
+      const [name,motion,color,metal]=wheelEntryThemes[match[1]];
+      const still=asset(key);
+
+      if(!still)return null;
+
+      return {
+        level:0,
+        name,
+        motion,
+        color,
+        metal,
+        duration:3200,
+        entryFrame:still,
+        still
+      };
+    }
     if(!/^welcome_(male|female)_(silver|gold)_entrance_v1$/.test(key))return null;
     const gold=key.includes('_gold_');
     const still=asset(key);

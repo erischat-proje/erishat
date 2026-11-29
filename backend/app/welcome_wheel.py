@@ -14,7 +14,8 @@ from .models import User
 from . import staff_identity
 from .welcome_admin import require_da
 from .welcome_packages import offer_status
-from .welcome_cosmetics import rewards_for, find_reward, entitlement_valid
+from .welcome_cosmetics import rewards_for, find_reward, entitlement_valid, utc
+from .welcome_wheel_rewards import rewards_for_wheel, find_reward as find_premium_reward
 from .welcome_wheel_rotation import ISTANBUL, WHEELS, Rotation, resolve
 
 NAMES = dict(zip(WHEELS, ('Bronz Savaşçı','Bronz Zarafet','Gümüş Hükümdar','Gümüş Prenses','Altın İmparator','Altın Kraliçe','Ejderha Efsanesi','Anka Tanrıçası','Lidya Fatihi','Lidya İmparatoriçesi')))
@@ -55,6 +56,7 @@ class Settings(BaseModel):
     manual_male: str | None = None
     manual_female: str | None = None
     weights: dict[str,list[int]] = Field(default_factory=dict)
+    premium_rewards: bool = Field(default=False, strict=True)
 
     def rotation(self):
         return Rotation(self.mode,self.anchor_monday,tuple(self.order),self.manual_male,self.manual_female)
@@ -97,6 +99,13 @@ def read_config(db, lock=False):
 
 
 def slots_for(wheel, config):
+    if config.premium_rewards:
+        return premium_slots_for(wheel, config)
+
+    return legacy_slots_for(wheel, config)
+
+
+def legacy_slots_for(wheel, config):
     gender=WHEELS[wheel]
     tier=wheel.split('_',1)[1]
     if tier not in ('bronze','silver','gold'): tier='gold'
@@ -106,6 +115,60 @@ def slots_for(wheel, config):
     return [{**rewards[i%len(rewards)],'slot':i,'duration_days':1 if i<4 else 3,'weight':w,'probability':w/total} for i,w in enumerate(weights)]
 
 
+PREMIUM_SLOT_KINDS = (
+    'frame', 'bubble', 'profile', 'entrance',
+    'frame', 'bubble', 'profile', 'title',
+)
+
+
+def premium_slots_for(wheel, config):
+    rewards = {
+        item['type']: item
+        for item in rewards_for_wheel(wheel)
+    }
+
+    if set(rewards) != set(PREMIUM_SLOT_KINDS):
+        raise ValueError('Invalid premium collection')
+
+    weights = config.weights.get(wheel, DEFAULT_WEIGHTS)
+    total = sum(weights)
+
+    return [
+        {
+            **rewards[kind],
+            'slot': i,
+            'duration_days': 1 if i < 4 else 3,
+            'weight': weights[i],
+            'probability': weights[i] / total,
+            'preview_ready': True,
+        }
+        for i, kind in enumerate(PREMIUM_SLOT_KINDS)
+    ]
+
+
+def premium_preview_catalog(config):
+    return {
+        key: {
+            'wheel': key,
+            'name': NAMES[key],
+            'theme': THEMES[key],
+            'wheel_asset': f'welcome-wheel-v3/wheels/{key}.webp',
+            'slots': premium_slots_for(key, config),
+        }
+        for key in WHEELS
+    }
+
+
+def wheel_artwork(wheel, config):
+    if not config.premium_rewards:
+        return {}
+
+    return {
+        'wheel_asset':
+            f'welcome-wheel-v3/wheels/{wheel}.webp'
+    }
+
+
 def preview_catalog(config):
     return {
         key: {
@@ -113,14 +176,57 @@ def preview_catalog(config):
             'name': NAMES[key],
             'theme': THEMES[key],
             'slots': slots_for(key, config),
+            **wheel_artwork(key, config),
         }
         for key in WHEELS
     }
 
 
+def wheel_reward(award):
+    premium = find_premium_reward(
+        award.asset_key, award.cosmetic_type
+    )
+
+    if premium:
+        if premium['wheel'] != award.wheel:
+            return None
+        return {
+            **premium,
+            'preview_ready': True,
+        }
+
+    return find_reward(
+        award.asset_key, award.cosmetic_type
+    )
+
+
+def wheel_entitlement_valid(user, award, now=None):
+    if not award or not getattr(user, 'is_active', False):
+        return False
+
+    item = wheel_reward(award)
+
+    if not item:
+        return False
+
+    if item['source'] != 'welcome_wheel':
+        return entitlement_valid(user, award, now)
+
+    if award.user_id != user.id:
+        return False
+
+    if item['gender'] != getattr(user, 'gender', None):
+        return False
+
+    if award.expires_at is None:
+        return False
+
+    return utc(award.expires_at) > utc(now or now_utc())
+
+
 def award_json(a):
-    reward=find_reward(a.asset_key,a.cosmetic_type)
-    return {'wheel':a.wheel,'slot':a.slot,'asset_key':a.asset_key,'name':reward['name'] if reward else a.asset_key,'type':a.cosmetic_type,'expires_at':(a.expires_at.replace(tzinfo=timezone.utc) if a.expires_at.tzinfo is None else a.expires_at).isoformat(),'local_day':a.local_day.isoformat()}
+    reward=wheel_reward(a)
+    return {'wheel':a.wheel,'slot':a.slot,'asset_key':a.asset_key,'name':reward['name'] if reward else a.asset_key,'type':a.cosmetic_type,'expires_at':utc(a.expires_at).isoformat(),'local_day':a.local_day.isoformat()}
 
 
 def status(db,user,now=None):
@@ -133,7 +239,7 @@ def status(db,user,now=None):
     if not wheel: return {'available':False}
     day=now.astimezone(ISTANBUL).date()
     previous=db.scalar(select(WheelAward).where(WheelAward.user_id==user.id,WheelAward.local_day==day))
-    return {'available':True,'wheel':wheel,'name':NAMES[wheel],'theme':THEMES[wheel], 'revision':row.revision,'week_id':week['week_id'],'ends_at':week['ends_at'],'local_day':day.isoformat(),'remaining':0 if previous else 1,'slots':slots_for(wheel,config),'last_award':award_json(previous) if previous else None}
+    return {'available':True,'wheel':wheel,'name':NAMES[wheel],'theme':THEMES[wheel], 'revision':row.revision,'week_id':week['week_id'],'ends_at':week['ends_at'],'local_day':day.isoformat(),'remaining':0 if previous else 1,'slots':slots_for(wheel,config),**wheel_artwork(wheel,config),'last_award':award_json(previous) if previous else None}
 
 
 def draw(db,user_id,payload,now=None):
@@ -188,9 +294,9 @@ def items(db,user,now=None):
     awards=db.scalars(select(WheelAward).where(WheelAward.user_id==user.id,WheelAward.expires_at>now).order_by(WheelAward.expires_at.desc())).all()
     result=[];seen=set()
     for a in awards:
-        if a.asset_key in seen or not entitlement_valid(user,a,now): continue
+        if a.asset_key in seen or not wheel_entitlement_valid(user,a,now): continue
         seen.add(a.asset_key)
-        item=find_reward(a.asset_key,a.cosmetic_type)
+        item=wheel_reward(a)
         allowed=True
         if item['type']=='frame':
             from .dealer_routes import require_role_cosmetics_unlocked
@@ -220,7 +326,7 @@ def register_auth(current_user):
     @router.get('/admin/welcome-wheel')
     def admin(response:Response,user=Depends(current_user),db=Depends(get_db)):
         no_cache(response);require_da(db,user);row,config=read_config(db)
-        return {'enabled':enabled(),'revision':row.revision if row else 0,'settings':config.model_dump(mode='json'),'names':NAMES,'previews':preview_catalog(config),'default_weights':DEFAULT_WEIGHTS,'current':resolve(config.rotation(),now_utc()),'recent':[{**award_json(a),'public_id':pid} for a,pid in db.execute(select(WheelAward,User.public_id).join(User,User.id==WheelAward.user_id).order_by(WheelAward.id.desc()).limit(50)).all()]}
+        return {'enabled':enabled(),'revision':row.revision if row else 0,'settings':config.model_dump(mode='json'),'names':NAMES,'previews':preview_catalog(config),'premium_previews':premium_preview_catalog(config),'default_weights':DEFAULT_WEIGHTS,'current':resolve(config.rotation(),now_utc()),'recent':[{**award_json(a),'public_id':pid} for a,pid in db.execute(select(WheelAward,User.public_id).join(User,User.id==WheelAward.user_id).order_by(WheelAward.id.desc()).limit(50)).all()]}
     @router.put('/admin/welcome-wheel')
     def save(payload:Update,response:Response,user=Depends(current_user),db=Depends(get_db)):
         no_cache(response)

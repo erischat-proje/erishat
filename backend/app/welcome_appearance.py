@@ -8,7 +8,8 @@ from sqlalchemy import select
 from .models import User
 from .platform_models import VipStatus
 from .welcome_inventory import inventory, is_welcome_key
-from .welcome_cosmetics import find_reward
+from .welcome_cosmetics import find_reward as find_package_reward
+from .welcome_wheel_rewards import find_reward as find_wheel_reward
 from .db import get_db
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,6 +23,13 @@ COLUMNS = {
     "profile": "profile_asset",
     "title": "title_asset",
 }
+
+
+def find_reward(asset_key, kind):
+    return (
+        find_package_reward(asset_key, kind)
+        or find_wheel_reward(asset_key, kind)
+    )
 
 
 def enabled():
