@@ -923,17 +923,24 @@ async function openPaid(){
  let account=null;
  const p=panel('Premium Koleksiyon Çarkı');
 
+ p.body.classList.add('lww-paid-fullscreen');
+ p.body.parentElement.classList.add('lww-paid-overlay');
+
  const status=node('p','Yükleniyor…');
- const content=node('div');
+ const content=node('div',undefined,'lww-paid-content');
  const message=node('p','','lww-result');
  const reward=node('div');
 
  message.setAttribute('aria-live','polite');
 
+ const toolbar=node('div',undefined,'lww-paid-toolbar');
+ toolbar.append(status,wheelSoundButton(p.audio));
+
+ reward.classList.add('lww-paid-receipt');
+
  p.body.append(
    paidLibraryNavigation('active'),
-   status,
-   wheelSoundButton(p.audio),
+   toolbar,
    content,
    message,
    reward
@@ -1126,7 +1133,9 @@ async function openPaid(){
 
      visual=wheel(data);
 
-     content.append(visual.svg);
+     const stage=node('div',undefined,'lww-paid-stage');
+     stage.append(visual.svg);
+     content.append(stage);
 
      const odds=node('details');
 
@@ -1164,18 +1173,22 @@ async function openPaid(){
        odds.append(line);
      }
 
-     content.append(
-       odds,
-       node('p','Kazanılmış nesneler tekrar seçilmez. Her başarılı dönüşte ücret iki katına çıkar.')
-     );
+     odds.append(node(
+       'p','Kazanılmış nesneler tekrar seçilmez. Her başarılı dönüşte ücret iki katına çıkar.'
+     ));
+     odds.classList.add('lww-paid-odds');
+     content.append(odds);
    }
+
+   const actions=node('div',undefined,'lww-paid-actions');
+   content.append(actions);
 
    let entry;
 
    try{
      entry=readPaidPending(account);
    }catch(e){
-     content.append(node(
+     actions.append(node(
        'p','Ödeme kaydı okunamıyor. Güvenlik nedeniyle yeni ödeme başlatılamaz.'
      ));
 
@@ -1196,7 +1209,7 @@ async function openPaid(){
      retry.disabled=busy||entry.inFlight;
      check.disabled=busy||entry.inFlight;
 
-     content.append(
+     actions.append(
        node('p','Bekleyen işlem: '+lidya(
          entry.request.expected_price
        )),
@@ -1212,7 +1225,7 @@ async function openPaid(){
 
      abandon.disabled=busy||entry.inFlight;
 
-     content.append(
+     actions.append(
        abandon,
        button('Ekranı yenile',load)
      );
@@ -1223,7 +1236,7 @@ async function openPaid(){
    if(!data?.available)return;
 
    if(data.completed){
-     content.append(node(
+     actions.append(node(
        'p','Bu çarkın beş nesnesini de kazandın.'
      ));
 
@@ -1231,13 +1244,13 @@ async function openPaid(){
    }
 
    if(!data.can_spin){
-     content.append(node(
+     actions.append(node(
        'p',data.affordable===false
          ?'Yetersiz Lidya.'
          :'Dönüş şu anda kullanılamıyor.'
      ));
 
-     content.append(button('Yenile',load));
+     actions.append(button('Yenile',load));
 
      return;
    }
@@ -1278,18 +1291,20 @@ async function openPaid(){
          button('Vazgeç',()=>{
            confirmation.replaceChildren();
            start.disabled=false;
+           start.hidden=false;
          })
        );
 
        start.disabled=true;
+       start.hidden=true;
      }
    );
 
    start.disabled=busy;
 
-   const confirmation=node('div');
+   const confirmation=node('div',undefined,'lww-paid-confirmation');
 
-   content.append(start,confirmation);
+   actions.append(start,confirmation);
  }
 
  await load();
@@ -2377,7 +2392,239 @@ const style=node('style');style.textContent=`.lww-overlay{position:fixed;inset:0
  object-fit:contain
 }
 .lww-reward-card p{margin:0;color:#f4dfbd}
-.lww-reward-card strong{overflow-wrap:anywhere}.lww-panel details{border:1px solid #b58c56;border-radius:10px;padding:10px} @media(prefers-reduced-motion:reduce){.lww-panel svg g{transition:none!important}}`;document.head.append(style);
+.lww-reward-card strong{overflow-wrap:anywhere}.lww-panel details{border:1px solid #b58c56;border-radius:10px;padding:10px} @media(prefers-reduced-motion:reduce){.lww-panel svg g{transition:none!important}}
+/* V4.12: Fullscreen paid wheel only. */
+
+.lww-paid-overlay{
+ padding:0!important;
+ background:var(--ui-raised,#f7efdd)!important;
+}
+
+.lww-panel.lww-paid-fullscreen{
+ width:100%!important;
+ max-width:540px!important;
+ height:100dvh!important;
+ max-height:100dvh!important;
+ padding:calc(8px + env(safe-area-inset-top,0px))
+  12px calc(8px + env(safe-area-inset-bottom,0px))!important;
+ border:0!important;
+ border-radius:0!important;
+ display:flex!important;
+ flex-direction:column!important;
+ gap:5px!important;
+ overflow:hidden!important;
+ box-shadow:none!important;
+}
+
+.lww-paid-fullscreen .lww-head{
+ flex:none;
+ min-height:40px;
+}
+
+.lww-paid-fullscreen .lww-head h2{
+ font-size:16px!important;
+}
+
+.lww-paid-fullscreen .lww-head button{
+ min-width:40px;
+ min-height:40px;
+ padding:5px!important;
+}
+
+.lww-paid-fullscreen .lww-library-nav{
+ flex:none;
+ margin:0!important;
+ gap:4px!important;
+}
+
+.lww-paid-fullscreen .lww-library-nav button{
+ margin:0!important;
+ min-height:40px;
+ padding:6px 3px!important;
+ font-size:11px!important;
+}
+
+.lww-paid-toolbar{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:6px;
+ flex:none;
+}
+
+.lww-paid-toolbar p{
+ margin:0!important;
+ font-size:11px!important;
+}
+
+.lww-paid-toolbar .lww-btn{
+ width:auto!important;
+ margin:0!important;
+ padding:5px 8px!important;
+ font-size:11px!important;
+ min-height:32px;
+ flex-shrink:0;
+}
+
+.lww-paid-content{
+ display:flex;
+ flex-direction:column;
+ flex:1 1 0;
+ min-height:0;
+ gap:5px;
+ overflow:auto;
+ overscroll-behavior:contain;
+}
+
+.lww-paid-fullscreen .lww-paid-summary{
+ display:grid!important;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ align-items:center;
+ gap:3px 8px!important;
+ padding:8px!important;
+ margin:0!important;
+ flex:none;
+}
+
+.lww-paid-fullscreen .lww-paid-summary h3{
+ font-size:15px!important;
+ line-height:1.25!important;
+}
+
+.lww-paid-fullscreen .lww-paid-summary p,
+.lww-paid-fullscreen .lww-paid-summary strong{
+ font-size:11px!important;
+ line-height:1.3!important;
+ overflow-wrap:anywhere;
+}
+
+.lww-paid-fullscreen .lww-paid-summary progress{
+ grid-column:1/-1;
+ height:6px!important;
+ margin:2px 0!important;
+}
+
+.lww-paid-stage{
+ position:relative;
+ flex:1 1 0;
+ min-height:120px;
+ width:100%;
+ overflow:hidden;
+ border-radius:10px;
+}
+
+.lww-paid-fullscreen .lww-paid-stage>svg{
+ position:absolute!important;
+ inset:0!important;
+ width:100%!important;
+ height:100%!important;
+ max-width:100%!important;
+ max-height:100%!important;
+ margin:0!important;
+ overflow:hidden!important;
+}
+
+.lww-paid-fullscreen .lww-paid-odds{
+ padding:7px 9px!important;
+ font-size:12px!important;
+ flex:none;
+}
+
+.lww-paid-fullscreen .lww-paid-odds[open]{
+ max-height:110px;
+ overflow:auto;
+}
+
+.lww-paid-actions{
+ flex:none;
+ display:grid;
+ gap:4px;
+}
+
+.lww-paid-actions:empty,
+.lww-paid-confirmation:empty,
+.lww-paid-receipt:empty,
+.lww-paid-fullscreen .lww-result:empty{
+ display:none!important;
+}
+
+.lww-paid-actions .lww-btn{
+ margin:0!important;
+ min-height:42px;
+ padding:8px!important;
+ font-size:13px!important;
+}
+
+.lww-paid-actions button[hidden]{
+ display:none!important;
+}
+
+.lww-paid-actions p{
+ margin:2px 0!important;
+ font-size:11px!important;
+}
+
+.lww-paid-confirmation{
+ display:grid;
+ grid-template-columns:2fr 1fr;
+ gap:5px;
+}
+
+.lww-paid-confirmation>p{
+ grid-column:1/-1;
+}
+
+.lww-paid-fullscreen .lww-result{
+ flex:none;
+ font-size:11px!important;
+ margin:0!important;
+ line-height:1.3!important;
+ max-height:48px;
+ overflow:auto;
+}
+
+.lww-paid-fullscreen .lww-reward-card{
+ display:grid!important;
+ grid-template-columns:48px minmax(0,1fr);
+ text-align:left;
+ gap:3px 8px!important;
+ margin:0!important;
+ padding:6px!important;
+ justify-items:start;
+}
+
+.lww-paid-fullscreen .lww-reward-card img{
+ grid-column:1;
+ grid-row:1/5;
+ width:48px!important;
+ height:48px!important;
+ object-fit:contain;
+ align-self:center;
+}
+
+.lww-paid-fullscreen .lww-reward-card h3,
+.lww-paid-fullscreen .lww-reward-card strong,
+.lww-paid-fullscreen .lww-reward-card p{
+ grid-column:2;
+ font-size:11px!important;
+ line-height:1.2!important;
+}
+
+.lww-paid-receipt{
+ flex:none;
+ max-height:104px;
+ overflow:auto;
+}
+
+@media(max-height:650px){
+ .lww-paid-fullscreen{gap:3px!important}
+ .lww-paid-stage{min-height:100px}
+ .lww-paid-fullscreen .lww-paid-summary{
+   padding:5px!important;
+ }
+}
+
+`;document.head.append(style);
 for(const ev of ['erischat:auth','erischat:auth-state','erischat:auth-state-changed','storage'])window.addEventListener(ev,()=>{if(active&&token()!==activeAccount){removeWheelPanel(active);active=null}});document.addEventListener('visibilitychange',()=>{
  if(document.hidden)active?._wheelAudio?.stop();
 });
