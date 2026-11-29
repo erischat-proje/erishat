@@ -1,0 +1,312 @@
+(()=>{
+  'use strict';
+
+  if(window.LidyaWelcomeHistory)return;
+
+  const trigger=document.getElementById(
+    'lidyaWelcomeHistory'
+  );
+
+  if(!trigger)return;
+
+  const token=()=>window.ErisPlatform?.getAccessToken?.()||'';
+
+  const tiers={
+    bronze:'Bronz Premium',
+    silver:'Gümüş Premium',
+    gold:'Altın Premium'
+  };
+
+  const labels={
+    not_started:'Başlatılmadı',
+    prepared:'Ödeme hazırlığı',
+    authorization_reserved:'Ödeme izni oluşturuldu',
+    payment_unknown:'Ödeme durumu belirsiz',
+    delivery_pending:'Teslimat bekliyor',
+    review_required:'İnceleme gerekiyor',
+    delivered:'Teslim edildi',
+    refund_recorded:'İade kaydı mevcut'
+  };
+
+  const node=(tag,text,cls)=>{
+    const e=document.createElement(tag);
+    if(text!==undefined)e.textContent=text;
+    if(cls)e.className=cls;
+    return e;
+  };
+
+  let account='';
+  let revision=0;
+  let records=[];
+  let panel=null;
+  let lastRequest=-Infinity;
+  let pending=false;
+
+  function close(restore=true){
+
+    if(!panel)return;
+
+    panel.remove();
+    panel=null;
+
+    if(restore&&!trigger.hidden)
+      trigger.focus();
+  }
+
+  function clear(){
+    records=[];
+    trigger.hidden=true;
+    close(false);
+  }
+
+  function sync(){
+
+    const current=token();
+
+    if(current!==account){
+
+      account=current;
+      revision++;
+      pending=false;
+      lastRequest=-Infinity;
+
+      clear();
+    }
+
+    return !!account;
+  }
+
+  function valid(data){
+
+    if(data?.read_only!==true||
+       data.wallet_changed!==false||
+       data.automatic_reissue!==false||
+       !Array.isArray(data.items)||
+       data.items.length!==3)
+      return false;
+
+    return new Set(
+      data.items.map(x=>x?.tier)
+    ).size===3&&data.items.every(x=>
+
+      Object.hasOwn(tiers,x?.tier)&&
+      Object.hasOwn(labels,x.status)&&
+      x.product_id===`welcome_${x.tier}_v1`&&
+      typeof x.repurchase_blocked==='boolean'
+    );
+  }
+
+  function paint(){
+
+    trigger.hidden=!records.length;
+
+    if(!panel)return;
+
+    const body=panel.querySelector('.lwp-body');
+    body.replaceChildren();
+
+    for(const item of records){
+
+      const card=node(
+        'article',undefined,'lwp-card'
+      );
+
+      card.dataset.tier=item.tier;
+
+      card.append(
+        node('h3',tiers[item.tier]),
+        node('strong',labels[item.status])
+      );
+
+      if(item.repurchase_blocked){
+
+        card.append(node(
+          'p',
+          'Bu paket için yeniden satın alma engellendi.'
+        ));
+      }
+
+      if([
+        'payment_unknown',
+        'authorization_reserved',
+        'delivery_pending',
+        'review_required'
+      ].includes(item.status)){
+
+        card.append(node(
+          'p',
+          'Ödeme kesinleşene kadar tekrar ödeme yapmayın.'
+        ));
+      }
+
+      body.append(card);
+    }
+
+    body.append(node(
+      'p',
+      'Bu bilgiler sistem kayıtlarına dayanır. Google Play anlık ödeme sorgusu değildir.',
+      'lwp-note'
+    ));
+
+    const reload=node(
+      'button','Kayıtları yenile','lwp-history-action'
+    );
+
+    reload.type='button';
+    reload.onclick=()=>refresh(true);
+
+    body.append(reload);
+  }
+
+  async function refresh(force=false){
+
+    if(!sync()||pending||
+       !window.ErisPlatform?.api)return;
+
+    if(!force&&(
+      document.hidden||
+      performance.now()-lastRequest<60000
+    ))return;
+
+    lastRequest=performance.now();
+    pending=true;
+
+    const owner=account;
+    const version=++revision;
+
+    try{
+
+      const result=await window.ErisPlatform.api(
+        '/welcome-packages/payment-status',
+        {method:'GET',cache:'no-store'}
+      );
+
+      if(version!==revision||
+         owner!==token())return;
+
+      if(!valid(result)){
+        clear();
+        return;
+      }
+
+      records=result.items.filter(
+        x=>x.status!=='not_started'
+          &&x.status!=='prepared'
+      );
+
+      if(!records.length)close(false);
+
+      paint();
+
+    }catch(_){
+
+      if(version===revision&&owner===token())
+        clear();
+
+    }finally{
+
+      if(version===revision)
+        pending=false;
+    }
+  }
+
+  function open(){
+
+    if(!sync()||!records.length||panel)return;
+
+    panel=node('div',undefined,'lwp-overlay');
+
+    panel.setAttribute('role','dialog');
+    panel.setAttribute('aria-modal','true');
+    panel.setAttribute(
+      'aria-label','Hoş Geldin Ödemelerim'
+    );
+
+    const header=node('header',undefined,'lwp-head');
+
+    const title=node('h2','Hoş Geldin Ödemelerim');
+
+    const x=node('button','×','lwp-close');
+    x.type='button';
+    x.setAttribute('aria-label','Kapat');
+    x.onclick=()=>close();
+
+    header.append(title,x);
+
+    panel.append(
+      header,
+      node('div',undefined,'lwp-body')
+    );
+
+    panel.addEventListener('keydown',event=>{
+
+      if(event.key==='Escape'){
+        event.preventDefault();
+        close();
+      }
+
+      if(event.key==='Tab'){
+
+        const buttons=[
+          ...panel.querySelectorAll('button:not(:disabled)')
+        ];
+
+        const first=buttons[0];
+        const last=buttons.at(-1);
+
+        if(event.shiftKey&&document.activeElement===first){
+          event.preventDefault();
+          last?.focus();
+
+        }else if(!event.shiftKey&&document.activeElement===last){
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    });
+
+    document.body.append(panel);
+
+    paint();
+    x.focus();
+
+    refresh(true);
+  }
+
+  trigger.addEventListener('click',open);
+
+  function tick(){
+    sync();
+    refresh();
+  }
+
+  for(const event of [
+    'erischat:auth',
+    'erischat:auth-ready',
+    'erischat:auth-state',
+    'erischat:auth-state-changed',
+    'storage',
+    'focus',
+    'online'
+  ]){
+    window.addEventListener(event,tick);
+  }
+
+  window.addEventListener(
+    'lidyachat:balance-refresh',
+    ()=>refresh(true)
+  );
+
+  document.addEventListener(
+    'visibilitychange',tick
+  );
+
+  setInterval(tick,1000);
+
+  window.LidyaWelcomeHistory={
+    refresh:()=>refresh(true),
+    close
+  };
+
+  tick();
+})();
