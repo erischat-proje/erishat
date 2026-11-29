@@ -171,6 +171,8 @@
     const clear=()=>{
       head.classList.remove('lidya-wheel-profile');
       head.style.removeProperty('--wheel-profile-art');
+      head.style.removeProperty('--wheel-mini-accent');
+      head.style.removeProperty('--wheel-mini-metal');
     };
 
     if(!premiumProfileKey(key)){
@@ -193,9 +195,41 @@
     card.querySelector('.eris-mini-vip-hero')
       ?.setAttribute('hidden','');
 
+    const collection=key
+      .replace('welcome_wheel_','')
+      .replace('_profile_v1','');
+
+    const palettes={
+      male_bronze:['#a66b3c','#e5b77c'],
+      female_bronze:['#b57978','#edc6a3'],
+      male_silver:['#879eb6','#dce9f4'],
+      female_silver:['#a1a7ba','#eee1f2'],
+      male_gold:['#b58b38','#ffe2a1'],
+      female_gold:['#c29b42','#ffe9b8'],
+      male_dragon:['#9b3628','#f4a35d'],
+      female_phoenix:['#bb6336','#ffca78'],
+      male_conqueror:['#9e7c38','#f3d394'],
+      female_empress:['#bda175','#fff0d6']
+    };
+
+    const [accent,metal]=palettes[collection];
+
+    const surface=url.replace(
+      key+'.svg',
+      'profile-surfaces/'+key+'.svg'
+    );
+
     head.style.setProperty(
       '--wheel-profile-art',
-      'url("'+url.replace(/"/g,'%22')+'")'
+      'url("'+surface.replace(/"/g,'%22')+'")'
+    );
+
+    head.style.setProperty(
+      '--wheel-mini-accent',accent
+    );
+
+    head.style.setProperty(
+      '--wheel-mini-metal',metal
     );
 
     head.classList.add('lidya-wheel-profile');
@@ -203,7 +237,194 @@
     return true;
   }
 
+  function applyWheelProfileSurface(card,key){
+    const className='lidya-wheel-profile-surface';
+
+    const clear=()=>{
+      card.classList.remove(className);
+      card.style.removeProperty('--wheel-surface-art');
+      card.style.removeProperty('--wheel-surface-accent');
+      card.style.removeProperty('--wheel-surface-metal');
+    };
+
+    if(!card.matches('.profile.card,#erisUserProfileModal > div')){
+      clear();
+      return false;
+    }
+
+    if(!premiumProfileKey(key)){
+      clear();
+      return false;
+    }
+
+    const url=window.ErisChatCosmetics?.assetUrl(key);
+
+    if(!url){
+      clear();
+      return false;
+    }
+
+    const collection=key
+      .replace('welcome_wheel_','')
+      .replace('_profile_v1','');
+
+    const palettes={
+      male_bronze:['#a66b3c','#e5b77c'],
+      female_bronze:['#b57978','#edc6a3'],
+      male_silver:['#879eb6','#dce9f4'],
+      female_silver:['#a1a7ba','#eee1f2'],
+      male_gold:['#b58b38','#ffe2a1'],
+      female_gold:['#c29b42','#ffe9b8'],
+      male_dragon:['#9b3628','#f4a35d'],
+      female_phoenix:['#bb6336','#ffca78'],
+      male_conqueror:['#9e7c38','#f3d394'],
+      female_empress:['#bda175','#fff0d6']
+    };
+
+    const [accent,metal]=palettes[collection];
+
+    if(card.classList.contains('eris-mini-paid')||
+       card.classList.contains('visual-profile-surface')){
+      window.ErisVisualLayout?.reset(card);
+      card.classList.remove('eris-mini-paid');
+    }
+
+    const surfaceUrl=new URL(
+      './profile-surfaces/'+key+'.svg',
+      url
+    );
+
+    surfaceUrl.searchParams.set(
+      'v','profile-v512'
+    );
+
+    card.style.setProperty(
+      '--wheel-surface-art',
+      'url("'+surfaceUrl.href+'")'
+    );
+
+    card.style.setProperty(
+      '--wheel-surface-accent',accent
+    );
+
+    card.style.setProperty(
+      '--wheel-surface-metal',metal
+    );
+
+    card.classList.add(className);
+    return true;
+  }
+
+  function previewWheelProfile(key){
+    if(!premiumProfileKey(key))return false;
+
+    const dialog=document.createElement('dialog');
+
+    if(typeof dialog.showModal!=='function')
+      return false;
+
+    document.querySelector(
+      '.lidya-profile-preview'
+    )?.close();
+
+    dialog.className='lidya-profile-preview';
+    dialog.setAttribute(
+      'aria-label','Premium profil önizlemesi'
+    );
+
+    const user=window.ErisAuth?.user||{};
+
+    function element(tag,cls,value){
+      const el=document.createElement(tag);
+      if(cls)el.className=cls;
+      if(value!==undefined)el.textContent=value;
+      return el;
+    }
+
+    const card=element('section','eris-mini-card');
+    const head=element('div','eris-mini-head');
+    const portrait=element('div','eris-mini-portrait');
+    const avatar=element('img');
+
+    avatar.alt='';
+    avatar.style.cssText=
+      'width:100%;height:100%;object-fit:cover;border-radius:50%';
+
+    const avatarUrl=user.avatar_asset
+      ?window.ErisChatCosmetics?.assetUrl(
+        user.avatar_asset
+      ):'';
+
+    if(avatarUrl){
+      avatar.src=avatarUrl;
+      avatar.onerror=()=>{
+        portrait.textContent='👤';
+      };
+      portrait.append(avatar);
+    }else{
+      portrait.textContent='👤';
+    }
+
+    const identity=element(
+      'div','eris-mini-identity'
+    );
+
+    identity.append(
+      element(
+        'strong','eris-mini-name',
+        String(user.nickname||'Örnek kullanıcı')
+          .slice(0,120)
+      ),
+      element(
+        'span','eris-mini-id','Örnek profil'
+      ),
+      element(
+        'small','',
+        'Premium koleksiyon önizlemesi'
+      )
+    );
+
+    head.append(portrait,identity);
+    card.append(head);
+
+    if(!applyWheelProfile(card,key))
+      return false;
+
+    const close=element(
+      'button','','Önizlemeyi kapat ×'
+    );
+
+    close.type='button';
+    close.onclick=()=>dialog.close();
+
+    dialog.append(
+      element('h3','','Premium profil kartı'),
+      card,
+      element(
+        'p','',
+        'Yalnızca önizleme. Görünümünüz değişmez.'
+      ),
+      close
+    );
+
+    dialog.addEventListener(
+      'close',()=>dialog.remove(),{once:true}
+    );
+
+    document.body.append(dialog);
+
+    try{
+      dialog.showModal();
+      close.focus();
+      return true;
+    }catch(_){
+      dialog.remove();
+      return false;
+    }
+  }
+
   function paidProfile(card,key){
+    if(applyWheelProfileSurface(card,key))return;
     if(applyWheelProfile(card,key))return;
 
     const supported=premiumProfileKey(key)||/(?:shop-expansion|shop-premium-v2|shop-lydia|shop-lydia-premium)\/profile-(?:female|male)-\d{2}\.(?:svg|png|webp)(?:[?#].*)?$/.test(String(key||''))||/^welcome_(male|female)_(silver|gold)_profile_v1$/.test(String(key||''));
@@ -233,6 +454,6 @@
   for(const name of ['erischat:room-gift','erischat:gift-updated','erischat:cosmetics-updated'])window.addEventListener(name,refreshProfiles);
   window.addEventListener('erischat:event',e=>{if(e.detail?.gift_key||e.detail?.kind==='dm_gift')refreshProfiles()});
   document.addEventListener('visibilitychange',refreshProfiles);
-  window.ErisChatVIP={load,open,close,material,decorate,watch,profileTheme};window.openVIPCenter=open;
+  window.ErisChatVIP={load,open,close,material,decorate,watch,profileTheme,previewWheelProfile};window.openVIPCenter=open;
   window.addEventListener('erischat:auth',e=>{if(e.detail?.state==='ready'){load();refreshProfiles()}else if(['logged_out','login_required'].includes(e.detail?.state)){close();watchers.clear();roots.clear()}});
 })();

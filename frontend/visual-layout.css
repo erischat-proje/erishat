@@ -70,84 +70,78 @@ html body .visual-portrait.visual-portrait.visual-portrait > .visual-art-avatar.
 html body .visual-portrait > .visual-art-frame[hidden]{display:none!important;}
 
 
-/* WHEEL PROFILE V345 */
+/* PREMIUM MINI PROFILE V53 */
 
 html body .eris-mini-card .eris-mini-head.lidya-wheel-profile{
   position:relative!important;
-  display:block!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
   box-sizing:border-box!important;
-  width:min(100%,340px)!important;
-  aspect-ratio:360/512!important;
-  min-height:0!important;
-  padding:0!important;
+  width:100%!important;
+  aspect-ratio:auto!important;
+  min-height:240px!important;
+  padding:24px 18px 28px!important;
   margin:8px auto 12px!important;
-  background-color:#211610!important;
-  background-image:var(--wheel-profile-art)!important;
-  background-size:100% 100%!important;
-  background-position:center!important;
-  background-repeat:no-repeat!important;
-  border-radius:14px;
+  gap:12px!important;
+  background:
+    var(--wheel-profile-art) center/100% 100% no-repeat,
+    radial-gradient(
+      ellipse at top,
+      color-mix(in srgb,
+        var(--wheel-mini-accent) 45%,#21130e),
+      #1c120f 80%
+    )!important;
+  border:1px solid var(--wheel-mini-accent)!important;
+  border-radius:22px!important;
   isolation:isolate;
 }
 
 html body .lidya-wheel-profile > .eris-mini-portrait{
-  position:absolute!important;
-  left:50%!important;
-  top:32%!important;
-  transform:translate(-50%,-50%)!important;
-  width:46%!important;
+  position:relative!important;
+  inset:auto!important;
+  transform:none!important;
+  width:clamp(86px,30vw,120px)!important;
   height:auto!important;
   aspect-ratio:1!important;
-  max-width:none!important;
-  max-height:none!important;
-  border:0!important;
-  padding:0!important;
-  border-radius:50%!important;
+  flex:none!important;
   overflow:visible!important;
   background:transparent!important;
-  z-index:2;
-}
-
-html body .lidya-wheel-profile
-  .eris-mini-portrait > img:not(.eris-mini-frame){
-  object-fit:cover;
-  border-radius:50%;
 }
 
 html body .lidya-wheel-profile > .eris-mini-identity{
-  position:absolute!important;
-  left:12%!important;
-  top:59%!important;
-  width:76%!important;
-  max-height:29%;
+  position:relative!important;
+  inset:auto!important;
+  width:100%!important;
+  max-height:none!important;
   min-width:0!important;
-  box-sizing:border-box!important;
   display:flex!important;
   flex-direction:column!important;
   align-items:center!important;
-  gap:5px!important;
-  padding:8px 5px!important;
-  border-radius:12px;
-  background:rgba(15,9,7,.68);
+  gap:7px!important;
+  padding:5px!important;
+  box-sizing:border-box!important;
+  background:transparent!important;
   color:#fff8e9!important;
   text-align:center!important;
-  overflow:auto;
+  overflow-wrap:anywhere!important;
 }
 
 html body .lidya-wheel-profile .eris-mini-name{
   color:#fff8e9!important;
-  font-size:clamp(14px,4vw,20px)!important;
+  font-size:clamp(15px,4.5vw,22px)!important;
   font-weight:800!important;
-  overflow-wrap:anywhere!important;
   max-width:100%;
+  overflow-wrap:anywhere!important;
 }
 
 html body .lidya-wheel-profile .eris-mini-id{
   color:#fff0ce!important;
-  background:rgba(0,0,0,.35)!important;
-  border:1px solid rgba(255,221,155,.4);
-  border-radius:8px;
-  padding:4px 7px;
+  background:#0004!important;
+  border:1px solid var(--wheel-mini-accent);
+  border-radius:9px;
+  padding:5px 10px;
   font-size:12px!important;
   max-width:100%;
   overflow-wrap:anywhere;
@@ -155,5 +149,128 @@ html body .lidya-wheel-profile .eris-mini-id{
 
 html body .lidya-wheel-profile [data-profile-age]{
   color:#fff0ce!important;
-  font-size:11px!important;
+}
+
+/* PREMIUM PROFILE V51 */
+
+html body #profile .profile.card.lidya-wheel-profile-surface,
+html body #erisUserProfileModal > .lidya-wheel-profile-surface{
+  position:relative!important;
+  isolation:isolate;
+  box-sizing:border-box!important;
+  min-width:0!important;
+  border:1px solid var(--wheel-surface-accent)!important;
+  border-image:none!important;
+  border-radius:22px!important;
+  background:
+    radial-gradient(
+      ellipse at top right,
+      color-mix(in srgb,
+        var(--wheel-surface-metal) 24%,
+        transparent),
+      transparent 65%
+    ),
+    var(--ui-raised,#fff8eb)!important;
+  overflow:hidden!important;
+  box-shadow:
+    inset 0 0 0 3px
+      color-mix(in srgb,
+        var(--wheel-surface-metal) 35%,
+        transparent),
+    0 8px 24px var(--ui-shadow)!important;
+}
+
+html body .lidya-wheel-profile-surface::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background-image:var(--wheel-surface-art);
+  background-repeat:no-repeat;
+  background-position:center;
+  background-size:100% 100%;
+  opacity:.85;
+}
+
+html body .lidya-wheel-profile-surface
+:is(.stats,.eris-profile-stats){
+  grid-column:1/-1;
+  min-width:0;
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:8px!important;
+}
+
+html body .lidya-wheel-profile-surface
+:is(.stats,.eris-profile-stats)>div{
+  min-width:0!important;
+  border:1px solid
+    color-mix(in srgb,
+      var(--wheel-surface-accent) 70%,
+      transparent)!important;
+  border-radius:14px!important;
+  background:color-mix(in srgb,
+    var(--ui-panel,#fffaf0) 85%,
+    var(--wheel-surface-metal))!important;
+  color:var(--ui-ink)!important;
+}
+
+html body .lidya-wheel-profile-surface
+:is(.stats,.eris-profile-stats)>div:last-child{
+  grid-column:1/-1;
+}
+
+html body .lidya-wheel-profile-surface
+:is(.name,.eris-profile-title,.eris-profile-badges){
+  min-width:0;
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
+
+html body .lidya-wheel-profile-surface .task-profile-title{
+  object-fit:contain!important;
+  max-width:100%!important;
+}
+
+
+/* PREMIUM PROFILE PREVIEW V53 */
+
+.lidya-profile-preview{
+  box-sizing:border-box;
+  width:min(94vw,400px);
+  max-height:90dvh;
+  padding:16px;
+  border:1px solid #b98e50;
+  border-radius:22px;
+  background:var(--ui-raised,#fff8eb);
+  color:var(--ui-ink,#392719);
+  overflow:auto;
+}
+
+.lidya-profile-preview::backdrop{
+  background:#100a08b8;
+}
+
+.lidya-profile-preview .eris-mini-card{
+  position:relative!important;
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  height:auto!important;
+  max-height:none!important;
+  padding:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+
+.lidya-profile-preview > button{
+  width:100%;
+  min-height:44px;
+  border:1px solid #b98e50;
+  border-radius:12px;
+  background:var(--ui-raised);
+  color:var(--ui-ink);
+  font-weight:700;
+  cursor:pointer;
 }
