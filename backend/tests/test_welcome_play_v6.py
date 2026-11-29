@@ -422,3 +422,32 @@ def test_order_identity_conflict(receipt_db):
 
     assert error.value.status_code == 409
     assert receipt_count(db) == 1
+
+
+@pytest.mark.parametrize("tier", ["bronze", "silver", "gold"])
+def test_v145_option_alias(tier):
+    row = intent(tier)
+    data = receipt(row)
+    offer = data["productLineItem"][0]["productOfferDetails"]
+    offer["purchaseOptionId"] = tier + "-buy-v1"
+    assert verify_welcome_receipt(data, row, "owner")["tier"] == tier
+    offer["purchaseOptionId"] = "silver-buy-v1" if tier != "silver" else "gold-buy-v1"
+    with pytest.raises(ValueError):
+        verify_welcome_receipt(data, row, "owner")
+
+
+def test_v145_no_alias_for_standard_product():
+    from backend.app.play_billing import verify_payload
+    data = receipt(intent())
+    data["productLineItem"][0]["productId"] = "lidya_001"
+    data["productLineItem"][0]["productOfferDetails"]["purchaseOptionId"] = "gold-buy-v1"
+    with pytest.raises(ValueError):
+        verify_payload(data, "lidya_001", _account_hash("owner"))
+
+
+def test_v145_malformed_test_marker_rejected():
+    row = intent()
+    data = receipt(row)
+    data["testPurchaseContext"] = None
+    with pytest.raises(ValueError):
+        verify_welcome_receipt(data, row, "owner")

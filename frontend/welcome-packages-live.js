@@ -14,6 +14,7 @@
   let checkoutRevision=0;
   let allowedTiers=new Set();
   let launchTiers=new Set();
+  let licenseTest=false;
 
   function nativeLaunchAvailable(){
     try{
@@ -38,7 +39,7 @@
       }catch(_){}
     }
 
-    allowedTiers.clear();launchTiers.clear();
+    allowedTiers.clear();launchTiers.clear();licenseTest=false;
   }
 
   function checkoutMessage(message){
@@ -60,13 +61,14 @@
         ?'Güvenli kontrol yapılıyor…'
         :allowed
           ?(launchTiers.has(button.dataset.tier)
-            ?'Google Play ile satın al'
+            ?(licenseTest?'Google Play ücretsiz test':'Google Play ile satın al')
             :'Ödeme uygunluğunu kontrol et')
           :'Satış henüz açık değil';
     }
   }
 
   async function loadCheckout(){
+    licenseTest=false;
     const version=++checkoutRevision;
     const panel=overlay;
     const owner=account;
@@ -88,6 +90,9 @@
          panel!==overlay||
          owner!==token()||
          !eligible())return;
+
+      licenseTest=result.license_test===true;
+      if(licenseTest) checkoutMessage("Yalnızca Google Play test kartı kullanın. Gerçek kart seçmeyin.");
 
       if(result.preparation_enabled===true&&
          result.launch_allowed===false&&

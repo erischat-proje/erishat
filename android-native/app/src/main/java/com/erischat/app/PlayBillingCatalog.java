@@ -14,9 +14,9 @@ public final class PlayBillingCatalog {
     private final BillingClient billing;
     private volatile boolean closed = false;
 
-    // Welcome commercial launch remains locked.
+    // Capability only: backend allowlist and committed launch grant remain mandatory.
     private static final boolean
-        WELCOME_NATIVE_LAUNCH_ENABLED = false;
+        WELCOME_NATIVE_LAUNCH_ENABLED = true;
 
     private final PaymentFlowGate paymentGate =
         new PaymentFlowGate();
@@ -872,8 +872,8 @@ public final class PlayBillingCatalog {
         for (ProductDetails.OneTimePurchaseOfferDetails
                 offer : offers) {
 
-            if (!"standart".equals(
-                    offer.getPurchaseOptionId())
+            if (!WelcomeLaunchPolicy.validPurchaseOption(
+                    grant.productId, offer.getPurchaseOptionId())
                 || offer.getOfferId() != null)
                 continue;
 

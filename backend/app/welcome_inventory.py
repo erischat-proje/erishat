@@ -35,7 +35,10 @@ def inventory(db, user, now=None):
         and entitlement_valid(user, lease, now)
     ]
 
-    if not leases:
+    from .welcome_appearance import pilot_allowed, selected_key
+    from .welcome_pilot_test import preview_leases
+    previews = preview_leases(db, user, now) if pilot_allowed(user) else []
+    if not leases and not previews:
         return []
 
     purchases = db.execute(
@@ -67,19 +70,22 @@ def inventory(db, user, now=None):
     paid_tiers = {purchase.tier for purchase, _ in purchases}
 
     # Imported here to avoid an import cycle with the selection service.
-    from .welcome_appearance import pilot_allowed, selected_key
     activation = pilot_allowed(user)
     result = []
 
-    for lease in leases:
+    for lease in leases + previews:
+        is_preview = any(lease is preview for preview in previews)
         item = find_reward(
             lease.asset_key, lease.cosmetic_type
         )
 
-        if not item or item["tier"] not in paid_tiers:
+        if not item or (not is_preview and item["tier"] not in paid_tiers):
             continue
 
         if not entitlement_valid(user, lease, now):
+            continue
+
+        if is_preview and any(x["asset_key"] == lease.asset_key for x in result):
             continue
 
         expires = lease.expires_at
@@ -103,7 +109,7 @@ def inventory(db, user, now=None):
             "asset_key": item["asset_key"],
             "asset": item["preview_asset"],
             "equip_key": item["asset_key"],
-            "name": item["name"],
+            "name": item["name"] + (" (Test)" if is_preview else ""),
             "source": "welcome_package",
             "tier": item["tier"],
             "level": 0,

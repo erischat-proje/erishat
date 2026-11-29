@@ -22,6 +22,7 @@ from .welcome_payment_accounts import bind_account
 from .welcome_cosmetics import utc
 from .play_billing import _account_hash
 from .play_billing import _checkout_ready, settings
+from . import welcome_pilot_test as pilot
 
 
 def flag(name):
@@ -76,6 +77,8 @@ def prepare_checkout(db, user_id, tier, now=None):
 
     try:
         user = require_customer(db, user_id)
+        if pilot.enabled() and not pilot.allowed(user):
+            raise HTTPException(403, "License test unavailable")
 
         intent = prepare_intent(
             db, user.id, tier, now
@@ -125,6 +128,11 @@ def checkout_status(db, user, now=None):
 
     if not preparation_enabled():
         return result
+
+    if pilot.enabled() and not pilot.allowed(user):
+        return result
+    if pilot.allowed(user):
+        result["license_test"] = True
 
     if not offer_status(user, now)["eligible_for_offer"]:
         return result
@@ -200,6 +208,7 @@ def launch_enabled(user):
         preparation_enabled()
         and flag("LIDYACHAT_WELCOME_LAUNCH_ENABLED")
         and str(user.public_id) in pilots
+        and (not pilot.enabled() or pilot.allowed(user))
     )
 
 

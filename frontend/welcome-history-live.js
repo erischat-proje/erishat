@@ -25,6 +25,8 @@
     delivery_pending:'Teslimat bekliyor',
     review_required:'İnceleme gerekiyor',
     delivered:'Teslim edildi',
+    pilot_test_pending_consume:'Ücretsiz test onayı bekliyor',
+    pilot_test_verified:'Ücretsiz test doğrulandı (gerçek bakiye değişmedi)',
     refund_recorded:'İade kaydı mevcut'
   };
 

@@ -6,6 +6,12 @@ public final class WelcomeLaunchPolicy {
 
     private WelcomeLaunchPolicy() {}
 
+    public static boolean validPurchaseOption(String product, String option) {
+        if (!PlayProductPolicy.isWelcome(product) || option == null) return false;
+        return "standart".equals(option) ||
+            (PlayProductPolicy.welcomeTier(product) + "-buy-v1").equals(option);
+    }
+
     public static boolean validRequest(String id) {
         return id != null &&
             id.matches("[a-f0-9]{32}");
