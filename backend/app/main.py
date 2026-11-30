@@ -448,6 +448,45 @@ def bearer_token(authorization: str | None) -> str:
     return token
 
 
+
+@app.get("/v1/auth/session-status")
+def session_status(
+    response: Response,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None),
+):
+    from .session import UserSession, hash_token
+
+    token = bearer_token(authorization)
+    uid = None
+
+    if len(token) <= 512:
+        uid = db.scalar(
+            select(UserSession.user_id)
+            .join(User, User.id == UserSession.user_id)
+            .where(
+                UserSession.token_hash == hash_token(token),
+                UserSession.expires_at > datetime.now(timezone.utc),
+                User.is_active.is_(True),
+            )
+        )
+
+    headers = {
+        "Cache-Control": "private, no-store",
+        "Vary": "Authorization",
+    }
+
+    if uid is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Oturum sona erdi",
+            headers=headers,
+        )
+
+    response.headers.update(headers)
+    return {"active": True}
+
+
 def current_user(db: Session = Depends(get_db), authorization: str | None = Header(default=None), request: Request = None) -> User:
     user = get_user_from_token(db, bearer_token(authorization))
     if not user or not user.is_active:
@@ -2866,7 +2905,12 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     await manager.connect(user_id, websocket, subprotocol="erischat")
     try:
         while True:
-            data = await websocket.receive_json()
+            try:
+                data = await asyncio.wait_for(
+                    websocket.receive_json(), timeout=30
+                )
+            except asyncio.TimeoutError:
+                data = None
             if not await run_in_threadpool(websocket_session_active, token):
                 manager.disconnect(user_id, websocket)
                 room_socket_users.pop(websocket, None)
@@ -3330,17 +3374,24 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
         last_reaction_at = float("-inf")
         last_presence_touch = asyncio.get_running_loop().time()
         while True:
-            data = await websocket.receive_json()
+            try:
+                data = await asyncio.wait_for(
+                    websocket.receive_json(), timeout=30
+                )
+            except asyncio.TimeoutError:
+                data = None
+
+            if not await run_in_threadpool(websocket_session_active, token):
+                await websocket.close(code=1008, reason="oturum sona erdi")
+                return
+
+            if data is None:
+                continue
+
             now_presence = asyncio.get_running_loop().time()
             if now_presence - last_presence_touch >= 10:
                 await run_in_threadpool(_touch_room_live_presence_v2, internal_room_id, str(user.id), bool(member.ghost))
                 last_presence_touch = now_presence
-            if not await run_in_threadpool(websocket_session_active, token):
-                room_chat_connections.get(internal_room_id, set()).discard(websocket)
-                room_rtc_users.get(internal_room_id, {}).pop(websocket, None)
-                room_socket_users.pop(websocket, None)
-                await websocket.close(code=1008, reason="oturum sona erdi")
-                return
             try:
                 room, member = await run_in_threadpool(_room_socket_access, internal_room_id, room_id, user.id)
             except HTTPException:

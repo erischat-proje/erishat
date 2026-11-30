@@ -570,9 +570,22 @@ async function registerAnonymous() {
     return session.user;
   }
 
+  function dropSavedToken(token) {
+    if (!token) return;
+
+    const sessions = savedSessions();
+
+    for (const id of Object.keys(sessions)) {
+      if (sessions[id] === token) {
+        saveSession(id, null);
+      }
+    }
+  }
+
   async function ensureSession() {
     const generation=authGeneration;
-    if (getToken()) {
+    const token=getToken();
+    if (token) {
       try {
         const user = await request('/me');
         if(generation!==authGeneration)return null;
@@ -583,10 +596,56 @@ async function registerAnonymous() {
       } catch (error) {
         if(generation!==authGeneration)return null;
         if (error?.status !== 401) throw error;
+        if (getToken() !== token) return null;
+        dropSavedToken(token);
         clearToken();
       }
     }
     return null;
+  }
+
+
+  // LIDYACHAT_DELETED_ACCOUNT_SESSION_V1
+
+  let sessionCheck = null;
+
+  async function verifyActiveSession() {
+    const token = getToken();
+    const generation = authGeneration;
+
+    if (!token || logoutPending || switchPending ||
+        sessionCheck === token) return;
+
+    sessionCheck = token;
+
+    try {
+      const response = await fetch(
+        `${API()}/auth/session-status`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`
+          },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(10000)
+        }
+      );
+
+      if (
+        response.status === 401 &&
+        getToken() === token &&
+        generation === authGeneration &&
+        !switchPending &&
+        !logoutPending
+      ) {
+        await logout();
+      }
+    } catch (_) {
+      // Network errors must never trigger logout.
+    } finally {
+      if (sessionCheck === token) {
+        sessionCheck = null;
+      }
+    }
   }
 
   let socket = null, retryTimer = null, retryMs = 1000;
@@ -597,7 +656,7 @@ async function registerAnonymous() {
     socket = new WebSocket(`${base}/ws`, ['erischat', `token.${token}`]);
     socket.onopen = () => { retryMs=1000; emit('erischat:ws',{state:'open'}); socket.send(JSON.stringify({type:'ping'})); };
     socket.onmessage = event => { try { emit('erischat:event', JSON.parse(event.data)); } catch (_) {} };
-    socket.onclose = () => { emit('erischat:ws',{state:'closed'}); if(!getToken())return; clearTimeout(retryTimer); retryTimer=setTimeout(connectGeneralWs,retryMs); retryMs=Math.min(retryMs*2,15000); };
+    socket.onclose = () => { emit('erischat:ws',{state:'closed'}); if(!getToken() || logoutPending)return; verifyActiveSession(); clearTimeout(retryTimer); retryTimer=setTimeout(connectGeneralWs,retryMs); retryMs=Math.min(retryMs*2,15000); };
     socket.onerror = () => emit('erischat:ws',{state:'error'});
   }
 
@@ -610,6 +669,7 @@ async function registerAnonymous() {
     lidyaSetNativePushUser('');
     const token=getToken();rememberAccount(window.ErisAuth.user);
     if(window.ErisAuth.user?.id)saveSession(window.ErisAuth.user.id,null);
+    dropSavedToken(token);
     // Teardown begins while the old token is still available to room/call APIs.
     const gate=addGate();
     gate.querySelector('#erisGoogleStatus').textContent='Çıkış yapılıyor…';
@@ -778,6 +838,17 @@ async function registerAnonymous() {
 
     setTimeout(run, 0);
   }
+
+
+  setInterval(() => {
+    if (!document.hidden) verifyActiveSession();
+  }, 30000);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) verifyActiveSession();
+  });
+
+  window.addEventListener('online', verifyActiveSession);
 
   document.addEventListener('DOMContentLoaded', async () => {
     try {
