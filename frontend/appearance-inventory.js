@@ -214,7 +214,60 @@
           continue;
         }
 
-        if(item.source==='welcome_wheel'&&
+        const packageKey=String(
+          item.equip_key||item.asset_key||item.asset||''
+        );
+
+        if(
+          (item.type==='profile'&&
+            /^welcome_(male|female)_(silver|gold)_profile_v1$/.test(packageKey))||
+          (item.type==='entrance'&&
+            /^welcome_(male|female)_(silver|gold)_entrance_v1$/.test(packageKey))
+        ){
+          const entrance=item.type==='entrance';
+          if(entrance)card.dataset.entrance='true';
+
+          const preview=document.createElement('button');
+          preview.type='button';
+          preview.textContent=entrance
+            ?'Girişi izle':'Profili önizle';
+
+          preview.onclick=()=>{
+            if(!valid())return;
+            const ok=entrance
+              ?window.ErisRoomEntrance?.previewWelcome(packageKey)
+              :window.ErisChatVIP?.previewWelcomeProfile(packageKey);
+
+            if(!ok)feedback.textContent='Önizleme kullanılamıyor.';
+          };
+
+          card.append(visual,name,source,preview,use,feedback);
+        }else if(
+          /^welcome_(male|female)_(bronze|silver|gold)_(frame|bubble|title)_v1$/.test(packageKey)&&
+          packageKey.endsWith('_'+item.type+'_v1')
+        ){
+          const preview=document.createElement('button');
+          preview.type='button';
+          preview.textContent={
+            frame:'Avatar üzerinde gör',
+            bubble:'Balonu önizle',
+            title:'Unvanı önizle'
+          }[item.type];
+          preview.onclick=()=>{
+            if(!valid())return;
+            const shop=window.ErisChatLiveShop;
+            if(typeof shop?.preview!=='function'){
+              feedback.textContent='Önizleme kullanılamıyor.';
+              return;
+            }
+            shop.preview({
+              type:item.type,
+              name:item.name,
+              asset_key:packageKey
+            });
+          };
+          card.append(visual,name,source,preview,use,feedback);
+        }else if(item.source==='welcome_wheel'&&
            item.type==='profile'&&
            welcomePermanent(item)){
           const preview=document.createElement('button');

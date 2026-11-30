@@ -107,3 +107,95 @@ html body .eris-vip-entrance[data-inline-wheel="true"][data-wheel-collection] .e
 }
 html body .eris-vip-entrance[data-inline-wheel="true"] .inline-meta[hidden]{display:none!important}
 html body .eris-vip-entrance[data-inline-wheel="true"] .eris-vip-entry-identity strong{width:100%!important}
+
+/* Welcome Packages Premium V3 */
+.eris-vip-entrance[data-package-collection="male_silver"]{
+  --px:26%;--py:36%;--pw:40%;--ph:34%;--ink:#263448;
+}
+.eris-vip-entrance[data-package-collection="female_silver"]{
+  --px:31%;--py:34%;--pw:39%;--ph:35%;--ink:#493653;
+}
+.eris-vip-entrance[data-package-collection="male_gold"]{
+  --px:30%;--py:37%;--pw:40%;--ph:33%;--ink:#57320b;
+}
+.eris-vip-entrance[data-package-collection="female_gold"]{
+  --px:27%;--py:37%;--pw:40%;--ph:34%;--ink:#641d25;
+}
+
+html body .eris-vip-entrance[data-package-collection] .eris-vip-entry-banner{
+  position:relative!important;
+  width:100%!important;
+  height:auto!important;
+  aspect-ratio:8/3!important;
+  container-type:inline-size;
+}
+html body .eris-vip-entrance[data-package-collection] .eris-vip-entry-frame{
+  position:absolute!important;
+  inset:0!important;
+  width:100%!important;
+  height:100%!important;
+  object-fit:contain!important;
+}
+html body .eris-vip-entrance[data-package-collection] .eris-vip-entry-content{
+  position:absolute!important;
+  inset:var(--py) auto auto var(--px)!important;
+  width:var(--pw)!important;
+  height:var(--ph)!important;
+  display:grid!important;
+  grid-template-columns:10cqw minmax(0,1fr);
+  align-items:center;
+  gap:1.5cqw;
+  padding:0!important;
+  transform:none!important;
+}
+html body .eris-vip-entrance[data-package-collection] .eris-vip-entry-portrait{
+  position:relative!important;
+  width:100%!important;
+  height:auto!important;
+  aspect-ratio:1;
+  margin:0!important;
+}
+html body .eris-vip-entrance[data-package-collection] .eris-vip-entry-identity{
+  min-width:0!important;
+  padding:0!important;
+  overflow:hidden;
+  animation:none!important;
+}
+html body .eris-vip-entrance[data-package-collection] .eris-vip-entry-identity :is(strong,small,span){
+  color:var(--ink)!important;
+  text-shadow:none!important;
+  white-space:nowrap!important;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  max-width:100%;
+  font-size:clamp(8px,2.5cqw,15px)!important;
+}
+
+.eris-vip-entrance[data-package-collection] .welcome-package-motion{
+  display:block;
+  width:100%;
+  max-height:24dvh;
+  object-fit:contain;
+  pointer-events:none;
+}
+.eris-vip-entrance[data-package-collection] .eris-vip-entry-stage{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center;
+  gap:4px;
+  width:min(94vw,560px);
+}
+
+html body .eris-vip-entrance[data-welcome-package="true"][data-preview="true"]{
+  position:fixed!important;
+  inset:0!important;
+  z-index:2147483647!important;
+  background:#09070bcc;
+  pointer-events:auto!important;
+}
+.eris-vip-entrance[data-package-collection] .eris-vip-entry-dismiss{
+  pointer-events:auto!important;
+}
+.eris-vip-entrance[data-package-collection] .eris-vip-entry-banner.has-art::before{
+  display:none!important;
+}

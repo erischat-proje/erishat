@@ -804,3 +804,158 @@ html body .eris-mini-card
   margin:2px auto!important;
   flex-shrink:0!important;
 }
+
+
+/* WELCOME PACKAGE PROFILE V3 */
+
+html body .eris-mini-card
+.eris-mini-head.lidya-wheel-profile.lidya-welcome-package-profile{
+  aspect-ratio:var(--welcome-profile-ratio)!important;
+  height:auto!important;
+  background-size:var(--welcome-profile-bg)!important;
+  background-position:center!important;
+  background-repeat:no-repeat!important;
+}
+
+html body #profile
+.profile.card.lidya-welcome-package-profile
+> .lidya-wheel-artboard{
+  aspect-ratio:var(--welcome-profile-ratio)!important;
+  background-size:var(--welcome-profile-bg)!important;
+  background-position:center!important;
+}
+
+html body .lidya-welcome-package-profile
+:is(.eris-mini-name,.eris-mini-id,.eris-mini-id *,
+[data-profile-age],.eris-mini-identity small){
+  color:var(--welcome-profile-ink)!important;
+  -webkit-text-fill-color:var(--welcome-profile-ink)!important;
+  text-shadow:none!important;
+}
+
+html body #profile .lidya-welcome-package-profile
+.lidya-wheel-artboard .name
+:is(h2,h2 span,[data-profile-age],
+[data-profile-public-id],[data-profile-public-id] *){
+  color:var(--welcome-profile-ink)!important;
+  -webkit-text-fill-color:var(--welcome-profile-ink)!important;
+  text-shadow:none!important;
+}
+
+
+/* WELCOME PUBLIC PROFILE V3 */
+
+html body #erisUserProfileModal
+> .lidya-welcome-package-profile::before{
+  content:none!important;
+}
+
+html body #erisUserProfileModal
+.lidya-welcome-package-profile .lidya-profile-hero{
+  position:relative!important;
+  display:block!important;
+  width:100%!important;
+  max-width:460px!important;
+  height:auto!important;
+  min-height:0!important;
+  aspect-ratio:var(--welcome-profile-ratio)!important;
+  margin:12px auto!important;
+  padding:0!important;
+  background:var(--wheel-surface-art) center/
+    var(--welcome-profile-bg) no-repeat!important;
+  border:0!important;
+  overflow:hidden!important;
+  container-type:inline-size;
+}
+
+html body #erisUserProfileModal
+.lidya-welcome-package-profile
+.lidya-profile-hero [data-profile-photo]{
+  position:absolute!important;
+  inset:auto!important;
+  left:var(--wheel-fit-x)!important;
+  top:var(--wheel-fit-y)!important;
+  width:var(--wheel-fit-size)!important;
+  height:auto!important;
+  aspect-ratio:1!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:0!important;
+  transform:none!important;
+}
+
+html body #erisUserProfileModal
+.lidya-welcome-package-profile
+.lidya-profile-hero .lidya-profile-identity{
+  position:absolute!important;
+  inset:auto!important;
+  left:var(--wheel-fit-ix)!important;
+  top:var(--wheel-fit-iy)!important;
+  width:var(--wheel-fit-iw)!important;
+  height:var(--wheel-fit-ih)!important;
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  text-align:center!important;
+  margin:0!important;
+  padding:2px!important;
+  overflow:auto!important;
+  scrollbar-width:none;
+}
+
+html body #erisUserProfileModal
+.lidya-welcome-package-profile
+.lidya-profile-identity :is(h2,span,small){
+  color:var(--welcome-profile-ink)!important;
+  -webkit-text-fill-color:
+    var(--welcome-profile-ink)!important;
+  text-shadow:none!important;
+  overflow-wrap:anywhere!important;
+}
+
+html body #erisUserProfileModal
+.lidya-welcome-package-profile
+.lidya-profile-identity h2{
+  font-size:clamp(11px,4.5cqw,18px)!important;
+  line-height:1.2!important;
+}
+
+
+/* WELCOME PACKAGE TITLE V3 */
+
+html body .task-profile-title.lidya-welcome-package-title{
+  display:block!important;
+  width:min(220px,100%)!important;
+  height:auto!important;
+  max-height:64px!important;
+  object-fit:contain!important;
+  margin:4px auto!important;
+  flex-shrink:0!important;
+}
+
+html body .lidya-welcome-package-profile
+.task-profile-title.lidya-welcome-package-title{
+  width:100%!important;
+  max-width:200px!important;
+  height:auto!important;
+  max-height:44px!important;
+  object-fit:contain!important;
+  margin:2px auto!important;
+}
+
+
+/* WELCOME REWARD PREVIEW LAYER V3 */
+
+html body #shop800preview.lidya-welcome-reward-preview{
+  position:fixed!important;
+  inset:0!important;
+  z-index:2147483647!important;
+  overscroll-behavior:contain;
+}
+
+html body .lidya-welcome-reward-preview > section{
+  max-width:calc(100vw - 24px)!important;
+  max-height:calc(100dvh - 32px)!important;
+  overflow:auto!important;
+}

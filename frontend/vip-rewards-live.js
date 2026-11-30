@@ -209,7 +209,71 @@
     }
   });
 
-  function originalProfileFit(el,key){
+  const welcomeProfileGeometry=Object.freeze({
+      welcome_male_silver_profile_v1:{
+        bounds:[198,4,244,352],
+        avatar:[319,111,90],
+        identity:[244,183,148,123],
+        ink:'#263448'
+      },
+      welcome_female_silver_profile_v1:{
+        bounds:[194,4,252,352],
+        avatar:[320,112,94],
+        identity:[234,186,172,119],
+        ink:'#493653'
+      },
+      welcome_male_gold_profile_v1:{
+        bounds:[4,39,632,282],
+        avatar:[172,190,132],
+        identity:[293,144,233,122],
+        ink:'#57320b'
+      },
+      welcome_female_gold_profile_v1:{
+        bounds:[180,4,280,352],
+        avatar:[320,105,84],
+        identity:[232,172,178,115],
+        ink:'#641d25'
+      }
+    });
+
+    function welcomePackageProfileKey(key){
+      return Object.hasOwn(welcomeProfileGeometry,key);
+    }
+
+    function welcomePackageProfileFit(el,key){
+      const g=welcomeProfileGeometry[key];
+      if(!g)return false;
+      const [bx,by,bw,bh]=g.bounds;
+      const [x,y,d]=g.avatar;
+      const [ix,iy,iw,ih]=g.identity;
+      const values={
+        x:(x-bx-d/2)/bw*100,
+        y:(y-by-d/2)/bh*100,
+        size:d/bw*100,
+        ix:(ix-bx)/bw*100,
+        iy:(iy-by)/bh*100,
+        iw:iw/bw*100,
+        ih:ih/bh*100
+      };
+      for(const [name,value] of Object.entries(values)){
+        el.style.setProperty('--wheel-fit-'+name,
+          value.toFixed(4)+'%');
+      }
+      el.style.setProperty('--welcome-profile-ratio',bw+'/'+bh);
+      el.style.setProperty('--welcome-profile-bg',
+        (640/bw*100)+'% '+(360/bh*100)+'%');
+      el.style.setProperty('--welcome-profile-ink',g.ink);
+      el.classList.add('lidya-welcome-package-profile');
+      return true;
+    }
+
+    function originalProfileFit(el,key){
+      clearOriginalProfileFit(el);
+
+
+      if(welcomePackageProfileKey(key))
+        return welcomePackageProfileFit(el,key);
+
     if(!premiumProfileKey(key))return false;
 
     const collection=key
@@ -244,6 +308,11 @@
   }
 
   function clearOriginalProfileFit(el){
+
+      el.classList.remove('lidya-welcome-package-profile');
+      for(const prop of ['ratio','bg','ink'])
+        el.style.removeProperty('--welcome-profile-'+prop);
+
     for(const name of [
       'x','y','size','ix','iy','iw','ih'
     ]){
@@ -266,7 +335,7 @@
       clearOriginalProfileFit(head);
     };
 
-    if(!premiumProfileKey(key)){
+    if(!premiumProfileKey(key)&&!welcomePackageProfileKey(key)){
       clear();
       return false;
     }
@@ -287,7 +356,7 @@
       ?.setAttribute('hidden','');
 
     const collection=key
-      .replace('welcome_wheel_','')
+      .replace(/^welcome_(?:wheel_)?/,'')
       .replace('_profile_v1','');
 
     const palettes={
@@ -377,7 +446,7 @@
       return false;
     }
 
-    if(!premiumProfileKey(key)){
+    if(!premiumProfileKey(key)&&!welcomePackageProfileKey(key)){
       clear();
       return false;
     }
@@ -390,7 +459,7 @@
     }
 
     const collection=key
-      .replace('welcome_wheel_','')
+      .replace(/^welcome_(?:wheel_)?/,'')
       .replace('_profile_v1','');
 
     const palettes={
@@ -415,8 +484,22 @@
     }
 
     const ownProfile=card.matches('.profile.card');
+    const packageProfile=welcomePackageProfileKey(key);
+    if(packageProfile&&!ownProfile){
+      const hero=card.querySelector('.lidya-profile-hero');
+      if(!hero||
+         !hero.querySelector('[data-profile-photo]')||
+         !hero.querySelector('.lidya-profile-identity')){
+        clear();
+        return false;
+      }
+      originalProfileFit(card,key);
+    }else if(!ownProfile){
+      clearOriginalProfileFit(card);
+    }
 
-    const surfaceUrl=ownProfile
+
+    const surfaceUrl=(ownProfile||packageProfile)
       ?new URL(url)
       :new URL('./profile-surfaces/'+key+'.svg',url);
 
@@ -447,7 +530,15 @@
   }
 
   function previewWheelProfile(key){
-    if(!premiumProfileKey(key))return false;
+    return premiumProfileKey(key)&&previewPremiumProfile(key);
+  }
+
+  function previewWelcomeProfile(key){
+    return welcomePackageProfileKey(key)&&previewPremiumProfile(key);
+  }
+
+  function previewPremiumProfile(key){
+    if(!premiumProfileKey(key)&&!welcomePackageProfileKey(key))return false;
 
     const dialog=document.createElement('dialog');
 
@@ -575,7 +666,13 @@
     window.ErisRelationship?.decorate?.(root,u.relationship);
     window.ErisVIPPrivileges?.profile(root,u.vip_benefits||{},u.relationship);
     root.querySelector('.task-profile-title')?.remove();
-    if(u.title_asset&&(/(?:shop-expansion|shop-lydia|shop-lydia-premium)\/title-/.test(u.title_asset)||/^welcome_(male|female)_gold_title_v1$/.test(u.title_asset)||premiumTitle(u.title_asset))){root.querySelector('.rel-title')?.remove();const badge=document.createElement('img');badge.className='rel-title task-profile-title';badge.src=window.ErisChatCosmetics.assetUrl(u.title_asset);badge.alt=premiumTitle(u.title_asset)||(u.title_asset.startsWith('welcome_')?(u.title_asset.includes('_female_')?'Altın Kraliçe':'Altın İmparator'):'Görev ünvanı');badge.style.cssText='width:100px;height:30px;object-fit:contain';let area=root.querySelector('.eris-profile-badges,.eris-mini-relationship');if(!area){const anchor=root.querySelector('.eris-mini-head,.eris-profile-title,.name');if(anchor){area=document.createElement('div');area.className='eris-profile-badges';anchor.after(area);}}const premiumIdentity=root.querySelector(
+    if(u.title_asset&&(/(?:shop-expansion|shop-lydia|shop-lydia-premium)\/title-/.test(u.title_asset)||/^welcome_(male|female)_gold_title_v1$/.test(u.title_asset)||premiumTitle(u.title_asset))){root.querySelector('.rel-title')?.remove();const badge=document.createElement('img');badge.className='rel-title task-profile-title';
+    if(/^welcome_(male|female)_gold_title_v1$/.test(u.title_asset)){
+      badge.classList.add('lidya-welcome-package-title');
+      badge.dataset.collection=u.title_asset.includes('_female_')
+        ?'female_gold':'male_gold';
+    }
+badge.src=window.ErisChatCosmetics.assetUrl(u.title_asset);badge.alt=premiumTitle(u.title_asset)||(u.title_asset.startsWith('welcome_')?(u.title_asset.includes('_female_')?'Altın Kraliçe':'Altın İmparator'):'Görev ünvanı');badge.style.cssText='width:100px;height:30px;object-fit:contain';let area=root.querySelector('.eris-profile-badges,.eris-mini-relationship');if(!area){const anchor=root.querySelector('.eris-mini-head,.eris-profile-title,.name');if(anchor){area=document.createElement('div');area.className='eris-profile-badges';anchor.after(area);}}const premiumIdentity=root.querySelector(
       '.lidya-wheel-profile > .eris-mini-identity,'+
       '.lidya-wheel-profile-surface.profile .name'
     );
@@ -592,6 +689,6 @@
   for(const name of ['erischat:room-gift','erischat:gift-updated','erischat:cosmetics-updated'])window.addEventListener(name,refreshProfiles);
   window.addEventListener('erischat:event',e=>{if(e.detail?.gift_key||e.detail?.kind==='dm_gift')refreshProfiles()});
   document.addEventListener('visibilitychange',refreshProfiles);
-  window.ErisChatVIP={load,open,close,material,decorate,watch,profileTheme,previewWheelProfile};window.openVIPCenter=open;
+  window.ErisChatVIP={load,open,close,material,decorate,watch,profileTheme,previewWheelProfile,previewWelcomeProfile};window.openVIPCenter=open;
   window.addEventListener('erischat:auth',e=>{if(e.detail?.state==='ready'){load();refreshProfiles()}else if(['logged_out','login_required'].includes(e.detail?.state)){close();watchers.clear();roots.clear()}});
 })();
