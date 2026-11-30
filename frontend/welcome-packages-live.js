@@ -328,6 +328,27 @@
   );
 
 
+  window.addEventListener(
+    'lidyachat:welcome-payment-notice',
+    event=>{
+
+      const detail=event.detail;
+
+      if(detail&&
+         detail.state==='retry_reported'&&
+         detail.advisoryOnly===true&&
+         detail.googleVerified===false&&
+         detail.repurchaseAllowed===false&&
+         detail.credited===false&&
+         overlay&&eligible()&&
+         !checkoutPending&&!checkoutLoading){
+
+        // Only the server may restore purchasing permissions.
+        loadCheckout();
+      }
+    }
+  );
+
   // V11: catalogue preview is separate from the authenticated purchase overlay.
   let previewOverlay=null, previewFocus=null;
   function closePreview(restore=true){

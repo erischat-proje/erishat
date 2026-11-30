@@ -7102,3 +7102,139 @@ def test_v2314_reviewed_retry(
     assert not db.scalars(
         select(CosmeticLease)
     ).all()
+
+
+
+@pytest.mark.parametrize("mode,expected", [
+    ("valid", 200),
+    ("disabled", 503),
+    ("early", 409),
+    ("wrong_request", 409),
+    ("wrong_permit", 409),
+    ("pending", 409),
+    ("already_used", 409),
+])
+def test_v2319_client_retry(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    mode, expected
+):
+    from backend.app.welcome_purchase_models import (
+        WelcomePendingObservation,
+        WelcomeClientRetry,
+    )
+    from backend.app.welcome_pending import observe_pending
+    from backend.app.welcome_client_retry import cancel_reported
+
+    for model in (
+        WelcomePendingObservation,
+        WelcomeClientRetry,
+    ):
+        model.__table__.create(
+            db.get_bind(), checkfirst=True
+        )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_CLIENT_RETRY_ENABLED",
+        str(mode != "disabled").lower()
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_PENDING_EVIDENCE_ENABLED",
+        "true"
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_TIMEOUT_30S_ENABLED",
+        "true"
+    )
+
+    permit = committed_nonfinal_payment
+
+    if mode == "pending":
+        observe_pending(
+            db, checkout_customer.id,
+            "welcome_gold_v1", TOKEN,
+            nonfinal_google_payload(
+                checkout_customer, "PENDING"
+            )
+        )
+        db.commit()
+
+    if mode == "already_used":
+        db.add(WelcomeClientRetry(
+            intent_id=permit["intent_id"],
+            permit_id="00000000-0000-0000-0000-000000000001",
+        ))
+        db.commit()
+
+    payload = checkout.LaunchTransitionPayload(
+        tier="gold",
+        permit_id=(
+            "00000000-0000-0000-0000-000000000002"
+            if mode == "wrong_permit"
+            else permit["permit_id"]
+        ),
+        request_id=(
+            "f" * 32
+            if mode == "wrong_request"
+            else permit["request_id"]
+        ),
+    )
+
+    current = (
+        NOW + timedelta(seconds=10)
+        if mode == "early"
+        else DELIVERED
+    )
+
+    if expected == 200:
+
+        result = cancel_reported(
+            db, checkout_customer.id,
+            payload, current
+        )
+
+        assert result["repurchase_unlocked"] is True
+        assert result["google_live_verified"] is False
+        assert result["credited"] is False
+        assert result["wallet_changed"] is False
+        assert result["automatic_reissue"] is False
+
+        assert db.get(
+            WelcomeLaunchPermit,
+            permit["intent_id"]
+        ) is None
+
+        assert db.get(
+            WelcomeClientRetry,
+            permit["intent_id"]
+        ) is not None
+
+        with pytest.raises(HTTPException):
+            cancel_reported(
+                db, checkout_customer.id,
+                payload, current
+            )
+
+    else:
+
+        with pytest.raises(HTTPException) as error:
+            cancel_reported(
+                db, checkout_customer.id,
+                payload, current
+            )
+
+        assert error.value.status_code == expected
+
+        assert db.get(
+            WelcomeLaunchPermit,
+            permit["intent_id"]
+        ) is not None
+
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+    assert not db.scalars(
+        select(CosmeticLease)
+    ).all()

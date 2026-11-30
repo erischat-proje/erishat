@@ -138,6 +138,11 @@ def _release_matched_cancellation(
     if receipt is not None or payment is not None:
         return False
 
+    from .welcome_pending import has_unresolved_pending
+
+    if has_unresolved_pending(db, user_id, product):
+        return False
+
     attempt.state = "released"
     attempt.resolved_at = datetime.now(timezone.utc)
 

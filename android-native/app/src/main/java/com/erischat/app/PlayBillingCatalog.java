@@ -27,6 +27,28 @@ public final class PlayBillingCatalog {
         );
 
 
+    private static final class WelcomeCancelContext {
+
+        final PaymentFlowGate.Ticket ticket;
+        final WelcomeLaunchAuthorization.Grant grant;
+        final String accessToken;
+
+        final long started =
+            android.os.SystemClock.elapsedRealtime();
+
+        WelcomeCancelContext(
+            PaymentFlowGate.Ticket ticket,
+            WelcomeLaunchAuthorization.Grant grant,
+            String accessToken
+        ) {
+            this.ticket = ticket;
+            this.grant = grant;
+            this.accessToken = accessToken;
+        }
+    }
+
+    private volatile WelcomeCancelContext cancelContext;
+
     public PlayBillingCatalog(Activity activity, WebView webView) {
         this.activity = activity;
         this.webView = webView;
@@ -61,9 +83,21 @@ public final class PlayBillingCatalog {
 
                         // Release only the local UI gate.
                         // The backend remains authoritative.
-                        paymentGate.finishWelcomeCancellation(
-                            welcomeProduct
-                        );
+                        WelcomeCancelContext captured =
+                            cancelContext;
+
+                        if (paymentGate.finishWelcomeCancellation(
+                                welcomeProduct)) {
+
+                            cancelContext = null;
+
+                            if (captured != null &&
+                                welcomeProduct.equals(
+                                    captured.grant.productId)) {
+
+                                scheduleCancelledWelcome(captured);
+                            }
+                        }
                     }
 
                     welcomeNotice(welcomeProduct, state);
@@ -105,9 +139,11 @@ public final class PlayBillingCatalog {
                                         ? null
                                         : identifiers.getObfuscatedAccountId();
 
-                                    paymentGate.finishWelcomeCallback(
-                                        product, accountHash
-                                    );
+                                    if (paymentGate.finishWelcomeCallback(
+                                            product, accountHash)) {
+
+                                        cancelContext = null;
+                                    }
 
                                 } else {
 
@@ -402,7 +438,7 @@ public final class PlayBillingCatalog {
 
                     activity.runOnUiThread(() ->
                         launchLocked(
-                            ticket, flow, allowed, null
+                            ticket, flow, allowed, null, null
                         )
                     );
 
@@ -420,7 +456,8 @@ public final class PlayBillingCatalog {
         PaymentFlowGate.Ticket ticket,
         BillingFlowParams flow,
         java.util.function.BooleanSupplier allowed,
-        WelcomeLaunchAuthorization.Grant grant
+        WelcomeLaunchAuthorization.Grant grant,
+        String accessToken
     ) {
 
         if (!paymentGate.isPreparing(ticket))
@@ -464,6 +501,12 @@ public final class PlayBillingCatalog {
         if (!marked)
             return;
 
+        cancelContext = grant == null
+            ? null
+            : new WelcomeCancelContext(
+                ticket, grant, accessToken
+            );
+
         try {
 
             BillingResult result =
@@ -472,6 +515,7 @@ public final class PlayBillingCatalog {
             if (result.getResponseCode() !=
                     BillingClient.BillingResponseCode.OK) {
 
+                cancelContext = null;
                 paymentGate.launchRejected(ticket);
 
                 report(
@@ -844,7 +888,8 @@ public final class PlayBillingCatalog {
                                     ticket,
                                     flow,
                                     allowed,
-                                    grant
+                                    grant,
+                                    accessToken
                                 );
                             }
                         );
@@ -924,6 +969,82 @@ public final class PlayBillingCatalog {
             .setObfuscatedAccountId(grant.accountHash)
             .setObfuscatedProfileId(grant.attemptProfileId())
             .build();
+    }
+
+    private void scheduleCancelledWelcome(
+        WelcomeCancelContext context
+    ) {
+
+        long elapsed =
+            android.os.SystemClock.elapsedRealtime()
+            - context.started;
+
+        long delay = Math.max(0L, 31000L - elapsed);
+
+        paymentHandler.postDelayed(() -> {
+
+            if (closed || activity.isFinishing()
+                || activity.isDestroyed()
+                || paymentGate.isBusy()
+                || !billing.isReady())
+                return;
+
+            billing.queryPurchasesAsync(
+                QueryPurchasesParams.newBuilder()
+                    .setProductType(
+                        BillingClient.ProductType.INAPP)
+                    .build(),
+
+                (result, purchases) -> {
+
+                    activity.runOnUiThread(() -> {
+
+                        if (closed || paymentGate.isBusy()
+                            || result.getResponseCode() !=
+                                BillingClient.BillingResponseCode.OK
+                            || purchases == null)
+                            return;
+
+                        boolean found = false;
+
+                        for (Purchase purchase : purchases) {
+
+                            if (purchase == null
+                                || purchase.getProducts() == null
+                                || purchase.getProducts().size() != 1)
+                                return;
+
+                            if (purchase.getProducts().contains(
+                                    context.grant.productId)) {
+
+                                found = true;
+                                onPurchase(purchase);
+                            }
+                        }
+
+                        if (found)
+                            return;
+
+                        new Thread(() -> {
+
+                            if (closed)
+                                return;
+
+                            if (context.grant.reportCancellation(
+                                    context.accessToken)) {
+
+                                welcomeNotice(
+                                    context.grant.productId,
+                                    "retry_reported"
+                                );
+                            }
+
+                        }, "LidyaWelcomeCancel").start();
+                    });
+                }
+            );
+
+        }, delay);
     }
 
     private void welcomeNotice(
@@ -1115,6 +1236,7 @@ public final class PlayBillingCatalog {
 
     public void close() {
         closed = true;
+        cancelContext = null;
         paymentHandler.removeCallbacksAndMessages(null);
         billing.endConnection();
     }

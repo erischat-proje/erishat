@@ -785,6 +785,21 @@ def register_auth(current_user):
             "release",
         )
 
+    @router.post("/launch-cancel-reported")
+    def client_cancel_reported(
+        payload: LaunchTransitionPayload,
+        response: Response,
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        from .welcome_client_retry import cancel_reported
+
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Vary"] = "Authorization"
+
+        return cancel_reported(db, user.id, payload)
+
+
     @router.post("/checkout-complete")
     def complete(
         payload: CompletePayload,
