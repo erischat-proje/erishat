@@ -204,3 +204,54 @@ html body .eris-admin-overlay #eaBody .welcome-admin .lwp-preview-tab[aria-press
 }
 .eris-admin-overlay .lwp-admin-preview-details {min-width:0;width:100%;}
 .eris-admin-overlay .lwp-admin-preview-details>summary {cursor:pointer;padding:12px 0;font-weight:750;color:var(--ea-ink);overflow-wrap:anywhere;}
+
+
+/* ADMIN FULLSCREEN V31 */
+
+html body .eris-admin-overlay:has(> .eris-admin-panel #eaBody){
+  position:fixed!important;
+  inset:0!important;
+  width:100%!important;
+  height:100dvh!important;
+  max-width:100vw!important;
+  max-height:100dvh!important;
+  margin:0!important;
+  padding:0!important;
+  transform:none!important;
+  overflow:hidden!important;
+  background:var(--ea-page)!important;
+
+}
+
+html body .eris-admin-overlay:has(#eaBody)
+> .eris-admin-panel{
+  width:100%!important;
+  height:100%!important;
+  max-width:100%!important;
+  max-height:100%!important;
+  margin:0!important;
+  border:0!important;
+  border-radius:0!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+}
+
+html body:has(.eris-admin-overlay:not([hidden])
+> .eris-admin-panel #eaBody)
+.app > :is(.top,.nav){
+  display:none!important;
+}
+
+
+/* WELCOME ADMIN LAYER V3113 */
+
+html body .eris-admin-overlay:has(
+  #eaBody :is(
+    .lwp-admin-preview-details,
+    .lwp-catalog-preview,
+    .welcome-sales-row
+  )
+){
+  z-index:2147483000!important;
+}
