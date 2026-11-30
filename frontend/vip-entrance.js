@@ -186,12 +186,22 @@
     return svg;
   }
 
+  function inlineWheelDetails(d){
+    const details=d.wheel_identity||{};
+    const parts=[];
+    if(typeof details.public_id==='string'&&/^[0-9]{10}$/.test(details.public_id))parts.push('ID: '+details.public_id);
+    if(Number.isInteger(details.age)&&details.age>=0&&details.age<=120)parts.push(details.age+' yaş');
+    const title=typeof details.title_asset==='string'&&/^welcome_wheel_(?:male_(?:bronze|silver|gold|dragon|conqueror)|female_(?:bronze|silver|gold|phoenix|empress))_title_v1$/.test(details.title_asset)?details.title_asset:'';
+    return {parts,title};
+  }
+
   function play(d,theme){return new Promise(resolve=>{
     const el=document.createElement('section');el.className='eris-vip-entrance';el.dataset.motion=theme.motion;el.dataset.level=String(theme.level);el.dataset.preview=String(!!d.preview);if(d.shop_entry)el.dataset.shop="true";
     el.style.setProperty('--entry-accent',theme.color);el.style.setProperty('--entry-metal',theme.metal);el.style.setProperty('--entry-duration',theme.duration+'ms');
     el.dataset.userId=String(d.user_id||'');
     if(theme.collection){
       el.dataset.wheelCollection=theme.collection;
+      el.dataset.inlineWheel="true";
     }
     el.setAttribute('aria-live','polite');el.setAttribute('aria-label',theme.collection
       ?theme.name+' oda girişi'
@@ -217,7 +227,16 @@
     const tag=document.createElement('small');tag.textContent=(theme.level?'VIP '+theme.level+' · ':'')+theme.name;
     const name=document.createElement('strong');name.textContent=String(d.nickname||'Kullanıcı').slice(0,120);window.ErisRoleBadges?.bind(name,d.preview?window.ErisAuth?.user:d.user_id);
     const note=document.createElement('span');note.textContent=d.preview?'Oda girişi önizlemesi':'Odaya katıldı';identity.append(tag,name,note);content.append(identity);
-    const layout=d.shop_entry&&window.ErisLidyaPremium?.describe(d.shop_entry);
+    const originalNote=note.textContent;
+    if(theme.collection){
+      const details=inlineWheelDetails(d);
+      const meta=document.createElement('span');meta.className='inline-meta';
+      meta.textContent=details.parts.join(' · ');meta.hidden=!details.parts.length;
+      note.textContent='Odaya katıldı';
+      const foot=document.createElement('div');foot.className='inline-foot';foot.append(note);identity.replaceChildren(name,meta,foot);
+      if(details.title){const title=document.createElement('img');title.className='inline-title';title.alt='Özel unvan';title.src=asset(details.title);title.onerror=()=>title.remove();foot.append(title);}
+    }
+    const layout=!theme.collection&&d.shop_entry&&window.ErisLidyaPremium?.describe(d.shop_entry);
     if(layout?.avatar&&layout?.name_box){
       el.dataset.premium='true';banner.dataset.measured='true';banner.style.aspectRatio=layout.width+'/'+layout.height;
       content.style.cssText='position:absolute;inset:0;display:block';
@@ -231,8 +250,15 @@
     const holder={el,resolve,timer:null,loadTimer:null,raf:null,started:false};active=holder;
     function start(){if(active!==holder||holder.started)return;holder.started=true;clearTimeout(holder.loadTimer);document.body.append(el);if(!reduced())paint(canvas,theme,theme.duration,holder);holder.timer=setTimeout(finish,reduced()?2200:theme.duration)}
     artwork.onload=()=>{if(active!==holder)return;banner.classList.add('has-art');start()};
-    artwork.onerror=()=>{if(active!==holder)return;if(theme.still&&artwork.src!==theme.still){artwork.src=theme.still;return}artwork.hidden=true;start()};
-    holder.loadTimer=setTimeout(start,1200);artwork.src=theme.still?theme.entryFrame:d.vip_benefits?.level_entry_frame?window.ErisVIPPrivileges.assetUrl(d.vip_benefits.level_entry_frame.asset):theme.entryFrame;
+    artwork.onerror=()=>{if(active!==holder)return;
+      if(theme.collection){
+        if(el.dataset.inlineWheel==='true'){
+          delete el.dataset.inlineWheel;note.textContent=originalNote;identity.replaceChildren(tag,name,note);artwork.src=theme.entryFrame;return;
+        }
+        artwork.hidden=true;start();return;
+      }
+      if(theme.still&&artwork.src!==theme.still){artwork.src=theme.still;return}artwork.hidden=true;start()};
+    holder.loadTimer=setTimeout(start,1200);artwork.src=theme.inlineFrame|| (theme.still?theme.entryFrame:d.vip_benefits?.level_entry_frame?window.ErisVIPPrivileges.assetUrl(d.vip_benefits.level_entry_frame.asset):theme.entryFrame);
   });}
   const wheelEntryThemes=Object.freeze({
     male_bronze:['Bronz Savaşçı','laurel','#f0ad68','#a16d43'],
@@ -277,6 +303,7 @@
         })[match[1]],
         collection:match[1],
         entryFrame:still,
+        inlineFrame:asset(key.replace(/_entrance_v1$/,"_bubble_v1")),
         still
       };
     }
@@ -335,6 +362,7 @@
     queue.unshift({
       preview:true,
       welcome_entry:key,
+      wheel_identity:{public_id:typeof user.public_id==='string'?user.public_id:'',age:Number.isInteger(user.age)?user.age:null,title_asset:key.replace(/_entrance_v1$/,'_title_v1')},
       nickname:user.nickname||'LidyaChat misafiri',
       avatar_asset:user.avatar_asset,
       avatar:user.avatar,
