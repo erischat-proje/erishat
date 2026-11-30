@@ -97,15 +97,36 @@ test('invalid profile identifiers rejected',()=>{
  }
 });
 
+for(const gender of ['male','female']){
+  for(const tier of ['silver','gold']){
+    test('Welcome package profile: '+gender+' '+tier,()=>{
+      const {card,classes}=mock();
+      assert.equal(
+        ctx.apply(card,`welcome_${gender}_${tier}_profile_v1`),
+        true
+      );
+      assert(classes.has('lidya-wheel-profile'));
+      assert(classes.has('lidya-welcome-package-profile'));
+
+      assert.equal(ctx.apply(card,''),false);
+      assert(!classes.has('lidya-wheel-profile'));
+      assert(!classes.has('lidya-welcome-package-profile'));
+    });
+  }
+}
+
 test('legacy profile keeps native layout',()=>{
- const {card,classes}=mock();
-
- assert.equal(
-   ctx.apply(card,'welcome_male_gold_profile_v1'),
-   false
- );
-
- assert(!classes.has('lidya-wheel-profile'));
+  const {card,classes}=mock();
+  for(const key of [
+    '',
+    'welcome_male_bronze_profile_v1',
+    'welcome_female_bronze_profile_v1',
+    'welcome_male_gold_profile_v2',
+    '__proto__'
+  ]){
+    assert.equal(ctx.apply(card,key),false);
+    assert(!classes.has('lidya-wheel-profile'));
+  }
 });
 
 test('unsupported profile surface stays unchanged',()=>{

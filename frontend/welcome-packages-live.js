@@ -386,6 +386,51 @@ preview.onclick=()=>{
   const opened=item.classList.toggle('expanded');
   preview.setAttribute('aria-expanded',String(opened));
 };
+const entryKey=String(r.preview_asset).split('/').pop().replace(/\.svg$/,'');
+    if(/^welcome_(male|female)_(silver|gold)_entrance_v1$/.test(entryKey)){
+      const play=node('button','▶ Animasyonu izle','lwp-reward-preview');
+      play.type='button';
+      play.onclick=()=>{
+        if(!window.ErisRoomEntrance?.previewWelcome(entryKey))
+          alert('Animasyon şu anda kullanılamıyor.');
+      };
+      item.append(play);
+    }
+
+    if(/^welcome_(male|female)_(silver|gold)_profile_v1$/.test(entryKey)){
+      const profile=node('button','Profili önizle','lwp-reward-preview');
+      profile.type='button';
+      profile.onclick=()=>{
+        if(!window.ErisChatVIP?.previewWelcomeProfile(entryKey))
+          alert('Profil önizlemesi kullanılamıyor.');
+      };
+      item.append(profile);
+    }
+
+    const rewardMatch=entryKey.match(
+      /^welcome_(male|female)_(bronze|silver|gold)_(frame|bubble|title)_v1$/
+    );
+    if(rewardMatch){
+      const kind=rewardMatch[3];
+      const label={
+        frame:'Avatar üzerinde gör',
+        bubble:'Balonu önizle',
+        title:'Unvanı önizle'
+      }[kind];
+      const demo=node('button',label,'lwp-reward-preview');
+      demo.type='button';
+      demo.onclick=()=>{
+        const shop=window.ErisChatLiveShop;
+        if(typeof shop?.preview!=='function'){
+          alert('Önizleme kullanılamıyor.');
+          return;
+        }
+        shop.preview({
+          type:kind,name:label,asset_key:entryKey
+        });
+      };
+      item.append(demo);
+    }
 item.append(preview,node('figcaption',labels[r.type]));grid.append(item)}card.append(grid);
       const buy=node('button','Satış henüz açık değil','lwp-buy');buy.type='button';buy.disabled=true;buy.dataset.tier=p.id;buy.onclick=()=>startCheckout(p.id);card.append(node('strong',price(p.price_kurus),'lwp-price'),buy);body.append(card)}
     const checkoutInfo=node('p','','lwp-checkout-status');

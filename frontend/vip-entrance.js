@@ -199,6 +199,10 @@
     const el=document.createElement('section');el.className='eris-vip-entrance';el.dataset.motion=theme.motion;el.dataset.level=String(theme.level);el.dataset.preview=String(!!d.preview);if(d.shop_entry)el.dataset.shop="true";
     el.style.setProperty('--entry-accent',theme.color);el.style.setProperty('--entry-metal',theme.metal);el.style.setProperty('--entry-duration',theme.duration+'ms');
     el.dataset.userId=String(d.user_id||'');
+    if(theme.packageCollection){
+      el.dataset.packageCollection=theme.packageCollection;
+      el.dataset.welcomePackage="true";
+    }
     if(theme.collection){
       el.dataset.wheelCollection=theme.collection;
       el.dataset.inlineWheel="true";
@@ -215,6 +219,20 @@
     }
 
     const stage=document.createElement('div');stage.className='eris-vip-entry-stage';el.append(stage);
+    let packageMotion=null;
+    if(theme.welcomePackage&&theme.entryFrame){
+      packageMotion=document.createElement('img');
+      packageMotion.className='welcome-package-motion';
+      packageMotion.alt='';
+      packageMotion.setAttribute('aria-hidden','true');
+      packageMotion.onerror=()=>{
+        packageMotion.onerror=()=>packageMotion.remove();
+        if(theme.still)packageMotion.src=theme.still;
+        else packageMotion.remove();
+      };
+      packageMotion.src=theme.entryFrame;
+      stage.append(packageMotion);
+    }
     const banner=document.createElement('div');banner.className='eris-vip-entry-banner';stage.append(banner);
     const artwork=document.createElement('img');artwork.className='eris-vip-entry-frame';artwork.alt='';banner.append(artwork);
     const content=document.createElement('div');content.className='eris-vip-entry-content';banner.append(content);
@@ -236,7 +254,7 @@
       const foot=document.createElement('div');foot.className='inline-foot';foot.append(note);identity.replaceChildren(name,meta,foot);
       if(details.title){const title=document.createElement('img');title.className='inline-title';title.alt='Özel unvan';title.src=asset(details.title);title.onerror=()=>title.remove();foot.append(title);}
     }
-    const layout=!theme.collection&&d.shop_entry&&window.ErisLidyaPremium?.describe(d.shop_entry);
+    const layout=!theme.welcomePackage&&!theme.collection&&d.shop_entry&&window.ErisLidyaPremium?.describe(d.shop_entry);
     if(layout?.avatar&&layout?.name_box){
       el.dataset.premium='true';banner.dataset.measured='true';banner.style.aspectRatio=layout.width+'/'+layout.height;
       content.style.cssText='position:absolute;inset:0;display:block';
@@ -253,6 +271,13 @@
     host.append(el);if(!reduced())paint(canvas,theme,theme.duration,holder);holder.timer=setTimeout(finish,reduced()?2200:theme.duration)}
     artwork.onload=()=>{if(active!==holder)return;banner.classList.add('has-art');start()};
     artwork.onerror=()=>{if(active!==holder)return;
+      if(el.dataset.packageCollection){
+        delete el.dataset.packageCollection;
+        packageMotion?.remove();
+        artwork.src=theme.entryFrame;
+        return;
+      }
+
       if(theme.collection){
         if(el.dataset.inlineWheel==='true'){
           delete el.dataset.inlineWheel;note.textContent=originalNote;identity.replaceChildren(tag,name,note);artwork.src=theme.entryFrame;return;
@@ -312,7 +337,12 @@
     if(!/^welcome_(male|female)_(silver|gold)_entrance_v1$/.test(key))return null;
     const gold=key.includes('_gold_');
     const still=asset(key);
-    return {level:0,name:gold?'Altın Hoş Geldin':'Gümüş Hoş Geldin',motion:gold?'imperial':'prism',color:gold?'#f6d57a':'#c9d4e7',metal:gold?'#c99335':'#a7b7ca',duration:2400,entryFrame:reduced()?still:new URL('welcome-premium-v3/'+key+'.webp',document.baseURI).href,still};
+    return {level:0,welcomePackage:true,
+    packageCollection:key.replace('welcome_','').replace('_entrance_v1',''),
+    inlineFrame:asset(key.replace('_entrance_v1','_bubble_v1')),
+    name:key.includes('_female_')
+    ?(gold?'Altın Kraliçe':'Gümüş Prenses')
+    :(gold?'Altın İmparator':'Gümüş Hükümdar'),motion:gold?'imperial':'prism',color:gold?'#f6d57a':'#c9d4e7',metal:gold?'#c99335':'#a7b7ca',duration:gold?4500:4200,entryFrame:reduced()?still:new URL('welcome-premium-v3/'+key+'.webp',document.baseURI).href,still};
   }
   function nobilityRank(d){
     const n=d?.nobility;
@@ -330,10 +360,10 @@
     pumping=true;if(d.shop_entry)await shopReady;if(ticket!==epoch)return;const custom=shopThemes[d.shop_entry];const theme=welcomeTheme(d)||(custom?{...custom,entryFrame:asset(custom.entryFrame)}:d.normal_entry?window.ErisVIPDesigns?.normal:window.ErisVIPDesigns?.get(d.vip_entry_level,d.vip_entry_style));
     if(theme&&(d.preview||roomHost(d)))await play(d,theme);
     if(ticket!==epoch)return;
-    if(!d.preview&&roomHost(d)&&d.entrance_asset)await window.ErisRelationshipEntrance?.show?.(d);
+    if(!theme?.welcomePackage&&!d.preview&&roomHost(d)&&d.entrance_asset)await window.ErisRelationshipEntrance?.show?.(d);
     if(ticket!==epoch)return;
     const rank=nobilityRank(d);
-    if(rank&&(d.preview||roomHost(d))&&!document.hidden&&
+    if(rank&&!theme?.welcomePackage&&(d.preview||roomHost(d))&&!document.hidden&&
        !window.ErisRoomBlocks?.has?.(d.user_id)){
       await window.LidyaNobilityEntrance?.show?.(
         rank,d.nickname,{
@@ -384,8 +414,23 @@
     return true;
   }
 
+  function previewWelcome(key){
+    if(!/^welcome_(male|female)_(silver|gold)_entrance_v1$/.test(key))return false;
+    const user=window.ErisAuth?.user||{};
+    queue.unshift({
+      preview:true,welcome_entry:key,
+      nickname:user.nickname||'LidyaChat misafiri',
+      avatar:user.avatar,
+      avatar_asset:user.avatar_asset,
+      frame_asset:user.frame_asset
+    });
+    if(queue.length>8)queue.pop();
+    next();
+    return true;
+  }
+
   window.ErisRoomEntrance={
-    show,clear,preview,previewAsset,previewWheel
+    show,clear,preview,previewAsset,previewWheel,previewWelcome
   };
   window.addEventListener('erischat:room-closed',clear);
   window.addEventListener('erischat:auth',e=>{if(e.detail?.state!=='ready'){clear();seen.clear()}});

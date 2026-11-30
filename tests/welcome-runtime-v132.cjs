@@ -13,7 +13,14 @@ vm.runInNewContext(fs.readFileSync(process.argv[2]||'frontend/visual-layout.js',
   const frame=await window.ErisVisualLayout.describe(prefix+'frame_v1');
   assert(frame.aperture&&frame.aperture.diameter>.5&&frame.aperture.diameter<.8); count++;
   const bubble=await window.ErisVisualLayout.describe(prefix+'bubble_v1');
-  assert(bubble.fill&&bubble.ink==='#3b2418'&&bubble.slice[0]+bubble.slice[2]<bubble.height&&bubble.slice[1]+bubble.slice[3]<bubble.width);count++;
+  assert(bubble.fill&&bubble.ink===({
+    male_bronze:'#432819',
+    female_bronze:'#532b30',
+    male_silver:'#263448',
+    female_silver:'#493653',
+    male_gold:'#57320b',
+    female_gold:'#641d25'
+  })[gender+'_'+tier]&&bubble.slice[0]+bubble.slice[2]<bubble.height&&bubble.slice[1]+bubble.slice[3]<bubble.width);count++;
   if(tier!=='bronze'){const profile=await window.ErisVisualLayout.describe(prefix+'profile_v1');assert(profile.fill===false&&profile.slice[0]+profile.slice[2]<profile.height&&profile.slice[1]+profile.slice[3]<profile.width);count++;}
  }
  console.log(`PASS: ${count} welcome geometry descriptions (mock image dimensions)`);

@@ -204,3 +204,60 @@ test('Profile layout supports active application theme',()=>{
   assert(css.includes('var(--ui-panel'));
   assert(css.includes('var(--ui-ink)'));
 });
+
+for(const collection of [
+  'male_silver','female_silver',
+  'male_gold','female_gold'
+]){
+  test('Welcome public profile: '+collection,()=>{
+    const f=fixture();
+    const hero={querySelector:()=>({})};
+
+    f.card.matches=selector=>
+      selector.includes('#erisUserProfileModal');
+
+    f.card.querySelector=selector=>
+      selector==='.lidya-profile-hero'?hero:null;
+
+    const asset='welcome_'+collection+'_profile_v1';
+
+    assert.equal(f.renderer(f.card,asset),true);
+    assert(f.classes.has('lidya-wheel-profile-surface'));
+    assert(f.classes.has('lidya-welcome-package-profile'));
+    assert(f.styles.get('--wheel-surface-art').includes(asset));
+    assert(!f.styles.get('--wheel-surface-art').includes('/profile-surfaces/'));
+
+    for(const prop of ['x','y','size','ix','iy','iw','ih']){
+      assert(f.styles.has('--wheel-fit-'+prop));
+    }
+
+    assert(f.styles.has('--welcome-profile-ratio'));
+    assert(f.styles.has('--welcome-profile-bg'));
+    assert(f.styles.has('--welcome-profile-ink'));
+
+    // Switching to another premium collection.
+    assert.equal(f.renderer(f.card,key('male_dragon')),true);
+    assert(!f.classes.has('lidya-welcome-package-profile'));
+    assert(!f.styles.has('--welcome-profile-ratio'));
+
+    // Reapply and remove the package.
+    assert.equal(f.renderer(f.card,asset),true);
+    assert.equal(f.renderer(f.card,null),false);
+    assert.equal(f.styles.size,0);
+    assert(!f.classes.has('lidya-welcome-package-profile'));
+    assert(!f.classes.has('lidya-wheel-profile-surface'));
+  });
+}
+
+test('Welcome public profile missing hero fallback',()=>{
+  const f=fixture();
+  f.card.matches=selector=>
+    selector.includes('#erisUserProfileModal');
+
+  assert.equal(
+    f.renderer(f.card,'welcome_male_gold_profile_v1'),
+    false
+  );
+  assert.equal(f.styles.size,0);
+  assert(!f.classes.has('lidya-welcome-package-profile'));
+});

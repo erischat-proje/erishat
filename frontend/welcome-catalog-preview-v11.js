@@ -179,6 +179,51 @@ preview.onclick=()=>{
   const opened=figure.classList.toggle('expanded');
   preview.setAttribute('aria-expanded',String(opened));
 };
+const entryKey=String(r.asset).split('/').pop().replace(/\.svg$/,'');
+    if(/^welcome_(male|female)_(silver|gold)_entrance_v1$/.test(entryKey)){
+      const play=node('button','lwp-reward-preview','▶ Animasyonu izle');
+      play.type='button';
+      play.onclick=()=>{
+        if(!window.ErisRoomEntrance?.previewWelcome(entryKey))
+          alert('Animasyon şu anda kullanılamıyor.');
+      };
+      figure.append(play);
+    }
+
+    if(/^welcome_(male|female)_(silver|gold)_profile_v1$/.test(entryKey)){
+      const profile=node('button','lwp-reward-preview','Profili önizle');
+      profile.type='button';
+      profile.onclick=()=>{
+        if(!window.ErisChatVIP?.previewWelcomeProfile(entryKey))
+          alert('Profil önizlemesi kullanılamıyor.');
+      };
+      figure.append(profile);
+    }
+
+    const rewardMatch=entryKey.match(
+      /^welcome_(male|female)_(bronze|silver|gold)_(frame|bubble|title)_v1$/
+    );
+    if(rewardMatch){
+      const kind=rewardMatch[3];
+      const label={
+        frame:'Avatar üzerinde gör',
+        bubble:'Balonu önizle',
+        title:'Unvanı önizle'
+      }[kind];
+      const demo=node('button','lwp-reward-preview',label);
+      demo.type='button';
+      demo.onclick=()=>{
+        const shop=window.ErisChatLiveShop;
+        if(typeof shop?.preview!=='function'){
+          alert('Önizleme kullanılamıyor.');
+          return;
+        }
+        shop.preview({
+          type:kind,name:label,asset_key:entryKey
+        });
+      };
+      figure.append(demo);
+    }
 figure.append(preview,node('figcaption','',r.label));rewards.append(figure);
         }
         card.append(rewards,node('strong','lwp-price',price(p.price)),node('p','lwp-preview-only','Önizleme • Satın alma işlemi yok'));cards.append(card);

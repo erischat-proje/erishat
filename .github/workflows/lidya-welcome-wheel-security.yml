@@ -48,6 +48,9 @@ jobs:
             -r backend/requirements.txt \
             pytest httpx
 
+      - name: Frontend DOM test dependencies
+        run: npm install --prefix "$RUNNER_TEMP/lidya-test-deps" jsdom@26.1.0
+
       - name: Frontend premium wheel tests
         run: |
           node --check frontend/welcome-wheel-live.js
@@ -55,7 +58,11 @@ jobs:
           node --check frontend/visual-layout.js
           node --check frontend/vip-entrance.js
           node --check frontend/vip-rewards-live.js
-          node --test tests/welcome-wheel-*.cjs
+          node --check frontend/appearance-inventory.js
+          node --check frontend/shop-expansion-live.js
+          node --check frontend/welcome-catalog-preview-v11.js
+          node --check frontend/welcome-packages-live.js
+          NODE_PATH="$RUNNER_TEMP/lidya-test-deps/node_modules" node --test tests/welcome-wheel-*.cjs
 
       - name: Backend and HTTP security
         run: |
