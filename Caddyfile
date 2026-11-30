@@ -12,11 +12,24 @@ header {
     Permissions-Policy "screen-wake-lock=(self)"
     Referrer-Policy "no-referrer"
     X-Frame-Options "SAMEORIGIN"
-    Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
     -Server
 }
+# V23: Separate production and E2E security policies.
+@productionWeb not host welcome-e2e.lidyachat.com
+header @productionWeb Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
+
+@welcomeE2E host welcome-e2e.lidyachat.com
+header @welcomeE2E {
+    Content-Security-Policy "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; connect-src 'self' https://welcome-e2e-api.lidyachat.com wss://welcome-e2e-api.lidyachat.com; form-action 'self'"
+    Cache-Control "no-store"
+    X-Robots-Tag "noindex, nofollow, noarchive"
+}
+
 file_server
-@entry path / /index.html /erischat-main.html /apk-content-manifest.json
+@entry {
+    path / /index.html /erischat-main.html /apk-content-manifest.json
+    not host welcome-e2e.lidyachat.com
+}
 header @entry Cache-Control "no-cache, must-revalidate"
 # Missing scripts and images must return 404 instead of HTML disguised as an asset.
 @page {

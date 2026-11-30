@@ -438,6 +438,12 @@ jobs:
           javac -d "$RUNNER_TEMP/payment-flow-tests" android-native/app/src/main/java/com/erischat/app/PlayProductPolicy.java android-native/app/src/main/java/com/erischat/app/PaymentFlowGate.java android-native/security-tests/PaymentFlowGateTest.java
           java -cp "$RUNNER_TEMP/payment-flow-tests" PaymentFlowGateTest
 
+      - name: Welcome V23 payment origin isolation
+        run: |
+          mkdir -p "$RUNNER_TEMP/payment-origin-tests"
+          javac -d "$RUNNER_TEMP/payment-origin-tests" android-native/app/src/main/java/com/erischat/app/PaymentOriginPolicy.java android-native/security-tests/PaymentOriginPolicyTest.java
+          java -cp "$RUNNER_TEMP/payment-origin-tests" com.erischat.app.PaymentOriginPolicyTest
+
       - name: Compile debug Java without signing credentials
         run: |
           chmod +x android-native/gradlew

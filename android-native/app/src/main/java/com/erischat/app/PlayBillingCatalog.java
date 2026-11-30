@@ -132,9 +132,13 @@ public final class PlayBillingCatalog {
             if (closed || activity.isFinishing() || activity.isDestroyed()) return;
             try {
                 android.net.Uri uri = android.net.Uri.parse(webView.getUrl());
-                String host = uri.getHost();
-                if (!"https".equals(uri.getScheme()) || (uri.getPort() != -1 && uri.getPort() != 443)
-                    || !("lidyachat.com".equals(host) || "www.lidyachat.com".equals(host))) return;
+                if (!PaymentOriginPolicy.trusted(
+                    uri.getScheme(),
+                    uri.getHost(),
+                    uri.getPort(),
+                    uri.getUserInfo(),
+                    PaymentOriginPolicy.ISOLATED
+                )) return;
                 webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('" + event
                    + "',{detail:" + detail.toString() + "}));", null);
             } catch (Exception error) {

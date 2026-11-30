@@ -64,6 +64,14 @@ jobs:
           node --check frontend/welcome-packages-live.js
           NODE_PATH="$RUNNER_TEMP/lidya-test-deps/node_modules" node --test tests/welcome-wheel-*.cjs
 
+      - name: Welcome V23 frontend origin security
+        run: |
+          node --check frontend/runtime-config.js
+          node tests/welcome-e2e-origin-v23.cjs
+
+      - name: Welcome V23 real HTTP network security
+        run: bash scripts/test-welcome-e2e-caddy.sh
+
       - name: Backend and HTTP security
         run: |
           python -m pytest \

@@ -14,7 +14,9 @@ import java.util.UUID;
 public final class WelcomeCheckoutPreflight {
 
     private static final String ENDPOINT =
-        "https://erischat-api-production.up.railway.app"
+        PaymentOriginPolicy.apiBase(
+            PaymentOriginPolicy.ISOLATED
+        )
         + "/v1/welcome-packages/prepare";
 
     private WelcomeCheckoutPreflight() {}
