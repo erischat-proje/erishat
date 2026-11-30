@@ -1,0 +1,10 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../frontend/vip-entrance.js'),'utf8');
+const start=source.indexOf('  function inlineWheelDetails('),end=source.indexOf('  function play(',start);
+assert.ok(start>=0&&end>start);
+const details=new Function(source.slice(start,end)+'\nreturn inlineWheelDetails;')();
+test('no identity inferred from user_id or missing payload',()=>assert.deepEqual(details({user_id:'1234567890'}),{parts:[],title:''}));
+test('validated public data',()=>assert.deepEqual(details({wheel_identity:{public_id:'0123456789',age:23,title_asset:'welcome_wheel_male_dragon_title_v1'}}),{parts:['ID: 0123456789','23 yaş'],title:'welcome_wheel_male_dragon_title_v1'}));
+test('invalid private fields and arbitrary title ignored',()=>assert.deepEqual(details({wheel_identity:{public_id:123,age:'23',title_asset:'https://example.invalid/title.svg'}}),{parts:[],title:''}));
+test('no fabricated title for live users',()=>assert.equal(details({welcome_entry:'welcome_wheel_male_dragon_entrance_v1'}).title,''));
+test('ten approved source geometries',()=>{const css=fs.readFileSync(path.join(__dirname,'../frontend/vip-entry-fit.css'),'utf8');for(const k of ['male_bronze','female_bronze','male_silver','female_silver','male_gold','female_gold','male_dragon','female_phoenix','male_conqueror','female_empress'])assert.ok(css.includes('[data-inline-wheel="true"][data-wheel-collection="'+k+'"]'));});

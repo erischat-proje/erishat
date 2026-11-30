@@ -3143,8 +3143,63 @@ def _room_royal_audience(sender_id, viewers):
         )
 
 
+def _room_wheel_identity(sender_id, viewers):
+    from .staff_identity import role_for
+    from .wheel_entry_identity import details_for_viewer
+
+    with Session(engine) as db:
+        target = db.get(User, sender_id)
+        if not target or not target.is_active or role_for(target):
+            return {}
+        viewers = set(viewers)
+        if not viewers:
+            return {}
+        setting = db.get(PrivateProfileSetting, sender_id)
+        private = bool(setting and setting.is_private)
+        follows = set(db.scalars(select(UserFollow.follower_id).where(
+            UserFollow.following_id == sender_id,
+            UserFollow.follower_id.in_(viewers),
+        ))) if private else set()
+        blocked = set()
+        for a, b in db.execute(select(UserBlock.blocker_id, UserBlock.blocked_id).where(or_(
+            and_(UserBlock.blocker_id == sender_id, UserBlock.blocked_id.in_(viewers)),
+            and_(UserBlock.blocked_id == sender_id, UserBlock.blocker_id.in_(viewers)),
+        ))):
+            blocked.add(b if a == sender_id else a)
+        privacy = db.get(UserPrivacy, sender_id)
+        title = None if privacy and (privacy.hide_vip or privacy.hide_vip_title) else _welcome_key(db, target, 'title')
+        return {uid: details_for_viewer(
+            target, uid, private=private, following=uid in follows,
+            blocked=uid in blocked, staff=False, title_key=title,
+        ) for uid in viewers}
+
+
+async def _broadcast_wheel_entry(room_id, payload):
+    # Never put private fields in the shared websocket payload.
+    sockets = list(room_chat_connections.get(room_id, set()))
+    viewers = {ws: room_socket_users[ws][1] for ws in sockets
+               if ws in room_socket_users and room_socket_users[ws][0] == room_id}
+    try:
+        identities = await run_in_threadpool(_room_wheel_identity, payload['user_id'], list(viewers.values()))
+    except Exception:
+        identities = {}  # No personal details on a projection failure.
+    groups = {}
+    for ws, uid in viewers.items():
+        if room_socket_users.get(ws) != (room_id, uid) or ws not in room_chat_connections.get(room_id, set()):
+            continue
+        data = identities.get(uid) or {}
+        key = tuple(sorted(data.items()))
+        groups.setdefault(key, []).append(ws)
+    await asyncio.gather(*(_send_room_sockets(group, {**payload, 'wheel_identity': dict(key)})
+                           for key, group in groups.items()))
+
+
 @live_socket
 async def _broadcast_room_chat(room_id: str, payload: dict) -> None:
+    from .wheel_entry_identity import wheel_entry
+    if payload.get("type") == "room_entrance" and payload.get("user_id") and wheel_entry(payload.get("welcome_entry")):
+        await _broadcast_wheel_entry(room_id, payload)
+        return
     if (
         payload.get("type") != "room_chat"
         or payload.get("system")
