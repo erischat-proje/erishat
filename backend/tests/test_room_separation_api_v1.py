@@ -51,12 +51,18 @@ def api(tmp_path, monkeypatch):
         for i, uid in enumerate(
             ("male", "female", "other")
         ):
-            db.add(User(
-                id=uid,
-                public_id=str(9000000000+i),
-                _nickname=uid,
-                is_active=True,
-            ))
+            # Seed isolated fixture users without triggering
+            # unrelated financial ORM lifecycle events.
+            db.execute(
+                User.__table__.insert().values(
+                    id=uid,
+                    public_id=str(9000000000+i),
+                    nickname=uid,
+                    is_active=True,
+                    lidya=0,
+                    lidya_gem=0,
+                )
+            )
 
         db.flush()
 
