@@ -184,6 +184,8 @@
 
       window.LidyaWelcomePackages?.refresh?.();
 
+      window.LidyaWelcomeHistory?.refresh?.();
+
       if(result.consumption==='retry_required'){
 
         notify(
@@ -208,22 +210,25 @@
 
   function recover(){
 
-    if(!sync()||document.hidden)return;
+    if(!sync()||document.hidden)return false;
 
     const bridge=window.ErisChatAndroid;
 
     if(typeof bridge?.recoverWelcomePurchases!=='function')
-      return;
+      return false;
 
     const now=performance.now();
 
-    if(now-lastRecovery<60000)return;
+    if(now-lastRecovery<60000)return false;
 
     lastRecovery=now;
 
     try{
       bridge.recoverWelcomePurchases();
-    }catch(_){}
+      return true;
+    }catch(_){
+      return false;
+    }
   }
 
   window.addEventListener(

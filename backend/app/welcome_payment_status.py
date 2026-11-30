@@ -201,6 +201,17 @@ def payment_status(db, user, now=None):
             elif stage == "reserved" and expires > now:
                 state = "authorization_reserved"
 
+            elif stage == "reserved":
+                from .welcome_checkout import expired_reservation_reusable
+
+                if expired_reservation_reusable(
+                    db, intent, permit, now
+                ):
+                    state = "reservation_expired"
+                    blocked = False
+                else:
+                    state = "payment_unknown"
+
             else:
                 state = "payment_unknown"
 

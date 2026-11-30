@@ -581,3 +581,136 @@ def test_concurrent_payment_account_binding(pg):
                 "google_play_credit"
             )
         ).all()
+
+
+def test_expired_reservation_race_v21(pg, monkeypatch):
+    from datetime import timedelta
+    from fastapi import HTTPException
+    from backend.app import welcome_checkout as checkout
+    from backend.app.welcome_purchase_models import (
+        WelcomeLaunchPermit,
+        WelcomeLaunchAttempt,
+    )
+    from backend.tests.test_welcome_fulfillment_v7 import NOW
+
+    for flag in (
+        "LIDYACHAT_WELCOME_PREPARE_ENABLED",
+        "LIDYACHAT_WELCOME_DELIVERY_ENABLED",
+        "LIDYACHAT_WELCOME_RECOVERY_ENABLED",
+        "LIDYACHAT_WELCOME_LAUNCH_ENABLED",
+    ):
+        monkeypatch.setenv(flag, "true")
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_LAUNCH_PILOT_IDS",
+        "9900000001",
+    )
+    monkeypatch.setattr(
+        checkout, "_checkout_ready", lambda: True
+    )
+
+    with Session(pg) as db:
+        db.add(User(
+            id="v21-owner",
+            public_id="9900000001",
+            _nickname="RecoveryV21",
+            gender="male",
+            profile_completed=True,
+            is_active=True,
+            created_at=NOW,
+            lidya=100,
+            lidya_gem=50,
+        ))
+        db.commit()
+
+        old = checkout.reserve_launch(
+            db, "v21-owner", "gold",
+            uuid4().hex, NOW,
+        )
+
+    now = NOW + timedelta(seconds=91)
+    actions = ["reserve"] * 6 + ["stale_commit"]
+    barrier = Barrier(len(actions))
+
+    def worker(action):
+        with Session(pg) as db:
+            barrier.wait(timeout=15)
+
+            try:
+                if action == "reserve":
+                    result = checkout.reserve_launch(
+                        db, "v21-owner", "gold",
+                        uuid4().hex, now,
+                    )
+                    return action, 200, result["permit_id"]
+
+                checkout.transition_launch(
+                    db, "v21-owner", "gold",
+                    old["permit_id"],
+                    old["request_id"],
+                    "commit", now,
+                )
+                return action, 200, None
+
+            except HTTPException as error:
+                return action, error.status_code, None
+
+    with ThreadPoolExecutor(max_workers=7) as pool:
+        futures = [
+            pool.submit(worker, action)
+            for action in actions
+        ]
+        results = [
+            f.result(timeout=45) for f in futures
+        ]
+
+    winners = [
+        r for r in results if r[1] == 200
+    ]
+
+    assert len(winners) == 1
+    assert winners[0][0] == "reserve"
+    assert sum(r[1] == 409 for r in results) == 6
+
+    with Session(pg) as db:
+        history = db.scalars(
+            select(WelcomeLaunchAttempt)
+        ).all()
+
+        permits = db.scalars(
+            select(WelcomeLaunchPermit)
+        ).all()
+
+        assert len(history) == 2
+        assert len(permits) == 1
+
+        previous = db.get(
+            WelcomeLaunchAttempt,
+            old["permit_id"],
+        )
+        assert previous.state == "released"
+        assert previous.resolved_at is not None
+
+        current = db.get(
+            WelcomeLaunchAttempt,
+            winners[0][2],
+        )
+        assert current.state == "reserved"
+        assert current.intent_id == old["intent_id"]
+        assert permits[0].permit_id == current.permit_id
+
+        user = db.get(User, "v21-owner")
+        assert user.lidya == 100
+        assert user.lidya_gem == 50
+
+        assert db.scalars(
+            select(PlayPurchaseRecord)
+        ).all() == []
+
+        assert db.scalars(
+            select(WelcomePlayReceipt)
+        ).all() == []
+
+        assert db.scalars(
+            select(CosmeticLease)
+        ).all() == []
