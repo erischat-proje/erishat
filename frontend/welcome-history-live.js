@@ -22,6 +22,7 @@
     prepared:'Ödeme hazırlığı',
     authorization_reserved:'Ödeme izni oluşturuldu',
     payment_unknown:'Ödeme durumu belirsiz',
+    reservation_expired:'Ödeme izni sona erdi',
     delivery_pending:'Teslimat bekliyor',
     review_required:'İnceleme gerekiyor',
     delivered:'Teslim edildi',
@@ -120,6 +121,20 @@
         node('strong',labels[item.status])
       );
 
+      if(item.status==='reservation_expired'){
+        card.append(node(
+          'p',
+          'Ödeme başlatılmadı. Kampanya hakkınız devam ediyorsa yeniden deneyebilirsiniz.'
+        ));
+      }
+
+      if(item.status==='payment_unknown'){
+        card.append(node(
+          'p',
+          'Ödemeyi kontrol edin. Sorun devam ederse destek ekibine başvurun.'
+        ));
+      }
+
       if(item.repurchase_blocked){
 
         card.append(node(
@@ -155,7 +170,33 @@
     );
 
     reload.type='button';
-    reload.onclick=()=>refresh(true);
+    reload.onclick=async()=>{
+
+      if(!sync()||reload.disabled)return;
+
+      const owner=token();
+
+      reload.disabled=true;
+      reload.textContent='Ödemeler kontrol ediliyor…';
+
+      try{
+
+        window.LidyaWelcomePayment?.recover?.();
+
+        await refresh(true);
+
+        if(owner!==token())return;
+
+        window.LidyaWelcomePackages?.refresh?.();
+
+      }finally{
+
+        if(reload.isConnected&&owner===token()){
+          reload.disabled=false;
+          reload.textContent='Kayıtları yenile';
+        }
+      }
+    };
 
     body.append(reload);
   }

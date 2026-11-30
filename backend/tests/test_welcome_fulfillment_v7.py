@@ -3029,7 +3029,7 @@ def test_launch_authoritative_permit(
     assert checkout_customer.lidya_gem == 50
 
 
-@pytest.mark.parametrize("seconds", [0, 91])
+@pytest.mark.parametrize("seconds", [0, 30, 89])
 def test_launch_repeat_and_expired_permit_blocked(
     db, launch_ready, checkout_customer, seconds
 ):
@@ -3194,7 +3194,7 @@ def test_launch_status_reserved_excluded(
     ]
 
 
-def test_launch_status_expired_reservation_excluded(
+def test_launch_status_expired_reservation_reusable(
     db, launch_ready, checkout_customer
 ):
     checkout.reserve_launch(
@@ -3207,8 +3207,8 @@ def test_launch_status_expired_reservation_excluded(
         NOW + timedelta(seconds=91)
     )
 
-    assert "gold" not in result["available_tiers"]
-    assert "gold" not in result["launch_tiers"]
+    assert "gold" in result["available_tiers"]
+    assert "gold" in result["launch_tiers"]
 
 
 def test_launch_status_nonpilot(
@@ -3276,8 +3276,8 @@ def test_payment_status_prepared(
 
 @pytest.mark.parametrize("seconds,expected", [
     (30, "authorization_reserved"),
-    (90, "payment_unknown"),
-    (864000, "payment_unknown"),
+    (90, "reservation_expired"),
+    (864000, "reservation_expired"),
 ])
 def test_payment_status_reserved(
     db, launch_ready, checkout_customer,
@@ -3294,7 +3294,9 @@ def test_payment_status_reserved(
     )
 
     assert item["status"] == expected
-    assert item["repurchase_blocked"]
+    assert item["repurchase_blocked"] == (
+        expected != "reservation_expired"
+    )
     assert checkout_customer.lidya == 100
 
     assert len(db.scalars(
@@ -5795,3 +5797,70 @@ def test_general_sales_admin_v296(
 
     data["enabled"] = False
     assert admin_client.put(path, headers=headers, json=data).status_code == 200
+
+
+def test_recovery_v32_expired_reservation_replaced(
+    db, launch_ready, checkout_customer
+):
+    first = checkout.reserve_launch(
+        db, checkout_customer.id,
+        "gold", REQUEST_ID, NOW
+    )
+
+    second = checkout.reserve_launch(
+        db, checkout_customer.id,
+        "gold", "b" * 32,
+        NOW + timedelta(seconds=91)
+    )
+
+    assert first["permit_id"] != second["permit_id"]
+    assert first["intent_id"] == second["intent_id"]
+
+    old = db.get(
+        WelcomeLaunchAttempt, first["permit_id"]
+    )
+
+    assert old.state == "released"
+    assert old.resolved_at is not None
+
+    current = db.get(
+        WelcomeLaunchAttempt, second["permit_id"]
+    )
+
+    assert current.state == "reserved"
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+
+def test_recovery_v32_committed_never_auto_released(
+    db, checkout_customer, reserved_attempt
+):
+    transition(
+        db, checkout_customer,
+        reserved_attempt, "commit"
+    )
+
+    now = NOW + timedelta(seconds=120)
+
+    result = checkout.checkout_status(
+        db, checkout_customer, now
+    )
+
+    assert "gold" not in result["launch_tiers"]
+
+    with pytest.raises(HTTPException) as error:
+        checkout.reserve_launch(
+            db, checkout_customer.id,
+            "gold", "b" * 32, now
+        )
+
+    assert error.value.status_code == 409
+
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        reserved_attempt["permit_id"]
+    )
+
+    assert attempt.state == "committed"
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50

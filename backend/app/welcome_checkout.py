@@ -151,6 +151,57 @@ def prepare_checkout(db, user_id, tier, now=None):
 
 
 
+
+def expired_reservation_reusable(db, intent, permit, now):
+    from .welcome_purchase_models import (
+        WelcomeLaunchAttempt, WelcomePlayReceipt,
+    )
+    from .play_billing_models import PlayPurchaseRecord
+
+    if (
+        intent is None
+        or permit is None
+        or intent.status != "prepared"
+        or permit.intent_id != intent.id
+        or utc(permit.expires_at) > now
+    ):
+        return False
+
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        permit.permit_id,
+        populate_existing=True,
+    )
+
+    if (
+        attempt is None
+        or attempt.state != "reserved"
+        or attempt.intent_id != intent.id
+        or attempt.request_id != permit.request_id
+    ):
+        return False
+
+    receipt = db.scalar(
+        select(WelcomePlayReceipt.receipt_id)
+        .where(
+            WelcomePlayReceipt.intent_id == intent.id
+        ).limit(1)
+    )
+
+    if receipt is not None:
+        return False
+
+    payment = db.scalar(
+        select(PlayPurchaseRecord.id)
+        .where(
+            PlayPurchaseRecord.user_id == intent.user_id,
+            PlayPurchaseRecord.product_id == intent.product_id,
+        ).limit(1)
+    )
+
+    return payment is None
+
+
 def checkout_status(db, user, now=None):
     from .welcome_packages import offer_status
     from .welcome_purchase_models import (
@@ -200,13 +251,23 @@ def checkout_status(db, user, now=None):
     reserved = set()
 
     if rows:
-        reserved = set(db.scalars(
-            select(WelcomeLaunchPermit.intent_id).where(
+        permits = db.scalars(
+            select(WelcomeLaunchPermit).where(
                 WelcomeLaunchPermit.intent_id.in_(
                     [row.id for row in rows]
                 )
             )
-        ).all())
+        ).all()
+
+        intents = {row.id: row for row in rows}
+
+        reserved = {
+            permit.intent_id
+            for permit in permits
+            if not expired_reservation_reusable(
+                db, intents[permit.intent_id], permit, now
+            )
+        }
 
     for tier in ("bronze", "silver", "gold"):
         if not managed_tier_allowed(db, tier):
@@ -292,10 +353,25 @@ def reserve_launch(
         )
 
         if previous is not None:
-            raise HTTPException(
-                409,
-                "Onceki odeme oturumu kontrol edilmeli",
+            if not expired_reservation_reusable(
+                db, intent, previous, now
+            ):
+                raise HTTPException(
+                    409,
+                    "Onceki odeme oturumu kontrol edilmeli",
+                )
+
+            attempt = db.get(
+                WelcomeLaunchAttempt,
+                previous.permit_id,
+                with_for_update=True,
             )
+
+            attempt.state = "released"
+            attempt.resolved_at = now
+
+            db.delete(previous)
+            db.flush()
 
         expiry = min(
             now + timedelta(seconds=90),
