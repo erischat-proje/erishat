@@ -9,7 +9,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from backend.app.models import User, UserCosmetic
-from backend.app.welcome_purchase_models import WelcomePaymentAccount
+from backend.app.welcome_purchase_models import (
+    WelcomePaymentAccount,
+    WelcomeCancellationObservation,
+)
 from backend.app.admin_models import AdminRole
 from backend.app.play_billing_models import PlayPurchaseRecord
 from backend.app.play_refund_models import PlayRefundCase
@@ -93,6 +96,7 @@ def pg(monkeypatch, tmp_path):
             WelcomeLaunchPermit,
             WelcomeLaunchAttempt,
             WelcomePaymentAccount,
+            WelcomeCancellationObservation,
         ):
             model.__table__.create(engine)
 

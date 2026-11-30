@@ -10,6 +10,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from backend.app.models import User
+from backend.app.system_data import LidyaLedger
 from backend.app.admin_models import AdminRole
 from backend.app.welcome_purchase_models import WelcomePurchase
 from backend.app.welcome_purchase_service import prepare_intent
@@ -53,6 +54,7 @@ def pg():
         )
 
         User.__table__.create(engine)
+        LidyaLedger.__table__.create(engine)
         AdminRole.__table__.create(engine)
         WelcomePurchase.__table__.create(engine)
 

@@ -3,6 +3,8 @@ import hashlib
 import os
 
 from sqlalchemy import select, text
+from fastapi import HTTPException
+from .welcome_cancellation import observe_cancelled
 
 from . import welcome_fulfillment as fulfillment
 from . import welcome_recovery as recovery
@@ -57,7 +59,18 @@ def handle_payment(db, event):
             or record.test_purchase or record.purchase_status == "credited"
         ):
             raise RTDNRetry("Cancellation requires reconciliation")
-        db.rollback()
+        try:
+            observe_cancelled(
+                db, user_id, event.product_id,
+                event.purchase_token, data,
+            )
+            db.commit()
+        except HTTPException:
+            db.rollback()
+            raise RTDNRetry(
+                "Cancellation requires reconciliation"
+            ) from None
+
         return "cancelled"
 
     if event.kind == "cancel":

@@ -17,6 +17,7 @@ from .welcome_play_verifier import (
     verify_nonfinal_payment,
 )
 from .welcome_receipt_service import capture_verified_receipt
+from .welcome_cancellation import observe_cancelled
 
 
 def recover(db, user_id, product_id, purchase_token, now=None):
@@ -149,7 +150,14 @@ def recover(db, user_id, product_id, purchase_token, now=None):
 
             if nonfinal is not None:
 
-                db.rollback()
+                if nonfinal["status"] == "google_cancelled":
+                    observe_cancelled(
+                        db, user_id, product_id,
+                        purchase_token, data,
+                    )
+                    db.commit()
+                else:
+                    db.rollback()
 
                 return nonfinal
 
