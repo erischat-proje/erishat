@@ -186,3 +186,88 @@ def test_different_accounts(pg):
 
         assert all(r.status == "prepared" for r in rows)
         verify_balances(db)
+
+
+@pytest.mark.parametrize("revision", [0, 1])
+def test_sales_concurrency(pg, revision):
+    from fastapi import HTTPException
+    from backend.app.welcome_sales import SalesUpdate, update_sales, read_sales
+    from backend.app.welcome_purchase_models import (
+        WelcomeSalesConfig, WelcomeSalesAudit
+    )
+
+    for model in (WelcomeSalesConfig, WelcomeSalesAudit):
+        model.__table__.create(pg, checkfirst=True)
+
+    with Session(pg) as db:
+        for uid in ("male-user", "female-user"):
+            db.add(AdminRole(user_id=uid, role="DA"))
+        if revision:
+            db.add(WelcomeSalesConfig(id=1, revision=1))
+        db.commit()
+
+    barrier = Barrier(2)
+
+    def worker(uid):
+        with Session(pg) as db:
+            user = db.get(User, uid)
+            barrier.wait(timeout=15)
+            try:
+                update_sales(db, user, SalesUpdate(
+                    revision=revision, enabled=True,
+                    bronze=True, silver=False,
+                    gold=True, mode="pilot"
+                ))
+                db.commit()
+                return 200
+            except HTTPException as e:
+                db.rollback()
+                return e.status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(worker, ["male-user", "female-user"]))
+
+    assert sorted(results) == [200, 409]
+
+    with Session(pg) as db:
+        assert read_sales(db)["revision"] == revision + 1
+        assert len(db.scalars(select(WelcomeSalesConfig)).all()) == 1
+        assert len(db.scalars(select(WelcomeSalesAudit)).all()) == 1
+
+
+def test_sales_stop_lock(pg, monkeypatch):
+    from sqlalchemy.exc import DBAPIError
+    from backend.app.welcome_checkout import managed_tier_allowed
+    from backend.app.welcome_sales import update_sales, SalesUpdate
+    from backend.app.welcome_purchase_models import (
+        WelcomeSalesConfig, WelcomeSalesAudit
+    )
+
+    monkeypatch.setenv("LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED", "true")
+
+    for model in (WelcomeSalesConfig, WelcomeSalesAudit):
+        model.__table__.create(pg, checkfirst=True)
+
+    with Session(pg) as db:
+        db.add(AdminRole(user_id="male-user", role="DA"))
+        db.add(WelcomeSalesConfig(
+            id=1, revision=1, enabled=True, gold=True
+        ))
+        db.commit()
+
+    with Session(pg) as admin, Session(pg) as buyer:
+        update_sales(admin, admin.get(User, "male-user"), SalesUpdate(
+            revision=1, enabled=False, bronze=False,
+            silver=False, gold=True, mode="pilot"
+        ))
+
+        buyer.execute(text("SET LOCAL lock_timeout = '500ms'"))
+
+        with pytest.raises(DBAPIError) as error:
+            managed_tier_allowed(buyer, "gold", lock=True)
+
+        assert error.value.orig.sqlstate == "55P03"
+        buyer.rollback()
+        admin.commit()
+
+        assert not managed_tier_allowed(buyer, "gold", lock=True)

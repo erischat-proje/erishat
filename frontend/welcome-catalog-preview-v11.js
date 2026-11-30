@@ -170,7 +170,16 @@
         for(const r of p.rewards){
           const figure=node('figure');const img=node('img');img.src='./'+r.asset;img.alt=r.label;img.loading='lazy';
           img.onerror=()=>{img.hidden=true;figure.append(node('small','lwp-preview-missing','Görsel yüklenemedi'));};
-          figure.append(img,node('figcaption','',r.label));rewards.append(figure);
+          const preview=node('button','lwp-reward-preview');
+preview.type='button';
+preview.setAttribute('aria-label',r.label+' önizle');
+preview.setAttribute('aria-expanded','false');
+preview.append(img);
+preview.onclick=()=>{
+  const opened=figure.classList.toggle('expanded');
+  preview.setAttribute('aria-expanded',String(opened));
+};
+figure.append(preview,node('figcaption','',r.label));rewards.append(figure);
         }
         card.append(rewards,node('strong','lwp-price',price(p.price)),node('p','lwp-preview-only','Önizleme • Satın alma işlemi yok'));cards.append(card);
       }

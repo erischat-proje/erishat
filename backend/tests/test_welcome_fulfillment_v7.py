@@ -377,6 +377,9 @@ def test_inventory_refunded(db, monkeypatch):
 
 
 def test_inventory_other_account(db, monkeypatch):
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_ENABLED", "true")
+    monkeypatch.setenv("LIDYACHAT_WELCOME_PAID_APPEARANCE_ENABLED", "true")
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", "")
     intent, link = seed(db, monkeypatch)
     call(db, link)
 
@@ -395,6 +398,12 @@ def test_inventory_other_account(db, monkeypatch):
     db.commit()
 
     assert inventory(db, other, DELIVERED) == []
+    with pytest.raises(HTTPException) as error:
+        appearance.select_reward(
+            db, "other", "frame",
+            "welcome_male_gold_frame_v1", DELIVERED
+        )
+    assert error.value.status_code == 403
 
 
 def test_inventory_unpaid_lease(db, monkeypatch):
@@ -869,9 +878,13 @@ def refund_rows(db, link, token=TOKEN):
     )
 
 
+@pytest.mark.parametrize("paid_mode", [False, True])
 def test_refund_revokes_all_selected_rewards(
-    db, monkeypatch, appearance_enabled
+    db, monkeypatch, appearance_enabled, paid_mode
 ):
+    if paid_mode:
+        monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", "")
+        monkeypatch.setenv("LIDYACHAT_WELCOME_PAID_APPEARANCE_ENABLED", "true")
     intent, link = seed(db, monkeypatch)
     call(db, link)
     equip_all(db)
@@ -5526,3 +5539,259 @@ def test_v145_consumption_retry_no_preview(db, monkeypatch, license_pilot, recov
     assert len(inventory(db, user)) == 5
     assert len(recovery_enabled) == 1
     assert not leases(db)
+
+
+def test_paid_package_normal_user(db, monkeypatch, appearance_enabled):
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", "")
+    monkeypatch.setenv("LIDYACHAT_WELCOME_PAID_APPEARANCE_ENABLED", "true")
+    intent, link = seed(db, monkeypatch)
+    call(db, link)
+    equip_all(db)
+    user = db.get(User, "owner")
+    for reward in rewards_for("male", "gold"):
+        kind, key = reward["type"], reward["asset_key"]
+        assert appearance.public_key(db, user, kind, DELIVERED) == key
+        assert not appearance.set_preference(
+            db, "owner", kind, key, False, DELIVERED
+        )["equipped"]
+        assert appearance.set_preference(
+            db, "owner", kind, key, True, DELIVERED
+        )["equipped"]
+
+
+@pytest.mark.parametrize("mode", ["unpaid", "expired", "disabled"])
+def test_paid_package_denied(db, monkeypatch, appearance_enabled, mode):
+    from datetime import timedelta
+    monkeypatch.setenv("LIDYACHAT_WELCOME_APPEARANCE_PILOT_USER_IDS", "")
+    monkeypatch.setenv("LIDYACHAT_WELCOME_PAID_APPEARANCE_ENABLED",
+                       "false" if mode == "disabled" else "true")
+    intent, link = seed(db, monkeypatch)
+    if mode != "unpaid":
+        call(db, link)
+    now = DELIVERED + timedelta(days=31) if mode == "expired" else DELIVERED
+    with pytest.raises(HTTPException) as error:
+        appearance.select_reward(
+            db, "owner", "frame",
+            "welcome_male_gold_frame_v1", now
+        )
+    assert error.value.status_code == 403
+
+
+def test_sales_management_v267(db, monkeypatch):
+    from backend.app.welcome_sales import (
+        read_sales, update_sales, SalesUpdate
+    )
+    from backend.app.welcome_purchase_models import (
+        WelcomeSalesConfig, WelcomeSalesAudit
+    )
+
+    for model in (WelcomeSalesConfig, WelcomeSalesAudit):
+        model.__table__.create(db.get_bind(), checkfirst=True)
+
+    seed(db, monkeypatch)
+    admin = make_admin(db)
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED", "true"
+    )
+
+    assert not read_sales(db)["enabled"]
+    assert not checkout.managed_tier_allowed(db, "gold")
+
+    data = dict(revision=0, enabled=True, bronze=True,
+                silver=False, gold=True, mode="pilot")
+
+    result = update_sales(db, admin, SalesUpdate(**data))
+    db.commit()
+
+    assert result["revision"] == 1
+    assert checkout.managed_tier_allowed(db, "bronze")
+    assert checkout.managed_tier_allowed(db, "gold")
+    assert not checkout.managed_tier_allowed(db, "silver")
+
+    with pytest.raises(HTTPException) as error:
+        update_sales(db, admin, SalesUpdate(**data))
+    assert error.value.status_code == 409
+
+    with pytest.raises(HTTPException) as error:
+        update_sales(db, db.get(User, "owner"), SalesUpdate(**data))
+    assert error.value.status_code == 403
+
+    data.update(revision=1, enabled=False)
+    update_sales(db, admin, SalesUpdate(**data))
+    db.commit()
+
+    for tier in ("bronze", "silver", "gold"):
+        assert not checkout.managed_tier_allowed(db, tier)
+
+    assert len(db.scalars(select(WelcomeSalesAudit)).all()) == 2
+
+
+def test_sales_http_v27(db, monkeypatch, admin_client):
+    from backend.app.welcome_purchase_models import (
+        WelcomeSalesConfig, WelcomeSalesAudit
+    )
+    for model in (WelcomeSalesConfig, WelcomeSalesAudit):
+        model.__table__.create(db.get_bind(), checkfirst=True)
+
+    seed(db, monkeypatch)
+    admin = make_admin(db)
+    headers = auth_headers(db, admin)
+    owner = auth_headers(db, db.get(User, "owner"))
+    db.commit()
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED", "true"
+    )
+    path = ADMIN_PATH + "/sales-settings"
+    data = dict(revision=0, enabled=True, bronze=True,
+                silver=False, gold=True, mode="pilot")
+
+    assert admin_client.get(path).status_code == 401
+    assert admin_client.put(path, json=data).status_code == 401
+    assert admin_client.get(path, headers=owner).status_code == 403
+    assert admin_client.put(path, headers=owner, json=data).status_code == 403
+    assert admin_client.get(path, headers=headers).status_code == 200
+
+    result = admin_client.put(path, headers=headers, json=data)
+    assert result.status_code == 200
+    assert result.json()["revision"] == 1
+
+    assert admin_client.put(path, headers=headers, json=data).status_code == 409
+
+    data.update(revision=1, mode="general")
+    assert admin_client.put(path, headers=headers, json=data).status_code == 422
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED", "false"
+    )
+    data.update(mode="pilot", enabled=False)
+    assert admin_client.put(path, headers=headers, json=data).status_code == 503
+
+
+def test_closed_sales_checkout_v271(db, monkeypatch, admin_client):
+    from backend.app.welcome_purchase_models import WelcomeSalesConfig
+    WelcomeSalesConfig.__table__.create(db.get_bind(), checkfirst=True)
+
+    seed(db, monkeypatch)
+    headers = auth_headers(db, db.get(User, "owner"))
+    db.commit()
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED", "true"
+    )
+    monkeypatch.setenv("LIDYACHAT_WELCOME_LAUNCH_ENABLED", "true")
+    monkeypatch.setattr(checkout, "preparation_enabled", lambda: True)
+    monkeypatch.setattr(checkout, "launch_enabled", lambda user: True)
+
+    path = "/v1/welcome-packages"
+
+    for tier in ("bronze", "silver", "gold"):
+        response = admin_client.post(
+            path + "/prepare", headers=headers,
+            json={"tier": tier}
+        )
+        assert response.status_code == 503
+
+        response = admin_client.post(
+            path + "/launch-authorize", headers=headers,
+            json={"tier": tier, "request_id": "a"*32}
+        )
+        assert response.status_code == 403
+
+
+def test_sales_stop_reserved_permit_v272(
+    db, monkeypatch, checkout_customer, reserved_attempt
+):
+    from backend.app.welcome_purchase_models import WelcomeSalesConfig
+    WelcomeSalesConfig.__table__.create(db.get_bind(), checkfirst=True)
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED", "true"
+    )
+
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer, reserved_attempt, "commit"
+        )
+    assert error.value.status_code == 403
+
+    transition(
+        db, checkout_customer, reserved_attempt, "release"
+    )
+
+
+@pytest.mark.parametrize("blocked", [
+    None, "GENERAL_SALES", "APPEARANCE",
+    "PAID_APPEARANCE", "pilot", "tier"
+])
+def test_general_sales_v292(
+    db, monkeypatch, launch_ready, checkout_customer, blocked
+):
+    from backend.app.welcome_purchase_models import WelcomeSalesConfig
+
+    WelcomeSalesConfig.__table__.create(db.get_bind(), checkfirst=True)
+
+    for flag in ("SALES_CONTROL", "GENERAL_SALES",
+                 "APPEARANCE", "PAID_APPEARANCE"):
+        monkeypatch.setenv(
+            f"LIDYACHAT_WELCOME_{flag}_ENABLED",
+            "false" if blocked == flag else "true"
+        )
+
+    monkeypatch.setenv("LIDYACHAT_WELCOME_LAUNCH_PILOT_IDS", "")
+    monkeypatch.setattr(checkout.pilot, "enabled", lambda: blocked == "pilot")
+
+    db.add(WelcomeSalesConfig(
+        id=1, revision=1, enabled=True,
+        gold=blocked != "tier", mode="general"
+    ))
+    db.commit()
+
+    user = checkout_customer
+
+    if blocked:
+        with pytest.raises(HTTPException) as error:
+            checkout.reserve_launch(db, user.id, "gold", REQUEST_ID, NOW)
+        assert error.value.status_code == 403
+    else:
+        permit = checkout.reserve_launch(
+            db, user.id, "gold", REQUEST_ID, NOW
+        )
+        result = transition(db, user, permit, "commit")
+        assert result["launch_allowed"] is True
+
+
+def test_general_sales_admin_v296(
+    db, monkeypatch, admin_client, launch_ready
+):
+    from backend.app.welcome_purchase_models import (
+        WelcomeSalesConfig, WelcomeSalesAudit
+    )
+    for model in (WelcomeSalesConfig, WelcomeSalesAudit):
+        model.__table__.create(db.get_bind(), checkfirst=True)
+
+    headers = auth_headers(db, make_admin(db))
+    db.commit()
+
+    for flag in ("SALES_CONTROL", "GENERAL_SALES",
+                 "APPEARANCE", "PAID_APPEARANCE"):
+        monkeypatch.setenv(
+            f"LIDYACHAT_WELCOME_{flag}_ENABLED", "true"
+        )
+
+    monkeypatch.setattr(checkout.pilot, "enabled", lambda: False)
+
+    path = ADMIN_PATH + "/sales-settings"
+    data = dict(revision=0, enabled=True, bronze=True,
+                silver=True, gold=True, mode="general")
+
+    assert admin_client.get(path, headers=headers).json()["general_supported"]
+    assert admin_client.put(path, headers=headers, json=data).status_code == 200
+
+    monkeypatch.setenv("LIDYACHAT_WELCOME_GENERAL_SALES_ENABLED", "false")
+
+    data["revision"] = 1
+    assert admin_client.put(path, headers=headers, json=data).status_code == 422
+
+    data["enabled"] = False
+    assert admin_client.put(path, headers=headers, json=data).status_code == 200

@@ -48,6 +48,27 @@ def pilot_allowed(user):
                 and not staff_identity.role_for(user))
 
 
+def paid_package_allowed(user):
+    return bool(
+        enabled()
+        and os.getenv("LIDYACHAT_WELCOME_PAID_APPEARANCE_ENABLED",
+                      "false").strip().lower() == "true"
+        and user.is_active
+        and not staff_identity.role_for(user)
+    )
+
+
+def paid_package_keys(db, user, now=None):
+    if not paid_package_allowed(user):
+        return set()
+    from .welcome_inventory import _package_inventory
+    return {
+        (i["type"], i["asset_key"])
+        for i in _package_inventory(db, user, now)
+        if i["activation_enabled"]
+    }
+
+
 def selected_key(db, user, kind):
     if kind == "entrance":
         status = db.get(VipStatus, user.id)
@@ -95,7 +116,7 @@ def permanent_owned(db, user, kind, key):
 def active_keys(db, user, now=None):
     if not (pilot_allowed(user) or wheel_allowed(user)):
         from .welcome_wheel_paid import permanent_keys
-        return permanent_keys(db, user, now)
+        return set(permanent_keys(db, user, now)) | paid_package_keys(db, user, now)
 
     return {
         (item["type"], item["asset_key"])
@@ -238,6 +259,7 @@ def set_preference(db, user_id, kind, key, activate, now=None):
         pilot_allowed(user)
         or wheel_allowed(user)
         or permanent
+        or (kind, key) in paid_package_keys(db, user, now)
     ):
         raise HTTPException(403, "Appearance pilot unavailable")
     if kind == "frame":

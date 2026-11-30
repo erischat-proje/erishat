@@ -499,6 +499,82 @@ async function welcomePremium(s, options={}){
    if(!valid())return;
 
    loading.remove();
+    const sales=card(root,'Paket Satış Yönetimi');
+    try{
+      const cfg=await request(s,path+'/sales-settings');
+      if(!valid())return;
+      const inputs={};
+      for(const [key,label] of Object.entries({
+        enabled:'Ana satış anahtarı',
+        bronze:'Bronz Paket',
+        silver:'Gümüş Paket',
+        gold:'Altın Paket'
+      })){
+        const row=el('label','welcome-sales-row');
+        const input=el('input');
+        input.type='checkbox';
+        input.checked=cfg[key]===true;
+        input.disabled=!cfg.control_enabled;
+        inputs[key]=input;
+        row.append(input,el('span','',label));
+        sales.append(row);
+      }
+      const mode=el('select','welcome-sales-mode');
+      for(const [key,label] of [
+        ['pilot','Pilot satış'],
+        ['general','Genel satış']
+      ]){
+        const option=el('option','',label);
+        option.value=key;
+        option.disabled=key==='general'&&!cfg.general_supported&&cfg.mode!=='general';
+        mode.append(option);
+      }
+      mode.value=cfg.mode;
+      mode.disabled=!cfg.control_enabled;
+      sales.append(el('p','','Satış modu'),mode);
+      const save=el('button','','Ayarları Kaydet');
+      save.type='button';
+      save.disabled=!cfg.control_enabled;
+      const msg=el('p','','');
+      sales.append(save,msg);
+      save.onclick=async()=>{
+        if(!valid()||save.disabled)return;
+        if(!confirm('Satış ayarları kaydedilsin mi?'))return;
+        save.disabled=true;
+        try{
+          const payload={revision:cfg.revision,mode:mode.value};
+          for(const [key,input] of Object.entries(inputs))
+            payload[key]=input.checked;
+          await request(s,path+'/sales-settings','PUT',payload);
+          if(valid())await welcomePremium(s,opts);
+        }catch(e){
+          if(valid())msg.textContent=e.message||'Ayarlar kaydedilemedi';
+        }finally{
+          if(valid())save.disabled=!cfg.control_enabled;
+        }
+      };
+    }catch(e){
+      if(!valid())return;
+      sales.append(el('p','','Satış ayarları yüklenemedi.'));
+    }
+    const system=card(root,'Paket Sistem Durumu');
+    const flags={
+      prepare:'Ödeme hazırlığı',
+      launch:'Ödeme başlatma izni',
+      delivery:'Ödül teslimatı',
+      recovery:'Ödeme kurtarma',
+      pilot_test:'Pilot test modu',
+      general_ready:'Genel satış altyapısı',
+      appearance:'Kozmetik sistemi',
+      paid_appearance:'Ücretli kozmetik kullanımı'
+    };
+    for(const [key,label] of Object.entries(flags)){
+      const value=summary.system_status?.[key];
+      system.append(el('p','',
+        label+' — '+(value===true?'🟢 Açık':
+        value===false?'🔴 Kapalı':'⚪ Bilinmiyor')));
+    }
+
 
    const grid=el(
      'div','welcome-admin-grid'

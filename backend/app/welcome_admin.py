@@ -159,6 +159,23 @@ def list_payments(
     }
 
 
+def welcome_system_status():
+    from . import welcome_checkout as c
+    from . import welcome_appearance as a
+    return {
+        "prepare": c.preparation_enabled(),
+        "launch": c.flag("LIDYACHAT_WELCOME_LAUNCH_ENABLED"),
+        "delivery": c.flag("LIDYACHAT_WELCOME_DELIVERY_ENABLED"),
+        "recovery": c.flag("LIDYACHAT_WELCOME_RECOVERY_ENABLED"),
+        "pilot_test": c.pilot.enabled(),
+        "general_ready": c.general_sales_ready(),
+        "appearance": a.enabled(),
+        "paid_appearance": c.flag(
+            "LIDYACHAT_WELCOME_PAID_APPEARANCE_ENABLED"
+        ) and a.enabled(),
+    }
+
+
 def overview(db, user):
     require_da(db, user)
 
@@ -216,6 +233,7 @@ def overview(db, user):
 
     return {
         "states": states,
+        "system_status": welcome_system_status(),
         "prepared_intents": int(prepared or 0),
         "currency": "TRY",
         "revenue_verified": False,
@@ -445,6 +463,10 @@ def unresolved_authorizations(
     }
 
 
+from .welcome_sales import SalesUpdate, read_sales, update_sales
+from .welcome_checkout import flag, general_sales_ready
+
+
 def register_auth(current_user):
     router = APIRouter(
         prefix="/v1/admin/welcome-packages",
@@ -511,5 +533,38 @@ def register_auth(current_user):
         return payment_cosmetics(
             db, user, receipt_id
         )
+
+    @router.get("/sales-settings")
+    def admin_sales_settings(
+        response: Response,
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        require_da(db, user)
+        response.headers["Cache-Control"] = "private, no-store"
+        return {
+            **read_sales(db),
+            "control_enabled": flag("LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED"),
+            "general_supported": general_sales_ready(),
+        }
+
+    @router.put("/sales-settings")
+    def admin_update_sales(
+        payload: SalesUpdate,
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        require_da(db, user)
+        if not flag("LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED"):
+            raise HTTPException(503, "Sales management disabled")
+        if payload.mode == "general" and payload.enabled and not general_sales_ready():
+            raise HTTPException(422, "General sales unavailable")
+        try:
+            result = update_sales(db, user, payload)
+            db.commit()
+            return result
+        except Exception:
+            db.rollback()
+            raise
 
     return router

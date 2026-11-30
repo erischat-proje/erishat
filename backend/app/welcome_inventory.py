@@ -35,7 +35,7 @@ def _package_inventory(db, user, now=None):
         and entitlement_valid(user, lease, now)
     ]
 
-    from .welcome_appearance import pilot_allowed, selected_key
+    from .welcome_appearance import pilot_allowed, selected_key, paid_package_allowed
     from .welcome_pilot_test import preview_leases
     previews = preview_leases(db, user, now) if pilot_allowed(user) else []
     if not leases and not previews:
@@ -93,7 +93,7 @@ def _package_inventory(db, user, now=None):
         if expires.tzinfo is None:
             expires = expires.replace(tzinfo=timezone.utc)
 
-        can_activate = activation
+        can_activate = activation or (not is_preview and paid_package_allowed(user))
         if can_activate and item["type"] == "frame":
             from fastapi import HTTPException
             from .dealer_routes import require_role_cosmetics_unlocked

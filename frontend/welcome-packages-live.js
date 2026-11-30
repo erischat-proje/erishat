@@ -377,7 +377,16 @@
     const body=node('div',undefined,'lwp-body'), intro=node('div',undefined,'lwp-intro');intro.append(node('strong',state.collection==='male'?'Erkek koleksiyonu':'Kadın koleksiyonu'),node('p','Yeni üyeliğine özel üç farklı koleksiyon. Her seviyeden en fazla bir paket.'));
     const time=node('div',countdown(),'lwp-time');time.dataset.wpTime='';intro.append(time);body.append(intro);
     for(const p of state.packages){const card=node('article',undefined,'lwp-card');card.dataset.tier=p.id;card.append(node('h3',p.name),node('div',number(p.lidya)+' Lidya','lwp-amount'),node('p',p.duration_days+' günlük özel görünüm hakkı'));
-      const grid=node('div',undefined,'lwp-rewards');for(const r of p.cosmetic_rewards){const item=node('figure');const img=node('img');img.src='./'+r.preview_asset;img.alt=r.name;img.loading='lazy';item.append(img,node('figcaption',labels[r.type]));grid.append(item)}card.append(grid);
+      const grid=node('div',undefined,'lwp-rewards');for(const r of p.cosmetic_rewards){const item=node('figure');const img=node('img');img.src='./'+r.preview_asset;img.alt=r.name;img.loading='lazy';const preview=node('button',undefined,'lwp-reward-preview');
+preview.type='button';
+preview.setAttribute('aria-expanded','false');
+preview.setAttribute('aria-label',r.name+' önizle');
+preview.append(img);
+preview.onclick=()=>{
+  const opened=item.classList.toggle('expanded');
+  preview.setAttribute('aria-expanded',String(opened));
+};
+item.append(preview,node('figcaption',labels[r.type]));grid.append(item)}card.append(grid);
       const buy=node('button','Satış henüz açık değil','lwp-buy');buy.type='button';buy.disabled=true;buy.dataset.tier=p.id;buy.onclick=()=>startCheckout(p.id);card.append(node('strong',price(p.price_kurus),'lwp-price'),buy);body.append(card)}
     const checkoutInfo=node('p','','lwp-checkout-status');
     checkoutInfo.setAttribute('role','status');
