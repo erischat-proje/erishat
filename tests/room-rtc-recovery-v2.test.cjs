@@ -8,7 +8,16 @@ function setup(){
   let n=0, requestError=null, configCalls=0, capture=null;
   const node=()=>({dataset:{},style:{},classList:{toggle(){}},append(){},remove(){},setAttribute(){},play:async()=>{}});
   const document={head:node(),body:node(),getElementById:()=>null,createElement:node,querySelectorAll:()=>[],addEventListener(){}};
-  const track={kind:'audio',stop(){this.stopped=true},addEventListener(){}};
+  const track={
+ kind:'audio',
+ enabled:true,
+ readyState:'live',
+ stop(){
+   this.stopped=true;
+   this.readyState='ended';
+ },
+ addEventListener(){}
+};
   tracks.push(track);
   const media={getTracks:()=>tracks,getAudioTracks:()=>tracks};
   class PC{
@@ -27,8 +36,17 @@ function setup(){
   const window={ErisCurrentRoomId:'room',__erisRoomPermissions:{current_user_seat:1},RTCPeerConnection:PC,
     __erisRoomSocket:{readyState:1,send:x=>sent.push(JSON.parse(x))},
     ErisPlatform:{api:async()=>{configCalls++;if(requestError)throw requestError;return {seat_number:1,muted:false,ice_servers:[{urls:'turn:example.test'}]}}},
-    setInterval:fn=>intervals.push(fn),addEventListener:(name,fn)=>events[name]=fn};
-  vm.runInNewContext(source,{window,document,console:{warn(){}},AbortController,Date,RTCPeerConnection:PC,RTCSessionDescription:function(x){return x},RTCIceCandidate:function(x){return x},WebSocket:{OPEN:1},navigator:{mediaDevices:{getUserMedia:args=>typeof capture==='function'?capture(args):capture||Promise.resolve(media)}},localStorage:{setItem(){}},setTimeout:fn=>{timers.set(++n,fn);return n},clearTimeout:id=>timers.delete(id),requestAnimationFrame:()=>1,cancelAnimationFrame(){}});
+    dispatchEvent(){},setInterval:fn=>intervals.push(fn),addEventListener:(name,fn)=>events[name]=fn};
+  vm.runInNewContext(source,{
+ setInterval:()=>1,
+ clearInterval(){},
+ CustomEvent:class {
+   constructor(type,options){
+     this.type=type;
+     this.detail=options?.detail;
+   }
+ },
+ window,document,console:{warn(){}},AbortController,Date,RTCPeerConnection:PC,RTCSessionDescription:function(x){return x},RTCIceCandidate:function(x){return x},WebSocket:{OPEN:1},navigator:{mediaDevices:{getUserMedia:args=>typeof capture==='function'?capture(args):capture||Promise.resolve(media)}},localStorage:{setItem(){}},setTimeout:fn=>{timers.set(++n,fn);return n},clearTimeout:id=>timers.delete(id),requestAnimationFrame:()=>1,cancelAnimationFrame(){}});
   return {window,pcs,sent,events,timers,intervals,track,setError:e=>requestError=e,setCapture:p=>capture=p,get calls(){return configCalls}};
 }
 (async()=>{
@@ -48,7 +66,16 @@ function setup(){
   // Server roster reconciliation clears departed audio and does not add ICE-only ghosts.
   {const t=setup();await t.window.ErisRoomRTC.message({type:'rtc_ready',user_id:'z',peers:['a']});await t.window.ErisRoomRTC.message({type:'rtc_roster',peers:[]});assert.equal(t.window.ErisRoomRTC.diagnostics().peers.length,0);await t.window.ErisRoomRTC.message({type:'rtc_ice',from_user_id:'unknown',payload:{candidate:'mock'}});assert.equal(t.window.ErisRoomRTC.diagnostics().peers.length,0);}
   // A mute remains immediate even when another peer's negotiation is pending.
-  {const t=setup();await t.window.ErisRoomRTC.toggle();await t.window.ErisRoomRTC.message({type:'rtc_ready',user_id:'z',peers:['a']});let release;t.pcs[0].remoteGate=new Promise(r=>release=r);const slow=t.window.ErisRoomRTC.message({type:'rtc_offer',from_user_id:'a',payload:{type:'offer',sdp:'mock'}});await tick();const muted=t.window.ErisRoomRTC.message({type:'room_seat_muted',muted:true,user_id:'z'});assert.equal(t.track.stopped,true);release();await Promise.all([slow,muted]);}
+  {const t=setup();await t.window.ErisRoomRTC.toggle();await t.window.ErisRoomRTC.message({type:'rtc_ready',user_id:'z',peers:['a']});let release;t.pcs[0].remoteGate=new Promise(r=>release=r);const slow=t.window.ErisRoomRTC.message({type:'rtc_offer',from_user_id:'a',payload:{type:'offer',sdp:'mock'}});await tick();const muted=t.window.ErisRoomRTC.message({type:'room_seat_muted',muted:true,user_id:'z'});assert.equal(t.track.enabled,false);
+   assert.equal(t.window.ErisRoomRTC.state().microphone,false);
+   assert.equal(
+     t.sent.filter(x=>x.type==='rtc_mic_state').at(-1)?.mic_on,
+     false
+   );
+   release();
+   await Promise.all([slow,muted]);
+   assert.equal(t.track.stopped,true);
+   assert.equal(t.track.readyState,'ended');}
   // Unsupported constraints fall back once, but permission denial is never retried.
   {const t=setup();const media={getTracks:()=>[t.track],getAudioTracks:()=>[t.track]};t.setCapture(null);const original=t.window.ErisRoomRTC;t.setCapture(Promise.reject(Object.assign(new Error('denied'),{name:'NotAllowedError'})));await original.toggle();assert.equal(original.diagnostics().microphone,false);assert.equal(t.track.stopped,undefined);}
   {const t=setup();const calls=[];t.setCapture(async args=>{calls.push(args.audio);if(calls.length===1)throw Object.assign(new Error('constraint'),{name:'OverconstrainedError'});return {getTracks:()=>[t.track],getAudioTracks:()=>[t.track]}});await t.window.ErisRoomRTC.toggle();assert.equal(calls.length,2);assert.equal(calls[1],true);assert.equal(t.window.ErisRoomRTC.diagnostics().microphone,true);}

@@ -88,10 +88,109 @@
   const audioConstraints={echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1};
   const analysers=new Map();
   let audioContext=null,speakingFrame=0;
+  const micStates=new Map();
+  let micSessionRoom=null,micViewRoom=null;
+  let lastMicSocket=null,lastMicValue=null,micRetryTimer=null;
+
+  function microphoneOn(){
+    return !!stream&&stream.getAudioTracks().some(
+      t=>t.enabled&&t.readyState==='live'
+    );
+  }
+
+  function paintMicBadges(){
+    document.querySelectorAll('#erisRoomSurface .eris-seat').forEach(seat=>{
+      const uid=String(seat.dataset.userId||'');
+      const moderated=seat.dataset.muted==='true';
+      const local=uid&&uid===myId&&micViewRoom===currentRoom();
+      const status=local?microphoneOn():(
+        micViewRoom===currentRoom()?micStates.get(uid):undefined
+      );
+      const off=!!uid&&(moderated||status===false);
+      let badge=seat.querySelector('.lidya-mic-off');
+      if(!off){
+        badge?.remove();
+        return;
+      }
+      if(!badge){
+        badge=document.createElement('span');
+        badge.className='lidya-mic-off';
+        badge.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8M3 3l18 18"/></svg>';
+        seat.querySelector('.seat-pod')?.append(badge);
+      }
+      const label=moderated?
+        'Yönetim tarafından susturuldu':'Mikrofon kapalı';
+      badge.title=label;
+      badge.setAttribute('aria-label',label);
+      markSpeaking(uid,false);
+    });
+  }
+
+  function publishMicState(force=false,retry=true){
+    paintMicBadges();
+    const ws=socket();
+    if(!myId||!currentRoom()||micViewRoom!==currentRoom()||!ws||
+       ws.readyState!==WebSocket.OPEN)return;
+    const value=microphoneOn();
+    if(!force&&ws===lastMicSocket&&value===lastMicValue)return;
+    try{
+      ws.send(JSON.stringify({
+        type:'rtc_mic_state',mic_on:value
+      }));
+      lastMicSocket=ws;
+      lastMicValue=value;
+      clearTimeout(micRetryTimer);
+      micRetryTimer=null;
+      if(value&&retry){
+        const room=currentRoom();
+        micRetryTimer=setTimeout(()=>{
+          micRetryTimer=null;
+          if(socket()===ws&&currentRoom()===room&&
+             microphoneOn())publishMicState(true,false);
+        },650);
+      }
+    }catch{}
+  }
+
+  function applyMicSnapshot(d){
+    if(!Array.isArray(d.mic_states))return;
+    if(String(d.room_id)!==micSessionRoom||
+       micViewRoom!==currentRoom())return;
+
+    micStates.clear();
+    for(const row of d.mic_states){
+      if(row&&typeof row.mic_on==='boolean'&&row.user_id){
+        micStates.set(String(row.user_id),row.mic_on);
+      }
+    }
+    paintMicBadges();
+  }
+
   function speakingStyle(){
     if(document.getElementById('eris-rtc-speaking-style'))return;
     const x=document.createElement('style');x.id='eris-rtc-speaking-style';
     x.textContent=`
+      #erisRoomSurface .lidya-mic-off{
+        position:absolute;
+        right:0;
+        bottom:0;
+        width:20px;
+        height:20px;
+        border:1.5px solid #fff;
+        border-radius:50%;
+        background:#c62838;
+        color:#fff;
+        display:grid;
+        place-items:center;
+        z-index:12;
+        pointer-events:none;
+        box-shadow:0 2px 6px #0005;
+        box-sizing:border-box;
+      }
+      #erisRoomSurface .lidya-mic-off svg{
+        width:13px;height:13px;
+      }
+
       #erisRoomSurface .eris-seat.rtc-speaking{animation:none!important}
       #erisRoomSurface .eris-seat .eris-voice-ring{
         position:absolute;inset:-3%;border:2px solid #c6afff;
@@ -113,6 +212,9 @@
   function markSpeaking(id,on,level=0){
     document.querySelectorAll('#erisRoomSurface .eris-seat').forEach(seat=>{
       if(String(seat.dataset.userId||'')!==String(id))return;
+      if(seat.dataset.muted==='true'||
+         (String(id)!==myId&&micViewRoom===currentRoom()&&
+          micStates.get(String(id))===false))on=false;
       seat.classList.remove('rtc-speaking');
       let ring=seat.querySelector('.eris-voice-ring');
       if(!ring&&on){
@@ -238,7 +340,7 @@
   const signal=(type,to_user_id,payload)=>{const ws=socket();if(ws?.readyState!==WebSocket.OPEN)return false;try{ws.send(JSON.stringify({type,to_user_id,payload}));return true}catch{return false}};
   const button=()=>document.getElementById('erisRoomMicInline');
   const outputButton=()=>document.getElementById('erisRoomAudioOutput');
-  function show(){notifyAudio();const b=button();if(!b)return;b.classList.toggle('on',!!stream);b.textContent='🎙️';b.setAttribute('aria-pressed',String(!!stream));b.title=micBusy?'Mikrofon izni bekleniyor':stream?'Mikrofon açık — kapat':'Mikrofon kapalı — aç';b.setAttribute('aria-label',b.title)}
+  function show(){publishMicState();notifyAudio();const b=button();if(!b)return;b.classList.toggle('on',!!stream);b.textContent='🎙️';b.setAttribute('aria-pressed',String(!!stream));b.title=micBusy?'Mikrofon izni bekleniyor':stream?'Mikrofon açık — kapat':'Mikrofon kapalı — aç';b.setAttribute('aria-label',b.title)}
   function showOutput(){notifyAudio();const b=outputButton();if(!b)return;b.textContent=outputEnabled?'🔊':'🔈';b.classList.toggle('on',outputEnabled&&!blockedAudio.size);b.setAttribute('aria-pressed',String(outputEnabled));b.title=blockedAudio.size&&outputEnabled?'Oda sesini başlat':outputEnabled?'Oda sesini kapat':'Oda sesini aç';b.setAttribute('aria-label',b.title)}
   async function toggleOutput(){
     if(outputEnabled&&blockedAudio.size){unlockRoomAudio();return}
@@ -446,7 +548,16 @@
 
   function message(d){
     if(!d||typeof d.type!=='string')return Promise.resolve();
+    if(d.type==='rtc_mic_snapshot'){
+      applyMicSnapshot(d);
+      return Promise.resolve();
+    }
     if(d.type==='rtc_ready'){
+      micStates.clear();
+      micSessionRoom=String(d.room_id||currentRoom());
+      micViewRoom=currentRoom();
+      lastMicSocket=null;lastMicValue=null;
+      applyMicSnapshot(d);
       // A new signaling session must not wait for an old queue.
       // Old queued operations are invalidated by roomGeneration.
       roomGeneration++;
@@ -477,7 +588,7 @@
       // Preserve healthy media when signaling reconnects in the same room.
       const sameSession=myId===String(d.user_id)&&
         configRoom===currentRoom();
-      myId=String(d.user_id);autoAttempted=false;configPromise=null;configRoom=null;offerJobs.clear();
+      myId=String(d.user_id);publishMicState(true);autoAttempted=false;configPromise=null;configRoom=null;offerJobs.clear();
       const fresh=new Set((d.peers||[]).map(String).filter(id=>id&&id!==myId));
 
       for(const [id,pc] of [...peers]){
@@ -569,6 +680,8 @@
     }
     if(d.type==='rtc_peer_left'){
       const id=String(d.user_id||'');
+      micStates.delete(id);
+      paintMicBadges();
       if(id&&id!==myId){
         known.delete(id);
         retireMember(id);
@@ -781,6 +894,11 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
     }
   }
   function leaveRoom(){
+    clearTimeout(micRetryTimer);
+    micRetryTimer=null;
+    micStates.clear();
+    micSessionRoom=null;micViewRoom=null;
+    lastMicSocket=null;lastMicValue=null;
     clearTimeout(foregroundRecoveryTimer);
     foregroundRecoveryTimer=null;
     autoSeat=null;autoRoom=null;manualMicOff=false;autoAttempted=false;blockedAudio.clear();
@@ -992,15 +1110,17 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
   }
   window.addEventListener('erischat:room-state-updated',event=>{
     syncSeatMicrophone(event.detail?.room);
+    paintMicBadges();
     resumeRoomAudio().catch(()=>{});
   });
   speakingStyle();window.ErisRoomRTC={toggle,stop,message,toggleOutput,showOutput,leaveRoom,syncSeatMicrophone,unlockAudio:unlockRoomAudio,
-    state:audioState,audioHealth,audioPacketStatus,recover:recoverNetwork,diagnostics:()=>({...diagnostics,peers:[...peers].map(([id,pc])=>({id,connection:pc.connectionState,ice:pc.iceConnectionState,signaling:pc.signalingState})),microphone:!!stream,output:outputEnabled})};
+    state:audioState,microphoneOn,audioHealth,audioPacketStatus,recover:recoverNetwork,diagnostics:()=>({...diagnostics,peers:[...peers].map(([id,pc])=>({id,connection:pc.connectionState,ice:pc.iceConnectionState,signaling:pc.signalingState})),microphone:!!stream,output:outputEnabled})};
   window.addEventListener('erischat:room-opened',event=>{
     // Do not override the user's output mute preference on room entry.
     show();
     showOutput();
     syncSeatMicrophone(event.detail?.room);
+    paintMicBadges();
     resumeRoomAudio().catch(()=>{});
   });
 
