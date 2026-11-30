@@ -354,13 +354,24 @@ def room_view(db: Session, room: Room, user: User | None = None) -> dict:
         "owner_nobility": public_appearance(
             db, room.owner_id, nobility_at,
         ),
-        "vip_benefits": room_style(db,room), "couple_id":couple_house.id if couple_house and couple_house.active else None, "id": room.id, "public_id": room.public_id, "name": room.name, "owner_id": room.owner_id, "owner_name": (getattr(db.get(User, room.owner_id), "nickname", None) or getattr(db.get(User, room.owner_id), "username", None) or str(room.owner_id)), "owner_avatar_asset": getattr(db.get(User, room.owner_id), "avatar_asset", None), "owner_frame_asset": _welcome_key(db, db.get(User, room.owner_id), "frame"), "owner_avatar": getattr(db.get(User, room.owner_id), "avatar", None), "level": room.level,
+        "vip_benefits": room_style(db,room), "room_type": "couple" if (
+            couple_house is not None or
+            room.id.startswith("couple_")
+        ) else "personal", "couple_id":couple_house.id if couple_house and couple_house.active else None, "id": room.id, "public_id": room.public_id, "name": room.name, "owner_id": room.owner_id, "owner_name": (getattr(db.get(User, room.owner_id), "nickname", None) or getattr(db.get(User, room.owner_id), "username", None) or str(room.owner_id)), "owner_avatar_asset": getattr(db.get(User, room.owner_id), "avatar_asset", None), "owner_frame_asset": _welcome_key(db, db.get(User, room.owner_id), "frame"), "owner_avatar": getattr(db.get(User, room.owner_id), "avatar", None), "level": room.level,
         "seat_count": int(room.seat_count or LEVELS[room.level]["seats"]), "seat_permission":seat_workflow.enabled(db,room.id),
         "theme": room.theme, "is_active": room.is_active, "is_following": is_following, "capacity": LEVELS[room.level]["capacity"], "chat_enabled": room.chat_enabled, "locked": room_is_locked(room), "password_set": db.get(RoomPassword, room.id) is not None, "member_count": members, "spent_lidya": int(spend), "wallpaper_asset": wallpaper.asset_key if wallpaper_active and wallpaper_applied else None, "wallpaper_asset_path": wallpaper_item["asset"] if wallpaper_active and wallpaper_applied and wallpaper_item else default_wallpaper(db.get(User, room.owner_id)), "wallpaper_owned_asset": wallpaper.asset_key if wallpaper_active else None, "wallpaper_owned_asset_path": wallpaper_item["asset"] if wallpaper_active and wallpaper_item else None, "wallpaper_applied": bool(wallpaper_active and wallpaper_applied), "wallpaper_expires_at": wallpaper.paid_until if wallpaper_active and not vip_unlocked else None, "moderators": moderators if can_manage else [], "seats": public_seats, "current_user_id": current_id or None, "current_user_seat": current_seat, "is_owner": is_owner, "is_moderator": is_moderator, "can_manage": can_manage, "management": {"rename": can_manage and is_owner, "lock_room": can_manage, "password": can_manage, "moderators": is_owner, "seat_controls": can_manage, "chat_settings": can_manage}}
 
 @router.post("", status_code=201)
 def create_room_placeholder(payload: RoomCreate, db: Session = Depends(get_db), user: User = Depends(lambda: None)):
     raise HTTPException(status_code=500, detail="room auth dependency not configured")
+
+def personal_room_filter():
+    """Exclude active and historical couple rooms."""
+    return (
+        ~Room.id.in_(select(CoupleRoom.room_id)),
+        ~Room.id.startswith("couple_", autoescape=True),
+    )
+
 
 def register_room_auth(current_user_dependency, join_announcement=None, disconnect_user=None, live_control=None):
     global _room_auth_impl, _room_disconnect_user, _room_live_control
@@ -375,8 +386,16 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         name = payload.name.strip()
         if not name: raise HTTPException(status_code=400, detail="Oda adı boş olamaz")
         if len(name) > 16: raise HTTPException(status_code=422, detail="Oda adı en fazla 16 karakter olabilir")
-        # Her kullanıcı yalnızca tek bir odanın sahibi olabilir.
-        existing_owned_room = db.scalar(select(Room.id).where(Room.owner_id == user.id).limit(1))
+        # One personal room per user; couple rooms are independent.
+        db.scalar(select(User.id).where(
+            User.id == user.id
+        ).with_for_update())
+        existing_owned_room = db.scalar(
+            select(Room.id).where(
+                Room.owner_id == user.id,
+                *personal_room_filter(),
+            ).limit(1)
+        )
         if existing_owned_room:
             raise HTTPException(status_code=409, detail="Zaten bir odanız var. Her kullanıcı yalnızca 1 oda oluşturabilir.")
         room = Room(id="room_" + uuid4().hex, public_id=generate_room_public_id(db), owner_id=user.id, name=name, is_active=False)
@@ -392,10 +411,17 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         # Başka kullanıcıların odaları normal şekilde görünür; moderatörlük sahiplik sayısına dahil değildir.
         rooms = list(db.scalars(select(Room).where(Room.is_active.is_(True)).order_by(Room.created_at.desc())))
         seen_owner: set[str] = set()
+        couple_ids = set(db.scalars(
+            select(CoupleRoom.room_id)
+        ))
         visible = []
         for room in rooms:
             owner_id = str(room.owner_id)
-            if owner_id == str(user.id):
+            if (
+                owner_id == str(user.id)
+                and room.id not in couple_ids
+                and not room.id.startswith("couple_")
+            ):
                 if owner_id in seen_owner:
                     continue
                 seen_owner.add(owner_id)
@@ -406,7 +432,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
     def list_my_rooms(db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         # Eski test/veri kayıtlarında aynı kullanıcıya ait birden fazla sahiplik kalmış olabilir.
         # Kullanıcı arayüzünde yalnızca tek sahip olunan oda gösterilir; moderatör olunan odalar ayrıca listelenir.
-        owned_room = db.scalar(select(Room).where(Room.owner_id == user.id,~Room.id.in_(select(CoupleRoom.room_id))).order_by(Room.created_at.desc()).limit(1))
+        owned_room = db.scalar(select(Room).where(Room.owner_id == user.id, *personal_room_filter()).order_by(Room.created_at.desc()).limit(1))
         moderated_rooms = list(db.scalars(
             select(Room)
             .where(Room.id.in_(select(RoomModerator.room_id).where(RoomModerator.user_id == user.id)), Room.owner_id != user.id)

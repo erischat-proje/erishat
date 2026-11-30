@@ -11,7 +11,14 @@
     loading=true;
     try{
       const data=await window.ErisPlatform.api('/rooms/me/rooms');
-      owned=rowsOf(data).find(room=>room.role==='owner'||room.is_owner===true)||null;
+      owned=rowsOf(data).find(room=>{
+        const id=String(room.id||room.room_id||'');
+        const owner=room.role==='owner'||room.is_owner===true;
+        const personal=room.room_type==='personal'||
+          (room.room_type==null&&room.couple_id===null);
+        return owner&&personal&&!!id&&
+          !room.couple_id&&!id.startsWith('couple_');
+      })||null;
       button.hidden=!owned;
       lastCheck=Date.now();
     }catch(err){owned=null;button.hidden=true;console.warn('[LidyaChat] Odam yuklenemedi',err)}

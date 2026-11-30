@@ -1,0 +1,67 @@
+name: LidyaChat Room Separation Security
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/home-my-room-v3.js'
+      - 'frontend/erischat-main.html'
+      - 'tests/home-my-room-separation-v1.cjs'
+      - '.github/workflows/room-separation-security.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  room-separation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: room_test
+          POSTGRES_PASSWORD: room_test
+          POSTGRES_DB: room_separation_test
+        ports:
+          - 55443:5432
+        options: >-
+          --health-cmd "pg_isready -U room_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: "sqlite://"
+      PYTHONPATH: "."
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install -r backend/requirements.txt pytest httpx
+
+      - name: SQLite room security
+        run: |
+          python -m pytest -v backend/tests/test_room_separation_v1.py backend/tests/test_room_separation_api_v1.py
+
+      - name: PostgreSQL room concurrency
+        run: |
+          ROOM_SEPARATION_PG_TEST=1 python -m pytest -v backend/tests/test_room_separation_api_v1.py
+
+      - name: Home My Room regression
+        run: |
+          node tests/home-my-room-separation-v1.cjs
