@@ -547,6 +547,23 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface
+        public void recoverWelcomePurchasesV23(String requestId) {
+
+            if (requestId == null ||
+                !requestId.matches("[a-f0-9]{32}"))
+                return;
+
+            runOnUiThread(() -> {
+
+                if (!trustedPage() || !activityResumed
+                    || isFinishing() || isDestroyed())
+                    return;
+
+                playBillingCatalog.recoverWelcome(requestId);
+            });
+        }
+
         @JavascriptInterface public void recoverPlayPurchases() {
             runOnUiThread(() -> {
                 if (!trustedPage() || !activityResumed || isFinishing() || isDestroyed()) return;

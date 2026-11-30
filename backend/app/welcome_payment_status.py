@@ -41,6 +41,45 @@ def authorization_stage(permit, attempt):
     return "invalid"
 
 
+def reconciliation_state(db, intent, status):
+    """Read-only payment evidence classification."""
+
+    from .welcome_purchase_models import (
+        WelcomeCancellationObservation,
+    )
+    from .play_billing_models import PlayPurchaseRecord
+    from sqlalchemy import select
+
+    if status != "payment_unknown":
+        return "not_required"
+
+    payment = db.scalar(
+        select(PlayPurchaseRecord.id)
+        .where(
+            PlayPurchaseRecord.user_id == intent.user_id,
+            PlayPurchaseRecord.product_id == intent.product_id,
+        )
+        .limit(1)
+    )
+
+    if payment is not None:
+        return "receipt_link_missing"
+
+    cancellation = db.scalar(
+        select(WelcomeCancellationObservation.token_sha256)
+        .where(
+            WelcomeCancellationObservation.user_id == intent.user_id,
+            WelcomeCancellationObservation.product_id == intent.product_id,
+        )
+        .limit(1)
+    )
+
+    if cancellation is not None:
+        return "unmatched_cancellation_evidence"
+
+    return "missing_payment_evidence"
+
+
 def payment_status(db, user, now=None):
 
     if not user.is_active:
@@ -220,6 +259,10 @@ def payment_status(db, user, now=None):
             "product_id": f"welcome_{tier}_v1",
             "status": state,
             "repurchase_blocked": blocked,
+            "reconciliation": (
+                reconciliation_state(db, intent, state)
+                if entries else "not_required"
+            ),
             "authorization_stage": stage,
             "authorization_expires_at": (
                 expires.isoformat()

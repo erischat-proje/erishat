@@ -18,6 +18,8 @@
   let account='';
   let generation=0;
   let lastRecovery=-Infinity;
+  let manualRecovery=null;
+  let lastManual=-Infinity;
 
   function sync(){
     const current=token();
@@ -25,6 +27,9 @@
     if(current!==account){
       account=current;
       generation++;
+
+      manualRecovery?.finish('account_changed');
+      lastManual=-Infinity;
 
       inflight.clear();
       completed.clear();
@@ -101,7 +106,12 @@
            result.already_credited!==false||
            result.wallet_changed!==false||
            result.automatic_reissue!==false||
-           result.repurchase_blocked!==true||
+           (result.repurchase_blocked!==true&&
+            !(
+              result.status==='google_cancelled'&&
+              result.repurchase_blocked===false&&
+              result.cancellation_attempt_matched===true
+            ))||
            result.consumption!=='not_attempted')
           return;
 
@@ -113,9 +123,22 @@
 
         }else{
 
-          notify(
-            'Google Play ödeme iptalini doğruladı. Yeni ödeme yapmadan önce işlem durumunu kontrol edin.'
-          );
+          if(result.repurchase_blocked===false&&
+             result.cancellation_attempt_matched===true){
+
+            notify(
+              'Ödeme iptal edildi. Paket için yeniden satın alma izni kontrol ediliyor.'
+            );
+
+            window.LidyaWelcomePackages?.refresh?.();
+            window.LidyaWelcomeHistory?.refresh?.();
+
+          }else{
+
+            notify(
+              'Google Play ödeme iptalini doğruladı. Yeni ödeme yapmadan önce işlem durumunu kontrol edin.'
+            );
+          }
 
         }
 
@@ -210,7 +233,8 @@
 
   function recover(){
 
-    if(!sync()||document.hidden)return false;
+    if(!sync()||document.hidden||
+       manualRecovery)return false;
 
     const bridge=window.ErisChatAndroid;
 
@@ -261,7 +285,150 @@
 
   setInterval(recover,15000);
 
-  window.LidyaWelcomePayment={recover};
+  function recoverAndWait(){
+
+    if(!sync()||document.hidden)
+      return Promise.resolve('unavailable');
+
+    if(manualRecovery)
+      return manualRecovery.promise;
+
+    const bridge=window.ErisChatAndroid;
+
+    if(typeof bridge?.recoverWelcomePurchasesV23
+        !=='function'){
+
+      recover();
+
+      return Promise.resolve('legacy');
+    }
+
+    const now=performance.now();
+
+    if(now-lastManual<10000)
+      return Promise.resolve('rate_limited');
+
+    const requestId=Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      n=>n.toString(16).padStart(2,'0')
+    ).join('');
+
+    lastManual=now;
+    lastRecovery=now;
+
+    const owner=account;
+    const version=generation;
+
+    let resolve;
+    let deadline;
+    let poll;
+
+    const promise=new Promise(r=>resolve=r);
+
+    const request={
+      requestId,
+      owner,
+      version,
+      promise,
+      received:false,
+      finish(state){
+
+        if(manualRecovery!==request)return;
+
+        clearTimeout(deadline);
+        clearTimeout(poll);
+
+        manualRecovery=null;
+
+        resolve(state);
+      }
+    };
+
+    manualRecovery=request;
+
+    deadline=setTimeout(
+      ()=>request.finish('timeout'),
+      25000
+    );
+
+    try{
+
+      bridge.recoverWelcomePurchasesV23(
+        requestId
+      );
+
+    }catch(_){
+
+      request.finish('query_failed');
+    }
+
+    return promise;
+  }
+
+  window.addEventListener(
+    'lidyachat:welcome-recovery-result',
+    event=>{
+
+      const request=manualRecovery;
+      const data=event.detail;
+
+      if(!request||
+         request.received||
+         request.owner!==token()||
+         request.version!==generation||
+         data?.requestId!==request.requestId||
+         data.advisoryOnly!==true||
+         data.googleVerified!==false||
+         data.repurchaseAllowed!==false||
+         data.credited!==false)
+        return;
+
+      if(![
+        'items_found',
+        'no_items',
+        'query_failed'
+      ].includes(data.state))
+        return;
+
+      request.received=true;
+
+      if(data.state==='query_failed'){
+
+        request.finish('query_failed');
+
+        return;
+      }
+
+      function waitForDelivery(){
+
+        if(manualRecovery!==request)return;
+
+        if(request.owner!==token()||
+           request.version!==generation){
+
+          request.finish('account_changed');
+
+          return;
+        }
+
+        if(inflight.size===0){
+
+          request.finish(data.state);
+
+          return;
+        }
+
+        poll=setTimeout(waitForDelivery,100);
+      }
+
+      waitForDelivery();
+    }
+  );
+
+  window.LidyaWelcomePayment={
+    recover,
+    recoverAndWait
+  };
 
   recover();
 

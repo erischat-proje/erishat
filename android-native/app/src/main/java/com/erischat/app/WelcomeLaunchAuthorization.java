@@ -54,6 +54,10 @@ final class WelcomeLaunchAuthorization {
             this.monotonicExpiry = monotonicExpiry;
         }
 
+        String attemptProfileId() {
+            return "welcome-attempt:" + permitId;
+        }
+
         boolean isFresh() {
             return state.usable()
                 && System.currentTimeMillis() < expiresAt

@@ -34,6 +34,10 @@ function payload(){
       status:tier==='gold'?state:'not_started',
       repurchase_blocked:tier==='gold'&&
         state!=='not_started'&&state!=='prepared',
+      reconciliation:tier==='gold'&&
+        state==='payment_unknown'
+          ?'missing_payment_evidence'
+          :'not_required',
       authorization_expires_at:null
     }))
   };
@@ -107,6 +111,12 @@ async function refresh(){
   assert(panel().textContent.includes(
     'tekrar ödeme yapmayın'
   ));
+
+  assert(panel().textContent.includes(
+    'Doğrulanmış ödeme veya iptal kaydı henüz bulunamadı.'
+  ));
+
+  console.log('PASS: V23 owner evidence label');
 
   console.log('PASS 3: Unknown payment warning');
 

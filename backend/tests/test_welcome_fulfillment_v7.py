@@ -5950,3 +5950,1155 @@ def test_v22_cancellation_invalid_evidence(
         db, checkout_customer,
         committed_nonfinal_payment,
     )
+
+
+def test_v23_missing_payment_evidence(
+    db, checkout_customer,
+    committed_nonfinal_payment
+):
+    item = gold_payment_state(
+        db, checkout_customer, DELIVERED
+    )
+
+    assert item["status"] == "payment_unknown"
+    assert item["reconciliation"] == (
+        "missing_payment_evidence"
+    )
+    assert item["repurchase_blocked"] is True
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+def test_v23_unmatched_cancellation(
+    db, checkout_customer,
+    committed_nonfinal_payment
+):
+    from backend.app.welcome_cancellation import (
+        observe_cancelled,
+    )
+
+    observe_cancelled(
+        db,
+        checkout_customer.id,
+        "welcome_gold_v1",
+        "welcome-v23-cancel-token",
+        nonfinal_google_payload(
+            checkout_customer, "CANCELLED"
+        ),
+    )
+
+    db.commit()
+
+    item = gold_payment_state(
+        db, checkout_customer, DELIVERED
+    )
+
+    assert item["reconciliation"] == (
+        "unmatched_cancellation_evidence"
+    )
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+def test_v23_foreign_product_evidence(
+    db, checkout_customer,
+    committed_nonfinal_payment
+):
+    from backend.app.welcome_cancellation import (
+        observe_cancelled,
+    )
+
+    data = nonfinal_google_payload(
+        checkout_customer, "CANCELLED"
+    )
+
+    data["productLineItem"][0]["productId"] = (
+        "welcome_silver_v1"
+    )
+
+    observe_cancelled(
+        db,
+        checkout_customer.id,
+        "welcome_silver_v1",
+        "welcome-v23-silver-token",
+        data,
+    )
+
+    db.commit()
+
+    item = gold_payment_state(
+        db, checkout_customer, DELIVERED
+    )
+
+    assert item["reconciliation"] == (
+        "missing_payment_evidence"
+    )
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+def test_v23_unlinked_receipt(
+    db, checkout_customer,
+    committed_nonfinal_payment
+):
+    db.add(PlayPurchaseRecord(
+        user_id=checkout_customer.id,
+        product_id="welcome_gold_v1",
+        token_sha256="a" * 64,
+        google_order_id="V23-UNLINKED-ORDER",
+        purchase_status="verified_no_credit",
+        test_purchase=False,
+    ))
+
+    db.commit()
+
+    item = gold_payment_state(
+        db, checkout_customer, DELIVERED
+    )
+
+    assert item["reconciliation"] == (
+        "receipt_link_missing"
+    )
+
+    assert item["repurchase_blocked"] is True
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+
+def test_v23_da_reconciliation(
+    db, checkout_customer,
+    committed_nonfinal_payment,
+    admin_client
+):
+    path = ADMIN_PATH + "/unresolved-authorizations"
+
+    assert admin_client.get(
+        path,
+        headers=auth_headers(db, checkout_customer),
+    ).status_code == 403
+
+    admin = make_admin(db, "DA")
+
+    response = admin_client.get(
+        path,
+        headers=auth_headers(db, admin),
+    )
+
+    assert response.status_code == 200
+
+    item = next(
+        x for x in response.json()["items"]
+        if x["public_id"] == checkout_customer.public_id
+    )
+
+    assert item["reconciliation"] == (
+        "missing_payment_evidence"
+    )
+
+    assert item["repurchase_blocked"] is True
+    assert response.json()["wallet_changed"] is False
+    assert "purchase_token" not in item
+    assert "token_sha256" not in item
+
+
+@pytest.fixture
+def v23_order_setup(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    recovery_enabled
+):
+    from backend.app import welcome_order_recovery as orders
+    from backend.app.admin_models import AdminAuditLog
+
+    db.commit()
+
+    from backend.app.room_models import Room
+
+    Room.__table__.create(
+        db.get_bind(), checkfirst=True
+    )
+
+    AdminAuditLog.__table__.create(
+        db.get_bind(), checkfirst=True
+    )
+
+    admin = make_admin(db, "DA")
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_ORDER_RECOVERY_ENABLED",
+        "true"
+    )
+
+    permit = committed_nonfinal_payment
+
+    intent = db.get(
+        WelcomePurchase, permit["intent_id"]
+    )
+
+    intent.created_at = NOW
+    db.commit()
+
+    order_id = "GPA.1234-5678-9012-34567"
+    token = "welcome-v23-order-token"
+
+    order = {
+        "orderId": order_id,
+        "purchaseToken": token,
+        "state": "PROCESSED",
+        "lineItems": [{
+            "productId": intent.product_id,
+        }],
+    }
+
+    data = {
+        "orderId": order_id,
+        "purchaseStateContext": {
+            "purchaseState": "PURCHASED"
+        },
+        "purchaseCompletionTime": (
+            NOW + timedelta(minutes=1)
+        ).isoformat(),
+        "obfuscatedExternalAccountId":
+            _account_hash(checkout_customer.id),
+        "acknowledgementState":
+            "ACKNOWLEDGEMENT_STATE_PENDING",
+        "productLineItem": [{
+            "productId": intent.product_id,
+            "productOfferDetails": {
+                "purchaseOptionId": "standart",
+                "quantity": 1,
+                "refundableQuantity": 1,
+                "consumptionState":
+                    "CONSUMPTION_STATE_YET_TO_BE_CONSUMED",
+            },
+        }],
+    }
+
+    monkeypatch.setattr(
+        orders, "fetch_order",
+        lambda oid: order
+    )
+
+    monkeypatch.setattr(
+        service, "fetch_from_google",
+        lambda receipt: data
+    )
+
+    original = recovery.recover
+
+    monkeypatch.setattr(
+        recovery, "recover",
+        lambda session, uid, product, receipt:
+            original(
+                session, uid, product,
+                receipt, DELIVERED
+            )
+    )
+
+    payload = orders.OrderRecoveryPayload(
+        order_id=order_id
+    )
+
+    return orders, admin, payload, order, data
+
+
+def test_v23_order_delivery_and_replay(
+    db, checkout_customer, v23_order_setup
+):
+    from backend.app.admin_models import AdminAuditLog
+
+    orders, admin, payload, order, data = (
+        v23_order_setup
+    )
+
+    first = orders.recover_order(
+        db, admin, payload
+    )
+
+    second = orders.recover_order(
+        db, admin, payload
+    )
+
+    assert first["status"] == "delivered"
+    assert first["credited"] is True
+
+    assert second["status"] == "delivered"
+    assert second["already_credited"] is True
+
+    assert checkout_customer.lidya == 28100
+    assert checkout_customer.lidya_gem == 50
+
+    assert len(leases(db)) == 5
+
+    assert len(db.scalars(
+        select(PlayPurchaseRecord)
+    ).all()) == 1
+
+    assert len(db.scalars(
+        select(AdminAuditLog).where(
+            AdminAuditLog.action ==
+            "welcome_order_recovery_requested"
+        )
+    ).all()) == 2
+
+    assert order["purchaseToken"] not in str(first)
+    assert order["purchaseToken"] not in str(second)
+
+
+@pytest.mark.parametrize("mode", [
+    "refunded",
+    "partial_refund",
+    "pending_refund",
+    "refund_history",
+    "wrong_order",
+    "wrong_product",
+    "wrong_account",
+    "test_payment",
+    "state_mismatch",
+    "missing_token",
+])
+def test_v23_order_rejects_unsafe_payment(
+    db, checkout_customer,
+    committed_nonfinal_payment,
+    v23_order_setup, mode
+):
+    orders, admin, payload, order, data = (
+        v23_order_setup
+    )
+
+    if mode == "refunded":
+        order["state"] = "REFUNDED"
+
+    elif mode == "partial_refund":
+        order["state"] = "PARTIALLY_REFUNDED"
+
+    elif mode == "pending_refund":
+        order["state"] = "PENDING_REFUND"
+
+    elif mode == "refund_history":
+        order["orderHistory"] = {
+            "refundEvent": {"eventTime": "test"}
+        }
+
+    elif mode == "wrong_order":
+        order["orderId"] = "different-order"
+
+    elif mode == "wrong_product":
+        order["lineItems"][0]["productId"] = (
+            "welcome_bronze_v1"
+        )
+
+    elif mode == "wrong_account":
+        data["obfuscatedExternalAccountId"] = (
+            "f" * 64
+        )
+
+    elif mode == "test_payment":
+        data["testPurchaseContext"] = {}
+
+    elif mode == "state_mismatch":
+        order["state"] = "PENDING"
+
+    elif mode == "missing_token":
+        del order["purchaseToken"]
+
+    with pytest.raises(HTTPException):
+        orders.recover_order(
+            db, admin, payload
+        )
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+def test_v23_order_non_da_blocked(
+    db, checkout_customer, v23_order_setup
+):
+    orders, _, payload, _, _ = v23_order_setup
+
+    with pytest.raises(HTTPException) as error:
+        orders.recover_order(
+            db, checkout_customer, payload
+        )
+
+    assert error.value.status_code == 403
+    assert checkout_customer.lidya == 100
+
+
+def test_v23_order_disabled(
+    db, monkeypatch, checkout_customer,
+    v23_order_setup
+):
+    orders, admin, payload, _, _ = (
+        v23_order_setup
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_ORDER_RECOVERY_ENABLED",
+        "false"
+    )
+
+    with pytest.raises(HTTPException) as error:
+        orders.recover_order(
+            db, admin, payload
+        )
+
+    assert error.value.status_code == 503
+    assert checkout_customer.lidya == 100
+
+
+@pytest.mark.parametrize("state,receipt_state,expected", [
+    ("PENDING", "PENDING", "google_pending"),
+    ("CANCELED", "CANCELLED", "google_cancelled"),
+])
+def test_v23_order_nonfinal_preserves_lock(
+    db, checkout_customer,
+    committed_nonfinal_payment,
+    v23_order_setup, state,
+    receipt_state, expected
+):
+    orders, admin, payload, order, data = (
+        v23_order_setup
+    )
+
+    order["state"] = state
+    data["purchaseStateContext"]["purchaseState"] = (
+        receipt_state
+    )
+
+    result = orders.recover_order(
+        db, admin, payload
+    )
+
+    assert result["status"] == expected
+    assert result["credited"] is False
+    assert result["repurchase_unlocked"] is False
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+@pytest.mark.parametrize("mode,unlocked", [
+    ("matched", True),
+    ("missing_profile", False),
+    ("wrong_profile", False),
+    ("foreign_receipt", False),
+])
+def test_v237_cancel_resolution(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    v23_order_setup, mode, unlocked
+):
+    orders, admin, payload, order, data = (
+        v23_order_setup
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_CANCEL_RESOLUTION_ENABLED",
+        "true"
+    )
+
+    permit = committed_nonfinal_payment
+
+    order["state"] = "CANCELED"
+
+    data["purchaseStateContext"]["purchaseState"] = (
+        "CANCELLED"
+    )
+
+    if mode != "missing_profile":
+        data["obfuscatedExternalProfileId"] = (
+            "welcome-attempt:" + permit["permit_id"]
+        )
+
+    if mode == "wrong_profile":
+        data["obfuscatedExternalProfileId"] = (
+            "welcome-attempt:wrong"
+        )
+
+    if mode == "foreign_receipt":
+        db.add(PlayPurchaseRecord(
+            user_id=checkout_customer.id,
+            product_id="welcome_gold_v1",
+            token_sha256="b" * 64,
+            google_order_id="V237-OTHER-ORDER",
+            purchase_status="verified_no_credit",
+            test_purchase=False,
+        ))
+        db.commit()
+
+    payload = payload.model_copy(
+        update={"release_cancellation": True}
+    )
+
+    result = orders.recover_order(
+        db, admin, payload
+    )
+
+    assert result["status"] == "google_cancelled"
+    assert result["repurchase_unlocked"] is unlocked
+    assert result["credited"] is False
+    assert result["automatic_reissue"] is False
+
+    db.expire_all()
+
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        permit["permit_id"]
+    )
+
+    assert attempt.state == (
+        "released" if unlocked else "committed"
+    )
+
+    current = db.get(
+        WelcomeLaunchPermit,
+        permit["intent_id"]
+    )
+
+    assert (current is None) is unlocked
+
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+    assert not leases(db)
+
+    item = gold_payment_state(
+        db, checkout_customer, DELIVERED
+    )
+
+    assert item["repurchase_blocked"] is not unlocked
+
+
+def test_v237_release_disabled(
+    db, monkeypatch, checkout_customer,
+    v23_order_setup
+):
+    orders, admin, payload, order, data = (
+        v23_order_setup
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_CANCEL_RESOLUTION_ENABLED",
+        "false"
+    )
+
+    payload = payload.model_copy(
+        update={"release_cancellation": True}
+    )
+
+    with pytest.raises(HTTPException) as error:
+        orders.recover_order(
+            db, admin, payload
+        )
+
+    assert error.value.status_code == 503
+    assert checkout_customer.lidya == 100
+
+
+def test_v237_old_cancellation_cannot_release_new(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    v23_order_setup
+):
+    orders, admin, payload, order, data = (
+        v23_order_setup
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_CANCEL_RESOLUTION_ENABLED",
+        "true"
+    )
+
+    old = committed_nonfinal_payment
+
+    order["state"] = "CANCELED"
+
+    data["purchaseStateContext"]["purchaseState"] = (
+        "CANCELLED"
+    )
+
+    data["obfuscatedExternalProfileId"] = (
+        "welcome-attempt:" + old["permit_id"]
+    )
+
+    payload = payload.model_copy(
+        update={"release_cancellation": True}
+    )
+
+    first = orders.recover_order(
+        db, admin, payload
+    )
+
+    assert first["repurchase_unlocked"]
+
+    new = checkout.reserve_launch(
+        db,
+        checkout_customer.id,
+        "gold",
+        "b" * 32,
+        NOW + timedelta(minutes=3)
+    )
+
+    transition(
+        db, checkout_customer, new,
+        "commit",
+        NOW + timedelta(minutes=3)
+    )
+
+    repeated = orders.recover_order(
+        db, admin, payload
+    )
+
+    assert repeated["repurchase_unlocked"] is False
+
+    attempt = db.get(
+        WelcomeLaunchAttempt,
+        new["permit_id"]
+    )
+
+    assert attempt.state == "committed"
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+
+
+@pytest.mark.parametrize("tier", [
+    "bronze", "silver", "gold"
+])
+def test_v2310_timeout(
+    db, monkeypatch, launch_ready,
+    checkout_customer, tier
+):
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_TIMEOUT_30S_ENABLED",
+        "true"
+    )
+
+    first = checkout.reserve_launch(
+        db, checkout_customer.id,
+        tier, "a" * 32, NOW
+    )
+
+    assert datetime.fromisoformat(
+        first["expires_at"]
+    ) == NOW + timedelta(seconds=30)
+
+    before = checkout.checkout_status(
+        db, checkout_customer,
+        NOW + timedelta(seconds=29)
+    )
+
+    assert tier not in before["available_tiers"]
+
+    after = checkout.checkout_status(
+        db, checkout_customer,
+        NOW + timedelta(seconds=30)
+    )
+
+    assert tier in after["available_tiers"]
+
+    second = checkout.reserve_launch(
+        db, checkout_customer.id,
+        tier, "b" * 32,
+        NOW + timedelta(seconds=30)
+    )
+
+    assert first["permit_id"] != second["permit_id"]
+    assert first["intent_id"] == second["intent_id"]
+
+    assert db.get(
+        WelcomeLaunchAttempt,
+        first["permit_id"]
+    ).state == "released"
+
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+
+def test_v2310_committed_payment_protected(
+    db, monkeypatch, launch_ready,
+    checkout_customer
+):
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_TIMEOUT_30S_ENABLED",
+        "true"
+    )
+
+    permit = checkout.reserve_launch(
+        db, checkout_customer.id,
+        "gold", "a" * 32, NOW
+    )
+
+    transition(
+        db, checkout_customer,
+        permit, "commit"
+    )
+
+    after = checkout.checkout_status(
+        db, checkout_customer,
+        NOW + timedelta(seconds=31)
+    )
+
+    assert "gold" not in after["available_tiers"]
+
+    assert db.get(
+        WelcomeLaunchAttempt,
+        permit["permit_id"]
+    ).state == "committed"
+
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+
+
+@pytest.mark.parametrize("enabled,matched,state,expected", [
+    (True, True, "CANCELLED", True),
+    (False, True, "CANCELLED", False),
+    (True, False, "CANCELLED", False),
+    (True, True, "PENDING", False),
+])
+def test_v2311_automatic_cancel(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    recovery_enabled,
+    enabled, matched, state, expected
+):
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_AUTO_CANCEL_ENABLED",
+        str(enabled).lower()
+    )
+
+    permit = committed_nonfinal_payment
+
+    data = nonfinal_google_payload(
+        checkout_customer, state
+    )
+
+    if matched:
+        data["obfuscatedExternalProfileId"] = (
+            "welcome-attempt:" + permit["permit_id"]
+        )
+
+    monkeypatch.setattr(
+        service,
+        "fetch_from_google",
+        lambda token: data
+    )
+
+    result = checkout.recover_purchase(
+        db,
+        checkout_customer.id,
+        "welcome_gold_v1",
+        "v2311-automatic-token"
+    )
+
+    assert result["repurchase_blocked"] is not expected
+    assert result["credited"] is False
+    assert result["wallet_changed"] is False
+    assert result["automatic_reissue"] is False
+
+    db.expire_all()
+
+    assert db.get(
+        WelcomeLaunchAttempt,
+        permit["permit_id"]
+    ).state == (
+        "released" if expected else "committed"
+    )
+
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+    assert not db.scalars(
+        select(CosmeticLease)
+    ).all()
+
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_v2313_pending_evidence(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    recovery_enabled, enabled
+):
+    from backend.app.welcome_purchase_models import (
+        WelcomePendingObservation,
+    )
+
+    WelcomePendingObservation.__table__.create(
+        db.get_bind(), checkfirst=True
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_PENDING_EVIDENCE_ENABLED",
+        str(enabled).lower()
+    )
+
+    data = nonfinal_google_payload(
+        checkout_customer, "PENDING"
+    )
+
+    monkeypatch.setattr(
+        service, "fetch_from_google",
+        lambda token: data
+    )
+
+    for _ in range(3):
+
+        result = recover_call(
+            db, uid=checkout_customer.id
+        )
+
+        assert result["status"] == "google_pending"
+        assert result["credited"] is False
+        assert result["repurchase_blocked"] is True
+        assert result["wallet_changed"] is False
+
+    rows = db.scalars(
+        select(WelcomePendingObservation)
+    ).all()
+
+    assert len(rows) == (1 if enabled else 0)
+
+    if enabled:
+        assert rows[0].user_id == checkout_customer.id
+        assert rows[0].product_id == "welcome_gold_v1"
+        assert len(rows[0].token_sha256) == 64
+        assert rows[0].token_sha256 != TOKEN
+
+    assert not recovery_enabled
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+def test_v2313_foreign_pending_rejected(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    recovery_enabled
+):
+    from backend.app.welcome_purchase_models import (
+        WelcomePendingObservation,
+    )
+
+    WelcomePendingObservation.__table__.create(
+        db.get_bind(), checkfirst=True
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_PENDING_EVIDENCE_ENABLED",
+        "true"
+    )
+
+    data = nonfinal_google_payload(
+        checkout_customer, "PENDING"
+    )
+
+    data["obfuscatedExternalAccountId"] = (
+        _account_hash("foreign-user")
+    )
+
+    monkeypatch.setattr(
+        service, "fetch_from_google",
+        lambda token: data
+    )
+
+    with pytest.raises(HTTPException):
+        recover_call(db, uid=checkout_customer.id)
+
+    assert not db.scalars(
+        select(WelcomePendingObservation)
+    ).all()
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment
+    )
+
+
+
+def test_v23135_late_pending_guard(
+    db, monkeypatch, launch_ready,
+    checkout_customer
+):
+    from backend.app.welcome_purchase_models import (
+        WelcomePendingObservation,
+    )
+    from backend.app.welcome_pending import observe_pending
+    from backend.app.welcome_cancellation import observe_cancelled
+
+    WelcomePendingObservation.__table__.create(
+        db.get_bind(), checkfirst=True
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_PENDING_EVIDENCE_ENABLED",
+        "true"
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_TIMEOUT_30S_ENABLED",
+        "true"
+    )
+
+    permit = checkout.reserve_launch(
+        db, checkout_customer.id,
+        "gold", "a" * 32, NOW
+    )
+
+    data = nonfinal_google_payload(
+        checkout_customer, "PENDING"
+    )
+
+    observe_pending(
+        db, checkout_customer.id,
+        "welcome_gold_v1", TOKEN, data
+    )
+
+    db.commit()
+
+    after = NOW + timedelta(seconds=31)
+
+    result = checkout.checkout_status(
+        db, checkout_customer, after
+    )
+
+    assert "gold" not in result["available_tiers"]
+    assert "bronze" in result["available_tiers"]
+
+    with pytest.raises(HTTPException) as error:
+        checkout.reserve_launch(
+            db, checkout_customer.id,
+            "gold", "b" * 32, after
+        )
+
+    assert error.value.status_code == 409
+
+    with pytest.raises(HTTPException) as error:
+        transition(
+            db, checkout_customer,
+            permit, "commit",
+            NOW + timedelta(seconds=10)
+        )
+
+    assert error.value.status_code == 409
+
+    data["purchaseStateContext"][
+        "purchaseState"
+    ] = "CANCELLED"
+
+    observe_cancelled(
+        db, checkout_customer.id,
+        "welcome_gold_v1",
+        "unrelated-cancellation-token", data
+    )
+
+    db.commit()
+
+    result = checkout.checkout_status(
+        db, checkout_customer, after
+    )
+
+    assert "gold" not in result["available_tiers"]
+
+    observe_cancelled(
+        db, checkout_customer.id,
+        "welcome_gold_v1", TOKEN, data
+    )
+
+    db.commit()
+
+    result = checkout.checkout_status(
+        db, checkout_customer, after
+    )
+
+    assert "gold" in result["available_tiers"]
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+
+
+@pytest.mark.parametrize("mode,expected", [
+    ("valid", 200),
+    ("disabled", 503),
+    ("non_da", 403),
+    ("no_confirmation", 422),
+    ("risk_not_accepted", 422),
+    ("stale_key", 409),
+    ("too_early", 409),
+    ("pending", 409),
+    ("receipt_exists", 409),
+])
+def test_v2314_reviewed_retry(
+    db, monkeypatch, checkout_customer,
+    committed_nonfinal_payment,
+    mode, expected
+):
+    from backend.app.room_models import Room
+    from backend.app.admin_models import AdminAuditLog
+    from backend.app.welcome_purchase_models import (
+        WelcomePendingObservation,
+    )
+    from backend.app.welcome_pending import observe_pending
+    from backend.app.welcome_retry_review import (
+        RetryReviewPayload,
+        reviewed_retry,
+        review_key,
+        ACTION,
+    )
+
+    Room.__table__.create(
+        db.get_bind(), checkfirst=True
+    )
+
+    AdminAuditLog.__table__.create(
+        db.get_bind(), checkfirst=True
+    )
+
+    WelcomePendingObservation.__table__.create(
+        db.get_bind(), checkfirst=True
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_REVIEWED_RETRY_ENABLED",
+        str(mode != "disabled").lower()
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_PENDING_EVIDENCE_ENABLED",
+        "true"
+    )
+
+    permit = committed_nonfinal_payment
+
+    intent = db.get(
+        WelcomePurchase, permit["intent_id"]
+    )
+
+    grant = db.get(
+        WelcomeLaunchPermit, intent.id
+    )
+
+    key = review_key(intent, grant)
+
+    admin = make_admin(
+        db, "SA" if mode == "non_da" else "DA"
+    )
+
+    if mode == "pending":
+        observe_pending(
+            db, checkout_customer.id,
+            "welcome_gold_v1", TOKEN,
+            nonfinal_google_payload(
+                checkout_customer, "PENDING"
+            )
+        )
+        db.commit()
+
+    if mode == "receipt_exists":
+        db.add(PlayPurchaseRecord(
+            user_id=checkout_customer.id,
+            product_id="welcome_gold_v1",
+            token_sha256="d" * 64,
+            google_order_id="V2314-TEST-ORDER",
+            purchase_status="verified_no_credit",
+            test_purchase=False,
+        ))
+        db.commit()
+
+    payload = RetryReviewPayload(
+        public_id=checkout_customer.public_id,
+        tier="gold",
+        review_key=(
+            "f" * 64 if mode == "stale_key" else key
+        ),
+        google_console_reviewed=(
+            mode != "no_confirmation"
+        ),
+        duplicate_charge_risk_accepted=(
+            mode != "risk_not_accepted"
+        ),
+    )
+
+    current = (
+        NOW + timedelta(seconds=10)
+        if mode == "too_early"
+        else DELIVERED
+    )
+
+    if expected == 200:
+
+        result = reviewed_retry(
+            db, admin, payload, current
+        )
+
+        assert result["repurchase_unlocked"] is True
+        assert result["google_live_verified"] is False
+        assert result["wallet_changed"] is False
+        assert result["credited"] is False
+        assert result["automatic_reissue"] is False
+
+        assert db.get(
+            WelcomeLaunchPermit, intent.id
+        ) is None
+
+        with pytest.raises(HTTPException) as error:
+            reviewed_retry(
+                db, admin, payload, current
+            )
+
+        assert error.value.status_code == 409
+
+    else:
+
+        with pytest.raises(HTTPException) as error:
+            reviewed_retry(
+                db, admin, payload, current
+            )
+
+        assert error.value.status_code == expected
+
+        assert db.get(
+            WelcomeLaunchPermit, intent.id
+        ) is not None
+
+    db.expire_all()
+
+    assert db.get(
+        WelcomeLaunchAttempt, permit["permit_id"]
+    ).state == (
+        "released" if expected == 200
+        else "committed"
+    )
+
+    audits = db.scalars(
+        select(AdminAuditLog).where(
+            AdminAuditLog.action == ACTION
+        )
+    ).all()
+
+    assert len(audits) == (
+        1 if expected == 200 else 0
+    )
+
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50
+
+    assert not db.scalars(
+        select(CosmeticLease)
+    ).all()

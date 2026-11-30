@@ -718,3 +718,143 @@ def test_expired_reservation_race_v21(pg, monkeypatch):
         assert db.scalars(
             select(CosmeticLease)
         ).all() == []
+
+
+
+def test_v239_concurrent_cancellation_resolution(
+    pg, monkeypatch
+):
+    from datetime import timedelta
+
+    from backend.app.room_models import Room
+    from backend.app.admin_models import AdminAuditLog
+    from backend.app.welcome_purchase_models import (
+        WelcomeLaunchPermit,
+        WelcomeLaunchAttempt,
+    )
+    from backend.app.welcome_lock_resolution import (
+        release_verified_cancellation,
+    )
+    from backend.tests.test_welcome_fulfillment_v7 import (
+        NOW, make_admin, nonfinal_google_payload,
+    )
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_CANCEL_RESOLUTION_ENABLED",
+        "true"
+    )
+
+    Room.__table__.create(pg, checkfirst=True)
+    AdminAuditLog.__table__.create(pg, checkfirst=True)
+
+    with Session(pg, expire_on_commit=False) as db:
+
+        intent, link = seed(db, monkeypatch)
+
+        record = db.get(
+            PlayPurchaseRecord, link.receipt_id
+        )
+
+        db.delete(link)
+        db.flush()
+        db.delete(record)
+
+        intent.status = "prepared"
+
+        permit_id = str(uuid4())
+        intent_id = intent.id
+
+        db.add(WelcomeLaunchPermit(
+            intent_id=intent_id,
+            permit_id=permit_id,
+            request_id="a" * 32,
+            created_at=NOW,
+            expires_at=NOW+timedelta(seconds=90),
+        ))
+
+        db.add(WelcomeLaunchAttempt(
+            permit_id=permit_id,
+            intent_id=intent_id,
+            request_id="a" * 32,
+            state="committed",
+            created_at=NOW,
+            resolved_at=NOW,
+        ))
+
+        db.commit()
+
+        actor = make_admin(db, "DA")
+        actor_id = actor.id
+
+        data = nonfinal_google_payload(
+            db.get(User, "owner"),
+            "CANCELLED"
+        )
+
+        data["obfuscatedExternalProfileId"] = (
+            "welcome-attempt:" + permit_id
+        )
+
+    barrier = Barrier(4)
+
+    def worker():
+
+        with Session(pg) as db:
+
+            barrier.wait(timeout=15)
+
+            result = release_verified_cancellation(
+                db,
+                actor_id,
+                "owner",
+                "welcome_gold_v1",
+                "v239-cancellation-token",
+                data,
+            )
+
+            db.commit()
+
+            return result
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+
+        futures = [
+            pool.submit(worker)
+            for _ in range(4)
+        ]
+
+        results = [
+            f.result(timeout=45)
+            for f in futures
+        ]
+
+    assert results.count(True) == 1
+    assert results.count(False) == 3
+
+    with Session(pg) as db:
+
+        assert db.get(
+            WelcomeLaunchPermit, intent_id
+        ) is None
+
+        assert db.get(
+            WelcomeLaunchAttempt, permit_id
+        ).state == "released"
+
+        assert db.get(User, "owner").lidya == 100
+        assert db.get(User, "owner").lidya_gem == 50
+
+        assert not db.scalars(
+            select(CosmeticLease)
+        ).all()
+
+        assert len(db.scalars(
+            select(WelcomeCancellationObservation)
+        ).all()) == 1
+
+        assert len(db.scalars(
+            select(AdminAuditLog).where(
+                AdminAuditLog.action ==
+                "welcome_cancel_lock_resolved"
+            )
+        ).all()) == 1

@@ -130,6 +130,22 @@ public final class PaymentFlowGate {
         return true;
     }
 
+    public synchronized boolean finishWelcomeCancellation(
+        String productId
+    ) {
+
+        if (active == null || !launched
+            || !PlayProductPolicy.isWelcome(active.productId)
+            || !active.productId.equals(productId))
+            return false;
+
+        active = null;
+        launched = false;
+        welcomeAccountHash = null;
+
+        return true;
+    }
+
     synchronized String launchedWelcomeProduct() {
 
         if (active == null || !launched ||

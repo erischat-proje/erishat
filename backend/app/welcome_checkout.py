@@ -274,6 +274,13 @@ def checkout_status(db, user, now=None):
             continue
         row = previous.get(tier)
 
+        from .welcome_pending import has_unresolved_pending
+
+        if has_unresolved_pending(
+            db, user.id, f"welcome_{tier}_v1"
+        ):
+            continue
+
         if row is None or (
             row.status == "prepared"
             and row.id not in reserved
@@ -346,6 +353,15 @@ def reserve_launch(
             db, user.id, tier, now
         )
 
+        from .welcome_pending import has_unresolved_pending
+
+        if has_unresolved_pending(
+            db, user.id, intent.product_id
+        ):
+            raise HTTPException(
+                409, "Bekleyen Google Play odemesi mevcut"
+            )
+
         previous = db.get(
             WelcomeLaunchPermit,
             intent.id,
@@ -374,7 +390,11 @@ def reserve_launch(
             db.flush()
 
         expiry = min(
-            now + timedelta(seconds=90),
+            now + timedelta(seconds=(
+                30 if flag(
+                    "LIDYACHAT_WELCOME_TIMEOUT_30S_ENABLED"
+                ) else 90
+            )),
             utc(intent.offer_expires_at),
         )
 
@@ -525,6 +545,15 @@ def transition_launch(
 
         if action == "commit":
 
+            from .welcome_pending import has_unresolved_pending
+
+            if has_unresolved_pending(
+                db, user_id, intent.product_id
+            ):
+                raise HTTPException(
+                    409, "Bekleyen Google Play odemesi mevcut"
+                )
+
             if (
                 current >= utc(permit.expires_at)
                 or current >= utc(intent.offer_expires_at)
@@ -616,6 +645,12 @@ class CompletePayload(BaseModel):
 
 def recover_purchase(db, user_id, product_id, token):
     from .welcome_recovery import recover
+
+    if flag("LIDYACHAT_WELCOME_AUTO_CANCEL_ENABLED"):
+        return recover(
+            db, user_id, product_id, token,
+            auto_cancel=True,
+        )
 
     return recover(
         db, user_id, product_id, token

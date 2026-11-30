@@ -54,6 +54,18 @@ public final class PlayBillingCatalog {
                     // No correlated receipt: retain the lock.
                     // This is advisory, never cancellation proof.
 
+                    if (result.getResponseCode() ==
+                            BillingClient.BillingResponseCode.USER_CANCELED
+                        && (purchases == null ||
+                            purchases.isEmpty())) {
+
+                        // Release only the local UI gate.
+                        // The backend remains authoritative.
+                        paymentGate.finishWelcomeCancellation(
+                            welcomeProduct
+                        );
+                    }
+
                     welcomeNotice(welcomeProduct, state);
 
                     return;
@@ -910,6 +922,7 @@ public final class PlayBillingCatalog {
                 Collections.singletonList(line)
             )
             .setObfuscatedAccountId(grant.accountHash)
+            .setObfuscatedProfileId(grant.attemptProfileId())
             .build();
     }
 
@@ -1009,7 +1022,45 @@ public final class PlayBillingCatalog {
         recoverProducts(true);
     }
 
+    public void recoverWelcome(String requestId) {
+
+        if (requestId == null ||
+            !requestId.matches("[a-f0-9]{32}"))
+            return;
+
+        recoverProducts(true, requestId);
+    }
+
+    private void reportWelcomeRecovery(
+        String requestId, String state
+    ) {
+        if (requestId == null || closed)
+            return;
+
+        try {
+            JSONObject detail = new JSONObject();
+
+            detail.put("requestId", requestId);
+            detail.put("state", state);
+            detail.put("advisoryOnly", true);
+            detail.put("googleVerified", false);
+            detail.put("repurchaseAllowed", false);
+            detail.put("credited", false);
+
+            emit(
+                "lidyachat:welcome-recovery-result",
+                detail
+            );
+        } catch (Exception ignored) {}
+    }
+
     private void recoverProducts(boolean welcomeOnly) {
+        recoverProducts(welcomeOnly, null);
+    }
+
+    private void recoverProducts(
+        boolean welcomeOnly, String requestId
+    ) {
         connect(() -> {
             QueryPurchasesParams params =
                 QueryPurchasesParams.newBuilder()
@@ -1023,8 +1074,16 @@ public final class PlayBillingCatalog {
                     if (closed ||
                         result.getResponseCode() !=
                             BillingClient.BillingResponseCode.OK
-                        || purchases == null)
+                        || purchases == null) {
+
+                        reportWelcomeRecovery(
+                            requestId, "query_failed"
+                        );
+
                         return;
+                    }
+
+                    boolean found = false;
 
                     for (Purchase purchase : purchases) {
 
@@ -1039,9 +1098,16 @@ public final class PlayBillingCatalog {
                             ? PlayProductPolicy.isWelcome(product)
                             : PlayProductPolicy.isStandard(product);
 
-                        if (allowed)
+                        if (allowed) {
+                            found = true;
                             onPurchase(purchase);
+                        }
                     }
+
+                    reportWelcomeRecovery(
+                        requestId,
+                        found ? "items_found" : "no_items"
+                    );
                 }
             );
         }, "");

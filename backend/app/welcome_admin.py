@@ -167,6 +167,12 @@ def welcome_system_status():
         "launch": c.flag("LIDYACHAT_WELCOME_LAUNCH_ENABLED"),
         "delivery": c.flag("LIDYACHAT_WELCOME_DELIVERY_ENABLED"),
         "recovery": c.flag("LIDYACHAT_WELCOME_RECOVERY_ENABLED"),
+        "order_recovery": c.flag(
+            "LIDYACHAT_WELCOME_ORDER_RECOVERY_ENABLED"
+        ),
+        "cancel_resolution": c.flag(
+            "LIDYACHAT_WELCOME_CANCEL_RESOLUTION_ENABLED"
+        ),
         "pilot_test": c.pilot.enabled(),
         "general_ready": c.general_sales_ready(),
         "appearance": a.enabled(),
@@ -359,6 +365,8 @@ def payment_cosmetics(db, user, receipt_id, now=None):
 
 
 
+from .welcome_payment_status import reconciliation_state
+
 def unresolved_authorizations(
     db, user, public_id=None, before=None,
     limit=50, now=None,
@@ -370,6 +378,8 @@ def unresolved_authorizations(
         WelcomeLaunchAttempt,
     )
     from .welcome_payment_status import authorization_stage
+
+    from . import welcome_retry_review as retry_review
 
     require_da(db, user)
 
@@ -446,6 +456,19 @@ def unresolved_authorizations(
             "created_at": utc(permit.created_at).isoformat(),
             "expires_at": expires.isoformat(),
             "receipt_recorded": False,
+            "reconciliation": reconciliation_state(
+                db, intent,
+                "authorization_reserved"
+                if stage == "reserved" and expires > now
+                else "payment_unknown"
+            ),
+            "retry_review_key": (
+                retry_review.review_key(intent, permit)
+                if retry_review.enabled()
+                and stage == "committed"
+                and expires <= now
+                else None
+            ),
             "authorization_stage": stage,
             "repurchase_blocked": True,
         })
@@ -474,6 +497,22 @@ def register_auth(current_user):
     )
 
 
+    from .welcome_retry_review import (
+        RetryReviewPayload, reviewed_retry,
+    )
+
+    @router.post("/reviewed-retry")
+    def admin_reviewed_retry(
+        payload: RetryReviewPayload,
+        response: Response,
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Vary"] = "Authorization"
+
+        return reviewed_retry(db, user, payload)
+
     @router.get("/unresolved-authorizations")
     def admin_unresolved_authorizations(
         response: Response,
@@ -488,6 +527,25 @@ def register_auth(current_user):
 
         return unresolved_authorizations(
             db, user, public_id, before, limit
+        )
+
+    from .welcome_order_recovery import (
+        OrderRecoveryPayload,
+        recover_order,
+    )
+
+    @router.post("/recover-order")
+    def admin_recover_order(
+        payload: OrderRecoveryPayload,
+        response: Response,
+        user=Depends(current_user),
+        db=Depends(get_db),
+    ):
+        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Vary"] = "Authorization"
+
+        return recover_order(
+            db, user, payload
         )
 
     @router.get("/overview")
