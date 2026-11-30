@@ -93,3 +93,18 @@ jobs:
       - name: Real PostgreSQL concurrency
         run: |
           bash scripts/test-welcome-wheel-postgres.sh
+
+      - name: Welcome package PostgreSQL security
+        run: |
+          export PATH="$(pg_config --bindir):$PATH"
+          work=$(mktemp -d)
+          trap 'pg_ctl -D "$work/data" -m fast -w stop && rm -rf "$work"' EXIT
+          initdb -D "$work/data" -U lidya_test -A trust --no-locale -E UTF8
+          pg_ctl -D "$work/data" -l "$work/pg.log" \
+            -o "-h 127.0.0.1 -p 55440 -k $work" -w start
+          createdb -h 127.0.0.1 -p 55440 -U lidya_test lidyachat_security_test
+
+          SECURITY_TEST_DATABASE_URL=postgresql+psycopg://lidya_test@127.0.0.1:55440/lidyachat_security_test \
+          WELCOME_PG_CONFIRM=YES \
+          python -m pytest backend/tests/test_welcome_purchase_postgres_v5.py \
+            -q --tb=short

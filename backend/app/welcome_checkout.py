@@ -29,6 +29,45 @@ def flag(name):
     return os.getenv(name, "false").strip().lower() == "true"
 
 
+def general_sales_ready():
+    return (
+        flag("LIDYACHAT_WELCOME_GENERAL_SALES_ENABLED")
+        and flag("LIDYACHAT_WELCOME_APPEARANCE_ENABLED")
+        and flag("LIDYACHAT_WELCOME_PAID_APPEARANCE_ENABLED")
+        and preparation_enabled()
+        and flag("LIDYACHAT_WELCOME_LAUNCH_ENABLED")
+        and not pilot.enabled()
+    )
+
+
+def managed_launch_enabled(db, user, tier=None, lock=False):
+    if not flag("LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED"):
+        return launch_enabled(user)
+    from .welcome_sales import read_sales
+    cfg = read_sales(db, lock=lock)
+    if not cfg["enabled"]:
+        return False
+    if tier is not None and not cfg.get(tier, False):
+        return False
+    if cfg["mode"] == "general":
+        return general_sales_ready()
+    return cfg["mode"] == "pilot" and launch_enabled(user)
+
+
+def managed_tier_allowed(db, tier, lock=False):
+    if not flag("LIDYACHAT_WELCOME_SALES_CONTROL_ENABLED"):
+        return True
+    from .welcome_sales import read_sales
+    config = read_sales(db, lock=lock)
+    return bool(
+        tier in ("bronze", "silver", "gold")
+        and config["enabled"]
+        and (config["mode"] == "pilot" or
+             (config["mode"] == "general" and general_sales_ready()))
+        and config[tier]
+    )
+
+
 def preparation_enabled():
     return (
         flag("LIDYACHAT_WELCOME_PREPARE_ENABLED")
@@ -70,6 +109,8 @@ def require_customer(db, user_id):
 
 
 def prepare_checkout(db, user_id, tier, now=None):
+    if not managed_tier_allowed(db, tier):
+        raise HTTPException(503, "Paket satisi kapali")
     if not preparation_enabled():
         raise HTTPException(503, "Paket satisi kapali")
 
@@ -168,6 +209,8 @@ def checkout_status(db, user, now=None):
         ).all())
 
     for tier in ("bronze", "silver", "gold"):
+        if not managed_tier_allowed(db, tier):
+            continue
         row = previous.get(tier)
 
         if row is None or (
@@ -182,7 +225,7 @@ def checkout_status(db, user, now=None):
     )
 
 
-    if launch_enabled(user):
+    if managed_launch_enabled(db, user):
         result["launch_tiers"] = list(
             result["available_tiers"]
         )
@@ -235,7 +278,7 @@ def reserve_launch(
     try:
         user = require_customer(db, user_id)
 
-        if not launch_enabled(user):
+        if not managed_launch_enabled(db, user, tier, lock=True):
             raise HTTPException(403, "Odeme izni bulunmuyor")
 
         intent = prepare_intent(
@@ -340,7 +383,7 @@ def transition_launch(
 
             require_customer(db, user_id)
 
-            if not launch_enabled(user):
+            if not managed_launch_enabled(db, user, tier, lock=True):
                 raise HTTPException(
                     403, "Odeme baslatma kapali"
                 )
