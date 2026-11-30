@@ -13,7 +13,9 @@ import java.time.OffsetDateTime;
 final class WelcomeLaunchAuthorization {
 
     private static final String BASE =
-        "https://erischat-api-production.up.railway.app"
+        PaymentOriginPolicy.apiBase(
+            PaymentOriginPolicy.ISOLATED
+        )
         + "/v1/welcome-packages/";
 
     private WelcomeLaunchAuthorization() {}

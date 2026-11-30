@@ -38,7 +38,10 @@ import com.google.firebase.messaging.FirebaseMessaging;
 
 public class MainActivity extends Activity {
 
-    private static final String ERISCHAT_HOST = "www.lidyachat.com";
+    private static final String ERISCHAT_HOST =
+        PaymentOriginPolicy.webHost(
+            PaymentOriginPolicy.ISOLATED
+        );
     private static final String ERISCHAT_URL = "https://" + ERISCHAT_HOST + "/";
 
     /*
@@ -604,11 +607,13 @@ public class MainActivity extends Activity {
     }
 
     private static boolean trustedOrigin(Uri uri) {
-        return uri != null && "https".equals(uri.getScheme())
-                && (uri.getPort() == -1 || uri.getPort() == 443)
-                && uri.getUserInfo() == null
-                && (ERISCHAT_HOST.equals(uri.getHost())
-                    || "lidyachat.com".equals(uri.getHost()));
+        return uri != null && PaymentOriginPolicy.trusted(
+                uri.getScheme(),
+                uri.getHost(),
+                uri.getPort(),
+                uri.getUserInfo(),
+                PaymentOriginPolicy.ISOLATED
+        );
     }
 
 
