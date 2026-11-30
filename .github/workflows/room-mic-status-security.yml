@@ -1,0 +1,65 @@
+name: LidyaChat Room Microphone Security
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/room-live.js'
+      - 'frontend/room-rtc-live.js'
+      - 'frontend/erischat-main.html'
+      - 'tests/*room*rtc*'
+      - 'tests/*room*mic*'
+      - 'tests/room-live-heartbeat-v2.test.cjs'
+      - '.github/workflows/room-mic-status-security.yml'
+  push:
+    branches:
+      - auth-unified-v1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  microphone-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      DATABASE_URL: "sqlite://"
+      PYTHONPATH: "."
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install test dependencies
+        run: python -m pip install pytest sqlalchemy
+
+      - name: Syntax validation
+        run: |
+          python -m py_compile backend/app/main.py
+          node --check frontend/room-live.js
+          node --check frontend/room-rtc-live.js
+
+      - name: Microphone security
+        run: |
+          python -m pytest tests/test_room_mic_status_v1.py -v --tb=short
+
+      - name: Microphone badge regression
+        run: node tests/room-mic-badge-v1.cjs
+
+      - name: RTC backend regression
+        run: python tests/room-rtc-backend-v2.test.py
+
+      - name: RTC recovery regression
+        run: node tests/room-rtc-recovery-v2.test.cjs
+
+      - name: Room heartbeat regression
+        run: node tests/room-live-heartbeat-v2.test.cjs

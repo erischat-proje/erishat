@@ -3311,6 +3311,63 @@ def _prepare_nobility_room_entry(user_id, room_id):
         )
 
 
+def _room_mic_allowed(room_id, user_id):
+    with Session(engine) as db:
+        return bool(db.scalar(
+            select(RoomSeat.id).where(
+                RoomSeat.room_id == room_id,
+                RoomSeat.user_id == user_id,
+                RoomSeat.muted.is_(False),
+            )
+        ))
+
+
+def _room_mic_snapshot(room_id):
+    now = asyncio.get_running_loop().time()
+    states = []
+    for ws, uid in list(
+        room_rtc_users.get(room_id, {}).items()
+    ):
+        state = getattr(ws.state, "lidya_mic_state", None)
+        if state is None:
+            continue
+        enabled, timestamp = state
+        if now - timestamp > 65:
+            continue
+        states.append({
+            "user_id": str(uid),
+            "mic_on": enabled,
+        })
+    return states
+
+
+async def _room_mic_update(ws, room_id, uid, value):
+    if type(value) is not bool:
+        return False
+    peers = room_rtc_users.get(room_id, {})
+    if str(peers.get(ws, "")) != str(uid):
+        return False
+
+    now = asyncio.get_running_loop().time()
+    previous = getattr(ws.state, "lidya_mic_state", None)
+
+    if value:
+        checked = getattr(ws.state, "lidya_mic_checked", None)
+        if checked is not None and now - checked < 0.5:
+            return False
+        ws.state.lidya_mic_checked = now
+        value = await run_in_threadpool(
+            _room_mic_allowed, room_id, uid
+        )
+
+    # Recheck ownership after the database await.
+    if str(room_rtc_users.get(room_id, {}).get(ws, "")) != str(uid):
+        return False
+
+    ws.state.lidya_mic_state = (value, now)
+    return previous is None or previous[0] != value
+
+
 @app.websocket("/ws/rooms/{room_id}")
 async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
     bind_live_loop()
@@ -3366,7 +3423,8 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
             except Exception:
                 pass
         await websocket.send_json({"type":"room_history","messages":history_payload})
-        await websocket.send_json({"type":"rtc_ready","user_id":str(user.id),"room_id":internal_room_id,"peers":existing_peers})
+        await websocket.send_json({"type":"rtc_ready","user_id":str(user.id),"room_id":internal_room_id,"peers":existing_peers,
+                                   "mic_states":_room_mic_snapshot(internal_room_id)})
         for peer_ws in (list(room_rtc_users.get(internal_room_id, {})) if not member.ghost else []):
             if peer_ws is not websocket:
                 try: await peer_ws.send_json({"type":"rtc_peer_joined","user_id":str(user.id)})
@@ -3405,7 +3463,36 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
             if not isinstance(data, dict):
                 continue
             if data.get("type") == "ping":
-                await websocket.send_json({"type": "pong", "peers": list(set(room_rtc_users.get(internal_room_id, {}).values()) - {user.id})})
+                changed = False
+                if not member.ghost and "mic_on" in data:
+                    changed = await _room_mic_update(
+                        websocket, internal_room_id,
+                        user.id, data["mic_on"]
+                    )
+                states = _room_mic_snapshot(internal_room_id)
+                await websocket.send_json({
+                    "type": "pong",
+                    "peers": list(set(room_rtc_users.get(internal_room_id, {}).values()) - {user.id}),
+                    "room_id": internal_room_id,
+                    "mic_states": states,
+                })
+                if changed:
+                    await _broadcast_room_event(internal_room_id, {
+                        "type": "rtc_mic_snapshot",
+                        "room_id": internal_room_id,
+                        "mic_states": states,
+                    })
+                continue
+            if data.get("type") == "rtc_mic_state":
+                if not member.ghost and await _room_mic_update(
+                    websocket, internal_room_id,
+                    user.id, data.get("mic_on")
+                ):
+                    await _broadcast_room_event(internal_room_id, {
+                        "type": "rtc_mic_snapshot",
+                        "room_id": internal_room_id,
+                        "mic_states": _room_mic_snapshot(internal_room_id),
+                    })
                 continue
             if member.ghost:
                 await websocket.send_json({"type": "room_chat_error", "code": "ghost_mode", "message": "Bu işlem için önce Ghost Mode’u kapatın."})
