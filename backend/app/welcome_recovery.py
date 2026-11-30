@@ -20,7 +20,10 @@ from .welcome_receipt_service import capture_verified_receipt
 from .welcome_cancellation import observe_cancelled
 
 
-def recover(db, user_id, product_id, purchase_token, now=None):
+def recover(
+    db, user_id, product_id, purchase_token,
+    now=None, *, auto_cancel=False
+):
     """Internal service; never accept Google response from a client."""
 
     if (
@@ -155,9 +158,36 @@ def recover(db, user_id, product_id, purchase_token, now=None):
                         db, user_id, product_id,
                         purchase_token, data,
                     )
+                    if auto_cancel:
+                        from .welcome_lock_resolution import (
+                            release_automatic_cancellation,
+                        )
+
+                        released = release_automatic_cancellation(
+                            db, user_id, product_id,
+                            purchase_token, data,
+                        )
+
+                        if released:
+                            nonfinal["repurchase_blocked"] = False
+                            nonfinal["cancellation_attempt_matched"] = True
+
                     db.commit()
                 else:
-                    db.rollback()
+                    from .welcome_checkout import flag
+
+                    if flag(
+                        "LIDYACHAT_WELCOME_PENDING_EVIDENCE_ENABLED"
+                    ):
+                        from .welcome_pending import observe_pending
+
+                        observe_pending(
+                            db, user_id, product_id,
+                            purchase_token, data,
+                        )
+                        db.commit()
+                    else:
+                        db.rollback()
 
                 return nonfinal
 

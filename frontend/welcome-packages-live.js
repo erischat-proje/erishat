@@ -12,6 +12,9 @@
   // WELCOME_CHECKOUT_V109
   let checkoutPending=null;
   let checkoutRevision=0;
+  let checkoutLoading=0;
+  let checkoutRecheckUntil=0;
+  let checkoutRecheckAt=0;
   let allowedTiers=new Set();
   let launchTiers=new Set();
   let licenseTest=false;
@@ -28,6 +31,8 @@
   const bridge=()=>window.ErisChatAndroid;
 
   function cancelCheckout(){
+    checkoutRecheckUntil=0;
+    checkoutRecheckAt=0;
     checkoutRevision++;
     if(checkoutPending){
       clearTimeout(checkoutPending.timer);
@@ -80,6 +85,9 @@
        typeof bridge()?.prepareWelcomePurchase!=='function')
       return;
 
+    checkoutLoading=version;
+    checkoutRecheckAt=performance.now()+5000;
+
     try{
       const result=await window.ErisPlatform.api(
         '/welcome-packages/checkout-status',
@@ -128,6 +136,9 @@
       if(version!==checkoutRevision||panel!==overlay)return;
       allowedTiers.clear();launchTiers.clear();
       paintCheckout();
+    }finally{
+      if(checkoutLoading===version)
+        checkoutLoading=0;
     }
   }
 
@@ -164,6 +175,12 @@
       if(checkoutPending!==pending)return;
 
       cancelCheckout();
+
+      if(pending.mode==='launch'){
+        checkoutRecheckUntil=performance.now()+60000;
+        checkoutRecheckAt=performance.now()+5000;
+      }
+
       checkoutMessage(
         pending.mode==='launch'
           ?'Ödeme durumu kontrol ediliyor. Tekrar ödeme yapmayın.'
@@ -311,6 +328,27 @@
   );
 
 
+  window.addEventListener(
+    'lidyachat:welcome-payment-notice',
+    event=>{
+
+      const detail=event.detail;
+
+      if(detail&&
+         detail.state==='retry_reported'&&
+         detail.advisoryOnly===true&&
+         detail.googleVerified===false&&
+         detail.repurchaseAllowed===false&&
+         detail.credited===false&&
+         overlay&&eligible()&&
+         !checkoutPending&&!checkoutLoading){
+
+        // Only the server may restore purchasing permissions.
+        loadCheckout();
+      }
+    }
+  );
+
   // V11: catalogue preview is separate from the authenticated purchase overlay.
   let previewOverlay=null, previewFocus=null;
   function closePreview(restore=true){
@@ -443,7 +481,20 @@ item.append(preview,node('figcaption',labels[r.type]));grid.append(item)}card.ap
     refresh(true);
   }
   trigger.addEventListener('click',open);
-  function tick(){syncAccount();if(state)update();refresh()}
+  function tick(){
+    syncAccount();
+    if(state)update();
+    refresh();
+
+    const t=performance.now();
+
+    if(overlay&&eligible()&&!document.hidden&&
+       !checkoutPending&&!checkoutLoading&&
+       t<checkoutRecheckUntil&&t>=checkoutRecheckAt){
+
+      loadCheckout();
+    }
+  }
   window.addEventListener('storage',tick);window.addEventListener('focus',tick);document.addEventListener('visibilitychange',tick);
   for(const event of [
     'erischat:auth',
@@ -454,5 +505,16 @@ item.append(preview,node('figcaption',labels[r.type]));grid.append(item)}card.ap
     window.addEventListener(event,tick);
   }
   setInterval(tick,1000);tick();
-  window.LidyaWelcomePackages={refresh:()=>refresh(true),close:()=>{close();closePreview()}};
+  async function refreshPackagePermissionsV23(){
+    const owner=token();
+
+    await refresh(true);
+
+    if(owner&&owner===token()&&
+       overlay&&eligible()&&!checkoutPending){
+      await loadCheckout();
+    }
+  }
+
+  window.LidyaWelcomePackages={refresh:refreshPackagePermissionsV23,close:()=>{close();closePreview()}};
 })();

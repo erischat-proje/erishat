@@ -177,11 +177,43 @@ public class PaymentFlowGateTest {
             && !secure.isBusy(),
             "Standard cancellation remains compatible");
 
-        if (passed != 40)
+        PaymentFlowGate cancelled =
+            new PaymentFlowGate();
+
+        PaymentFlowGate.Ticket pending =
+            cancelled.acquire("welcome_gold_v1");
+
+        check(!cancelled.finishWelcomeCancellation(
+            "welcome_gold_v1"
+        ), "V2310 cancellation during preparation");
+
+        check(cancelled.markWelcomeLaunched(
+            pending, ownerHash
+        ), "V2310 welcome launch");
+
+        check(!cancelled.finishWelcomeCancellation(
+            "welcome_silver_v1"
+        ), "V2310 unrelated cancellation rejected");
+
+        check(cancelled.finishWelcomeCancellation(
+            "welcome_gold_v1"
+        ), "V2310 terminal cancellation releases local gate");
+
+        check(!cancelled.isBusy(),
+            "V2310 payment gate available again");
+
+        check(!cancelled.finishWelcomeCancellation(
+            "welcome_gold_v1"
+        ), "V2310 repeated cancellation ignored");
+
+        check(cancelled.acquire("lidya_001") != null,
+            "V2310 other payment can proceed");
+
+        if (passed != 47)
             throw new AssertionError("Test count mismatch");
 
         System.out.println(
-            "=== PAYMENT FLOW GATE: 40/40 PASS ==="
+            "=== PAYMENT FLOW GATE: 47/47 PASS ==="
         );
     }
 }

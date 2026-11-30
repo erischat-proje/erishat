@@ -47,6 +47,24 @@ def handle_payment(db, event):
 
     if nonfinal is not None:
         if nonfinal["status"] != "google_cancelled":
+
+            from .welcome_checkout import flag
+
+            if (
+                nonfinal["status"] == "google_pending"
+                and flag(
+                    "LIDYACHAT_WELCOME_PENDING_EVIDENCE_ENABLED"
+                )
+            ):
+                from .welcome_pending import observe_pending
+
+                observe_pending(
+                    db, user_id, event.product_id,
+                    event.purchase_token, data,
+                )
+
+                db.commit()
+
             raise RTDNRetry("Payment not final")
         # No wallet or intent mutation on cancellation. Credited purchases
         # require the separate verified refund workflow, not an RTDN debit.
@@ -64,6 +82,15 @@ def handle_payment(db, event):
                 db, user_id, event.product_id,
                 event.purchase_token, data,
             )
+            from .welcome_lock_resolution import (
+                release_automatic_cancellation,
+            )
+
+            release_automatic_cancellation(
+                db, user_id, event.product_id,
+                event.purchase_token, data,
+            )
+
             db.commit()
         except HTTPException:
             db.rollback()

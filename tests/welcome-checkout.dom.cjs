@@ -22,6 +22,7 @@ const w=dom.window,d=w.document;
 let account='a'.repeat(64);
 let time=0;
 let enabled=false;
+let blockedGold=false;
 let launchEnabled=false;
 let launchCalls=[];
 let tick;
@@ -104,9 +105,9 @@ w.ErisPlatform={
       return {
         preparation_enabled:enabled,
         launch_allowed:launchEnabled,
-        launch_tiers:launchEnabled?['bronze','gold']:[],
+        launch_tiers:launchEnabled?(blockedGold?['bronze']:['bronze','gold']):[],
         available_tiers:enabled
-          ?['bronze','gold']:[],
+          ?(blockedGold?['bronze']:['bronze','gold']):[],
         read_only:true
       };
     }
@@ -418,6 +419,53 @@ function close(){
   assert(!d.querySelector('.lwp-overlay'));
 
   console.log('PASS 24: Account switch isolation');
+
+  launchEnabled=true;
+  blockedGold=false;
+
+  await open();
+
+  const beforeRetry=launchCalls.length;
+
+  buttons()[2].click();
+
+  assert.equal(launchCalls.length,beforeRetry+1);
+
+  blockedGold=true;
+
+  assert(timeoutFn);
+  timeoutFn();
+
+  await settle();
+
+  assert.equal(buttons()[2].disabled,true);
+
+  time+=5000;
+  tick();
+
+  await settle();
+
+  assert.equal(buttons()[2].disabled,true);
+
+  console.log(
+    'PASS: V2310 unresolved payment remains blocked'
+  );
+
+  blockedGold=false;
+
+  time+=5000;
+  tick();
+
+  await settle();
+
+  assert.equal(buttons()[2].disabled,false);
+  assert.equal(launchCalls.length,beforeRetry+1);
+
+  console.log(
+    'PASS: V2310 automatic checkout recheck'
+  );
+
+  close();
 
   launchEnabled=false;
   await open();

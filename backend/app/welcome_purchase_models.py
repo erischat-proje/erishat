@@ -341,3 +341,61 @@ class WelcomeCancellationObservation(Base):
         server_default=func.now(),
         nullable=False,
     )
+
+
+
+class WelcomePendingObservation(Base):
+    """Durable evidence of a Google-verified pending payment."""
+
+    __tablename__ = "welcome_pending_observations"
+
+    __table_args__ = (
+        CheckConstraint(
+            "length(token_sha256) = 64",
+            name="ck_welcome_pending_digest",
+        ),
+    )
+
+    token_sha256: Mapped[str] = mapped_column(
+        String(64), primary_key=True
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+
+    product_id: Mapped[str] = mapped_column(
+        String(32), nullable=False,
+    )
+
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+
+class WelcomeClientRetry(Base):
+    """One bounded retry based on unverified client cancellation."""
+
+    __tablename__ = "welcome_client_retries"
+
+    intent_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "welcome_package_purchases.id",
+            ondelete="CASCADE",
+        ),
+        primary_key=True,
+    )
+
+    permit_id: Mapped[str] = mapped_column(
+        String(36), nullable=False, unique=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )

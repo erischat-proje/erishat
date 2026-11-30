@@ -44,6 +44,8 @@
   let panel=null;
   let lastRequest=-Infinity;
   let pending=false;
+  let manual=null;
+  let manualMessage='';
 
   function close(restore=true){
 
@@ -71,6 +73,8 @@
       account=current;
       revision++;
       pending=false;
+      manual=null;
+      manualMessage='';
       lastRequest=-Infinity;
 
       clear();
@@ -135,6 +139,30 @@
         ));
       }
 
+      const reconciliationMessages={
+
+        missing_payment_evidence:
+          'Doğrulanmış ödeme veya iptal kaydı henüz bulunamadı.',
+
+        unmatched_cancellation_evidence:
+          'İptal kanıtı bulundu. Ödeme girişimiyle eşleştirme gerekiyor.',
+
+        receipt_link_missing:
+          'Ödeme makbuzu bulundu. Paket bağlantısı inceleme bekliyor.'
+      };
+
+      if(item.status==='payment_unknown'&&
+         Object.hasOwn(
+           reconciliationMessages,
+           item.reconciliation
+         )){
+
+        card.append(node(
+          'p',
+          reconciliationMessages[item.reconciliation]
+        ));
+      }
+
       if(item.repurchase_blocked){
 
         card.append(node(
@@ -170,30 +198,92 @@
     );
 
     reload.type='button';
+
+    reload.disabled=!!manual;
+
+    if(manual)
+      reload.textContent='Ödemeler kontrol ediliyor…';
+
+    if(manualMessage)
+      body.append(node(
+        'p',manualMessage,'lwp-note'
+      ));
+
     reload.onclick=async()=>{
 
-      if(!sync()||reload.disabled)return;
+      if(!sync()||manual)return;
 
       const owner=token();
+      const request={};
 
-      reload.disabled=true;
-      reload.textContent='Ödemeler kontrol ediliyor…';
+      manual=request;
+      manualMessage='';
+
+      paint();
 
       try{
 
-        window.LidyaWelcomePayment?.recover?.();
+        const payment=window.LidyaWelcomePayment;
+
+        let state='legacy';
+
+        if(typeof payment?.recoverAndWait==='function'){
+
+          state=await payment.recoverAndWait();
+
+        }else{
+
+          payment?.recover?.();
+        }
+
+        if(owner!==token()||manual!==request)
+          return;
+
+        const messages={
+
+          items_found:
+            'Google Play satın alma kayıtları bulundu. Sunucudaki son durum gösteriliyor.',
+
+          no_items:
+            'Google Play mevcut satın alma listesinde paket bulunamadı. Bu sonuç ödeme iptalini kanıtlamaz.',
+
+          query_failed:
+            'Google Play sorgusu başarısız oldu. Tekrar deneyin.',
+
+          timeout:
+            'Ödeme sorgusu zaman aşımına uğradı. Daha sonra tekrar deneyin.',
+
+          legacy:
+            'Anlık sorgu sonucu için uygulamanızı güncelleyin. Mevcut sistem kayıtları gösteriliyor.',
+
+          rate_limited:
+            'Yeniden sorgulamak için kısa süre bekleyin.',
+
+          unavailable:
+            'Google Play sorgusu şu anda kullanılamıyor.'
+        };
+
+        manualMessage=messages[state]||
+          'Ödeme durumu kesinleştirilemedi.';
 
         await refresh(true);
 
-        if(owner!==token())return;
+        if(owner!==token()||manual!==request)
+          return;
 
         window.LidyaWelcomePackages?.refresh?.();
 
+      }catch(_){
+
+        if(owner===token()&&manual===request)
+          manualMessage='Ödeme kontrolü tamamlanamadı.';
+
       }finally{
 
-        if(reload.isConnected&&owner===token()){
-          reload.disabled=false;
-          reload.textContent='Kayıtları yenile';
+        if(owner===token()&&manual===request){
+
+          manual=null;
+          paint();
         }
       }
     };
@@ -203,7 +293,7 @@
 
   async function refresh(force=false){
 
-    if(!sync()||pending||
+    if(!sync()||(!force&&pending)||
        !window.ErisPlatform?.api)return;
 
     if(!force&&(

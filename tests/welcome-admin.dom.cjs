@@ -27,6 +27,11 @@ let timers=new Map();
 let sequence=0;
 let hold=null;
 let denied=false;
+let orderEnabled=false;
+let orderConfirmed=false;
+let orderPosts=0;
+
+w.confirm=()=>orderConfirmed;
 
 w.localStorage.setItem(storageKey,'da-test-session');
 
@@ -113,6 +118,10 @@ w.fetch=async(url,options)=>{
         product_id:'welcome_gold_v1',
         catalog_price_kurus:49999,
         status:'payment_unknown',
+        authorization_stage:'committed',
+        reconciliation:u.searchParams.has('before')
+          ?'unmatched_cancellation_evidence'
+          :'missing_payment_evidence',
         created_at:'2026-11-28T12:00:00Z',
         expires_at:'2026-11-28T12:01:30Z'
       }],
@@ -123,7 +132,33 @@ w.fetch=async(url,options)=>{
 
   if(u.pathname.endsWith('/overview')){
     if(hold)return hold;
-    return response(summary);
+    return response({
+      ...summary,
+      system_status:{
+        order_recovery:orderEnabled
+      }
+    });
+  }
+
+  if(u.pathname.endsWith('/recover-order')){
+
+    assert.equal(options.method,'POST');
+
+    assert.deepEqual(
+      JSON.parse(options.body),
+      {order_id:'GPA.1234-5678-9012-34567'}
+    );
+
+    orderPosts++;
+
+    return response({
+      status:'delivered',
+      credited:true,
+      already_credited:false,
+      google_order_matched:true,
+      automatic_reissue:false,
+      repurchase_unlocked:false
+    });
   }
 
   if(u.pathname.endsWith('/payments')){
@@ -201,6 +236,12 @@ const tick=async ms=>{
 
    assert(body().textContent.includes('9900000001'));
 
+   assert(!d.querySelector(
+     '.welcome-order-recovery form'
+   ));
+
+   console.log('PASS: Recovery disabled by default');
+
    console.log('PASS 1: DA dashboard');
 
    const catalog=body().querySelector('.lwp-catalog-preview');
@@ -258,6 +299,16 @@ const tick=async ms=>{
      'Ödeme durumu belirsiz'
    ));
 
+   assert(body().textContent.includes(
+     'Ödeme veya iptal kanıtı yok'
+   ));
+
+   assert(body().textContent.includes(
+     'Başlatma izni onaylandı'
+   ));
+
+   console.log('PASS: V23 DA missing evidence labels');
+
    console.log('PASS: Unknown payment status');
 
    assert(calls.some(c=>
@@ -271,6 +322,12 @@ const tick=async ms=>{
    await settle();
 
    assert(body().textContent.includes('9900000077'));
+
+   assert(body().textContent.includes(
+     'İptal kanıtı var, eşleştirme gerekiyor'
+   ));
+
+   console.log('PASS: V23 unmatched cancellation labels');
 
    console.log('PASS: Unresolved pagination');
 
@@ -387,6 +444,171 @@ const tick=async ms=>{
 
    denied=false;
    await open();
+
+   orderEnabled=true;
+
+   await open();
+
+   const recoveryForm=d.querySelector(
+     '.welcome-order-recovery form'
+   );
+
+   assert(recoveryForm);
+
+   const orderInput=recoveryForm.querySelector(
+     '[name="order_id"]'
+   );
+
+   orderInput.value='invalid-order';
+
+   recoveryForm.dispatchEvent(
+     new w.Event('submit',{
+       bubbles:true,cancelable:true
+     })
+   );
+
+   await settle();
+
+   assert.equal(orderPosts,0);
+
+   console.log('PASS: Invalid order ID blocked');
+
+   orderInput.value='GPA.1234-5678-9012-34567';
+
+   recoveryForm.dispatchEvent(
+     new w.Event('submit',{
+       bubbles:true,cancelable:true
+     })
+   );
+
+   await settle();
+
+   assert.equal(orderPosts,0);
+
+   console.log('PASS: Administrator confirmation required');
+
+   orderConfirmed=true;
+
+   recoveryForm.dispatchEvent(
+     new w.Event('submit',{
+       bubbles:true,cancelable:true
+     })
+   );
+
+   await settle();
+   await settle();
+
+   assert.equal(orderPosts,1);
+
+   assert(recoveryForm.textContent.includes(
+     'Ödeme doğrulandı ve paket teslim edildi.'
+   ));
+
+   console.log('PASS: Authorized order recovery');
+
+   const originalFetchV2315=w.fetch;
+   const retryPosts=[];
+   let retryKey=null;
+
+   w.fetch=async(url,options)=>{
+     const u=new URL(url);
+
+     if(u.pathname.endsWith('/unresolved-authorizations')){
+       return response({
+         read_only:true,
+         wallet_changed:false,
+         automatic_reissue:false,
+         items:[{
+           public_id:'9900000088',
+           tier:'gold',
+           product_id:'welcome_gold_v1',
+           catalog_price_kurus:49999,
+           status:'payment_unknown',
+           authorization_stage:'committed',
+           reconciliation_state:'missing_payment_evidence',
+           retry_review_key:retryKey,
+           created_at:'2026-11-28T12:00:00Z',
+           expires_at:'2026-11-28T12:01:30Z'
+         }],
+         has_more:false
+       });
+     }
+
+     if(u.pathname.endsWith('/reviewed-retry')){
+       retryPosts.push(JSON.parse(options.body));
+
+       assert.equal(options.method,'POST');
+
+       return response({
+         status:'reviewed_retry_released',
+         google_live_verified:false,
+         repurchase_unlocked:true,
+         wallet_changed:false,
+         credited:false,
+         automatic_reissue:false
+       });
+     }
+
+     return originalFetchV2315(url,options);
+   };
+
+   const retryButton=()=>[...body().querySelectorAll('button')]
+     .find(b=>b.textContent===
+       'İnceleme sonrası yeniden satın almaya aç');
+
+   click('Belirsiz ödemeleri göster');
+   await settle();
+
+   assert(!retryButton());
+
+   console.log('PASS: V2315 missing review key');
+
+   retryKey='a'.repeat(64);
+
+   click('Belirsiz ödemeleri göster');
+   await settle();
+
+   assert(retryButton());
+
+   w.confirm=()=>false;
+
+   retryButton().click();
+   await settle();
+
+   assert.equal(retryPosts.length,0);
+
+   console.log('PASS: V2315 first confirmation required');
+
+   let confirmations=0;
+
+   w.confirm=()=>++confirmations===1;
+
+   retryButton().click();
+   await settle();
+
+   assert.equal(confirmations,2);
+   assert.equal(retryPosts.length,0);
+
+   console.log('PASS: V2315 risk confirmation required');
+
+   w.confirm=()=>true;
+
+   retryButton().click();
+   await settle();
+
+   assert.equal(retryPosts.length,1);
+
+   assert.deepEqual(retryPosts[0],{
+     public_id:'9900000088',
+     tier:'gold',
+     review_key:'a'.repeat(64),
+     google_console_reviewed:true,
+     duplicate_charge_risk_accepted:true
+   });
+
+   console.log('PASS: V2315 reviewed retry request');
+
+   w.fetch=originalFetchV2315;
 
    panel.remove();
    await tick(1000);

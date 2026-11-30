@@ -563,6 +563,8 @@ async function welcomePremium(s, options={}){
       launch:'Ödeme başlatma izni',
       delivery:'Ödül teslimatı',
       recovery:'Ödeme kurtarma',
+      order_recovery:'Sipariş numarasıyla kurtarma',
+      cancel_resolution:'Doğrulanmış iptal çözümleme',
       pilot_test:'Pilot test modu',
       general_ready:'Genel satış altyapısı',
       appearance:'Kozmetik sistemi',
@@ -731,6 +733,50 @@ async function welcomePremium(s, options={}){
 
          info(entry,'Ürün kodu',item.product_id);
 
+         const evidenceLabels={
+
+           missing_payment_evidence:
+             'Ödeme veya iptal kanıtı yok',
+
+           unmatched_cancellation_evidence:
+             'İptal kanıtı var, eşleştirme gerekiyor',
+
+           receipt_link_missing:
+             'Makbuz var, paket bağlantısı eksik',
+
+           not_required:
+             'Ödeme çözümlemesi gerekmiyor'
+         };
+
+         info(
+           entry,
+           'Ödeme kanıtı',
+           Object.hasOwn(
+             evidenceLabels,
+             item.reconciliation
+           )
+             ?evidenceLabels[item.reconciliation]
+             :'Kanıt durumu bilinmiyor'
+         );
+
+         const stageLabels={
+           reserved:'Rezerve edildi',
+           committed:'Başlatma izni onaylandı',
+           legacy_unknown:'Eski kayıt',
+           invalid:'Tutarsız kayıt'
+         };
+
+         info(
+           entry,
+           'İşlem aşaması',
+           Object.hasOwn(
+             stageLabels,
+             item.authorization_stage
+           )
+             ?stageLabels[item.authorization_stage]
+             :'Bilinmiyor'
+         );
+
          info(
            entry,
            'Katalog fiyatı',
@@ -759,8 +805,72 @@ async function welcomePremium(s, options={}){
 
          note(
            entry,
-           'Yeniden satın alma engelli. Makbuz henüz ulaşmadı.'
+           'Yeniden satın alma engelli. Kesin ödeme incelemesi gerekiyor.'
          );
+
+         if(item.authorization_stage==='committed'&&
+            item.status==='payment_unknown'&&
+            typeof item.retry_review_key==='string'&&
+            /^[a-f0-9]{64}$/.test(item.retry_review_key)){
+
+           button(
+             entry,
+             'İnceleme sonrası yeniden satın almaya aç',
+             async()=>{
+
+               if(!valid()||
+                  current!==queueVersion||
+                  !entry.isConnected)return;
+
+               if(!window.confirm(
+                 'Google Play siparişlerini ve kullanıcının ödeme durumunu kontrol ettiniz mi?'
+               ))return;
+
+               if(!window.confirm(
+                 'Tahsilat olmadığı kesin olarak doğrulanmadı. Mükerrer tahsilat riskini kabul ediyor musunuz?'
+               ))return;
+
+               if(!valid()||
+                  current!==queueVersion||
+                  !entry.isConnected)return;
+
+               const result=await request(
+                 s,
+                 path+'/reviewed-retry',
+                 'POST',
+                 {
+                   public_id:item.public_id,
+                   tier:item.tier,
+                   review_key:item.retry_review_key,
+                   google_console_reviewed:true,
+                   duplicate_charge_risk_accepted:true
+                 }
+               );
+
+               if(!valid()||
+                  current!==queueVersion)return;
+
+               if(result.status!=='reviewed_retry_released'||
+                  result.repurchase_unlocked!==true||
+                  result.google_live_verified!==false||
+                  result.credited!==false||
+                  result.wallet_changed!==false||
+                  result.automatic_reissue!==false)
+                 throw Error('İşlem sonucu doğrulanamadı.');
+
+               await loadUnresolved();
+
+               if(valid()){
+                 note(
+                   unresolved,
+                   'Yeniden deneme izni verildi. Otomatik ödeme başlatılmadı.'
+                 );
+               }
+             },
+             'aw-danger'
+           );
+         }
+
        }
 
        if(data.has_more&&data.next_before){
@@ -795,6 +905,158 @@ async function welcomePremium(s, options={}){
    );
 
    unresolved.append(queue);
+
+   const orderRecovery=card(
+     root,'Google Play Ödeme Kurtarma'
+   );
+
+   orderRecovery.classList.add(
+     'welcome-order-recovery'
+   );
+
+   note(
+     orderRecovery,
+     'Google Play sipariş numarasıyla ödeme doğrulanır. Kullanıcı hesabı otomatik eşleştirilir.'
+   );
+
+   if(summary.system_status?.order_recovery!==true){
+
+     note(
+       orderRecovery,
+       'Sipariş kurtarma şu anda kapalı.'
+     );
+
+   }else{
+
+     const releaseOption=el('input');
+
+     releaseOption.type='checkbox';
+     releaseOption.checked=false;
+     releaseOption.disabled=
+       summary.system_status?.cancel_resolution!==true;
+
+     const recoveryForm=fields(
+       orderRecovery,
+       [{
+         name:'order_id',
+         title:'Google Play sipariş numarası',
+         minLength:24,
+         maxLength:32,
+         pattern:'GPA[.][0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{5}',
+         autocomplete:'off'
+       }],
+       'Ödemeyi doğrula ve kurtar',
+       async(values,result)=>{
+
+         if(!valid())return;
+
+         const orderId=values.order_id.trim();
+
+         if(!/^GPA[.][0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{5}$/.test(orderId)){
+           result.textContent='Geçersiz sipariş numarası.';
+           return;
+         }
+
+         const release=
+           !releaseOption.disabled&&
+           releaseOption.checked===true;
+
+         const confirmation=release
+           ?'Google iptali ve ödeme girişimi eşleşirse satın alma kilidi kaldırılacak. Onaylıyor musunuz?'
+           :'Google Play ödemesi doğrulanacak. Eksik paket varsa teslim edilebilir. Onaylıyor musunuz?';
+
+         if(!window.confirm(confirmation)){
+           result.textContent='İşlem iptal edildi.';
+           return;
+         }
+
+         try{
+
+           const data=await request(
+             s,
+             path+'/recover-order',
+             'POST',
+             release
+               ?{order_id:orderId,release_cancellation:true}
+               :{order_id:orderId}
+           );
+
+           if(!valid()||!result.isConnected)return;
+
+           if(data.google_order_matched!==true||
+              data.automatic_reissue!==false||
+              typeof data.repurchase_unlocked!=='boolean'||
+              (data.repurchase_unlocked===true&&
+                (!release||
+                 data.status!=='google_cancelled'||
+                 data.credited!==false||
+                 data.already_credited!==false)))
+             throw Error('Invalid recovery response');
+
+           if(data.status==='delivered'&&
+              data.credited===true){
+
+             result.textContent=
+               'Ödeme doğrulandı ve paket teslim edildi.';
+
+           }else if(data.status==='delivered'&&
+                    data.already_credited===true){
+
+             result.textContent=
+               'Bu paket daha önce teslim edilmiş.';
+
+           }else if(data.status==='google_pending'){
+
+             result.textContent=
+               'Google Play ödemesi bekliyor.';
+
+           }else if(data.status==='google_cancelled'){
+
+             result.textContent=
+               data.repurchase_unlocked===true
+                 ?'İptal doğrulandı. Eşleşen ödeme kilidi kaldırıldı.'
+                 :'İptal doğrulandı. Ödeme kilidi korunuyor.';
+
+           }else{
+
+             result.textContent=
+               'Ödeme inceleme gerektiriyor.';
+           }
+
+         }catch(_){
+
+           if(valid()&&result.isConnected)
+             result.textContent=
+               'Kurtarma tamamlanamadı. Ödeme kayıtlarını kontrol edin.';
+         }
+       }
+     );
+
+     const releaseLabel=el('label','aw-field');
+
+     releaseLabel.append(
+       releaseOption,
+       el('span','','Doğrulanmış ödeme iptalinde kilidi kaldır')
+     );
+
+     recoveryForm.f.insertBefore(
+       releaseLabel,
+       recoveryForm.f.querySelector('button[type="submit"]')
+     );
+
+     note(
+       orderRecovery,
+       releaseOption.disabled
+         ?'İptal çözümleme özelliği şu anda kapalı.'
+         :'Yalnızca Google iptali ve ödeme girişimi eşleşirse kilit kaldırılır.'
+     );
+
+     button(
+       orderRecovery,
+       'Ödeme listesini yenile',
+       ()=>valid()&&welcomePremium(s,opts)
+     );
+   }
 
 
 

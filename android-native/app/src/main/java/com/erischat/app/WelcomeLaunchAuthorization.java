@@ -54,6 +54,10 @@ final class WelcomeLaunchAuthorization {
             this.monotonicExpiry = monotonicExpiry;
         }
 
+        String attemptProfileId() {
+            return "welcome-attempt:" + permitId;
+        }
+
         boolean isFresh() {
             return state.usable()
                 && System.currentTimeMillis() < expiresAt
@@ -109,6 +113,41 @@ final class WelcomeLaunchAuthorization {
             }
         }
 
+        boolean reportCancellation(String accessToken) {
+
+            try {
+
+                JSONObject result = post(
+                    "launch-cancel-reported",
+                    accessToken,
+                    new JSONObject()
+                        .put("tier",
+                            PlayProductPolicy.welcomeTier(productId))
+                        .put("permit_id", permitId)
+                        .put("request_id", requestId)
+                );
+
+                return result != null
+                    && permitId.equals(result.getString("permit_id"))
+                    && requestId.equals(result.getString("request_id"))
+                    && "client_retry_released".equals(
+                        result.getString("status"))
+                    && Boolean.TRUE.equals(
+                        result.get("repurchase_unlocked"))
+                    && Boolean.FALSE.equals(
+                        result.get("google_live_verified"))
+                    && Boolean.FALSE.equals(
+                        result.get("credited"))
+                    && Boolean.FALSE.equals(
+                        result.get("wallet_changed"))
+                    && Boolean.FALSE.equals(
+                        result.get("automatic_reissue"));
+
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+
         boolean commit(String accessToken) {
 
             if (!isFresh() || !state.beginCommit())
@@ -141,7 +180,8 @@ final class WelcomeLaunchAuthorization {
 
         if (!"launch-authorize".equals(action)
             && !"launch-commit".equals(action)
-            && !"launch-release".equals(action))
+            && !"launch-release".equals(action)
+            && !"launch-cancel-reported".equals(action))
             return null;
 
         HttpsURLConnection connection = null;
