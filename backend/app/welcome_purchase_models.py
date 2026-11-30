@@ -304,3 +304,40 @@ class WelcomeSalesAudit(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     payload: Mapped[dict] = mapped_column(sa.JSON, nullable=False)
+
+
+class WelcomeCancellationObservation(Base):
+    """Google-verified cancellation evidence, never a launch permission."""
+
+    __tablename__ = "welcome_cancellation_observations"
+
+    __table_args__ = (
+        CheckConstraint(
+            "length(token_sha256) = 64",
+            name="ck_welcome_cancel_digest",
+        ),
+        CheckConstraint(
+            "product_id IN ('welcome_bronze_v1',"
+            "'welcome_silver_v1','welcome_gold_v1')",
+            name="ck_welcome_cancel_product",
+        ),
+    )
+
+    token_sha256: Mapped[str] = mapped_column(
+        String(64), primary_key=True
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False, index=True,
+    )
+
+    product_id: Mapped[str] = mapped_column(
+        String(32), nullable=False
+    )
+
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )

@@ -8,7 +8,10 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 
 from backend.app.models import User, UserCosmetic
-from backend.app.welcome_purchase_models import WelcomePaymentAccount
+from backend.app.welcome_purchase_models import (
+    WelcomePaymentAccount,
+    WelcomeCancellationObservation,
+)
 from backend.app.admin_models import AdminRole
 from backend.app.play_billing import _account_hash
 from backend.app.play_billing_models import PlayPurchaseRecord
@@ -63,6 +66,7 @@ def db(monkeypatch, tmp_path):
         WelcomeLaunchPermit,
         WelcomeLaunchAttempt,
         WelcomePaymentAccount,
+        WelcomeCancellationObservation,
         CosmeticLease, LidyaLedger,
         PaidWheelSpin,
         VipStatus, DealerInventory, DealerDesignation,
@@ -5864,3 +5868,85 @@ def test_recovery_v32_committed_never_auto_released(
     assert attempt.state == "committed"
     assert checkout_customer.lidya == 100
     assert checkout_customer.lidya_gem == 50
+
+
+def test_v22_cancellation_evidence_idempotent(
+    db, checkout_customer, committed_nonfinal_payment
+):
+    import hashlib
+    from backend.app.welcome_cancellation import observe_cancelled
+
+    token = "welcome-v22-cancellation-test"
+    data = nonfinal_google_payload(
+        checkout_customer, "CANCELLED"
+    )
+
+    for _ in range(3):
+        observe_cancelled(
+            db, checkout_customer.id,
+            "welcome_gold_v1", token, data,
+        )
+        db.commit()
+
+    rows = db.scalars(
+        select(WelcomeCancellationObservation)
+    ).all()
+
+    assert len(rows) == 1
+    assert rows[0].token_sha256 == hashlib.sha256(
+        token.encode("utf-8")
+    ).hexdigest()
+    assert rows[0].user_id == checkout_customer.id
+    assert rows[0].product_id == "welcome_gold_v1"
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment,
+    )
+
+
+@pytest.mark.parametrize("mode", [
+    "pending",
+    "purchased",
+    "foreign_account",
+    "wrong_product",
+    "test_payment",
+])
+def test_v22_cancellation_invalid_evidence(
+    db, checkout_customer, committed_nonfinal_payment, mode
+):
+    from backend.app.welcome_cancellation import observe_cancelled
+
+    data = nonfinal_google_payload(
+        checkout_customer, "CANCELLED"
+    )
+
+    if mode == "pending":
+        data["purchaseStateContext"]["purchaseState"] = "PENDING"
+    elif mode == "purchased":
+        data["purchaseStateContext"]["purchaseState"] = "PURCHASED"
+    elif mode == "foreign_account":
+        data["obfuscatedExternalAccountId"] = "f" * 64
+    elif mode == "wrong_product":
+        data["productLineItem"][0]["productId"] = "welcome_silver_v1"
+    elif mode == "test_payment":
+        data["testPurchaseContext"] = {}
+
+    with pytest.raises(ValueError):
+        observe_cancelled(
+            db, checkout_customer.id,
+            "welcome_gold_v1",
+            "welcome-v22-invalid-token",
+            data,
+        )
+
+    db.rollback()
+
+    assert not db.scalars(
+        select(WelcomeCancellationObservation)
+    ).all()
+
+    assert_nonfinal_integrity(
+        db, checkout_customer,
+        committed_nonfinal_payment,
+    )
