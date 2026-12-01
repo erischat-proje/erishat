@@ -17,7 +17,7 @@
     const row = document.createElement('div');
     row.style.cssText='padding:7px 9px;margin:5px 0;border-radius:10px;background:#ffffff08;color:'+(kind==='gift'?'#f3d27d':'#c9c0d1')+';font-size:10px;';
     row.textContent=text;
-    if(gift){const sender=document.createElement('span'),recipient=document.createElement('span');sender.textContent=gift.sender_name;recipient.textContent=gift.recipient_name;row.replaceChildren(document.createTextNode('📢 '),sender,document.createTextNode(' kişisi '),recipient,document.createTextNode(' kişisine '+gift.gift_name+' verdi • 💎 '+gift.total_price.toLocaleString('tr-TR')));window.ErisRoleBadges?.bind(sender,gift.sender_id);window.ErisRoleBadges?.bind(recipient,gift.recipient_id);}
+    if(gift){const sender=document.createElement('span'),recipient=document.createElement('span');sender.textContent=gift.sender_name;recipient.textContent=gift.recipient_name;const middle=document.createElement('span'),tail=document.createElement('span');middle.textContent=' kişisi ';tail.textContent=' kişisine '+gift.gift_name+' verdi • 💎 '+gift.total_price.toLocaleString('tr-TR');window.LidyaI18n?.bindText?.(middle,' kişisi ');window.LidyaI18n?.bindText?.(tail,' kişisine {0} verdi • 💎 {1}',[gift.gift_name,()=>gift.total_price.toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR')]);row.replaceChildren(document.createTextNode('📢 '),sender,middle,recipient,tail);window.ErisRoleBadges?.bind(sender,gift.sender_id);window.ErisRoleBadges?.bind(recipient,gift.recipient_id);}
 
     box.appendChild(row);
     box.scrollTop=box.scrollHeight;
