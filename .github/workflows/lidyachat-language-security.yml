@@ -1,0 +1,70 @@
+name: LidyaChat Language Security
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [auth-unified-v1]
+  push:
+    branches: [auth-unified-v1]
+
+permissions:
+  contents: read
+
+jobs:
+  language-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install isolated test dependencies
+        run: |
+          npm install \
+            --prefix "$RUNNER_TEMP/lidya-language-tests" \
+            --no-save \
+            --package-lock=false \
+            --ignore-scripts \
+            --no-audit \
+            --no-fund \
+            jsdom@26.1.0
+
+      - name: JavaScript syntax verification
+        run: |
+          node --check frontend/lidya-i18n.js
+          node --check frontend/dm-live.js
+          node --check frontend/settings-live.js
+          node --check frontend/session-ui-live.js
+          node --check frontend/notification-center.js
+          node --check frontend/dm-attachment-preview.js
+          node --check frontend/dm-voice-recorder.js
+
+      - name: Azerbaijani and Turkish language regression
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/lidya-language-tests/node_modules"
+          node --test --test-concurrency=2 \
+            tests/language-*.dom.cjs
+
+      - name: Messaging and group security regression
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/lidya-language-tests/node_modules"
+          node --test --test-concurrency=2 \
+            tests/message-group-management.dom.cjs \
+            tests/group-header-routing.dom.cjs \
+            tests/message-inbox.dom.cjs \
+            tests/message-composer.dom.cjs \
+            tests/message-voice-recorder.dom.cjs \
+            tests/message-voice-playback.dom.cjs \
+            tests/message-attachments.dom.cjs \
+            tests/message-attachment-preview.dom.cjs \
+            tests/message-captions.dom.cjs \
+            tests/message-caption-edit.dom.cjs \
+            tests/message-actions.dom.cjs
