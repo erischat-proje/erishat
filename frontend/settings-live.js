@@ -118,13 +118,47 @@ code.placeholder=tr('6 haneli doğrulama kodu');
     async function load(){if(busy||!active())return;busy=true;sync();status.textContent=tr('Ayarlar yükleniyor…');try{const results=await Promise.allSettled([api('/me/privacy'),window.ErisPlatform.getMessageRestriction(),window.ErisPlatform.messageGifts()]);if(!active())return;privacy=results[0].status==='fulfilled'?results[0].value:null;restriction=results[1].status==='fulfilled'?results[1].value:null;choice.replaceChildren();if(results[2].status==='fulfilled'){for(const gift of results[2].value){const option=el('option','',gift.gift_key+' · '+Number(gift.unit_price||0).toLocaleString('tr-TR')+' Lidya');option.value=gift.gift_key;choice.append(option)}}else restriction=null;if(restriction&&!Array.from(choice.options).some(x=>x.value===restriction.gift_key))restriction=null;if(privacy)window.ErisNotifications?.apply?.(privacy);status.textContent=results.every(r=>r.status==='fulfilled')?'Ayarların hesabına kaydedilir.':'Bazı ayarlar yüklenemedi. Yenile ve tekrar dene.'}finally{busy=false;sync()}}
     await load();
   }
+
+  function paint(node,key,args=[]){
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(node,key,args);
+    }else{
+      node.textContent=key.replace(
+        /[{]([0-9]+)[}]/g,(_,i)=>{
+          const v=args[Number(i)];
+          return String((typeof v==='function'?v():v)??'');
+        }
+      );
+    }
+    return node;
+  }
+
+  function raw(node,value){
+    if(window.LidyaI18n?.rawText)
+      window.LidyaI18n.rawText(node,value);
+    else node.textContent=value;
+  }
+
+  function localDate(value){
+    const date=new Date(value);
+    if(Number.isNaN(date.getTime()))return '';
+    return date.toLocaleString(
+      window.LidyaI18n?.language()==='az'
+        ?'az-AZ':'tr-TR'
+    );
+  }
+
   async function sessions(root,valid){
-    const active=beginView(root,valid);root.append(button('← Ayarlar',()=>{if(active())window.ErisProfileHub?.show('settings')}),ui('h3','','Hesap güvenliği'),el('p','','Kapatılan oturumlar yeniden giriş yapmadan kullanılamaz. Canlı bağlantıların kapanması en fazla 30 saniye sürebilir.'));
+    const active=beginView(root,valid);root.append(button('← Ayarlar',()=>{if(active())window.ErisProfileHub?.show('settings')}),ui('h3','','Hesap güvenliği'),ui('p','','Kapatılan oturumlar yeniden giriş yapmadan kullanılamaz. Canlı bağlantıların kapanması en fazla 30 saniye sürebilir.'));
     const list=el('div'),status=el('p','eps-status');status.setAttribute('role','status');const refresh=button('Yenile',()=>{if(!working)load()});root.append(refresh,list,status);let working=false,loading=false;
-    function confirmAction(label,run){const box=el('div','eps-actions');const ask=button(label,()=>{if(!active()||working||loading)return;const cancel=button('Vazgeç',()=>box.replaceChildren(ask));const yes=button('Evet, kapat',async()=>{if(!active()||working||loading)return;working=true;yes.disabled=cancel.disabled=true;try{await run();if(active())await load()}catch(error){if(active())status.textContent=error.message||'Oturum kapatılamadı.'}finally{working=false;if(active())box.replaceChildren(ask)}});box.replaceChildren(yes,cancel)});box.append(ask);return box}
-    async function load(){if(!active()||loading)return;loading=true;refresh.disabled=true;status.textContent=tr('Oturumlar yükleniyor…');try{const result=await api('/me/security/sessions');if(!active())return;list.replaceChildren();let index=0;for(const row of result.items){const card=el('article','eps-card');card.append(el('b','',row.current?'Bu oturum':'Diğer oturum '+(++index)),el('p','','Geçerlilik sonu: '+new Date(row.expires_at).toLocaleString('tr-TR')));if(!row.current)card.append(confirmAction('Bu oturumu kapat',()=>api('/me/security/sessions/'+encodeURIComponent(row.id),{method:'DELETE'})));list.append(card)}if(result.has_more)list.append(el('p','','Daha fazla oturum var. Diğer tüm oturumları kapat seçeneği hepsini kapsar.'));list.append(confirmAction('Diğer tüm oturumları kapat',()=>api('/me/security/sessions/others',{method:'DELETE'})));status.textContent='Bu cihazdaki mevcut oturumun korunur.'}catch(error){if(active())status.textContent=(error.message||'Oturumlar yüklenemedi.')+' Yenile düğmesiyle tekrar dene.'}finally{loading=false;if(active())refresh.disabled=false}}
+    function confirmAction(label,run){const box=el('div','eps-actions');const ask=button(label,()=>{if(!active()||working||loading)return;const cancel=button('Vazgeç',()=>box.replaceChildren(ask));const yes=button('Evet, kapat',async()=>{if(!active()||working||loading)return;working=true;yes.disabled=cancel.disabled=true;try{await run();if(active())await load()}catch(error){if(active())(error.message?raw(status,error.message):paint(status,'Oturum kapatılamadı.'))}finally{working=false;if(active())box.replaceChildren(ask)}});box.replaceChildren(yes,cancel)});box.append(ask);return box}
+    async function load(){if(!active()||loading)return;loading=true;refresh.disabled=true;paint(status,'Oturumlar yükleniyor…');try{const result=await api('/me/security/sessions');if(!active())return;list.replaceChildren();let index=0;for(const row of result.items){const card=el('article','eps-card');card.append((row.current
+      ?ui('b','','Bu oturum')
+      :paint(el('b'), 'Diğer oturum {0}',[++index])),paint(el('p'),'Geçerlilik sonu: {0}',[()=>localDate(row.expires_at)]));if(!row.current)card.append(confirmAction('Bu oturumu kapat',()=>api('/me/security/sessions/'+encodeURIComponent(row.id),{method:'DELETE'})));list.append(card)}if(result.has_more)list.append(ui('p','','Daha fazla oturum var. Diğer tüm oturumları kapat seçeneği hepsini kapsar.'));list.append(confirmAction('Diğer tüm oturumları kapat',()=>api('/me/security/sessions/others',{method:'DELETE'})));paint(status,'Bu cihazdaki mevcut oturumun korunur.')}catch(error){if(active())paint(status,'{0} Yenile düğmesiyle tekrar dene.',[()=>error.message||tr('Oturumlar yüklenemedi.')])}finally{loading=false;if(active())refresh.disabled=false}}
     await load();
   }
-  async function visitors(root,valid){const active=beginView(root,valid);root.append(button('← Ayarlar',()=>{if(active())window.ErisProfileHub?.show('settings')}),ui('h3','','Profilime bakanlar'));const list=el('div');list.setAttribute('aria-live','polite');root.append(list);let loading=false;async function load(){if(!active()||loading)return;loading=true;list.textContent=tr('Yükleniyor…');try{const rows=await api('/me/profile-visitors');if(!active())return;list.replaceChildren();if(!rows.length)list.textContent=tr('Henüz profilini ziyaret eden yok.');for(const row of rows){const card=el('article','eps-visitor');const name=el('b','',row.nickname||'Kullanıcı');window.ErisRoleBadges?.bind?.(name,row);const date=new Date(row.visited_at);card.append(name,el('p','',Number.isNaN(date.getTime())?'':date.toLocaleString('tr-TR')),button('Profili aç',()=>{if(active())window.openUserProfile?.(row.user_id)}));list.append(card)}}catch(e){if(active()){list.textContent=e.message||'Ziyaretçiler yüklenemedi.';list.append(button('Tekrar dene',load))}}finally{loading=false}}await load()}
+  async function visitors(root,valid){const active=beginView(root,valid);root.append(button('← Ayarlar',()=>{if(active())window.ErisProfileHub?.show('settings')}),ui('h3','','Profilime bakanlar'));const list=el('div');list.setAttribute('aria-live','polite');root.append(list);let loading=false;async function load(){if(!active()||loading)return;loading=true;list.replaceChildren(ui('p','','Yükleniyor…'));try{const rows=await api('/me/profile-visitors');if(!active())return;list.replaceChildren();if(!rows.length)list.append(ui('p','','Henüz profilini ziyaret eden yok.'));for(const row of rows){const card=el('article','eps-visitor');const name=el('b','',row.nickname||'Kullanıcı');window.ErisRoleBadges?.bind?.(name,row);const date=new Date(row.visited_at);card.append(name,paint(el('p'),'{0}',[()=>localDate(row.visited_at)]),button('Profili aç',()=>{if(active())window.openUserProfile?.(row.user_id)}));list.append(card)}}catch(e){if(active()){list.replaceChildren(e.message
+      ?el('p','',e.message)
+      :ui('p','','Ziyaretçiler yüklenemedi.'));list.append(button('Tekrar dene',load))}}finally{loading=false}}await load()}
   window.ErisSettings={render};
 })();

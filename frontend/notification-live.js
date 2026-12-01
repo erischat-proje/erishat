@@ -13,9 +13,14 @@
     if(enabled===false||g!==generation)return;mount();while(stack.children.length>=3)stack.firstElementChild.remove();
     const card=document.createElement('div');card.className='en-banner';
     const open=document.createElement('button');open.className='en-open';open.type='button';
-    const title=document.createElement('b');title.textContent=row.title||'Yeni bildirim';
+    const title=document.createElement('b');if(row.title)title.textContent=row.title;
+else{
+  title.textContent='Yeni bildirim';
+  title.setAttribute('data-l10n','Yeni bildirim');
+}
     const text=document.createElement('span');text.textContent=(row.body||'').slice(0,240);open.append(title,text);
-    const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Bildirimi kapat');close.onclick=()=>card.remove();
+    const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Bildirimi kapat');
+close.setAttribute('data-l10n-aria-label','Bildirimi kapat');close.onclick=()=>card.remove();
     open.onclick=()=>{if(g!==generation)return;card.remove();window.showView?.('profile');window.ErisProfileHub?.show('notifications');};
     card.append(open,close);stack.append(card);setTimeout(()=>card.remove(),9000);
   }
