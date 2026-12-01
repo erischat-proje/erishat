@@ -4,6 +4,16 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    "Oda Aç":"Otaq aç",
+    "Odam":"Otağım",
+    "Yeni sesli oda aç":"Yeni səsli otaq aç",
+    "Odamı aç":"Otağımı aç",
+    "Kalan süre":"Qalan vaxt",
+    "Paketleri incele · Önizleme":"Paketlərə bax · Ön baxış",
+    "Oda veya kullanıcı ara":"Otaq və ya istifadəçi axtar",
+    "Çarklar · Kalıcı ödülleri keşfet":"Çarxlar · Daimi mükafatları kəşf et",
+    "Yakınındaki kullanıcılarla sesli sohbet et":"Yaxınlıqdakı istifadəçilərlə səsli söhbət et",
+    "Yakınındaki kullanıcılarla görüntülü sohbet et":"Yaxınlıqdakı istifadəçilərlə video söhbət et",
     'Dil':'Dil',
     'Uygulama dili':'Tətbiqin dili',
     'Otomatik':'Avtomatik',
@@ -12,7 +22,7 @@
     'Mesaj':'Mesaj',
     'Mesajlar':'Mesajlar',
     'Keşfet':'Kəşf et',
-    'Oyun':'Oyun',
+    'Oyun':'Oyunlar',
     'Profil':'Profil',
     'Profilim':'Profilim',
     'Sosyal alan':'Sosial bölmə',
