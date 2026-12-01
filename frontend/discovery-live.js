@@ -6,7 +6,44 @@
   let key=makeKey(),socket=null,session='',retry=null,loading=null,generation=0,stopped=false,fallback=false,lastBeat=0;
   const fingerprints=new WeakMap();let latestSnapshot=null;
   const fold=value=>String(value||'').toLocaleLowerCase('tr-TR');
-  function message(root,text){const note=document.createElement('div');note.className='card ec-discovery-empty';const art=document.createElement('span');art.className='ec-empty-art';art.innerHTML=window.ErisSocialMedia?.icon?.('people')||'';const title=document.createElement('b');title.textContent='Yeni sohbetlere yer aç';const copy=document.createElement('p');copy.textContent=text;note.append(art,title,copy);root.replaceChildren(note);}
+  const roomListTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function roomListFormat(key,args=[]){
+    return window.LidyaI18n?.format(key,args)
+      ??String(key).replace(
+        /[{]([0-9]+)[}]/g,
+        (_,i)=>{
+          const value=args[Number(i)];
+          return String(
+            (typeof value==='function'
+              ?value():value)??''
+          );
+        }
+      );
+  }
+
+  function roomListText(
+    node,key,args=[],attr='textContent'
+  ){
+    if(!node)return;
+
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(
+        node,key,args,attr
+      );
+      return;
+    }
+
+    const value=roomListFormat(key,args);
+
+    if(attr==='textContent')
+      node.textContent=value;
+    else
+      node.setAttribute(attr,value);
+  }
+
+  function message(root,text){const note=document.createElement('div');note.className='card ec-discovery-empty';const art=document.createElement('span');art.className='ec-empty-art';art.innerHTML=window.ErisSocialMedia?.icon?.('people')||'';const title=document.createElement('b');roomListText(title,'Yeni sohbetlere yer aç');const copy=document.createElement('p');roomListText(copy,text);note.append(art,title,copy);root.replaceChildren(note);}
   function roomCard(room){
     const button=document.createElement('button');button.type='button';button.className='room card';
     window.LidyaNobilityAppearance?.decorateRoomCard(
@@ -14,19 +51,40 @@
     );
 
     const art=document.createElement('span');art.className='ec-room-art';art.innerHTML=window.ErisSocialMedia?.icon?.('room')||'';button.append(art);const info=document.createElement('span');info.className='grow roomText';const title=document.createElement('b');title.textContent=(room.locked?'🔒 ':'')+room.name;
-    const detail=document.createElement('small');detail.textContent=`${room.member_count} çevrim içi • Bugün ${room.daily_gift_lidya} Lidya`;
-    const id=document.createElement('small');id.textContent='ID: '+(room.public_id||'');info.append(title,detail,id);button.append(info);const badge=document.createElement('span');badge.className='ec-room-live';badge.textContent='CANLI';button.append(badge);
+    const detail=document.createElement('small');roomListText(
+      detail,
+      '{0} çevrim içi • Bugün {1} Lidya',
+      [room.member_count,room.daily_gift_lidya]
+    );
+    const id=document.createElement('small');id.textContent='ID: '+(room.public_id||'');info.append(title,detail,id);button.append(info);const badge=document.createElement('span');badge.className='ec-room-live';roomListText(badge,'CANLI');button.append(badge);
     button.onclick=()=>{window.ErisCurrentRoomId=room.id;window.currentRoomId=room.id;window.openRoom?.(room.id,room.name);};return button;
   }
   function renderRooms(id,rows,empty){
     const root=document.getElementById(id);if(!root)return;
     if(id==='realRooms'){const hash=JSON.stringify(rows);if(fingerprints.get(root)===hash)return;fingerprints.set(root,hash);root.replaceChildren();rows.forEach(room=>root.append(roomCard(room)));if(!rows.length)message(root,empty);return}
-    let tools=root.querySelector('[data-room-tools]');if(!tools){tools=document.createElement('div');tools.dataset.roomTools='';tools.className='ec-directory-tools';tools.innerHTML='<input type="search" maxlength="80" aria-label="Oda adı veya ID ara" placeholder="Oda adı veya ID ara"><select aria-label="Oda erişimi"><option value="all">Tüm odalar</option><option value="open">Şifresiz odalar</option></select><select aria-label="Oda sıralaması"><option value="active">En kalabalık</option><option value="name">Oda adı</option></select><small data-result role="status"></small>';root.replaceChildren(tools);tools.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{if(latestSnapshot)render(latestSnapshot)}))}
+    let tools=root.querySelector('[data-room-tools]');if(!tools){tools=document.createElement('div');tools.dataset.roomTools='';tools.className='ec-directory-tools';tools.innerHTML='<input type="search" maxlength="80" aria-label="Oda adı veya ID ara" placeholder="Oda adı veya ID ara"><select aria-label="Oda erişimi"><option value="all">Tüm odalar</option><option value="open">Şifresiz odalar</option></select><select aria-label="Oda sıralaması"><option value="active">En kalabalık</option><option value="name">Oda adı</option></select><small data-result role="status"></small>';for(const node of tools.querySelectorAll(
+      '[aria-label],[placeholder],option'
+    )){
+      for(const attr of ['aria-label','placeholder']){
+        const key=node.getAttribute(attr);
+
+        if(key!==null)
+          roomListText(node,key,[],attr);
+      }
+
+      if(node.tagName==='OPTION')
+        roomListText(node,node.textContent);
+    }
+
+    root.replaceChildren(tools);tools.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{if(latestSnapshot)render(latestSnapshot)}))}
     let list=root.querySelector('[data-room-list]');if(!list){list=document.createElement('div');list.dataset.roomList='';list.className='list';root.append(list)}
     const text=fold(tools.querySelector('input').value),selects=tools.querySelectorAll('select');
     rows=rows.filter(r=>(!text||fold(r.name).includes(text)||String(r.public_id||'').includes(text))&&(selects[0].value!=='open'||!r.locked));
     if(selects[1].value==='name')rows=[...rows].sort((a,b)=>a.name.localeCompare(b.name,'tr'));
-    tools.querySelector('[data-result]').textContent=rows.length+' aktif oda';const hash=JSON.stringify(rows);if(fingerprints.get(list)===hash)return;fingerprints.set(list,hash);list.replaceChildren();rows.forEach(room=>list.append(roomCard(room)));if(!rows.length)message(list,text||selects[0].value==='open'?'Bu filtrelerle aktif oda bulunamadı.':empty);
+    roomListText(
+      tools.querySelector('[data-result]'),
+      '{0} aktif oda',[rows.length]
+    );const hash=JSON.stringify(rows);if(fingerprints.get(list)===hash)return;fingerprints.set(list,hash);list.replaceChildren();rows.forEach(room=>list.append(roomCard(room)));if(!rows.length)message(list,text||selects[0].value==='open'?'Bu filtrelerle aktif oda bulunamadı.':empty);
   }
   function controls(root){
     let box=root.querySelector('[data-discovery-controls]');if(box)return box;

@@ -98,6 +98,23 @@
     );
   }
 
+  function roomRtcTr(key){
+    return typeof window!=='undefined'
+      ?window.LidyaI18n?.t(key)??key:key;
+  }
+
+  function roomRtcLabel(node,key){
+    if(!node)return;
+    node.setAttribute('data-l10n-title',key);
+    node.setAttribute('data-l10n-aria-label',key);
+    node.title=roomRtcTr(key);
+    node.setAttribute('aria-label',roomRtcTr(key));
+  }
+
+  function roomRtcToast(key){
+    window.toast?.(roomRtcTr(key));
+  }
+
   function paintMicBadges(){
     document.querySelectorAll('#erisRoomSurface .eris-seat').forEach(seat=>{
       const uid=String(seat.dataset.userId||'');
@@ -120,8 +137,7 @@
       }
       const label=moderated?
         'Yönetim tarafından susturuldu':'Mikrofon kapalı';
-      badge.title=label;
-      badge.setAttribute('aria-label',label);
+      roomRtcLabel(badge,label);
       markSpeaking(uid,false);
     });
   }
@@ -284,11 +300,11 @@
       if(generation!==roomGeneration||stream!==checkedStream||currentRoom()!==room)return;
       if(cfg.muted||!cfg.seat_number||Number(cfg.seat_number)!==Number(microphoneSeat)){
         await stop();
-        window.toast?.(cfg.muted?'Koltuk mikrofonun yetkili tarafından susturuldu.':'Koltuktan ayrıldığın için mikrofon kapandı.');
+        roomRtcToast(cfg.muted?'Koltuk mikrofonun yetkili tarafından susturuldu.':'Koltuktan ayrıldığın için mikrofon kapandı.');
       }
     }catch(e){
       if(generation===roomGeneration&&stream===checkedStream&&[401,403,404].includes(e.status)){
-        await stop();window.toast?.('Oda erişimi sona erdi; mikrofon kapatıldı.');
+        await stop();roomRtcToast('Oda erişimi sona erdi; mikrofon kapatıldı.');
       }
     }finally{seatCheckBusy=false}
   }
@@ -323,7 +339,7 @@
     try{await audio.play();if(generation!==roomGeneration||![...sounds.values()].includes(audio))return;blockedAudio.delete(audio);showOutput()}catch(e){
       if(e.name==='AbortError'||generation!==roomGeneration||![...sounds.values()].includes(audio))return;
       blockedAudio.add(audio);showOutput();diagnostics.audioBlocked++;
-      if(Date.now()-lastAudioNotice>15000){lastAudioNotice=Date.now();window.toast?.('Oda sesini başlatmak için ses düğmesine dokun.')}
+      if(Date.now()-lastAudioNotice>15000){lastAudioNotice=Date.now();roomRtcToast('Oda sesini başlatmak için ses düğmesine dokun.')}
     }
   }
   function unlockRoomAudio(){
@@ -340,14 +356,14 @@
   const signal=(type,to_user_id,payload)=>{const ws=socket();if(ws?.readyState!==WebSocket.OPEN)return false;try{ws.send(JSON.stringify({type,to_user_id,payload}));return true}catch{return false}};
   const button=()=>document.getElementById('erisRoomMicInline');
   const outputButton=()=>document.getElementById('erisRoomAudioOutput');
-  function show(){publishMicState();notifyAudio();const b=button();if(!b)return;b.classList.toggle('on',!!stream);b.textContent='🎙️';b.setAttribute('aria-pressed',String(!!stream));b.title=micBusy?'Mikrofon izni bekleniyor':stream?'Mikrofon açık — kapat':'Mikrofon kapalı — aç';b.setAttribute('aria-label',b.title)}
-  function showOutput(){notifyAudio();const b=outputButton();if(!b)return;b.textContent=outputEnabled?'🔊':'🔈';b.classList.toggle('on',outputEnabled&&!blockedAudio.size);b.setAttribute('aria-pressed',String(outputEnabled));b.title=blockedAudio.size&&outputEnabled?'Oda sesini başlat':outputEnabled?'Oda sesini kapat':'Oda sesini aç';b.setAttribute('aria-label',b.title)}
+  function show(){publishMicState();notifyAudio();const b=button();if(!b)return;b.classList.toggle('on',!!stream);b.textContent='🎙️';b.setAttribute('aria-pressed',String(!!stream));roomRtcLabel(b,micBusy?'Mikrofon izni bekleniyor':stream?'Mikrofon açık — kapat':'Mikrofon kapalı — aç')}
+  function showOutput(){notifyAudio();const b=outputButton();if(!b)return;b.textContent=outputEnabled?'🔊':'🔈';b.classList.toggle('on',outputEnabled&&!blockedAudio.size);b.setAttribute('aria-pressed',String(outputEnabled));roomRtcLabel(b,blockedAudio.size&&outputEnabled?'Oda sesini başlat':outputEnabled?'Oda sesini kapat':'Oda sesini aç')}
   async function toggleOutput(){
     if(outputEnabled&&blockedAudio.size){unlockRoomAudio();return}
     outputEnabled=!outputEnabled;localStorage.setItem('eris_room_audio_output',String(outputEnabled));
     for(const [id,audio] of sounds)audio.muted=!outputEnabled||isBlocked(id);
     if(outputEnabled)await resumeRoomAudio();
-    showOutput();window.toast?.(outputEnabled?'Oda sesleri açıldı.':'Oda sesleri kapatıldı.');
+    showOutput();roomRtcToast(outputEnabled?'Oda sesleri açıldı.':'Oda sesleri kapatıldı.');
   }
   function shouldInitiate(id){return Boolean(myId&&id&&myId<id)}
   // Connected transport alone does not guarantee incoming audio.
@@ -694,9 +710,9 @@
   if(d.user_id&&String(d.user_id)!==myId)return;
   if(d.muted&&(!d.user_id||String(d.user_id)===myId)){
     await stop();
-    window.toast?.('Oda yönetimi mikrofonunuzu kapattı.');
+    roomRtcToast('Oda yönetimi mikrofonunuzu kapattı.');
   }else{
-    window.toast?.('Mikrofon susturmanız kaldırıldı. Mikrofonu tekrar açabilirsiniz.');
+    roomRtcToast('Mikrofon susturmanız kaldırıldı. Mikrofonu tekrar açabilirsiniz.');
   }
   window.ErisRoomUI?.refresh?.().catch?.(()=>{});
   return;
@@ -817,7 +833,7 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
   }
 
   async function toggle(){manualMicOff=!!stream||micBusy;autoAttempted=false;return startMicrophone()}
-  async function startMicrophone(){if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;window.toast?.('Mikrofon açma işlemi iptal edildi.');return}if(!window.__erisRoomPermissions?.current_user_seat)return window.toast?.('Mikrofon için önce boş bir koltuğa otur.');if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)return window.toast?.('Bu tarayıcı sesli sohbeti desteklemiyor.');if(socket()?.readyState!==WebSocket.OPEN)return window.toast?.('Oda bağlantısı henüz hazır değil.');
+  async function startMicrophone(){if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRtcToast('Mikrofon açma işlemi iptal edildi.');return}if(!window.__erisRoomPermissions?.current_user_seat)return roomRtcToast('Mikrofon için önce boş bir koltuğa otur.');if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)return roomRtcToast('Bu tarayıcı sesli sohbeti desteklemiyor.');if(socket()?.readyState!==WebSocket.OPEN)return roomRtcToast('Oda bağlantısı henüz hazır değil.');
     micBusy=true;
     const request=++micRequest,generation=roomGeneration;
     const room=currentRoom();
@@ -831,8 +847,8 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
       const cfg=await rtcConfigRequest(room);
       if(request!==micRequest||generation!==roomGeneration||currentRoom()!==room)return;
       if(Array.isArray(cfg.ice_servers)){iceServers=cfg.ice_servers;for(const pc of peers.values()){try{pc.setConfiguration({iceServers})}catch{}}}
-      if(cfg.muted)return window.toast?.('Bu koltuğun mikrofonu susturuldu.');
-      if(!cfg.seat_number)return window.toast?.('Mikrofon için önce koltuğa otur.');
+      if(cfg.muted)return roomRtcToast('Bu koltuğun mikrofonu susturuldu.');
+      if(!cfg.seat_number)return roomRtcToast('Mikrofon için önce koltuğa otur.');
       // Do not capture for a seat that has already changed.
       if(Number(window.__erisRoomPermissions?.current_user_seat)!==
          Number(cfg.seat_number))return;
@@ -869,10 +885,10 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
            stream!==activeStream)break;
         if(shouldInitiate(peerId))await offer(peerId);
       }
-      if(request===micRequest&&stream===activeStream)window.toast?.('Mikrofon açıldı')}
+      if(request===micRequest&&stream===activeStream)roomRtcToast('Mikrofon açıldı')}
     catch(e){if(request===micRequest&&generation===roomGeneration){
       if(stream===captured)await stop();
-      const notices={NotAllowedError:window.ErisChatAndroid ? 'Mikrofon izni verilmedi. Android Ayarlar → Uygulamalar → LidyaChat → İzinler bölümünden mikrofonu açıp yeniden dene.' : 'Mikrofon izni verilmedi.',NotFoundError:'Mikrofon bulunamadı.',NotReadableError:'Mikrofon başka bir uygulamada kullanılıyor veya erişilemiyor.',SecurityError:'Güvenli bağlantı veya uygulama mikrofon izni gerekli.',AbortError:'Mikrofon başlatılamadı; yeniden dene.'};window.toast?.(notices[e.name]||e.message||'Mikrofon açılamadı.')}}finally{
+      const notices={NotAllowedError:window.ErisChatAndroid ? 'Mikrofon izni verilmedi. Android Ayarlar → Uygulamalar → LidyaChat → İzinler bölümünden mikrofonu açıp yeniden dene.' : 'Mikrofon izni verilmedi.',NotFoundError:'Mikrofon bulunamadı.',NotReadableError:'Mikrofon başka bir uygulamada kullanılıyor veya erişilemiyor.',SecurityError:'Güvenli bağlantı veya uygulama mikrofon izni gerekli.',AbortError:'Mikrofon başlatılamadı; yeniden dene.'};roomRtcToast(notices[e.name]||e.message||'Mikrofon açılamadı.')}}finally{
       // Release captured audio if no active room owns it.
       if(captured&&stream!==captured){
         captured.getTracks().forEach(track=>{

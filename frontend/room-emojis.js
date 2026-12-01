@@ -1,6 +1,43 @@
 (() => {
   'use strict';
   const catalog = [{"id": "laugh", "label": "Kahkaha", "level": 0, "asset": "./assets/room-emojis-lidya-v1/laugh.png"}, {"id": "cry", "label": "Ağlama", "level": 0, "asset": "./assets/room-emojis-lidya-v1/cry.png"}, {"id": "kiss", "label": "Öpücük", "level": 0, "asset": "./assets/room-emojis-lidya-v1/kiss.png"}, {"id": "love", "label": "Sevgi", "level": 0, "asset": "./assets/room-emojis-lidya-v1/love.png"}, {"id": "clap", "label": "Alkış", "level": 0, "asset": "./assets/room-emojis-lidya-v1/clap.png"}, {"id": "angry", "label": "Sinirli", "level": 0, "asset": "./assets/room-emojis-lidya-v1/angry.png"}, {"id": "surprised", "label": "Şaşkın", "level": 0, "asset": "./assets/room-emojis-lidya-v1/surprised.png"}, {"id": "sleep", "label": "Uykulu", "level": 0, "asset": "./assets/room-emojis-lidya-v1/sleep.png"}, {"id": "dance", "label": "Dans", "level": 0, "asset": "./assets/room-emojis-lidya-v1/dance.png"}, {"id": "cool", "label": "Havalı", "level": 0, "asset": "./assets/room-emojis-lidya-v1/cool.png"}, {"id": "yes", "label": "Evet", "level": 0, "asset": "./assets/room-emojis-lidya-v1/yes.png"}, {"id": "no", "label": "Hayır", "level": 0, "asset": "./assets/room-emojis-lidya-v1/no.png"}, {"id": "thanks", "label": "Teşekkür", "level": 0, "asset": "./assets/room-emojis-lidya-v1/thanks.png"}, {"id": "welcome", "label": "Hoş geldin", "level": 0, "asset": "./assets/room-emojis-lidya-v1/welcome.png"}, {"id": "shy", "label": "Utangaç", "level": 0, "asset": "./assets/room-emojis-lidya-v1/shy.png"}, {"id": "wink", "label": "Göz kırp", "level": 0, "asset": "./assets/room-emojis-lidya-v1/wink.png"}, {"id": "confused", "label": "Kararsız", "level": 0, "asset": "./assets/room-emojis-lidya-v1/confused.png"}, {"id": "party", "label": "Parti", "level": 0, "asset": "./assets/room-emojis-lidya-v1/party.png"}, {"id": "cheer", "label": "Bravo", "level": 0, "asset": "./assets/room-emojis-lidya-v1/cheer.png"}, {"id": "sad", "label": "Üzgün", "level": 0, "asset": "./assets/room-emojis-lidya-v1/sad.png"}, {"id": "wow", "label": "Vay", "level": 0, "asset": "./assets/room-emojis-lidya-v1/wow.png"}, {"id": "facepalm", "label": "Pes", "level": 0, "asset": "./assets/room-emojis-lidya-v1/facepalm.png"}, {"id": "wave", "label": "Selam", "level": 0, "asset": "./assets/room-emojis-lidya-v1/wave.png"}, {"id": "heart", "label": "Kalp", "level": 0, "asset": "./assets/room-emojis-lidya-v1/heart.png"}, {"id": "kiss_left", "label": "Sola öpücük", "level": 0, "asset": "./assets/room-emojis-lidya-v1/kiss_left.png"}, {"id": "kiss_right", "label": "Sağa öpücük", "level": 0, "asset": "./assets/room-emojis-lidya-v1/kiss_right.png"}, {"id": "toast_left", "label": "Sola kadeh", "level": 0, "asset": "./assets/room-emojis-lidya-v1/toast_left.png"}, {"id": "toast_right", "label": "Sağa kadeh", "level": 0, "asset": "./assets/room-emojis-lidya-v1/toast_right.png"}, {"id": "vip_1", "label": "Altın Işıltı", "level": 1, "asset": "./assets/room-emojis-lidya-v1/vip_1.png"}, {"id": "vip_2", "label": "Zümrüt Bakış", "level": 2, "asset": "./assets/room-emojis-lidya-v1/vip_2.png"}, {"id": "vip_3", "label": "Sardes Zaferi", "level": 3, "asset": "./assets/room-emojis-lidya-v1/vip_3.png"}, {"id": "vip_4", "label": "Kraliyet Mührü", "level": 4, "asset": "./assets/room-emojis-lidya-v1/vip_4.png"}, {"id": "vip_5", "label": "Kristal Aura", "level": 5, "asset": "./assets/room-emojis-lidya-v1/vip_5.png"}, {"id": "vip_6", "label": "Kanatlı İhtişam", "level": 6, "asset": "./assets/room-emojis-lidya-v1/vip_6.png"}, {"id": "vip_7", "label": "Saray Alevi", "level": 7, "asset": "./assets/room-emojis-lidya-v1/vip_7.png"}, {"id": "vip_8", "label": "Yıldız Muhafızı", "level": 8, "asset": "./assets/room-emojis-lidya-v1/vip_8.png"}, {"id": "vip_9", "label": "Ejder Mührü", "level": 9, "asset": "./assets/room-emojis-lidya-v1/vip_9.png"}, {"id": "vip_10", "label": "Anka Yükselişi", "level": 10, "asset": "./assets/room-emojis-lidya-v1/vip_10.png"}, {"id": "vip_11", "label": "Kozmik Taç", "level": 11, "asset": "./assets/room-emojis-lidya-v1/vip_11.png"}, {"id": "vip_12", "label": "Lidya Efsanesi", "level": 12, "asset": "./assets/room-emojis-lidya-v1/vip_12.png"}, {"id": "lidya_sticker_1", "label": "Altın Gülüş", "level": 1, "asset": "./assets/vip-privileges-v1/sticker-1.png"}, {"id": "lidya_sticker_2", "label": "Lidya Göz Kırpma", "level": 1, "asset": "./assets/vip-privileges-v1/sticker-2.png"}, {"id": "lidya_sticker_3", "label": "Sardis Zaferi", "level": 1, "asset": "./assets/vip-privileges-v1/sticker-3.png"}, {"id": "lidya_sticker_4", "label": "Altın Kalp", "level": 1, "asset": "./assets/vip-privileges-v1/sticker-4.png"}, {"id": "lidya_sticker_5", "label": "Saray Alkışı", "level": 1, "asset": "./assets/vip-privileges-v1/sticker-5.png"}, {"id": "lidya_sticker_6", "label": "Kraliyet Selamı", "level": 1, "asset": "./assets/vip-privileges-v1/sticker-6.png"}, {"id": "lidya_sticker_7", "label": "Lidya Kadehi", "level": 2, "asset": "./assets/vip-privileges-v1/sticker-7.png"}, {"id": "lidya_sticker_8", "label": "Fildişi Gül", "level": 2, "asset": "./assets/vip-privileges-v1/sticker-8.png"}, {"id": "lidya_sticker_9", "label": "Hanedan Sevgisi", "level": 2, "asset": "./assets/vip-privileges-v1/sticker-9.png"}, {"id": "lidya_sticker_10", "label": "Aslan Kahkahası", "level": 2, "asset": "./assets/vip-privileges-v1/sticker-10.png"}, {"id": "lidya_sticker_11", "label": "Asalet Defnesi", "level": 2, "asset": "./assets/vip-privileges-v1/sticker-11.png"}, {"id": "lidya_sticker_12", "label": "Lidya Tacı", "level": 2, "asset": "./assets/vip-privileges-v1/sticker-12.png"}];
+  const emojiTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function emojiFormat(key,args=[]){
+    return window.LidyaI18n?.format(key,args)
+      ??emojiTr(key).replace(
+        /[{]([0-9]+)[}]/g,
+        (_,i)=>{
+          const arg=args[Number(i)];
+          return String(
+            (typeof arg==='function'
+              ?arg():arg)??''
+          );
+        }
+      );
+  }
+
+  function emojiText(
+    node,key,args=[],attr='textContent'
+  ){
+    if(!node)return;
+
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(
+        node,key,args,attr
+      );
+      return;
+    }
+
+    const value=emojiFormat(key,args);
+
+    if(attr==='textContent')
+      node.textContent=value;
+    else
+      node.setAttribute(attr,value);
+  }
+
   const stickerRoot=new URL('./assets/vip-privileges-v1/',document.currentScript?.src||location.href).href;
   const artRoot=new URL('./assets/room-emojis-lidya-v1/',document.currentScript?.src||location.href).href;
   const apiBase=(window.ERIS_API||'https://erischat-api-production.up.railway.app/v1').replace(/\/$/,'');
@@ -33,7 +70,16 @@
     panel.querySelector('.ee-tabs').hidden=target;
     panel.querySelector('.ee-levels').hidden=!vip;
     const status=panel.querySelector('.ee-status');
-    status.textContent=target?'Seçilen koltuğa gönder · Ücretsiz':vipState==='loading'?'VIP koleksiyonun kontrol ediliyor…':vipState==='error'?'VIP bilgisi alınamadı. Normal emojiler kullanılabilir.':`VIP ${vipLevel} · ${unlocked.size}/24 özel emoji açık`;
+    emojiText(
+      status,
+      target?'Seçilen koltuğa gönder · Ücretsiz':
+      vipState==='loading'
+        ?'VIP koleksiyonun kontrol ediliyor…':
+      vipState==='error'
+        ?'VIP bilgisi alınamadı. Normal emojiler kullanılabilir.'
+        :'VIP {0} · {1}/24 özel emoji açık',
+      [vipLevel,unlocked.size]
+    );
     panel.querySelector('[data-retry]').hidden=target||vipState!=='error';
     panel.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)));
     panel.querySelectorAll('[data-level]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.level)===levelFilter)));
@@ -45,9 +91,33 @@
       b.className='ee-choice'+(item.level?' ee-premium':'')+(locked?' ee-locked':'');
       b.setAttribute('aria-disabled',String(locked));
       b.setAttribute('aria-label',name+(item.level?` · VIP ${item.level}`:'')+(locked?' · Kilitli':''));
-      b.title=b.getAttribute('aria-label');
+      const emojiLabel=()=>emojiTr(name)
+        +(item.level?' · VIP '+item.level:'')
+        +(locked?' · '+emojiTr('Kilitli'):'');
+
+      emojiText(
+        b,'{0}',[emojiLabel],'aria-label'
+      );
+
+      emojiText(
+        b,'{0}',[emojiLabel],'title'
+      );
       b.innerHTML=(target?projectileArt(item.id):artwork(item))+`<span class="ee-label">${name}</span>`+(item.level?`<small class="ee-tier">${locked?'Kilitli · ':''}VIP ${item.level}</small>`:'');
-      b.onclick=()=>send(item.id);grid.appendChild(b);
+      emojiText(
+        b.querySelector('.ee-label'),
+        name
+      );
+
+      if(item.level){
+        emojiText(
+          b.querySelector('.ee-tier'),
+          locked?'Kilitli · VIP {0}':'VIP {0}',
+          [item.level]
+        );
+      }
+
+      b.onclick=()=>send(item.id);
+      grid.appendChild(b);
     }
   }
   const interactions=[['send_heart','Kalp'],['send_bomb','Bomba'],['send_kiss','Öpücük'],['send_rose','Gül'],['send_snow','Kartopu'],['send_toast','Kadeh']].map(([id,label])=>({id,label}));
@@ -98,9 +168,23 @@
   function open(selectedTarget=null,preferredTab=null){
     setup();if(!panel)return;
     targetUserId=selectedTarget?String(selectedTarget):null;
-    panel.querySelector('header b').textContent=targetUserId?'Mikrofon etkileşimi':'Lidya emojileri';
-    panel.querySelector('header small').textContent=targetUserId?'Seçilen koltuğa gönder · Ücretsiz':'Altın ifadeler · Seviye atlayan ihtişam';
-    panel.querySelector('.ee-sheet').setAttribute('aria-label',targetUserId?'Mikrofon etkileşimi':'Lidya emojileri');
+    emojiText(
+      panel.querySelector('header b'),
+      targetUserId
+        ?'Mikrofon etkileşimi':'Lidya emojileri'
+    );
+    emojiText(
+      panel.querySelector('header small'),
+      targetUserId
+        ?'Seçilen koltuğa gönder · Ücretsiz'
+        :'Altın ifadeler · Seviye atlayan ihtişam'
+    );
+    emojiText(
+      panel.querySelector('.ee-sheet'),
+      targetUserId
+        ?'Mikrofon etkileşimi':'Lidya emojileri',
+      [],'aria-label'
+    );
     tab=targetUserId?'standard':preferredTab||tab;
     if(preferredTab)levelFilter=0;
     renderGrid();
@@ -110,13 +194,31 @@
   }
   function send(id){
     const item=byId.get(id);
-    if(item&&!canSend(item))return window.toast?.(vipState==='ready'?(item.id.startsWith('lidya_sticker_')&&vipLevel>=item.level?'VIP merkezinden Lidya çıkartmalarını etkinleştir.':`Bu emoji VIP ${item.level} seviyesinde açılır.`):'Önce VIP seviyeni tekrar kontrol et.');
+    if(item&&!canSend(item)){
+      const message=vipState==='ready'
+        ?(
+          item.id.startsWith('lidya_sticker_')
+          &&vipLevel>=item.level
+            ?emojiTr(
+              'VIP merkezinden Lidya çıkartmalarını etkinleştir.'
+            )
+            :emojiFormat(
+              'Bu emoji VIP {0} seviyesinde açılır.',
+              [item.level]
+            )
+        )
+        :emojiTr(
+          'Önce VIP seviyeni tekrar kontrol et.'
+        );
+
+      return window.toast?.(message);
+    }
     const ws=window.__erisRoomSocket;
-    if(!ws||ws.readyState!==1||String(ws.__erisRoomId)!==roomId())return window.toast?.('Oda bağlantısı henüz hazır değil.');
-    if(Date.now()-lastSent<2000)return window.toast?.('Yeni emoji için biraz bekle.');
+    if(!ws||ws.readyState!==1||String(ws.__erisRoomId)!==roomId())return window.toast?.(emojiTr('Oda bağlantısı henüz hazır değil.'));
+    if(Date.now()-lastSent<2000)return window.toast?.(emojiTr('Yeni emoji için biraz bekle.'));
     const me=String(window.__erisCurrentRoomUserId||window.ErisCurrentUserId||'');
-    if(![...document.querySelectorAll('#erisLiveSeats > .eris-seat')].some(s=>s.dataset.userId===me))return window.toast?.('Emoji göndermek için bir koltuğa otur.');
-    if(interactionIds.has(id)&&(!targetUserId||targetUserId===me||!findSeat(targetUserId)))return window.toast?.('Bu kullanıcı artık koltukta değil.');
+    if(![...document.querySelectorAll('#erisLiveSeats > .eris-seat')].some(s=>s.dataset.userId===me))return window.toast?.(emojiTr('Emoji göndermek için bir koltuğa otur.'));
+    if(interactionIds.has(id)&&(!targetUserId||targetUserId===me||!findSeat(targetUserId)))return window.toast?.(emojiTr('Bu kullanıcı artık koltukta değil.'));
     lastSent=Date.now();ws.send(JSON.stringify({type:'room_reaction',reaction_id:id,...(interactionIds.has(id)?{target_user_id:targetUserId}:{})}));close();
   }
   function setup(){
@@ -124,7 +226,7 @@
     button=s.querySelector('#erisRoomEmojiButton');
     if(!button){
       button=document.createElement('button');button.id='erisRoomEmojiButton';button.type='button';
-      button.setAttribute('aria-label','Hareketli emojiler');button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','erisRoomEmojiPanel');
+      emojiText(button,'Hareketli emojiler',[],'aria-label');button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','erisRoomEmojiPanel');
       button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7 14q5 6 10 0"/><circle cx="8.5" cy="9" r=".7" fill="currentColor"/><circle cx="15.5" cy="9" r=".7" fill="currentColor"/></svg>';
       button.onclick=()=>panel?.hidden===false?close():open();
       compose.insertBefore(button,compose.querySelector('#erisRoomMicInline')||compose.querySelector('#erisLiveSend'));
@@ -138,6 +240,23 @@
       panel.querySelector('[data-retry]').onclick=()=>refreshVip();
       panel.querySelector('.ee-shade').onclick=close;panel.querySelector('[data-close]').onclick=()=>{close();button?.focus()};
       panel.addEventListener('keydown',e=>{if(e.key==='Escape'){close();button?.focus()}else if(e.key==='Tab'){const focusables=[...panel.querySelectorAll('.ee-sheet button')].filter(b=>!b.disabled&&b.getClientRects().length);const first=focusables[0],last=focusables.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
+      for(const node of panel.querySelectorAll(
+        '[aria-label]'
+      )){
+        emojiText(
+          node,node.getAttribute('aria-label'),
+          [],'aria-label'
+        );
+      }
+
+      for(const node of panel.querySelectorAll(
+        'header b,header small,'
+        +'[data-tab],[data-retry],'
+        +'[data-level="0"]'
+      )){
+        emojiText(node,node.textContent);
+      }
+
       s.appendChild(panel);
     }else panel=s.querySelector('#erisRoomEmojiPanel');
     const stage=document.getElementById('erisLiveSeats');
@@ -155,7 +274,14 @@
       old?.remove();const el=document.createElement('div');el.className='eris-seat-reaction';el.dataset.eventId=event.id;el.dataset.reactionId=event.reaction_id;
       el.style.setProperty('--ee-elapsed',(-Math.max(0,now-event.start))+'ms');el.innerHTML=interactionIds.has(event.reaction_id)?projectileArt(event.reaction_id):artwork(byId.get(event.reaction_id));
       if(interactionIds.has(event.reaction_id))el.classList.add('ee-impact');
-      el.setAttribute('role','img');el.setAttribute('aria-label',(byId.get(event.reaction_id)||interactions.find(x=>x.id===event.reaction_id)).label);
+      el.setAttribute('role','img');emojiText(
+        el,
+        (byId.get(event.reaction_id)||
+          interactions.find(
+            x=>x.id===event.reaction_id
+          )).label,
+        [],'aria-label'
+      );
       seat.appendChild(el);seat.classList.toggle('eris-reaction-playing',!interactionIds.has(event.reaction_id));
     }
   }
@@ -170,13 +296,13 @@
     active.set(uid,ev);paint();setTimeout(()=>{if(active.get(uid)===ev){active.delete(uid);paint()}},duration);
   }
   function clear(){close();vipRequest++;vipLevel=0;vipState='idle';unlocked.clear();targetUserId=null;for(const f of flights){f.animation?.cancel();f.el.remove()}flights.clear();seen.clear();active.clear();paint();observer?.disconnect();observedStage=null;lastSent=0}
-  window.ErisRoomEmojis={receive,error:d=>{window.toast?.(d.message||'Emoji gönderilemedi.');if(!panel?.hidden&&!targetUserId)refreshVip()},open:()=>open(),openVip:()=>{
+  window.ErisRoomEmojis={receive,error:d=>{window.toast?.(emojiTr(d.message||'Emoji gönderilemedi.'));if(!panel?.hidden&&!targetUserId)refreshVip()},open:()=>open(),openVip:()=>{
       if(!roomId()||!surface()?.querySelector('.eris-room-compose')){
-        window.toast?.('Çıkartmaları kullanmak için bir odaya katıl.');
+        window.toast?.(emojiTr('Çıkartmaları kullanmak için bir odaya katıl.'));
         return;
       }
       open(null,'vip');
-    },openInteraction:uid=>{if(!findSeat(uid))return window.toast?.('Kullanıcı bir koltukta değil.');open(uid)},close};
+    },openInteraction:uid=>{if(!findSeat(uid))return window.toast?.(emojiTr('Kullanıcı bir koltukta değil.'));open(uid)},close};
   window.addEventListener('erischat:room-opened',()=>{clear();setup()});
   window.addEventListener('erischat:room-closed',clear);
   window.addEventListener('erischat:room-blocks-updated',()=>{for(const uid of active.keys())if(window.ErisRoomBlocks?.has?.(uid))active.delete(uid);for(const f of flights)if(window.ErisRoomBlocks?.has?.(f.sender)||window.ErisRoomBlocks?.has?.(f.target)){f.animation?.cancel();f.el.remove();flights.delete(f)}paint()});

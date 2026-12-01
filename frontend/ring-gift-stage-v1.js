@@ -1,6 +1,15 @@
 (() => {
   'use strict';
 
+  const ringTr=key=>window.LidyaI18n?.t(key)??key;
+  function ringText(node,key,args=[],attr='textContent'){
+    if(!node)return;
+    if(window.LidyaI18n?.bindText){window.LidyaI18n.bindText(node,key,args,attr);return;}
+    const value=ringTr(key).replace(/[{]([0-9]+)[}]/g,(_,i)=>{
+      const arg=args[Number(i)];return String((typeof arg==='function'?arg():arg)??'');
+    });
+    if(attr==='textContent')node.textContent=value;else node.setAttribute(attr,value);
+  }
   const isRing = value =>
     /^(copper|silver|gold)-(?:[1-9]|1[0-9]|20)$/.test(
       String(value || '')
@@ -23,7 +32,7 @@
     overlay.className = 'lidya-ring-cinema';
     overlay.style.visibility = 'hidden';
     overlay.setAttribute('role', 'status');
-    overlay.setAttribute('aria-label', 'Yüzük hediyesi');
+    ringText(overlay,'Yüzük hediyesi',[],'aria-label');
 
     const video = document.createElement('video');
     video.src = videoPath;
@@ -47,14 +56,14 @@
 
     const ring = document.createElement('img');
     ring.src = '/relationship-assets/' + event.gift_key + '.png';
-    ring.alt = 'Yüzük hediyesi';
+    ringText(ring,'Yüzük hediyesi',[],'alt');
 
     fallback.append(heart, ring);
 
     const caption = document.createElement('div');
     caption.className = 'lidya-ring-caption';
     if (event.preview) {
-      caption.textContent = '💍 Ücretsiz yüzük önizlemesi';
+      ringText(caption,"💍 Ücretsiz yüzük önizlemesi");
     } else {
       const sender = String(
         event.sender_nickname || event.sender_name || ''
@@ -72,14 +81,14 @@
 
       if (sender && recipient) {
         const names = document.createElement('strong');
-        names.textContent = '💍 ' + sender + ' → ' + recipient;
+        ringText(names,'💍 {0} → {1}',[sender,()=>event.target==='room'?ringTr('Odadaki herkes'):event.target==='mic'?ringTr('Mikrofondakiler'):recipient]);
 
         const description = document.createElement('small');
-        description.textContent = 'Yüzük hediyesi gönderdi';
+        ringText(description,"Yüzük hediyesi gönderdi");
 
         caption.append(names, description);
       } else {
-        caption.textContent = '💍 Yüzük hediyesi';
+        ringText(caption,"💍 Yüzük hediyesi");
       }
     }
 

@@ -10,7 +10,7 @@ const source = fs.readFileSync(
 );
 
 const start = source.indexOf(
-  '  let onlineUsersState=null;'
+  '  const roomMemberTr=key=>'
 );
 
 const end = source.indexOf(
@@ -46,12 +46,15 @@ function setup(){
     scrollTop:0,
     textContent:'',
     closest:()=>panel,
-    replaceChildren(){
-      this.textContent='';
+    replaceChildren(...nodes){
+      this.textContent=nodes.map(
+        node=>node.textContent||''
+      ).join('');
     }
   };
 
   const document = {
+    createElement:()=>({textContent:''}),
     hidden:false,
     addEventListener:(name,fn)=>{
       events.set(name,fn);
@@ -311,6 +314,11 @@ test('Baglanti hatasindan sonra liste kurtarilir',async()=>{
   });
 
   await h.tick();
+
+  assert.equal(
+    h.body.textContent,
+    'Liste alınamadı. Otomatik olarak yeniden denenecek.'
+  );
 
   assert.equal(h.state.signature,null);
   assert.equal(h.timers.size,1);

@@ -330,7 +330,7 @@ M37.5 10.5L27.5 20.5M20.5 27.5L10.5 37.5"/>
 <section id="search" class="view"><div class="lgs-head"><button type="button" data-lgs-back aria-label="Keşfet'e dön">‹</button><h1 class="title" data-l10n="Arama">Arama</h1></div><form class="lgs-form" role="search"><input id="searchInput" type="search" maxlength="80" aria-label="İsim veya ID ile ara" placeholder="İsim veya ID ile ara…"><button class="primary" type="submit" data-l10n="Ara">Ara</button></form><div class="lgs-tabs" role="group" aria-label="Arama türü"><button type="button" data-lgs-kind="people" aria-pressed="true" data-l10n="Kişiler">Kişiler</button><button type="button" data-lgs-kind="rooms" aria-pressed="false" data-l10n="Odalar">Odalar</button></div><p data-lgs-status role="status">Kullanıcı adı veya ID gir.</p><div id="searchResults" class="lgs-results"></div><button type="button" data-lgs-more hidden data-l10n="Daha fazla göster">Daha fazla göster</button></section>
 </section><nav class="nav"><button class="active" onclick="showView('home',this)"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/></svg></b><span data-l10n="Ana sayfa">Ana sayfa</span></button><button onclick="showView('messages',this);window.ErisChatDM?.load?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-chat"/></svg></b><span data-l10n="Mesaj">Mesaj</span></button><button onclick="showView('explore',this);window.ErisChatRoomList?.load?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-discover"/></svg></b><span data-l10n="Keşfet">Keşfet</span></button><button onclick="showView('games',this)"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10c3 0 5 12 3 13-2 1-4-4-5-4H9c-1 0-3 5-5 4C2 19 4 7 7 7Z"/><path d="M6 11h5M8.5 8.5v5M16 11h.1M18 13h.1"/></svg></b><span data-l10n="Oyun">Oyun</span></button><button onclick="showView('profile',this);window.ErisProfile?.refresh?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-profile"/></svg></b><span data-l10n="Profil">Profil</span></button></nav></main>
 <div id="chat" class="chat"><div class="chatSheet"><div class="chatHead"><div class="ava round" id="chatAva">R</div><div class="grow"><b id="chatTitle">Sohbet</b><small class="muted">Özel sohbet</small></div><button class="close" aria-label="Sohbeti kapat" onclick="closeChat()">×</button></div><div class="chatBody" id="chatBody"></div><div class="compose"><textarea id="chatInput" rows="1" maxlength="2000" aria-label="Mesaj yaz" placeholder="Mesaj yaz…"></textarea><button class="primary" onclick="sendChat()">Gönder</button></div></div></div>
-<div id="realRoomModal" class="modal"><div class="sheet"><div class="sheetHead"><div><b id="realRoomTitle">Oda</b><small id="realRoomMeta" class="muted" style="display:block;margin-top:4px">Gerçek oda</small></div><button class="close" onclick="window.closeRealRoom?.()">×</button></div><div id="realRoomSeats" class="list"></div><div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="primary" style="height:42px;width:100%" onclick="window.openRoomGift?.()">🎁 Hediye</button><button class="primary" style="height:42px;width:100%" onclick="window.ErisChatMusic?.open?.()">🎵 Müzik</button></div><div class="card" style="margin-top:10px;padding:12px"><div id="realRoomChat" style="min-height:50px;max-height:180px;overflow:auto;font-size:10px;color:var(--ui-ink)"><div class="muted" style="font-size:9px">Canlı oda sohbeti ayrı bağlantı üzerinden açılır.</div></div><button class="primary" style="width:100%;height:40px;margin-top:8px" onclick="window.openLiveRoomChat?.()">💬 Canlı oda sohbetini aç</button></div></div></div><div id="createRoomModal" class="modal"><div class="sheet"><div class="sheetHead"><div><b>＋ Yeni oda</b><small class="muted" style="display:block;margin-top:4px">Kendi odanı oluştur</small></div><button class="close" onclick="closeCreateRoom()">×</button></div><input id="newRoomName" class="search-input" placeholder="Oda adı" style="width:100%;box-sizing:border-box;background:color-mix(in srgb, var(--ui-panel) 3%, transparent);border:1px solid var(--ui-line);color:var(--ui-ink);border-radius:13px;padding:12px;outline:none"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><button class="primary" style="height:44px" onclick="createRoom()">Odayı oluştur</button><button class="close" style="width:auto;height:44px" onclick="closeCreateRoom()">İptal</button></div><div id="createRoomStatus" class="muted" style="margin-top:10px;font-size:9px"></div></div></div>
+<div id="realRoomModal" class="modal"><div class="sheet"><div class="sheetHead"><div><b id="realRoomTitle">Oda</b><small id="realRoomMeta" class="muted" style="display:block;margin-top:4px">Gerçek oda</small></div><button class="close" onclick="window.closeRealRoom?.()">×</button></div><div id="realRoomSeats" class="list"></div><div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="primary" style="height:42px;width:100%" onclick="window.openRoomGift?.()">🎁 Hediye</button><button class="primary" style="height:42px;width:100%" onclick="window.ErisChatMusic?.open?.()">🎵 Müzik</button></div><div class="card" style="margin-top:10px;padding:12px"><div id="realRoomChat" style="min-height:50px;max-height:180px;overflow:auto;font-size:10px;color:var(--ui-ink)"><div class="muted" style="font-size:9px">Canlı oda sohbeti ayrı bağlantı üzerinden açılır.</div></div><button class="primary" style="width:100%;height:40px;margin-top:8px" onclick="window.openLiveRoomChat?.()">💬 Canlı oda sohbetini aç</button></div></div></div><div id="createRoomModal" class="modal"><div class="sheet"><div class="sheetHead"><div><b data-l10n="＋ Yeni oda">＋ Yeni oda</b><small class="muted" style="display:block;margin-top:4px" data-l10n="Kendi odanı oluştur">Kendi odanı oluştur</small></div><button class="close" onclick="closeCreateRoom()" aria-label="Kapat" data-l10n-aria-label="Kapat">×</button></div><input id="newRoomName" class="search-input" placeholder="Oda adı" data-l10n-placeholder="Oda adı" style="width:100%;box-sizing:border-box;background:color-mix(in srgb, var(--ui-panel) 3%, transparent);border:1px solid var(--ui-line);color:var(--ui-ink);border-radius:13px;padding:12px;outline:none"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><button class="primary" style="height:44px" onclick="createRoom()" data-l10n="Odayı oluştur">Odayı oluştur</button><button class="close" style="width:auto;height:44px" onclick="closeCreateRoom()" data-l10n="İptal">İptal</button></div><div id="createRoomStatus" class="muted" style="margin-top:10px;font-size:9px"></div></div></div>
 <div id="toast" class="toast"></div>
 <script>
 /* LidyaChat: room creation and room discovery. */
@@ -342,10 +342,30 @@ function openRoomsFromHome(){
   if(content)content.scrollTop=0;
   window.ErisChatRoomList?.load?.();
 }
+function roomCreateTr(key){
+  return window.LidyaI18n?.t(key)??key;
+}
+
+function roomCreateText(node,key){
+  if(!node)return;
+
+  if(!key){
+    node.removeAttribute('data-l10n');
+    node.textContent='';
+    return;
+  }
+
+  node.setAttribute('data-l10n',key);
+  node.textContent=roomCreateTr(key);
+}
+
 function openCreateRoomModal(){
   const modal=document.getElementById('createRoomModal');
   if(!modal)return;
-  document.getElementById('createRoomStatus').textContent='';
+  roomCreateText(
+    document.getElementById('createRoomStatus'),''
+  );
+  window.LidyaI18n?.apply(modal);
   modal.classList.add('show');
   modal.setAttribute('role','dialog');
   modal.setAttribute('aria-modal','true');
@@ -363,11 +383,11 @@ async function createRoom(){
   const status=document.getElementById('createRoomStatus');
   const submit=document.querySelector('#createRoomModal button[onclick="createRoom()"]');
   const name=(input?.value||'').trim();
-  if(!name){if(status)status.textContent='Oda adını gir.';input?.focus();return}
-  if(!window.ErisRoom?.create){if(status)status.textContent='Oda servisi hazır değil. Tekrar deneyin.';return}
+  if(!name){if(status)roomCreateText(status,'Oda adını gir.');input?.focus();return}
+  if(!window.ErisRoom?.create){if(status)roomCreateText(status,'Oda servisi hazır değil. Tekrar deneyin.');return}
   lidyaRoomCreating=true;
   if(submit)submit.disabled=true;
-  if(status)status.textContent='Oda oluşturuluyor…';
+  if(status)roomCreateText(status,'Oda oluşturuluyor…');
   try{
     const created=await window.ErisRoom.create(name);
     if(!created || created.error || created.detail){
@@ -376,9 +396,14 @@ async function createRoom(){
     closeCreateRoom();
     if(input)input.value='';
     openRoomsFromHome();
-    window.toast?.('Odan oluşturuldu! Odalar listesinde görebilirsin.');
+    window.toast?.(roomCreateTr(
+      'Odan oluşturuldu! Odalar listesinde görebilirsin.'
+    ));
   }catch(error){
-    if(status)status.textContent=error?.message||'Oda oluşturulamadı. Tekrar dene.';
+    if(status)roomCreateText(
+      status,
+      error?.message||'Oda oluşturulamadı. Tekrar dene.'
+    );
   }finally{
     lidyaRoomCreating=false;
     if(submit)submit.disabled=false;

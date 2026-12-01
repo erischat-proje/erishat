@@ -159,13 +159,21 @@
   try{enabled=global.localStorage.getItem('eris.gift.sound')!=='off';}catch(_){}
   async function catalog(){catalogPromise ||= global.fetch(new URL('gift-effects/catalog.json?v=finale-20261010',base),{signal:global.AbortSignal?.timeout?.(8000)}).then(r=>{if(!r.ok)throw new Error('Hediye efektleri yüklenemedi.');return r.json();}).then(r=>{plans=new Map(r.items.map(p=>[String(p.id),p]));giftNames=new Map(r.items.map(p=>[String(p.name),String(p.id)]));return plans;}).catch(e=>{catalogPromise=null;throw e;});return catalogPromise;}
   function unlock(){if(!enabled)return;try{const C=global.AudioContext||global.webkitAudioContext;if(!C)return;audioContext ||= new C();if(!master){master=audioContext.createGain();master.gain.value=.28;master.connect(audioContext.destination);}if(audioContext.state==='suspended')audioReady=audioContext.resume().catch(()=>{});}catch(_){} }
-  function soundEnabled(value){if(value===undefined)return enabled;enabled=!!value;try{global.localStorage.setItem('eris.gift.sound',enabled?'on':'off');}catch(_){}if(active?.sourceGain)active.sourceGain.gain.setTargetAtTime(enabled?1:0,audioContext.currentTime,.025);if(enabled)unlock();doc.querySelectorAll('[data-gift-sound]').forEach(b=>{b.textContent=enabled?'Ses açık':'Ses kapalı';b.setAttribute('aria-pressed',String(enabled));});return enabled;}
+  function soundEnabled(value){if(value===undefined)return enabled;enabled=!!value;try{global.localStorage.setItem('eris.gift.sound',enabled?'on':'off');}catch(_){}if(active?.sourceGain)active.sourceGain.gain.setTargetAtTime(enabled?1:0,audioContext.currentTime,.025);if(enabled)unlock();doc.querySelectorAll('[data-gift-sound]').forEach(b=>{const label=enabled?'Ses açık':'Ses kapalı';
+      if(global.LidyaI18n?.bindText)
+        global.LidyaI18n.bindText(b,label);
+      else
+        b.textContent=label;b.setAttribute('aria-pressed',String(enabled));});return enabled;}
   doc.addEventListener('pointerdown',unlock,{capture:true,passive:true});doc.addEventListener('keydown',unlock,{capture:true});
   const limited=(promise,ms)=>Promise.race([promise,new Promise(resolve=>setTimeout(()=>resolve(null),ms))]);
   function retain(cache,key,value,max){cache.delete(key);cache.set(key,value);while(cache.size>max){const first=cache.keys().next().value,old=cache.get(first);old?.image?.close?.();cache.delete(first);}return value;}
   async function imageFor(p){if(images.has(p.id))return images.get(p.id);const image=new Image();image.decoding='async';const loaded=new Promise(resolve=>{image.onload=async()=>{let asset={image,trimmed:false};try{if(global.createImageBitmap){const b=p.bounds,max=Math.max(b[2]-b[0],b[3]-b[1]),factor=Math.min(1,((global.navigator.deviceMemory||4)<=2?448:896)/max);const bitmap=await global.createImageBitmap(image,b[0],b[1],b[2]-b[0],b[3]-b[1],{resizeWidth:Math.max(1,Math.round((b[2]-b[0])*factor)),resizeHeight:Math.max(1,Math.round((b[3]-b[1])*factor))});asset={image:bitmap,trimmed:true};}}catch(_){}resolve(retain(images,p.id,asset,8));};image.onerror=()=>resolve(null);});image.src=new URL(p.image,base).href;return limited(loaded,15000);}
   async function soundFor(p){if(!enabled||!audioContext)return null;await limited(audioReady,600);if(audioContext.state!=='running')return null;if(sounds.has(p.id))return sounds.get(p.id);try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4000);try{const r=await global.fetch(new URL(p.audio,base),{signal:controller.signal});if(!r.ok)return null;const buffer=await audioContext.decodeAudioData(await r.arrayBuffer());return retain(sounds,p.id,buffer,6);}finally{clearTimeout(timer);}}catch(_){return null;}}
-  function mount(){if(root)return;root=doc.createElement('section');root.className='eris-gift-cinema';root.setAttribute('aria-label','Hediye animasyonu');root.innerHTML='<canvas aria-hidden="true"></canvas><div class="gift-cinema-caption" role="status" aria-live="polite"><b></b><span></span></div><div class="gift-cinema-tools"><button type="button" data-gift-sound></button><button type="button" data-skip aria-label="Bu animasyonu kapat">×</button></div>';doc.body.append(root);root.querySelector('[data-gift-sound]').onclick=()=>soundEnabled(!enabled);root.querySelector('[data-skip]').onclick=()=>finish();soundEnabled(enabled);}
+  function mount(){if(root)return;root=doc.createElement('section');root.className='eris-gift-cinema';root.setAttribute('aria-label','Hediye animasyonu');
+    root.setAttribute(
+      'data-l10n-aria-label','Hediye animasyonu'
+    );root.innerHTML='<canvas aria-hidden="true"></canvas><div class="gift-cinema-caption" role="status" aria-live="polite"><b></b><span></span></div><div class="gift-cinema-tools"><button type="button" data-gift-sound></button><button type="button" data-skip aria-label="Bu animasyonu kapat" data-l10n-aria-label="Bu animasyonu kapat">×</button></div>';doc.body.append(root);
+    global.LidyaI18n?.apply(root);root.querySelector('[data-gift-sound]').onclick=()=>soundEnabled(!enabled);root.querySelector('[data-skip]').onclick=()=>finish();soundEnabled(enabled);}
   function finish(){epoch++;if(raf)global.cancelAnimationFrame(raf);raf=0;try{active?.source?.stop();}catch(_){}active=null;root?.remove();root=null;next();}
   function clear(scope){if(scope)scopeVersions[scope]=(scopeVersions[scope]||0)+1;else Object.keys(scopeVersions).forEach(key=>scopeVersions[key]++);queue=scope?queue.filter(item=>item.scope!==scope):[];if(!scope||active?.item.scope===scope)finish();}
   function destination(item){if(item.scope==='room'){const target=[...doc.querySelectorAll('.eris-seat[data-user-id]')].find(n=>n.dataset.userId===String(item.recipient_id));if(target){const r=target.getBoundingClientRect();if(r.width)return {x:r.left+r.width/2,y:r.top+r.height/2};}}return null;}
@@ -173,10 +181,24 @@
     if(active||!queue.length||doc.hidden)return;const item=queue.shift(),p=plans.get(String(item.gift_key));if(!p)return next();const generation=++epoch;active={item,p};
     const audioPromise=soundFor(p);const asset=await imageFor(p);if(epoch!==generation||!active)return;
     const audioBuffer=await limited(audioPromise,900);if(epoch!==generation||!active)return;
-    if(!asset){global.toast?.((item.preview?'Önizleme yüklenemedi: ':'Hediye: ')+p.name+' ×'+item.quantity);active=null;return next();}
+    if(!asset){global.toast?.(
+      global.LidyaI18n?.format(
+        item.preview
+          ?'Önizleme yüklenemedi: {0} ×{1}'
+          :'Hediye: {0} ×{1}',
+        [p.name,item.quantity]
+      )??((item.preview?'Önizleme yüklenemedi: ':'Hediye: ')+p.name+' ×'+item.quantity)
+    );active=null;return next();}
     mount();root.dataset.mode=item.preview?'preview':'gift';root.querySelector('.gift-cinema-caption b').textContent=p.name+' ×'+item.quantity;
     const caption=root.querySelector('.gift-cinema-caption span');
-    if(item.preview)caption.textContent='Ücretsiz önizleme';
+    if(item.preview){
+      if(global.LidyaI18n?.bindText)
+        global.LidyaI18n.bindText(
+          caption,'Ücretsiz önizleme'
+        );
+      else
+        caption.textContent='Ücretsiz önizleme';
+    }
     else{const sender=document.createElement('span'),recipient=document.createElement('span');sender.textContent=item.sender_nickname||item.sender_name||'Bir kullanıcı';recipient.textContent=item.recipient_nickname||item.recipient_name||'Alıcı';caption.replaceChildren(sender,document.createTextNode(' → '),recipient);if(sender.textContent!=='Birden çok gönderici')window.ErisRoleBadges?.bind(sender,item.sender_id);if(recipient.textContent!=='Birden çok alıcı')window.ErisRoleBadges?.bind(recipient,item.recipient_id);}
 
     const startSound=()=>{if(epoch!==generation||!active||!audioBuffer||!enabled||audioContext?.state!=='running')return;try{const source=audioContext.createBufferSource(),gain=audioContext.createGain();source.buffer=audioBuffer;gain.gain.value=1;source.connect(gain);gain.connect(master);source.onended=()=>{source.disconnect();gain.disconnect();};source.start(audioContext.currentTime);active.source=source;active.sourceGain=gain;}catch(_){}};
@@ -191,7 +213,11 @@
   }
   async function enqueue(detail,scope='room',preview=false){
     if(doc.hidden&&preview)return;const scopeVersion=scopeVersions[scope]||0;
-    try{await catalog();}catch(_){global.toast?.('Hediye efektleri yüklenemedi.');return;}
+    try{await catalog();}catch(_){global.toast?.(
+      global.LidyaI18n?.t(
+        'Hediye efektleri yüklenemedi.'
+      )??'Hediye efektleri yüklenemedi.'
+    );return;}
     if(scopeVersion!==(scopeVersions[scope]||0))return;
     const key=String(detail?.gift_key||''),id=String(detail?.gift_id||(/^[0-9]{1,3}$/.test(key)?key:giftNames.get(key))||'');
     if(!plans.has(id))return;

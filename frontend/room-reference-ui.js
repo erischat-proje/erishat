@@ -7,7 +7,7 @@
   const roomApi = () => window.ErisRoom || {};
 
   const LEVEL_REWARDS = {
-    1:'Temel oda • 16 koltuk',
+    1:'Temel oda • 12 koltuk',
     2:'Yeni oda rozetleri ve görsel ayrıcalıklar',
     3:'Yeni oda görseli / emoji ayrıcalıkları',
     4:'Yeni oda görsel ayrıcalıkları',
@@ -60,8 +60,31 @@
   function panel(s){
     let p=s.querySelector('.room-v3-panel');
     if(p) return p;
-    p=document.createElement('aside');p.className='room-v3-panel';p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');p.setAttribute('aria-label','Oda bilgileri ve araçları');
+    p=document.createElement('aside');p.className='room-v3-panel';p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');p.setAttribute('aria-label',window.LidyaI18n?.t("Oda bilgileri ve araçları")??"Oda bilgileri ve araçları");window.LidyaI18n?.bindText(p,"Oda bilgileri ve araçları",[],'aria-label');
     p.innerHTML='<div class="room-v3-dialog"><div class="room-v3-eyebrow">LİDYACHAT • ODA MERKEZİ</div><div class="room-v3-head"><button type="button" class="room-v3-back" aria-label="Oda merkezine dön">‹</button><strong id="roomV3Title">Oda</strong><button class="room-v3-close" aria-label="Kapat">×</button></div><div class="room-v3-tabs" role="tablist"><button class="room-v3-tab active" data-tab="info">Oda</button><button class="room-v3-tab" data-tab="users">Kullanıcılar</button><button class="room-v3-tab" data-tab="gifts">Hediyeler</button><button class="room-v3-tab" data-tab="music">Müzik</button><button class="room-v3-tab" data-tab="staff" data-staff-tab="1">Yetkililer</button><button class="room-v3-tab" data-tab="guests" data-staff-tab="1">Misafirler</button><button class="room-v3-tab" data-tab="bans" data-staff-tab="1">Atılanlar</button><button class="room-v3-tab" data-tab="mutes" data-staff-tab="1">Chatte susturulanlar</button><button class="room-v3-tab" data-tab="moderators" data-owner-tab="1">Moderatörler</button><button class="room-v3-tab" data-tab="promote" data-owner-tab="1">Moderatör yap</button><button class="room-v3-tab" data-tab="settings" data-management-tab="1">Ayarlar</button></div><div class="room-v3-body" id="roomV3Body"></div></div>';
+    p.setAttribute(
+      'data-l10n-aria-label',
+      'Oda bilgileri ve araçları'
+    );
+
+    for(const node of p.querySelectorAll(
+      '.room-v3-eyebrow,#roomV3Title,.room-v3-tab'
+    )){
+      node.setAttribute(
+        'data-l10n',node.textContent
+      );
+    }
+
+    for(const node of p.querySelectorAll(
+      '[aria-label]'
+    )){
+      node.setAttribute(
+        'data-l10n-aria-label',
+        node.getAttribute('aria-label')
+      );
+    }
+
+    window.LidyaI18n?.apply(p);
     s.appendChild(p);
     p.querySelector('.room-v3-close').onclick=()=>p.classList.remove('show');
     p.querySelector('.room-v3-back').onclick=()=>window.ErisRoomCenterMenu?.();
@@ -74,8 +97,8 @@
   function top(s){
     const h=s.querySelector('.eris-room-top');if(!h)return;
     if(!h.querySelector('#erisRoomLevel')){const b=document.createElement('button');b.id='erisRoomLevel';b.type='button';b.innerHTML='<b>Seviye 1</b><small>ilerleme</small>';b.onclick=openLevels;h.appendChild(b)}
-    if(!h.querySelector('#erisRoomMoreTop')){const r=window.__erisRoomPermissions||{};const can=!!(r.is_owner||r.is_moderator||r.can_manage);if(can){const b=document.createElement('button');b.id='erisRoomMoreTop';b.type='button';b.className='room-v3-top-btn';b.textContent='•••';b.title='Oda menüsü';b.onclick=()=>window.ErisRoomCenterMenu?.();h.appendChild(b)}}
-    if(!h.querySelector('#erisRoomLeaveTop')){const b=document.createElement('button');b.id='erisRoomLeaveTop';b.type='button';b.className='room-v3-top-btn';b.textContent='↪';b.title='Odadan çık';b.onclick=()=>window.closeRealRoom?.();h.appendChild(b)}
+    if(!h.querySelector('#erisRoomMoreTop')){const r=window.__erisRoomPermissions||{};const can=!!(r.is_owner||r.is_moderator||r.can_manage);if(can){const b=document.createElement('button');b.id='erisRoomMoreTop';b.type='button';b.className='room-v3-top-btn';b.textContent='•••';b.title=window.LidyaI18n?.t("Oda menüsü")??"Oda menüsü";window.LidyaI18n?.bindText(b,"Oda menüsü",[],'title');b.onclick=()=>window.ErisRoomCenterMenu?.();h.appendChild(b)}}
+    if(!h.querySelector('#erisRoomLeaveTop')){const b=document.createElement('button');b.id='erisRoomLeaveTop';b.type='button';b.className='room-v3-top-btn';b.textContent='↪';b.title=window.LidyaI18n?.t("Odadan çık")??"Odadan çık";window.LidyaI18n?.bindText(b,"Odadan çık",[],'title');b.onclick=()=>window.closeRealRoom?.();h.appendChild(b)}
     
   }
 
@@ -83,7 +106,7 @@
 
   function gift(s){
     const c=s.querySelector('.eris-room-compose');if(!c||c.querySelector('#erisRoomGiftInline'))return;
-    const b=document.createElement('button');b.id='erisRoomGiftInline';b.type='button';b.className='room-v3-gift';b.textContent='🎁';b.title='Hediye gönder';b.onclick=()=>window.openRoomGift?.(roomId());c.insertBefore(b,c.querySelector('#erisLiveSend')||null);
+    const b=document.createElement('button');b.id='erisRoomGiftInline';b.type='button';b.className='room-v3-gift';b.textContent='🎁';b.title=window.LidyaI18n?.t("Hediye gönder")??"Hediye gönder";window.LidyaI18n?.bindText(b,"Hediye gönder",[],'title');b.onclick=()=>window.openRoomGift?.(roomId());c.insertBefore(b,c.querySelector('#erisLiveSend')||null);
   }
 
   function syncManagementUI(){
@@ -92,21 +115,190 @@
     const p=s.querySelector('.room-v3-panel'); const tab=p?.querySelector('[data-management-tab]'); if(tab)tab.style.display=can?'':'none';
     const h=s.querySelector('.eris-room-top'); if(!h)return;
     let b=h.querySelector('#erisRoomMoreTop');
-    if(can && !b){b=document.createElement('button');b.id='erisRoomMoreTop';b.type='button';b.className='room-v3-top-btn';b.textContent='•••';b.title='Oda menüsü';b.onclick=()=>window.ErisRoomCenterMenu?.();h.appendChild(b)}
+    if(can && !b){b=document.createElement('button');b.id='erisRoomMoreTop';b.type='button';b.className='room-v3-top-btn';b.textContent='•••';b.title=window.LidyaI18n?.t("Oda menüsü")??"Oda menüsü";window.LidyaI18n?.bindText(b,"Oda menüsü",[],'title');b.onclick=()=>window.ErisRoomCenterMenu?.();h.appendChild(b)}
     if(b){b.style.display='';b.setAttribute('aria-hidden','false');}
   }
 
   async function getRoom(){const id=roomId();if(!id)return{};try{return await roomApi().get?.(id)||{}}catch(e){return{}}}
   function isOwner(r){if(r?.is_owner===true)return true;const me=userId();return !!me&&[r?.owner_id,r?.owner?.id,r?.created_by,r?.creator_id].filter(Boolean).some(x=>String(x)===me)}
 
-  async function openName(){
-    roomMenuRevision++;
-    stopOnlineUsers(true);
-    const r=await getRoom(),id=roomId(),name=document.getElementById('erisLiveTitle')?.textContent||r?.name||'Oda';
-    if(!isOwner(r)){window.toast?.('Oda adını yalnızca oda sahibi değiştirebilir.');return}
-    const p=panel(surface());p.classList.add('show');p.querySelector('.room-v3-tabs').style.display='none';p.querySelectorAll('.room-v3-tab').forEach(x=>x.classList.remove('active'));
-    p.querySelector('#roomV3Title').textContent='Oda adı';p.querySelector('#roomV3Body').innerHTML='<input id="roomV3Name" class="room-v3-input" maxlength="40" value="'+esc(name)+'" placeholder="Oda adı"><button class="room-v3-save" id="roomV3NameSave">Kaydet</button><div class="room-v3-note">Oda adı sadece oda sahibi tarafından değiştirilebilir.</div>';
+  const roomNameTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function roomNameText(node,key){
+    if(!node)return;
+    node.setAttribute('data-l10n',key);
+    node.textContent=roomNameTr(key);
   }
+
+  async function openName(){
+    const revision=++roomMenuRevision;
+    stopOnlineUsers(true);
+
+    const id=roomId(),uid=userId();
+    const token=window.ErisPlatform?.getAccessToken?.();
+
+    const valid=()=>
+      revision===roomMenuRevision&&
+      id===roomId()&&uid===userId()&&
+      token===window.ErisPlatform?.getAccessToken?.();
+
+    if(!id)return;
+
+    const r=await getRoom();
+
+    if(!valid())return;
+
+    if(!isOwner(r)){
+      window.toast?.(roomNameTr(
+        'Oda adını yalnızca oda sahibi değiştirebilir.'
+      ));
+      return;
+    }
+
+    const host=surface();
+
+    if(!host||!host.classList.contains('show'))
+      return;
+
+    const name=r?.name||
+      document.getElementById('erisLiveTitle')
+        ?.textContent||'';
+
+    const p=panel(host);
+    p.classList.add('show');
+
+    p.querySelector('.room-v3-tabs')
+      .style.display='none';
+
+    p.querySelectorAll('.room-v3-tab')
+      .forEach(x=>x.classList.remove('active'));
+
+    roomNameText(
+      p.querySelector('#roomV3Title'),'Oda adı'
+    );
+
+    const body=p.querySelector('#roomV3Body');
+
+    body.innerHTML=
+      '<input id="roomV3Name" class="room-v3-input" maxlength="40" placeholder="Oda adı" data-l10n-placeholder="Oda adı">'
+      +'<button class="room-v3-save" id="roomV3NameSave" data-l10n="Kaydet">Kaydet</button>'
+      +'<div class="room-v3-note" data-l10n="Oda adı sadece oda sahibi tarafından değiştirilebilir.">Oda adı sadece oda sahibi tarafından değiştirilebilir.</div>'
+      +'<div data-room-name-status class="room-v3-note" role="status" aria-live="polite"></div>';
+
+    const input=body.querySelector('#roomV3Name');
+    const save=body.querySelector('#roomV3NameSave');
+    const status=body.querySelector(
+      '[data-room-name-status]'
+    );
+
+    input.value=name;
+
+    window.LidyaI18n?.apply(p);
+
+    let saving=false;
+
+    const active=()=>valid()&&save.isConnected&&
+      p.classList.contains('show')&&
+      host.classList.contains('show');
+
+    save.onclick=async()=>{
+      if(saving||!active())return;
+
+      const next=input.value.trim();
+
+      if(!next||next.length>40){
+        roomNameText(
+          status,'Oda adı 1–40 karakter olmalı.'
+        );
+        return;
+      }
+
+      saving=true;
+      save.disabled=true;
+
+      roomNameText(
+        status,'Oda adı kaydediliyor…'
+      );
+
+      try{
+        const result=await roomApi().rename(id,next);
+
+        if(result?.error||result?.detail)
+          throw Error(
+            result.error||result.detail
+          );
+
+        if(!active())return;
+
+        const title=document.getElementById(
+          'erisLiveTitle'
+        );
+
+        if(title)
+          title.textContent=
+            typeof result?.name==='string'
+              ?result.name:next;
+
+        p.classList.remove('show');
+
+        window.toast?.(roomNameTr(
+          'Oda adı değiştirildi.'
+        ));
+
+        try{
+          await window.ErisRoomUI?.refresh?.();
+        }catch{}
+
+      }catch(error){
+        if(active())roomNameText(
+          status,
+          error?.message||'Oda adı değiştirilemedi.'
+        );
+      }finally{
+        saving=false;
+        save.disabled=false;
+      }
+    };
+  }
+
+  const roomLevelTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function roomLevelText(
+    node,key,args=[],attr='textContent'
+  ){
+    if(!node)return;
+
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(
+        node,key,args,attr
+      );
+      return;
+    }
+
+    const value=roomLevelTr(key).replace(
+      /[{]([0-9]+)[}]/g,
+      (_,i)=>{
+        const arg=args[Number(i)];
+        return String(
+          (typeof arg==='function'
+            ?arg():arg)??''
+        );
+      }
+    );
+
+    if(attr==='textContent')
+      node.textContent=value;
+    else
+      node.setAttribute(attr,value);
+  }
+
+  const roomLevelNumber=value=>()=>
+    Number(value).toLocaleString(
+      window.LidyaI18n?.language()==='az'
+        ?'az-AZ':'tr-TR'
+    );
 
   const seatsForLevel=level=>Number(level)>=5?16:12;
   function levelRows(r,level){const raw=Array.isArray(r?.level_rewards)?r.level_rewards:[];if(raw.length)return raw;return Array.from({length:8},(_,i)=>{const n=i+1;return{level:n,threshold:Number((r?.level_thresholds||[])[i]||0),reward:LEVEL_REWARDS[n]||('Oda ayrıcalıkları • '+seatsForLevel(n)+' koltuk')}})}
@@ -115,15 +307,130 @@
     stopOnlineUsers(true);
     const r=await getRoom(),level=Math.max(1,Number(r?.level||1)),cap=Number(r?.seat_count||seatsForLevel(level));
     const progress=Math.max(0,Number(r?.level_progress??r?.progress??0)),next=Math.max(0,Number(r?.next_level_threshold??r?.next_level_cost??0)),pct=next?Math.min(100,Math.max(0,progress/next*100)):0;
-    const rows=levelRows(r,level).map(item=>{
+    const levelItems=levelRows(r,level);
+    const rows=levelItems.map(item=>{
       const n=Math.max(1,Number(item.level||1)),cur=n===level,done=n<level,need=Number(item.threshold||item.required||0),reward=String(item.reward||item.rewards||'Oda ayrıcalıkları');
       const state=done?'Tamamlandı':cur?'Mevcut seviye':'Kilitli';
       return '<div class="room-v3-level '+(cur?'current':'')+'"><div class="room-v3-levelline"><div class="room-v3-levelnum">'+n+'</div><div class="room-v3-levelmain"><b>Seviye '+n+'</b><small>'+(need?need.toLocaleString('tr-TR')+' Lidya eşiği':state)+'</small></div><span class="room-v3-levelstate" aria-label="'+state+'">'+(done?'✓':cur?'●':'🔒')+'</span></div><div class="room-v3-note">'+esc(reward)+'</div></div>';
     }).join('');
     const progressBlock=next?'<div class="room-v3-progress"><i style="width:'+pct+'%"></i></div><div class="room-v3-summary-meta">'+progress.toLocaleString('tr-TR')+' / '+next.toLocaleString('tr-TR')+' Lidya • sonraki seviyeye '+Math.max(0,next-progress).toLocaleString('tr-TR')+' kaldı</div>':'<div class="room-v3-summary-meta">Seviye ilerleme bilgisi sunucuda henüz tanımlı değil.</div>';
-    const p=panel(surface());p.classList.add('show');p.querySelector('.room-v3-tabs').style.display='none';p.querySelectorAll('.room-v3-tab').forEach(x=>x.classList.remove('active'));p.querySelector('#roomV3Title').textContent='Oda gelişimi';
+    const p=panel(surface());p.classList.add('show');p.querySelector('.room-v3-tabs').style.display='none';p.querySelectorAll('.room-v3-tab').forEach(x=>x.classList.remove('active'));p.querySelector('#roomV3Title')
+      .removeAttribute('data-l10n');
+    roomNameText(
+      p.querySelector('#roomV3Title'),
+      'Oda gelişimi'
+    );
     p.querySelector('#roomV3Body').innerHTML='<div class="room-v3-summary"><div class="room-v3-summary-top"><div><div class="room-v3-summary-title">Seviye '+level+'</div><div class="room-v3-summary-meta">'+cap+' koltuk • '+Number(r?.member_count||r?.members_count||0)+' katılımcı</div></div><span class="room-v3-levelnum">'+level+'</span></div>'+progressBlock+'</div><div class="room-v3-note" style="margin:0 0 10px">Seviye ödülleri ve açılacak oda özellikleri</div>'+rows+ ((r.is_owner||r.is_moderator)?'<div class="room-v3-card"><b>🪑 Koltuk düzeni</b><small>Oda seviyene göre açılan düzeni seç.</small><div class="room-v3-grid" style="margin-top:10px">'+[12,16].map(n=>'<button class="room-v3-btn" data-seat-count="'+n+'" '+(n>seatsForLevel(level)?'disabled title="Seviye '+5+' gerekli"':'')+'>'+(n>seatsForLevel(level)?'🔒 ':'')+n+' koltuk'+(cap===n?' ✓':'')+'</button>').join('')+'</div></div>':'');
-    p.querySelectorAll('[data-seat-count]').forEach(button=>button.onclick=async()=>{button.disabled=true;try{await roomApi().setCapacity(r.id,Number(button.dataset.seatCount));await window.openRoom?.(r.id,r.name||'Oda');await openLevels()}catch(e){button.disabled=false;window.toast?.(e.message||'Koltuk düzeni değiştirilemedi')}});
+    const levelBody=p.querySelector('#roomV3Body');
+
+    roomLevelText(
+      levelBody.querySelector('.room-v3-summary-title'),
+      'Seviye {0}',[level]
+    );
+
+    const summary=levelBody.querySelectorAll(
+      '.room-v3-summary-meta'
+    );
+
+    roomLevelText(
+      summary[0],
+      '{0} koltuk • {1} katılımcı',
+      [
+        cap,
+        Number(r?.member_count||r?.members_count||0)
+      ]
+    );
+
+    if(next){
+      roomLevelText(
+        summary[1],
+        '{0} / {1} Lidya • sonraki seviyeye {2} kaldı',
+        [
+          roomLevelNumber(progress),
+          roomLevelNumber(next),
+          roomLevelNumber(Math.max(0,next-progress))
+        ]
+      );
+    }else{
+      roomLevelText(
+        summary[1],
+        'Seviye ilerleme bilgisi sunucuda henüz tanımlı değil.'
+      );
+    }
+
+    levelBody.querySelectorAll('.room-v3-level')
+      .forEach((row,index)=>{
+        const item=levelItems[index];
+        const n=Math.max(1,Number(item.level||1));
+
+        const need=Number(
+          item.threshold||item.required||0
+        );
+
+        const state=n<level?'Tamamlandı':
+          n===level?'Mevcut seviye':'Kilitli';
+
+        roomLevelText(
+          row.querySelector('.room-v3-levelmain b'),
+          'Seviye {0}',[n]
+        );
+
+        roomLevelText(
+          row.querySelector('.room-v3-levelmain small'),
+          need?'{0} Lidya eşiği':state,
+          need?[roomLevelNumber(need)]:[]
+        );
+
+        roomLevelText(
+          row.querySelector('.room-v3-levelstate'),
+          state,[],'aria-label'
+        );
+
+        const reward=String(
+          item.reward||item.rewards||'Oda ayrıcalıkları'
+        );
+
+        const fallback=reward.match(
+          /^Oda ayrıcalıkları • ([0-9]+) koltuk$/
+        );
+
+        roomLevelText(
+          row.querySelector('.room-v3-note'),
+          fallback?'Oda ayrıcalıkları • {0} koltuk':reward,
+          fallback?[fallback[1]]:[]
+        );
+      });
+
+    for(const node of levelBody.querySelectorAll(
+      ':scope > .room-v3-note,'
+      +':scope > .room-v3-card b,'
+      +':scope > .room-v3-card small'
+    )){
+      roomLevelText(node,node.textContent);
+    }
+
+    for(const button of p.querySelectorAll(
+      '[data-seat-count]'
+    )){
+      const n=Number(button.dataset.seatCount);
+
+      roomLevelText(
+        button,
+        '{0}{1} koltuk{2}',
+        [
+          n>seatsForLevel(level)?'🔒 ':'',
+          n,
+          cap===n?' ✓':''
+        ]
+      );
+
+      if(n>seatsForLevel(level))
+        roomLevelText(
+          button,'Seviye {0} gerekli',[5],'title'
+        );
+    }
+
+    p.querySelectorAll('[data-seat-count]').forEach(button=>button.onclick=async()=>{button.disabled=true;try{await roomApi().setCapacity(r.id,Number(button.dataset.seatCount));await window.openRoom?.(r.id,r.name||'Oda');await openLevels()}catch(e){button.disabled=false;window.toast?.(roomLevelTr(e.message||'Koltuk düzeni değiştirilemedi'))}});
     if(r.is_owner||r.is_moderator){
       const levelBody=p.querySelector('#roomV3Body');
       levelBody.insertAdjacentHTML('beforeend',
@@ -148,55 +455,111 @@
           '</div>'+
         '</div>'
       );
+      for(const node of levelBody.querySelectorAll(
+        '.room-v3-control-card b,'
+        +'.room-v3-control-card small,'
+        +'.room-v3-control-card button'
+      )){
+        roomLevelText(node,node.textContent);
+      }
+
       levelBody.querySelector('[data-level-seat-permission]').onclick=()=>window.ErisSeatPermissions?.openSettings?.();
-      levelBody.querySelector('[data-level-chat]').onclick=async()=>{try{await roomApi().setChat(r.id,r.chat_enabled===false);await openLevels()}catch(e){window.toast?.(e.message||'Chat değiştirilemedi')}};
-      levelBody.querySelector('[data-level-lock]').onclick=async()=>{try{if(r.locked)await roomApi().clearPassword(r.id);else{const password=await window.ErisRoomPasswordModal?.('Yeni şifre');if(password===null||!/^\d{4}$/.test(password||''))return;await roomApi().setPassword(r.id,password)}await window.ErisRoomUI?.refresh?.();await openLevels()}catch(e){window.toast?.(e.message||'Oda kilidi değiştirilemedi')}};
+      levelBody.querySelector('[data-level-chat]').onclick=async()=>{try{await roomApi().setChat(r.id,r.chat_enabled===false);await openLevels()}catch(e){window.toast?.(roomLevelTr(e.message||'Chat değiştirilemedi'))}};
+      levelBody.querySelector('[data-level-lock]').onclick=async()=>{try{if(r.locked)await roomApi().clearPassword(r.id);else{const password=await window.ErisRoomPasswordModal?.('Yeni şifre');if(password===null||!/^\d{4}$/.test(password||''))return;await roomApi().setPassword(r.id,password)}await window.ErisRoomUI?.refresh?.();await openLevels()}catch(e){window.toast?.(roomLevelTr(e.message||'Oda kilidi değiştirilemedi'))}};
       levelBody.querySelector('[data-level-password]').onclick=async()=>{
         try{
           const result=await roomApi().getCurrentPassword(r.id);
           const current=String(result?.password||'');
-          if(!/^\d{4}$/.test(current))return window.toast?.('Mevcut oda şifresi okunamadı.');
+          if(!/^\d{4}$/.test(current))return window.toast?.(roomLevelTr('Mevcut oda şifresi okunamadı.'));
 
           const password=await window.ErisRoomPasswordModal?.('Şifreyi Değiştir',current);
           if(password===null)return;
-          if(!/^\d{4}$/.test(password))return window.toast?.('Oda şifresi 4 rakam olmalı.');
+          if(!/^\d{4}$/.test(password))return window.toast?.(roomLevelTr('Oda şifresi 4 rakam olmalı.'));
 
           await roomApi().setPassword(r.id,password);
-          window.toast?.('Oda şifresi değiştirildi ✓');
+          window.toast?.(roomLevelTr('Oda şifresi değiştirildi ✓'));
           await window.ErisRoomUI?.refresh?.();
           await openLevels();
         }catch(e){
-          window.toast?.(e.message||'Şifre değiştirilemedi.');
+          window.toast?.(roomLevelTr(e.message||'Şifre değiştirilemedi.'));
         }
       };
-      levelBody.querySelector('[data-level-clear]')?.addEventListener('click',async()=>{try{await roomApi().clearPassword(r.id);await openLevels()}catch(e){window.toast?.(e.message||'Şifre kaldırılamadı')}});
+      levelBody.querySelector('[data-level-clear]')?.addEventListener('click',async()=>{try{await roomApi().clearPassword(r.id);await openLevels()}catch(e){window.toast?.(roomLevelTr(e.message||'Şifre kaldırılamadı'))}});
     }
 
   }
 
-  async function info(body,r){const level=Number(r?.level||1),cap=Number(r?.seat_count||seatsForLevel(level)),members=Number(r?.member_count||r?.members_count||0),publicId=/^\d{12}$/.test(String(r?.public_id||''))?String(r.public_id):'yüklenemedi';body.innerHTML='<div class="room-v3-card"><b>🏠 '+esc(r?.name||document.getElementById('erisLiveTitle')?.textContent||'Oda')+'</b><small>ID: '+publicId+'</small></div><div class="room-v3-card"><b>Seviye '+level+'</b><small>'+members+' kişi • '+cap+' koltuk • '+(r?.locked?'🔒 Kilitli':'🟢 Açık')+'</small></div><button type="button" class="room-v3-btn primary" data-call-followers style="width:100%;margin-top:12px">📣 Takipçilerini çağır</button><small>Takipçilerini 6 saatte bir odana davet edebilirsin.</small>';body.querySelector('[data-call-followers]').onclick=async event=>{
+  async function info(body,r){const level=Number(r?.level||1),cap=Number(r?.seat_count||seatsForLevel(level)),members=Number(r?.member_count||r?.members_count||0),publicId=/^\d{12}$/.test(String(r?.public_id||''))?String(r.public_id):'yüklenemedi';body.innerHTML='<div class="room-v3-card"><b>🏠 '+esc(r?.name||document.getElementById('erisLiveTitle')?.textContent||'Oda')+'</b><small>ID: '+publicId+'</small></div><div class="room-v3-card"><b>Seviye '+level+'</b><small>'+members+' kişi • '+cap+' koltuk • '+(r?.locked?'🔒 Kilitli':'🟢 Açık')+'</small></div><button type="button" class="room-v3-btn primary" data-call-followers style="width:100%;margin-top:12px">📣 Takipçilerini çağır</button><small>Takipçilerini 6 saatte bir odana davet edebilirsin.</small>';const cards=body.querySelectorAll('.room-v3-card');
+
+    roomLevelText(
+      cards[0].querySelector('small'),
+      'ID: {0}',
+      [
+        ()=>publicId==='yüklenemedi'
+          ?roomLevelTr('yüklenemedi')
+          :publicId
+      ]
+    );
+
+    roomLevelText(
+      cards[1].querySelector('b'),
+      'Seviye {0}',[level]
+    );
+
+    roomLevelText(
+      cards[1].querySelector('small'),
+      '{0} kişi • {1} koltuk • {2}',
+      [
+        members,cap,
+        ()=>roomLevelTr(
+          r?.locked?'🔒 Kilitli':'🟢 Açık'
+        )
+      ]
+    );
+
+    roomLevelText(
+      body.querySelector('[data-call-followers]'),
+      '📣 Takipçilerini çağır'
+    );
+
+    roomLevelText(
+      body.querySelector(':scope > small'),
+      'Takipçilerini 6 saatte bir odana davet edebilirsin.'
+    );
+
+    body.querySelector('[data-call-followers]').onclick=async event=>{
     const button=event.currentTarget;
     button.disabled=true;
     try{
       const result=await roomApi().callFollowers(r.id||roomId());
-      window.toast?.(result.sent?result.sent+' takipçine oda daveti gönderildi.':'Davet gönderilebilecek takipçin bulunamadı.');
+      const message=result.sent
+        ?(window.LidyaI18n?.format(
+          '{0} takipçine oda daveti gönderildi.',
+          [result.sent]
+        )??(result.sent+' takipçine oda daveti gönderildi.'))
+        :roomLevelTr(
+          'Davet gönderilebilecek takipçin bulunamadı.'
+        );
+
+      window.toast?.(message);
     }catch(error){
-      window.toast?.(error.message||'Takipçiler çağrılamadı.');
+      window.toast?.(roomLevelTr(error.message||'Takipçiler çağrılamadı.'));
     }finally{button.disabled=false}
   }}
   async function reportRoom(body,r){
     body.innerHTML='<form class="room-v3-card" data-room-report>'
-      +'<b>⚑ Odayı şikâyet et</b><small>Şikâyetin destek ekibine iletilir. Kanıt isteğe bağlıdır.</small>'
-      +'<textarea class="room-v3-input" name="reason" required maxlength="200" placeholder="Şikâyet nedenini yazın (en fazla 200 karakter)" style="min-height:110px;padding:12px;margin-top:12px;resize:vertical"></textarea>'
-      +'<label class="room-v3-note" style="display:block;margin-top:12px">En fazla 3 fotoğraf veya 1 video'
+      +'<b data-l10n="⚑ Odayı şikâyet et">⚑ Odayı şikâyet et</b><small data-l10n="Şikâyetin destek ekibine iletilir. Kanıt isteğe bağlıdır.">Şikâyetin destek ekibine iletilir. Kanıt isteğe bağlıdır.</small>'
+      +'<textarea class="room-v3-input" name="reason" required maxlength="200" placeholder="Şikâyet nedenini yazın (en fazla 200 karakter)" data-l10n-placeholder="Şikâyet nedenini yazın (en fazla 200 karakter)" style="min-height:110px;padding:12px;margin-top:12px;resize:vertical"></textarea>'
+      +'<label class="room-v3-note" style="display:block;margin-top:12px"><span data-l10n="En fazla 3 fotoğraf veya 1 video">En fazla 3 fotoğraf veya 1 video</span>'
       +'<input name="evidence" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple style="display:block;width:100%;margin-top:8px"></label>'
       +'<div data-preview style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0"></div>'
-      +'<button class="room-v3-save" type="submit">Desteğe gönder</button>'
+      +'<button class="room-v3-save" type="submit" data-l10n="Desteğe gönder">Desteğe gönder</button>'
       +'<div class="room-v3-note" data-error role="alert"></div></form>';
     const form=body.querySelector('[data-room-report]');
     const fileInput=form.querySelector('[name=evidence]');
     const error=form.querySelector('[data-error]');
     const preview=form.querySelector('[data-preview]');
+    window.LidyaI18n?.apply(body);
     let evidence=[];
     const thumbnails=[];
     function drawEvidence(){
@@ -205,7 +568,7 @@
       preview.replaceChildren();
       if(!evidence.length){
         const empty=document.createElement('small');
-        empty.textContent='Kanıt seçilmedi.';
+        roomLevelText(empty,'Kanıt seçilmedi.');
         preview.append(empty);
       }
       evidence.forEach((file,index)=>{
@@ -218,12 +581,17 @@
         media.style.cssText='width:100%;height:100px;object-fit:cover;display:block';
         if(media.tagName==='VIDEO'){
           media.muted=true;media.playsInline=true;media.preload='metadata';
-          media.setAttribute('aria-label','Video kanıtı');
-        }else media.alt='Fotoğraf kanıtı';
+          roomLevelText(media,'Video kanıtı',[],'aria-label');
+        }else roomLevelText(media,'Fotoğraf kanıtı',[],'alt');
         const remove=document.createElement('button');
         remove.type='button';
         remove.textContent='×';
-        remove.setAttribute('aria-label',file.name+' kanıtını kaldır');
+        roomLevelText(
+          remove,
+          '{0} kanıtını kaldır',
+          [file.name],
+          'aria-label'
+        );
         remove.style.cssText="position:absolute;right:5px;top:5px;width:30px;height:30px;border:1px solid var(--ui-line);border-radius:50%;background:color-mix(in srgb, var(--ui-panel) 93%, transparent);color:var(--ui-ink);font-size:21px;line-height:1";
         remove.onclick=()=>{evidence.splice(index,1);drawEvidence()};
         const name=document.createElement('small');
@@ -239,30 +607,30 @@
       const combined=[...evidence,...next];
       const videos=combined.filter(file=>file.type.startsWith('video/'));
       if(combined.length>3||(videos.length&&(combined.length!==1||videos.length!==1))){
-        error.textContent='En fazla 3 fotoğraf veya yalnızca 1 video seç.';
+        roomLevelText(error,'En fazla 3 fotoğraf veya yalnızca 1 video seç.');
         return;
       }
       evidence=combined;
-      error.textContent='';
+      roomLevelText(error,'');
       drawEvidence();
     };
     drawEvidence();
     form.onsubmit=async event=>{
       event.preventDefault();
-      error.textContent='';
+      roomLevelText(error,'');
       const files=[...evidence];
       const videos=files.filter(file=>file.type.startsWith('video/'));
       if(files.length>3 || (videos.length && (files.length!==1 || videos.length!==1))){
-        error.textContent='En fazla 3 fotoğraf veya yalnızca 1 video seç.';
+        roomLevelText(error,'En fazla 3 fotoğraf veya yalnızca 1 video seç.');
         return;
       }
       for(const file of files){
         const video=file.type.startsWith('video/');
         if(video && file.size>8*1024*1024){
-          error.textContent='Video en fazla 8 MB olabilir.';return;
+          roomLevelText(error,'Video en fazla 8 MB olabilir.');return;
         }
         if(!video && file.size>1_500_000){
-          error.textContent='Her fotoğraf en fazla 1,5 MB olabilir.';return;
+          roomLevelText(error,'Her fotoğraf en fazla 1,5 MB olabilir.');return;
         }
       }
       const submit=form.querySelector('[type=submit]');
@@ -276,15 +644,55 @@
         })));
         const result=await window.ErisPlatform.api(
           '/rooms/'+encodeURIComponent(r.id||roomId())+'/reports',
-          {method:'POST',body:JSON.stringify({reason:form.reason.value.trim(),attachments})}
+          {method:'POST',body:JSON.stringify({reason:form.querySelector('[name=reason]').value.trim(),attachments})}
         );
-        window.toast?.('Şikâyet desteğe iletildi. Kayıt #'+result.id);
+        window.toast?.(
+          window.LidyaI18n?.format(
+            'Şikâyet desteğe iletildi. Kayıt #{0}',
+            [result.id]
+          )??('Şikâyet desteğe iletildi. Kayıt #'+result.id)
+        );
         await openMenu('info');
       }catch(err){
-        error.textContent=err.message||'Şikâyet gönderilemedi.';
+        roomLevelText(
+          error,
+          err.message||'Şikâyet gönderilemedi.'
+        );
         submit.disabled=false;
       }
     };
+  }
+
+  const roomMemberTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function roomMemberFormat(key,args=[]){
+    return window.LidyaI18n?.format(key,args)
+      ??roomMemberTr(key).replace(
+        /[{]([0-9]+)[}]/g,
+        (_,i)=>{
+          const arg=args[Number(i)];
+          return String(
+            (typeof arg==='function'
+              ?arg():arg)??''
+          );
+        }
+      );
+  }
+
+  function roomMemberText(node,key,args=[]){
+    if(!node)return;
+
+    if(window.LidyaI18n?.bindText)
+      window.LidyaI18n.bindText(node,key,args);
+    else
+      node.textContent=roomMemberFormat(key,args);
+  }
+
+  function roomMemberEmpty(body,key){
+    const note=document.createElement('div');
+    roomMemberText(note,key);
+    body.replaceChildren(note);
   }
 
   let onlineUsersState=null;
@@ -379,7 +787,10 @@
       }catch(error){
         if(onlineUsersCurrent(state)&&!document.hidden&&!state.busy){
           state.signature=null;
-          body.textContent='Liste alınamadı. Otomatik olarak yeniden denenecek.';
+          roomMemberEmpty(
+            body,
+            'Liste alınamadı. Otomatik olarak yeniden denenecek.'
+          );
         }
 
       }finally{
@@ -416,21 +827,44 @@
 
     body.replaceChildren();
     const note=document.createElement('p');note.className='room-v3-note';
-    note.textContent=rows.length+' çevrimiçi kullanıcı';body.append(note);
-    if(!rows.length){const empty=document.createElement('div');empty.className='room-v3-card';empty.textContent='Odada kullanıcı yok.';body.append(empty);return}
+    roomMemberText(
+      note,'{0} çevrimiçi kullanıcı',[rows.length]
+    );body.append(note);
+    if(!rows.length){const empty=document.createElement('div');empty.className='room-v3-card';roomMemberText(empty,'Odada kullanıcı yok.');body.append(empty);return}
     for(const member of rows){
       const card=document.createElement('div');card.className='room-v3-card';
-      const name=document.createElement('b');name.textContent=member.nickname||'Kullanıcı';window.ErisRoleBadges?.bind(name,member);
+      const name=document.createElement('b');
+
+      if(member.nickname){
+        name.textContent=member.nickname;
+      }else{
+        const fallback=document.createElement('span');
+        roomMemberText(fallback,'Kullanıcı');
+        name.append(fallback);
+      }
+
+      window.ErisRoleBadges?.bind(name,member);
       window.LidyaNobilityAppearance?.badge(
         name, member.nobility
       );
       const meta=document.createElement('small');
-      meta.textContent=(member.role==='owner'?'👑 Oda sahibi':member.role==='moderator'?'🛡️ Moderatör':'Kullanıcı')
-        +(member.seat_number?' · '+member.seat_number+'. koltuk':' · koltukta değil');
+      const roleKey=member.role==='owner'
+        ?'👑 Oda sahibi':
+        member.role==='moderator'
+          ?'🛡️ Moderatör':'Kullanıcı';
+
+      roomMemberText(meta,'{0} · {1}',[
+        ()=>roomMemberTr(roleKey),
+        ()=>member.seat_number
+          ?roomMemberFormat(
+            '{0}. koltuk',[member.seat_number]
+          )
+          :roomMemberTr('koltukta değil')
+      ]);
       const buttons=document.createElement('div');buttons.className='room-v3-grid';buttons.style.marginTop='10px';
       const action=(label,run)=>{
         const button=document.createElement('button');
-        button.type='button';button.className='room-v3-btn';button.textContent=label;
+        button.type='button';button.className='room-v3-btn';roomMemberText(button,label);
         button.onclick=async()=>{
           if(!onlineUsersCurrent(state)||button.disabled)return;
           state.busy++;
@@ -440,7 +874,7 @@
             await run();
           }catch(error){
             if(onlineUsersCurrent(state)){
-              window.toast?.(error.message||'İşlem yapılamadı.');
+              window.toast?.(roomMemberTr(error.message||'İşlem yapılamadı.'));
             }
           }finally{
             state.busy--;
@@ -453,7 +887,7 @@
         action('👤 Profil',async()=>window.openUserProfile?.(member.user_id));
         action('＋ Takip et',async()=>{
           await window.ErisPlatform.api('/users/'+encodeURIComponent(member.user_id)+'/follow',{method:'POST'});
-          window.toast?.('Kullanıcı takip edildi.');
+          window.toast?.(roomMemberTr('Kullanıcı takip edildi.'));
         });
         action('💬 Mesaj gönder',async()=>{
           const conversation=await window.ErisPlatform.createConversation(member.user_id);
@@ -479,21 +913,25 @@
               const status=await roomApi().superKickStatus(id);
 
               if(status?.allowed!==true || status.remaining<=0){
-                window.toast?.('Süper atma hakkınız bulunmuyor.');
+                window.toast?.(roomMemberTr('Süper atma hakkınız bulunmuyor.'));
                 if(onlineUsersCurrent(state)) await openMenu('users');
                 return;
               }
 
               if(!window.confirm(
-                (member.nickname||'Kullanıcı')+
-                ' süper atma yetkisiyle odadan çıkarılsın mı?'+
-                '\\nKalan hakkınız: '+status.remaining+'/5'
+                roomMemberFormat(
+                  '{0} süper atma yetkisiyle odadan çıkarılsın mı?',
+                  [member.nickname||roomMemberTr('Kullanıcı')]
+                )+'\n'+roomMemberFormat(
+                  'Kalan hakkınız: {0}/5',
+                  [status.remaining]
+                )
               ))return;
 
               if(String(roomId())!==String(id))return;
 
               if(typeof crypto?.randomUUID!=='function'){
-                throw new Error('Güvenli işlem kimliği oluşturulamadı.');
+                throw new Error(roomMemberTr('Güvenli işlem kimliği oluşturulamadı.'));
               }
 
               const target=String(member.user_id);
@@ -510,12 +948,12 @@
               );
 
               if(result?.ok!==true){
-                throw new Error('İşlem doğrulanamadı.');
+                throw new Error(roomMemberTr('İşlem doğrulanamadı.'));
               }
 
               pendingSuperKicks.delete(target);
 
-              window.toast?.('Süper atma işlemi tamamlandı.');
+              window.toast?.(roomMemberTr('Süper atma işlemi tamamlandı.'));
 
               if(onlineUsersCurrent(state)) await openMenu('users');
             }
@@ -525,18 +963,27 @@
 
           if(premiumButton){
             premiumButton.classList.add('lidya-super-kick-btn');
+
+            roomMemberText(
+              premiumButton,
+              '👑 Süper At · {0}/5',
+              [superKickStatus.remaining]
+            );
           }
         }
 
         if(staff&&(r.is_owner||member.role==='user')){
           action('Odadan at',async()=>{
-            if(!window.confirm((member.nickname||'Kullanıcı')+' odadan atılsın mı?'))return;
+            if(!window.confirm(roomMemberFormat(
+              '{0} odadan atılsın mı?',
+              [member.nickname||roomMemberTr('Kullanıcı')]
+            )))return;
             await roomApi().ban(id,member.user_id);
             if(onlineUsersCurrent(state)) await openMenu('users');
           });
           action('Chatte sustur',async()=>{
             await roomApi().muteChat(id,member.user_id);
-            window.toast?.('Kullanıcı chatte susturuldu.');
+            window.toast?.(roomMemberTr('Kullanıcı chatte susturuldu.'));
           });
         }
       }
@@ -547,13 +994,14 @@
 
   async function gifts(body,r){
     const id=r?.id||roomId();
-    body.innerHTML='<div class="room-v3-card"><b>🎁 Hediye gönder</b><small>Alıcı, kategori ve adet seçimi</small><button type="button" class="room-v3-input" id="roomOpenUnifiedGifts">Hediye seçicisini aç</button></div>';
+    body.innerHTML='<div class="room-v3-card"><b data-l10n="🎁 Hediye gönder">🎁 Hediye gönder</b><small data-l10n="Alıcı, kategori ve adet seçimi">Alıcı, kategori ve adet seçimi</small><button type="button" class="room-v3-input" id="roomOpenUnifiedGifts" data-l10n="Hediye seçicisini aç">Hediye seçicisini aç</button></div>';
+    window.LidyaI18n?.apply(body);
     body.querySelector('#roomOpenUnifiedGifts').onclick=()=>{document.querySelector('.room-v3-panel.show')?.classList.remove('show');window.openRoomGift?.(id)};
     body.querySelector('#roomOpenUnifiedGifts').click();
   }
 
   async function music(body,r){
-    body.textContent='Müzik paneli açılıyor…';
+    roomMemberEmpty(body,'Müzik paneli açılıyor…');
     surface()?.querySelector('.room-v3-panel')?.classList.remove('show');
     window.ErisChatMusic?.open?.();
   }
@@ -561,16 +1009,16 @@
   function managementRow(body,label,subtitle,buttonLabel,action,identity){
     const card=document.createElement('div');card.className='room-v3-card';
     const title=document.createElement('b');title.textContent=label;if(identity)window.ErisRoleBadges?.bind(title,identity);
-    const detail=document.createElement('small');detail.textContent=subtitle;
+    const detail=document.createElement('small');roomMemberText(detail,subtitle);
     card.append(title,detail);
     if(buttonLabel){
       const button=document.createElement('button');
       button.type='button';button.className='room-v3-btn';
-      button.style.marginTop='10px';button.textContent=buttonLabel;
+      button.style.marginTop='10px';roomMemberText(button,buttonLabel);
       button.onclick=async()=>{
         button.disabled=true;
         try{await action()}
-        catch(error){button.disabled=false;window.toast?.(error.message||'İşlem yapılamadı.')}
+        catch(error){button.disabled=false;window.toast?.(roomMemberTr(error.message||'İşlem yapılamadı.'))}
       };
       card.append(button);
     }
@@ -584,12 +1032,17 @@
   async function guests(body,r){
     const rows=(await roomApi().members(r.id)).filter(row=>row.role==='user');
     body.replaceChildren();
-    if(!rows.length){body.textContent='Odada yönetilecek misafir yok.';return}
+    if(!rows.length){roomMemberEmpty(body,'Odada yönetilecek misafir yok.');return}
     for(const row of rows){
       const card=document.createElement('div');card.className='room-v3-card';
       const title=document.createElement('b');title.textContent=row.nickname;window.ErisRoleBadges?.bind(title,row);
       const meta=document.createElement('small');
-      meta.textContent=row.seat_number?row.seat_number+'. koltuk':'Koltukta değil';
+      roomMemberText(
+        meta,
+        row.seat_number
+          ?'{0}. koltuk':'Koltukta değil',
+        row.seat_number?[row.seat_number]:[]
+      );
       const actions=document.createElement('div');actions.className='room-v3-grid';actions.style.marginTop='10px';
       for(const [label,run] of [
         ['👤 Profil',()=>window.openUserProfile?.(row.user_id)],
@@ -607,11 +1060,11 @@
         ['Chatte sustur',()=>roomApi().muteChat(r.id,row.user_id)]
       ]){
         const button=document.createElement('button');
-        button.type='button';button.className='room-v3-btn';button.textContent=label;
+        button.type='button';button.className='room-v3-btn';roomMemberText(button,label);
         button.onclick=async()=>{
           button.disabled=true;
           try{await run();await openMenu('guests')}
-          catch(error){button.disabled=false;window.toast?.(error.message||'İşlem yapılamadı.')}
+          catch(error){button.disabled=false;window.toast?.(roomMemberTr(error.message||'İşlem yapılamadı.'))}
         };
         actions.append(button);
       }
@@ -620,14 +1073,14 @@
   }
   async function bans(body,r){
     const rows=await roomApi().bans(r.id);body.replaceChildren();
-    if(!rows.length){body.textContent='Odadan atılmış kullanıcı yok.';return}
+    if(!rows.length){roomMemberEmpty(body,'Odadan atılmış kullanıcı yok.');return}
     rows.forEach(row=>managementRow(body,row.display_name||row.user_id,'Odadan atıldı','× Listeden çıkar',async()=>{
       await roomApi().unban(r.id,row.user_id);await openMenu('bans');
     },row));
   }
   async function mutes(body,r){
     const rows=await roomApi().chatMutes(r.id);body.replaceChildren();
-    if(!rows.length){body.textContent='Chatte susturulan kullanıcı yok.';return}
+    if(!rows.length){roomMemberEmpty(body,'Chatte susturulan kullanıcı yok.');return}
     rows.forEach(row=>managementRow(body,row.nickname||row.user_id,'Chatte susturuldu','× Susturmayı kaldır',async()=>{
       await roomApi().unmuteChat(r.id,row.user_id);await openMenu('mutes');
     },row));
@@ -635,7 +1088,7 @@
   async function moderators(body,r){
     const rows=(await roomApi().moderators(r.id)).filter(row=>row.role==='moderator');
     body.replaceChildren();
-    if(!rows.length){body.textContent='Henüz moderatör yok.';return}
+    if(!rows.length){roomMemberEmpty(body,'Henüz moderatör yok.');return}
     rows.forEach(row=>managementRow(body,row.nickname,'🛡️ Moderatör','× Yetkiyi kaldır',async()=>{
       await roomApi().removeModerator(r.id,row.user_id);await openMenu('moderators');
     },row));
@@ -643,7 +1096,7 @@
   async function promote(body,r){
     const rows=(await roomApi().members(r.id)).filter(row=>row.role==='user');
     body.replaceChildren();
-    if(!rows.length){body.textContent='Moderatör yapılabilecek kullanıcı yok.';return}
+    if(!rows.length){roomMemberEmpty(body,'Moderatör yapılabilecek kullanıcı yok.');return}
     rows.forEach(row=>managementRow(body,row.nickname,'Oda kullanıcısı','＋ Moderatör yap',async()=>{
       await roomApi().addModerator(r.id,row.user_id);await openMenu('promote');
     },row));
@@ -651,8 +1104,23 @@
 
   async function settings(body,r){
     const owner=isOwner(r),staff=!!(owner||r?.is_moderator);
-    if(!staff){body.textContent='Bu bölüme yalnızca oda yetkilileri erişebilir.';return}
+    if(!staff){const note=document.createElement('div');
+
+      roomNameText(
+        note,
+        'Bu bölüme yalnızca oda yetkilileri erişebilir.'
+      );
+
+      body.replaceChildren(note);return}
     body.innerHTML='<div class="room-v3-card"><b>⚙️ Oda yönetimi</b><small>Chat, kilit ve koltuk düzeni için oda seviyesine dokun.</small></div>'+(owner?'<div class="room-v3-card"><b>👑 Oda sahibi</b><button class="room-v3-btn" data-rename style="margin-top:10px;width:100%">Oda adını değiştir</button></div>':'');
+    for(const node of body.querySelectorAll(
+      '.room-v3-card b,'
+      +'.room-v3-card small,'
+      +'[data-rename]'
+    )){
+      roomNameText(node,node.textContent);
+    }
+
     body.querySelector('[data-rename]')?.addEventListener('click',openName);
   }
 
@@ -676,8 +1144,12 @@
     if(['moderators','promote'].includes(tab)&&!r.is_owner)tab='info';
     p.querySelector('.room-v3-tabs').style.display='none';
     p.querySelectorAll('.room-v3-tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
-    p.querySelector('#roomV3Title').textContent={info:'Oda bilgisi',users:'Kullanıcılar',gifts:'Hediyeler',music:'Müzik',report:'Şikâyet',staff:'Yetkililer',guests:'Misafirler',bans:'Odadan atılanlar',mutes:'Chatte susturulanlar',moderators:'Moderatörler',promote:'Moderatör yap',settings:'Oda ayarları'}[tab]||'Oda';
-    const body=p.querySelector('#roomV3Body');body.innerHTML='<div class="room-v3-note">Yükleniyor…</div>';
+    p.querySelector('#roomV3Title')
+      .removeAttribute('data-l10n');
+    roomNameText(
+      p.querySelector('#roomV3Title'),
+      {info:'Oda bilgisi',users:'Kullanıcılar',gifts:'Hediyeler',music:'Müzik',report:'Şikâyet',staff:'Yetkililer',guests:'Misafirler',bans:'Odadan atılanlar',mutes:'Chatte susturulanlar',moderators:'Moderatörler',promote:'Moderatör yap',settings:'Oda ayarları'}[tab]||'Oda');
+    const body=p.querySelector('#roomV3Body');body.innerHTML='<div class="room-v3-note" data-l10n="Yükleniyor…">Yükleniyor…</div>';
     if(tab==='info')await info(body,r);else if(tab==='report')await reportRoom(body,r);else if(tab==='users')await users(body,r);else if(tab==='gifts')await gifts(body,r);else if(tab==='music')await music(body,r);else if(tab==='staff')await staff(body,r);else if(tab==='guests')await guests(body,r);else if(tab==='bans')await bans(body,r);else if(tab==='mutes')await mutes(body,r);else if(tab==='moderators')await moderators(body,r);else if(tab==='promote')await promote(body,r);else await settings(body,r)
   }
 
@@ -815,16 +1287,19 @@
   function top(){
     const s=root(),h=s?.querySelector('.eris-room-top'); if(!h)return;
     let lv=h.querySelector('#erisRoomLevel');
-    if(!lv){lv=document.createElement('button');lv.id='erisRoomLevel';lv.className='room-v5-topbtn';lv.innerHTML='<b>Seviye</b><small>Oda bilgisi</small>';lv.title='Oda seviyesi';h.appendChild(lv);}
+    if(!lv){lv=document.createElement('button');lv.id='erisRoomLevel';lv.className='room-v5-topbtn';lv.innerHTML='<b>Seviye</b><small>Oda bilgisi</small>';lv.title='Oda seviyesi';
+      window.LidyaI18n?.bindText(lv,'Oda seviyesi',[],'title');h.appendChild(lv);}
     lv.onclick=()=>window.ErisRoomCompleteV3?.openLevels?.();
     let more=h.querySelector('#erisRoomMoreTop');
-    if(!more){more=document.createElement('button');more.id='erisRoomMoreTop';more.className='room-v5-topbtn';more.textContent='⋯';more.title='Oda menüsü';h.appendChild(more);}
+    if(!more){more=document.createElement('button');more.id='erisRoomMoreTop';more.className='room-v5-topbtn';more.textContent='⋯';more.title=window.LidyaI18n?.t("Oda menüsü")??"Oda menüsü";window.LidyaI18n?.bindText(more,"Oda menüsü",[],'title');h.appendChild(more);}
     more.textContent='⋯';
     more.classList.add('room-v5-topbtn');
-    more.setAttribute('aria-label','Oda merkezi');
+    if(window.LidyaI18n?.bindText)
+      window.LidyaI18n.bindText(more,'Oda merkezi',[],'aria-label');
+    else more.setAttribute('aria-label','Oda merkezi');
     more.onclick=menu;
     let leave=h.querySelector('#erisRoomLeaveTop');
-    if(!leave){leave=document.createElement('button');leave.id='erisRoomLeaveTop';leave.className='room-v5-topbtn';leave.textContent='↪';leave.title='Odadan çık';h.appendChild(leave);}
+    if(!leave){leave=document.createElement('button');leave.id='erisRoomLeaveTop';leave.className='room-v5-topbtn';leave.textContent='↪';leave.title=window.LidyaI18n?.t("Odadan çık")??"Odadan çık";window.LidyaI18n?.bindText(leave,"Odadan çık",[],'title');h.appendChild(leave);}
     leave.onclick=()=>window.closeRealRoom?.();
     syncHeader();
   }
@@ -838,7 +1313,49 @@
   }
 
   async function syncHeader(){
-    const lv=q('erisRoomLevel'); try{const r=await roomApi().get?.(rid())||{}; lv.innerHTML='<b>Seviye '+Number(r.level||1)+'</b><small>'+Number(r.seat_count||seatsForLevel(r.level))+' koltuk</small>'; lv.onclick=()=>window.ErisRoomCompleteV3?.openLevels?.();paintTheme(r.theme||'normal');syncManagementHeader(r);}catch{syncManagementHeader(window.__erisRoomPermissions||{});};
+    const lv=q('erisRoomLevel'); try{const r=await roomApi().get?.(rid())||{}; lv.innerHTML='<b>Seviye '+Number(r.level||1)+'</b><small>'+Number(r.seat_count||seatsForLevel(r.level))+' koltuk</small>';
+      window.LidyaI18n?.bindText(
+        lv.querySelector('b'),
+        'Seviye {0}',[Number(r.level||1)]
+      );
+      window.LidyaI18n?.bindText(
+        lv.querySelector('small'),
+        '{0} koltuk',
+        [Number(r.seat_count||seatsForLevel(r.level))]
+      ); lv.onclick=()=>window.ErisRoomCompleteV3?.openLevels?.();paintTheme(r.theme||'normal');syncManagementHeader(r);}catch{syncManagementHeader(window.__erisRoomPermissions||{});};
+  }
+
+  const roomCenterTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function roomCenterText(
+    node,key,args=[],attr='textContent'
+  ){
+    if(!node)return;
+
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(
+        node,key,args,attr
+      );
+      return;
+    }
+
+    const value=roomCenterTr(key).replace(
+      /[{]([0-9]+)[}]/g,
+      (_,i)=>{
+        const arg=args[Number(i)];
+
+        return String(
+          (typeof arg==='function'
+            ?arg():arg)??''
+        );
+      }
+    );
+
+    if(attr==='textContent')
+      node.textContent=value;
+    else
+      node.setAttribute(attr,value);
   }
 
   async function menu(){
@@ -886,9 +1403,41 @@
         +items.map(([key,icon,title])=>'<button type="button" class="room-center-item" data-v5="'+key+'">'
           +'<span aria-hidden="true">'+icon+'</span><b>'+title+'</b></button>').join('')
         +'</div></section>').join('');
-    p.querySelector('.room-center-identity-text strong').textContent=r.name||'Oda';
-    p.querySelector('.room-center-identity-text small').textContent='ID: '+(r.public_id||'yükleniyor');
-    p.querySelector('.room-center-role').textContent=role;
+    const identity=p.querySelector(
+      '.room-center-identity-text strong'
+    );
+
+    if(r.name)
+      identity.textContent=r.name;
+    else
+      roomCenterText(identity,'Oda');
+    roomCenterText(
+      p.querySelector('.room-center-identity-text small'),
+      'ID: {0}',
+      [()=>r.public_id||roomCenterTr('yükleniyor')]
+    );
+    roomCenterText(
+      p.querySelector('.room-center-role'),role
+    );
+
+    for(const node of p.querySelectorAll(
+      '.room-center-eyebrow,'
+      +'.room-center-heading h2,'
+      +'.room-center-heading p,'
+      +'.room-center-section h3,'
+      +'[data-v5] b'
+    )){
+      roomCenterText(node,node.textContent);
+    }
+
+    roomCenterText(
+      p.querySelector('[data-close]'),
+      'Menüyü kapat',[],'aria-label'
+    );
+
+    roomCenterText(
+      p,'Oda menüsü',[],'aria-label'
+    );
     p.closest('.room-v5-panel').classList.add('show');
     p.querySelector('[data-close]').onclick=closePanels;
     p.querySelector('[data-v5="ludo"]')?.setAttribute('aria-disabled',String(Number(r.level||1)<4));
@@ -899,8 +1448,8 @@
       if(['moderators','promote','theme'].includes(tab)&&!owner)return;
       closePanels();
       if(tab==='uno'){window.ErisUno?.open?.();return;}
-      if(tab==='okey101'){if(Number(r.level||1)<4){window.toast?.('101 Okey 4. oda seviyesinde açılır.');return;}window.ErisOkey101?.open?.();}
-      if(tab==='ludo'){if(Number(r.level||1)<4){window.toast?.('Ludo 4. oda seviyesinde açılır.');return;}window.ErisLudo?.open?.();}
+      if(tab==='okey101'){if(Number(r.level||1)<4){window.toast?.(roomCenterTr('101 Okey 4. oda seviyesinde açılır.'));return;}window.ErisOkey101?.open?.();}
+      if(tab==='ludo'){if(Number(r.level||1)<4){window.toast?.(roomCenterTr('Ludo 4. oda seviyesinde açılır.'));return;}window.ErisLudo?.open?.();}
       else if(tab==='adminroomban'&&canRoomBan)window.ErisBan?.openRoom?.(r.public_id||r.id);
       else if(tab==='theme')theme();
       else if(tab==='music')window.ErisChatMusic?.open?.();
@@ -912,7 +1461,14 @@
     const p=panel();if(!p)return;
     const r=await getRoom(),active=r.theme==='vip'?'vip':'normal';
     const options=[['normal','Standart','LidyaChat gece arayüzünü kullan'],['vip','VIP altın','Odaya altın vurgu rengi uygula']];
-    p.innerHTML='<div class="v5-title">Oda görünümü <button type="button" class="v5-btn" data-close>Geri</button></div><div class="v5-subtitle">Oda temasını kaydet. Değişiklik odayı yeniden açan üyelerde de görünür.</div>'+options.map(([key,title,description])=>'<div class="v5-card"><div class="v5-row"><div><b>'+title+(active===key?' • Etkin':'')+'</b><div class="v5-note" style="margin-top:5px">'+description+'</div></div><button type="button" class="v5-btn '+(active===key?'primary':'')+'" data-theme="'+key+'">'+(active===key?'Etkin':'Uygula')+'</button></div></div>').join('');
+    p.innerHTML='<div class="v5-title"><span data-l10n="Oda görünümü">Oda görünümü</span> <button type="button" class="v5-btn" data-close>Geri</button></div><div class="v5-subtitle">Oda temasını kaydet. Değişiklik odayı yeniden açan üyelerde de görünür.</div>'+options.map(([key,title,description])=>'<div class="v5-card"><div class="v5-row"><div><b>'+title+(active===key?' • Etkin':'')+'</b><div class="v5-note" style="margin-top:5px">'+description+'</div></div><button type="button" class="v5-btn '+(active===key?'primary':'')+'" data-theme="'+key+'">'+(active===key?'Etkin':'Uygula')+'</button></div></div>').join('');
+    roomCenterText(p.querySelector('.v5-subtitle'),'Oda temasını kaydet. Değişiklik odayı yeniden açan üyelerde de görünür.');
+    roomCenterText(p.querySelector('[data-close]'),'Geri');
+    p.querySelectorAll('.v5-card').forEach((card,index)=>{const [key,title,description]=options[index],selected=active===key;
+      roomCenterText(card.querySelector('b'),selected?'{0} • Etkin':title,selected?[()=>roomCenterTr(title)]:[]);
+      roomCenterText(card.querySelector('.v5-note'),description);
+      roomCenterText(card.querySelector('[data-theme]'),selected?'Etkin':'Uygula');
+    });window.LidyaI18n?.apply(p);
     p.closest('.room-v5-panel').classList.add('show');
     p.querySelector('[data-close]').onclick=menu;
     p.querySelectorAll('[data-theme]').forEach(b=>b.onclick=async()=>{b.disabled=true;await applyTheme(b.dataset.theme);await theme()});
@@ -929,31 +1485,52 @@
   }
   async function applyTheme(theme){
     if(!['normal','vip'].includes(theme))return;
-    try{await roomApi().setTheme?.(rid(),theme);paintTheme(theme);window.toast?.('Oda görünümü kaydedildi ✓')}
-    catch(error){window.toast?.(error.message||'Oda görünümü kaydedilemedi')}
+    try{await roomApi().setTheme?.(rid(),theme);paintTheme(theme);window.toast?.(roomCenterTr('Oda görünümü kaydedildi ✓'))}
+    catch(error){window.toast?.(roomCenterTr(error.message||'Oda görünümü kaydedilemedi'))}
   }
   async function setCapacity(value){
     const n=Number(value);
     if(![12,16].includes(n)){
-      window.toast?.('Koltuk sayısı 12 veya 16 olabilir.');
+      window.toast?.(roomCenterTr('Koltuk sayısı 12 veya 16 olabilir.'));
       return;
     }
     try{
       await roomApi().setCapacity?.(rid(),n);
-      window.toast?.(n+' koltuk kapasitesi kaydedildi ✓');
+      window.toast?.(window.LidyaI18n?.format(
+        '{0} koltuk kapasitesi kaydedildi ✓',[n]
+      )??(n+' koltuk kapasitesi kaydedildi ✓'));
       window.openRoom?.(rid(),q('erisLiveTitle')?.textContent||'Oda');
     }catch(e){
-      window.toast?.(e.message||'Kapasite değiştirilemedi');
+      window.toast?.(roomCenterTr(e.message||'Kapasite değiştirilemedi'));
     }
   }
   function mic(){
     const s=root(),c=s?.querySelector('.eris-room-compose');if(!s||!c)return;
     let b=c.querySelector('#erisRoomMicInline');
-    if(!b){const old=q('erisRoomMic');old?.remove();b=document.createElement('button');b.id='erisRoomMicInline';b.type='button';b.textContent='🎙️';b.title='Mikrofonu aç/kapat';b.setAttribute('aria-label','Mikrofonu aç/kapat');const send=q('erisLiveSend');c.insertBefore(b,send||null)}
+    if(!b){const old=q('erisRoomMic');old?.remove();b=document.createElement('button');b.id='erisRoomMicInline';b.type='button';b.textContent='🎙️';b.title=window.LidyaI18n?.t("Mikrofonu aç/kapat")??"Mikrofonu aç/kapat";window.LidyaI18n?.bindText(b,"Mikrofonu aç/kapat",[],'title');b.setAttribute('aria-label',window.LidyaI18n?.t("Mikrofonu aç/kapat")??"Mikrofonu aç/kapat");window.LidyaI18n?.bindText(b,"Mikrofonu aç/kapat",[],'aria-label');const send=q('erisLiveSend');c.insertBefore(b,send||null)}
     b.onclick=()=>window.ErisRoomRTC?.toggle?.();
     let output=c.querySelector('#erisRoomAudioOutput');
-    if(!output){output=document.createElement('button');output.id='erisRoomAudioOutput';output.type='button';output.textContent='🔊';output.title='Oda sesini kapat';output.setAttribute('aria-label','Oda sesini kapat')}
+    if(!output){output=document.createElement('button');output.id='erisRoomAudioOutput';output.type='button';output.textContent='🔊';output.title=window.LidyaI18n?.t("Oda sesini kapat")??"Oda sesini kapat";window.LidyaI18n?.bindText(output,"Oda sesini kapat",[],'title');output.setAttribute('aria-label',window.LidyaI18n?.t("Oda sesini kapat")??"Oda sesini kapat");window.LidyaI18n?.bindText(output,"Oda sesini kapat",[],'aria-label')}
     output.onclick=()=>window.ErisRoomRTC?.toggleOutput?.();b.after(output);window.ErisRoomRTC?.showOutput?.();
+  }
+
+  const seatMenuTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function seatMenuLabel(node,key,args=[],attr='aria-label'){
+    if(args.length&&window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(node,key,args,attr);
+      return;
+    }
+
+    node.setAttribute('data-l10n-'+attr,key);
+    node.setAttribute(
+      attr,
+      seatMenuTr(key).replace(
+        /[{]([0-9]+)[}]/g,
+        (_,i)=>String(args[Number(i)]??'')
+      )
+    );
   }
 
   function seatMenu(seat,anchor=seat){
@@ -972,16 +1549,34 @@
     if(!roomSurface||!roomSurface.classList.contains('show'))return;
     roomSurface.append(wrap);
     const toolbar=wrap.querySelector('.esa-toolbar');
+    seatMenuLabel(
+      toolbar,'Koltuk {0} işlemleri',[number]
+    );
     const add=(icon,label,run,danger=false)=>{
       const button=document.createElement('button');
-      button.type='button';button.textContent=icon;button.title=label;
-      button.setAttribute('aria-label',label);
+      button.type='button';button.textContent=icon;
+      seatMenuLabel(button,label,[],'title');
+      seatMenuLabel(button,label);
       if(danger)button.className='danger';
       button.onclick=async()=>{
         button.disabled=true;
         try{await run();wrap.remove()}
-        catch(error){button.disabled=false;window.toast?.(error.message||'İşlem yapılamadı.')}
+        catch(error){button.disabled=false;window.toast?.(seatMenuTr(error.message||'İşlem yapılamadı.'))}
       };
+      // Semantic action icon is independent of the displayed language.
+      button.dataset.roomActionIcon=({
+        'Koltuğa otur':'plus',
+        'Davet et':'plus',
+        'Koltuğun kilidini aç':'lock',
+        'Koltuğu kilitle':'lock',
+        'Mikrofonu aç veya kapat':'mic',
+        'Koltuktan kalk':'exit',
+        'Profili görüntüle':'users',
+        'Mesaj gönder':'users',
+        'Koltuk mikrofonunu aç':'audio',
+        'Koltuk mikrofonunu sustur':'mute',
+        'Kullanıcıyı odadan at':'ban'
+      })[label]||'more';
       toolbar.append(button);
     };
     const refresh=()=>window.ErisRoomUI?.refresh?.();
@@ -1010,7 +1605,7 @@
         window.ErisChatDM?.load?.();
         window.ErisChatDM?.open?.(
           conversation?.id||conversation?.conversation_id||conversation?.conversation?.id,
-          seat.getAttribute('aria-label')||'Kullanıcı','',target
+          seat.dataset.seatNickname||seat.getAttribute('aria-label')||'Kullanıcı','',target
         );
       });
       if(staff){
@@ -1019,7 +1614,7 @@
             async()=>{if(seat.dataset.muted==='true')await roomApi().unmuteSeat(id,number);
                     else await roomApi().muteSeat(id,number);await refresh()});
         add('🚫','Kullanıcıyı odadan at',async()=>{
-          if(!window.confirm('Bu kullanıcı odadan çıkarılsın mı?'))return;
+          if(!window.confirm(seatMenuTr('Bu kullanıcı odadan çıkarılsın mı?')))return;
           await roomApi().ban(id,target);await refresh();
         },true);
       }
@@ -1117,7 +1712,7 @@
             }
           }catch(error){
             window.toast?.(
-              error.message||'Koltuga oturulamadi.'
+              (window.LidyaI18n?.t(error.message||'Koltuga oturulamadi.')??(error.message||'Koltuga oturulamadi.'))
             );
           }finally{
             joiningSeat=false;
@@ -1135,18 +1730,55 @@
     return new Promise(resolve=>{
       document.getElementById('eris-room-password-modal')?.remove();
       const wrap=document.createElement('div');wrap.id='eris-room-password-modal';
-      wrap.innerHTML='<div class="erp-backdrop"></div><div class="erp-box"><button class="erp-x" aria-label="Kapat">×</button><div class="erp-title">🔒 '+esc(title)+'</div><div class="erp-sub">4 haneli oda şifresini gir</div><div class="erp-cells"><input maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="erp-cell"><input maxlength="1" inputmode="numeric" class="erp-cell"><input maxlength="1" inputmode="numeric" class="erp-cell"><input maxlength="1" inputmode="numeric" class="erp-cell"></div><div class="erp-error"></div><button class="erp-ok">Tamam</button></div>';
+
+      const retry=title==='wrong';
+      const heading=(!title||retry)
+        ?'Odaya giriş şifresi':title;
+      wrap.innerHTML='<div class="erp-backdrop"></div><div class="erp-box"><button class="erp-x" aria-label="Kapat" data-l10n-aria-label="Kapat">×</button><div class="erp-title">🔒 '+esc(heading)+'</div><div class="erp-sub" data-l10n="4 haneli oda şifresini gir">4 haneli oda şifresini gir</div><div class="erp-cells"><input maxlength="1" inputmode="numeric" autocomplete="one-time-code" class="erp-cell"><input maxlength="1" inputmode="numeric" class="erp-cell"><input maxlength="1" inputmode="numeric" class="erp-cell"><input maxlength="1" inputmode="numeric" class="erp-cell"></div><div class="erp-error"></div><button class="erp-ok" data-l10n="Tamam">Tamam</button></div>';
       const st=document.createElement('style');st.textContent="#eris-room-password-modal{position:fixed;inset:0;z-index:65000!important;display:grid;place-items:center}.erp-backdrop{position:absolute;inset:0;background:color-mix(in srgb, var(--ui-panel) 58%, transparent);backdrop-filter:blur(8px)}.erp-box{position:relative;width:min(330px,calc(100% - 40px));box-sizing:border-box;padding:20px;border-radius:18px;background:color-mix(in srgb, var(--ui-panel) 94%, transparent);border:1px solid var(--ui-line);box-shadow:0 24px 80px var(--ui-shadow);text-align:center}.erp-x{position:absolute;right:9px;top:8px;width:30px;height:30px;border:0;border-radius:9px;background:color-mix(in srgb, var(--ui-panel) 8%, transparent);color:var(--ui-ink);font-size:20px}.erp-title{font-size:14px;font-weight:900;color:var(--ui-ink)}.erp-sub{margin-top:6px;font-size:9px;color:var(--ui-ink)}.erp-cells{display:flex;justify-content:center;gap:8px;margin:18px 0}.erp-cell{width:48px;height:52px;border-radius:9px;border:1px solid var(--ui-line);background:color-mix(in srgb, var(--ui-panel) 8%, transparent);color:var(--ui-ink);text-align:center;font-size:24px;outline:none}.erp-cell:focus{border-color:var(--ui-line)}.erp-error{min-height:18px;color:var(--ui-danger);font-size:9px}.erp-ok{width:100%;height:42px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--ui-button),var(--ui-danger-bg));color:var(--ui-ink);font-weight:900}.erp-backdrop{cursor:pointer}";wrap.appendChild(st);
     wrap.style.setProperty('z-index','65000','important');
     const activeRoom=document.getElementById('erisRoomSurface');
     (activeRoom?.classList.contains('show')?activeRoom:document.body).appendChild(wrap);
+
+      wrap.querySelector('.erp-title')
+        .setAttribute('data-l10n','🔒 '+heading);
+
+      if(retry){
+        const error=wrap.querySelector('.erp-error');
+
+        error.setAttribute(
+          'data-l10n',
+          'Şifre yanlış. Tekrar dene.'
+        );
+
+        error.textContent=
+          'Şifre yanlış. Tekrar dene.';
+      }
+
+      window.LidyaI18n?.apply(wrap);
       const cells=[...wrap.querySelectorAll('.erp-cell')],err=wrap.querySelector('.erp-error');let done=false;
+
+      cells.forEach((cell,index)=>{
+        if(window.LidyaI18n?.bindText){
+          window.LidyaI18n.bindText(
+            cell,'Şifrenin {0}. rakamı',
+            [index+1],'aria-label'
+          );
+        }else{
+          cell.setAttribute(
+            'aria-label',
+            'Şifrenin '+(index+1)+'. rakamı'
+          );
+        }
+      });
+
       const initial=/^\d{4}$/.test(String(initialValue||''))?String(initialValue):'';
       if(initial)cells.forEach((cell,index)=>{cell.value=initial[index]||''});
       const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
       wrap.querySelector('.erp-x').onclick=()=>finish(null);wrap.querySelector('.erp-backdrop').onclick=()=>finish(null);
       cells.forEach((c,i)=>{c.oninput=()=>{c.value=c.value.replace(/\D/g,'').slice(0,1);if(c.value&&cells[i+1])cells[i+1].focus();};c.onkeydown=e=>{if(e.key==='Backspace'&&!c.value&&cells[i-1])cells[i-1].focus();if(e.key==='Enter')wrap.querySelector('.erp-ok').click()}});
-      wrap.querySelector('.erp-ok').onclick=()=>{const v=cells.map(x=>x.value).join('');if(!/^\d{4}$/.test(v)){err.textContent='4 haneli şifreyi tamamla.';return}finish(v)};
+      wrap.querySelector('.erp-ok').onclick=()=>{const v=cells.map(x=>x.value).join('');if(!/^\d{4}$/.test(v)){err.setAttribute('data-l10n','4 haneli şifreyi tamamla.');
+        err.textContent=window.LidyaI18n?.t('4 haneli şifreyi tamamla.')??'4 haneli şifreyi tamamla.';return}finish(v)};
       cells[0].focus();
       if(initial)cells[0].select();
     });
@@ -1191,11 +1823,17 @@
     css();
     const modal=document.createElement('div');
     modal.id='eris-room-invitation-modal';
-    modal.innerHTML='<section class="invite-card" role="dialog" aria-modal="true" aria-label="Oda daveti"><div class="invite-icon">✦</div><h2>Oda daveti</h2><p data-message></p><div class="invite-room" data-room></div><div class="invite-actions"><button type="button" data-reject>Reddet</button><button type="button" class="accept" data-accept>Kabul et</button></div></section>';
-    modal.querySelector('[data-message]').textContent=
-      invite.sender_name+' isimli, takipçisi olduğunuz kullanıcı sizi odasına çağırıyor.';
+    modal.innerHTML='<section class="invite-card" role="dialog" aria-modal="true" aria-label="Oda daveti" data-l10n-aria-label="Oda daveti"><div class="invite-icon">✦</div><h2 data-l10n="Oda daveti">Oda daveti</h2><p data-message></p><div class="invite-room" data-room></div><div class="invite-actions"><button type="button" data-reject data-l10n="Reddet">Reddet</button><button type="button" class="accept" data-accept data-l10n="Kabul et">Kabul et</button></div></section>';
+    const message=modal.querySelector('[data-message]');
+    const messageKey='{0} isimli, takipçisi olduğunuz kullanıcı sizi odasına çağırıyor.';
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(message,messageKey,[invite.sender_name]);
+    }else{
+      message.textContent=invite.sender_name+' isimli, takipçisi olduğunuz kullanıcı sizi odasına çağırıyor.';
+    }
     modal.querySelector('[data-room]').textContent=invite.room_name;
     document.body.append(modal);
+    window.LidyaI18n?.apply(modal);
     const buttons=[...modal.querySelectorAll('button')];
     const respond=async accept=>{
       buttons.forEach(button=>button.disabled=true);
@@ -1210,7 +1848,7 @@
         }
       }catch(error){
         buttons.forEach(button=>button.disabled=false);
-        window.toast?.(error.message||'Davet yanıtlanamadı.');
+        window.toast?.(window.LidyaI18n?.t(error.message||'Davet yanıtlanamadı.')??(error.message||'Davet yanıtlanamadı.'));
       }
     };
     modal.querySelector('[data-accept]').onclick=()=>respond(true);
