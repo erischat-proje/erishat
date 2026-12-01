@@ -1,5 +1,13 @@
 (function(){
   'use strict';
+ // V1411: localization of system-owned labels only.
+ function vlTr(k){return window.LidyaI18n?.t(k)??k;}
+ function vlFmt(k,a=[]){k=String(k??'');return window.LidyaI18n?.format(k,a)??vlTr(k).replace(/[{]([0-9]+)[}]/g,(_,i)=>{const v=a[Number(i)];return String((typeof v==='function'?v():v)??'');});}
+ function vlText(n,k,a=[],attr='textContent'){if(!n)return;k=String(k??'');if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(n,k,a,attr);const v=vlFmt(k,a);if(attr==='textContent')n.textContent=v;else n.setAttribute(attr,v);}
+ function vlRaw(n,v){if(window.LidyaI18n?.rawText)return window.LidyaI18n.rawText(n,v);n.textContent=v;}
+ function vlApply(n){window.LidyaI18n?.apply?.(n);}
+ function vlNum(n){return ()=>n.toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR');}
+
 
   const kinds = Object.freeze({
     gift_banner: 1,
@@ -45,26 +53,26 @@
 
   function message(data){
     const name = data.nickname.slice(0,80);
-    const rank = names[data.rank];
+    const rank = vlTr(names[data.rank]);
 
     switch(data.kind){
       case 'gift_banner':
-        return `${rank} ${name} hediye gönderdi!`;
+        return vlFmt("{0} {1} hediye gönderdi!",[rank,name]);
 
       case 'activation_banner':
         if(data.action === 'renew')
-          return `${name}, ${rank} asaletini yeniledi!`;
+          return vlFmt("{0}, {1} asaletini yeniledi!",[name,rank]);
 
         if(data.action === 'upgrade')
-          return `${name}, ${rank} seviyesine yükseldi!`;
+          return vlFmt("{0}, {1} seviyesine yükseldi!",[name,rank]);
 
-        return `${name}, ${rank} asaletine ulaştı!`;
+        return vlFmt("{0}, {1} asaletine ulaştı!",[name,rank]);
 
       case 'daily_banner':
-        return `${rank} ${name} bugün aramızda!`;
+        return vlFmt("{0} {1} bugün aramızda!",[rank,name]);
 
       case 'room_welcome':
-        return `${rank} ${name}, odaya hoş geldin!`;
+        return vlFmt("{0} {1}, odaya hoş geldin!",[rank,name]);
     }
   }
 
@@ -122,7 +130,7 @@
     }
     const fallback = document.createElement('span');
     fallback.className = 'ln-dynamic-fallback';
-    fallback.textContent = `${message(data)} ${gift.name} ×${gift.quantity}`;
+    vlText(fallback,'{0} {1} ×{2}',[()=>message(data),gift.name,gift.quantity]);
     image.onerror = ()=>{
       image.hidden = true;
       card.className += ' ln-dynamic-template-failed';
@@ -179,7 +187,7 @@
 
 
     const text = document.createElement('span');
-    text.textContent = message(data);
+    vlText(text,'{0}',[()=>message(data)]);
 
     const gift = dynamicGift(data);
     if(data.rank === 4 && [
@@ -196,7 +204,7 @@
 
       const title = document.createElement('div');
       title.className = 'ln-king-activation-title';
-      title.textContent = 'KRAL';
+      vlText(title,'KRAL');
 
       const sender = document.createElement('div');
       sender.className = 'ln-king-activation-name';
@@ -205,15 +213,15 @@
       const action = document.createElement('div');
       action.className = 'ln-king-activation-action';
       if(data.kind === 'daily_banner'){
-        action.textContent = 'Bugün aramızda!';
+        vlText(action,'Bugün aramızda!');
       }else if(data.kind === 'room_welcome'){
-        action.textContent = 'Odaya hoş geldin!';
+        vlText(action,'Odaya hoş geldin!');
       }else{
-        action.textContent = data.action === 'renew'
+        vlText(action,data.action === 'renew'
           ? 'Kral asaletini yeniledi!'
           : data.action === 'upgrade'
             ? 'Kral seviyesine yükseldi!'
-            : 'Kral asaletine ulaştı!';
+            : 'Kral asaletine ulaştı!');
       }
 
       image.onerror = ()=>{
@@ -237,7 +245,7 @@
 
       const title = document.createElement('div');
       title.className = 'ln-duke-notice-title';
-      title.textContent = 'DÜK';
+      vlText(title,'DÜK');
 
       const sender = document.createElement('div');
       sender.className = 'ln-duke-notice-name';
@@ -247,15 +255,15 @@
       action.className = 'ln-duke-notice-action';
 
       if(data.kind === 'daily_banner'){
-        action.textContent = 'Bugün aramızda!';
+        vlText(action,'Bugün aramızda!');
       }else if(data.kind === 'room_welcome'){
-        action.textContent = 'Odaya hoş geldin!';
+        vlText(action,'Odaya hoş geldin!');
       }else{
-        action.textContent = data.action === 'renew'
+        vlText(action,data.action === 'renew'
           ? 'Dük asaletini yeniledi!'
           : data.action === 'upgrade'
             ? 'Dük seviyesine yükseldi!'
-            : 'Dük asaletine ulaştı!';
+            : 'Dük asaletine ulaştı!');
       }
 
       image.onerror = ()=>{
@@ -274,7 +282,7 @@
 
       const title = document.createElement('div');
       title.className = 'ln-count-activation-title';
-      title.textContent = 'KONT';
+      vlText(title,'KONT');
 
       const sender = document.createElement('div');
       sender.className = 'ln-count-activation-name';
@@ -282,11 +290,11 @@
 
       const action = document.createElement('div');
       action.className = 'ln-count-activation-action';
-      action.textContent = data.action === 'renew'
+      vlText(action,data.action === 'renew'
         ? 'Kont asaletini yeniledi!'
         : data.action === 'upgrade'
           ? 'Kont seviyesine yükseldi!'
-          : 'Kont asaletine ulaştı!';
+          : 'Kont asaletine ulaştı!');
 
       image.onerror = ()=>{
         image.hidden = true;

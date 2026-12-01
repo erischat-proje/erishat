@@ -83,7 +83,7 @@ async function loadHistory(panel,append=false){
  const more=panel.querySelector('[data-history-more]');
 
  more.hidden=true;
- status.textContent='Yükleniyor...';
+ vlText(status,'Yükleniyor...');
 
  try{
   const data=await api.history(
@@ -112,9 +112,7 @@ async function loadHistory(panel,append=false){
 
    const value=BigInt(item.amount);
 
-   title.textContent=value>0n
-    ?'Asalet puanı kazanımı'
-    :'Asalet puanı düşümü';
+   vlText(title,value>0n?'Asalet puanı kazanımı':'Asalet puanı düşümü');
 
    date.textContent=new Date(
     item.created_at
@@ -133,8 +131,7 @@ async function loadHistory(panel,append=false){
    list.append(row);
   }
 
-  status.textContent=list.children.length
-   ?'':'Henüz asalet işleminiz bulunmuyor.';
+  vlText(status,list.children.length?'':'Henüz asalet işleminiz bulunmuyor.');
 
   if(data.has_more&&
      Number.isInteger(data.next_offset)&&
@@ -142,7 +139,7 @@ async function loadHistory(panel,append=false){
      data.next_offset<=10000){
 
    historyOffset=data.next_offset;
-   more.textContent='Daha Fazla Göster';
+   vlText(more,'Daha Fazla Göster');
    more.hidden=false;
   }
 
@@ -151,8 +148,8 @@ async function loadHistory(panel,append=false){
      historyController!==controller||
      !panel.isConnected)return;
 
-  status.textContent='İşlem geçmişi alınamadı.';
-  more.textContent='Yeniden Dene';
+  vlText(status,'İşlem geçmişi alınamadı.');
+  vlText(more,'Yeniden Dene');
   more.hidden=false;
  }
 }
@@ -170,12 +167,12 @@ function openHistory(){
  const panel=document.createElement('div');
  panel.className='ln-history';
  panel.setAttribute('role','dialog');
- panel.setAttribute('aria-label','Asalet İşlem Geçmişim');
+ vlText(panel,'Asalet İşlem Geçmişim',[],'aria-label');
 
  panel.innerHTML=`
  <header class="ln-header">
- <button data-history-close aria-label="Geri">‹</button>
- <strong>Asalet İşlem Geçmişim</strong>
+ <button data-history-close aria-label="Geri" data-l10n-aria-label="Geri">‹</button>
+ <strong data-l10n="Asalet İşlem Geçmişim">Asalet İşlem Geçmişim</strong>
  <span></span>
  </header>
  <div class="ln-history-list"></div>
@@ -183,7 +180,7 @@ function openHistory(){
  <button data-history-more hidden>Daha Fazla Göster</button>
  `;
 
- root.append(panel);
+ root.append(panel);vlApply(panel);
 
  panel.querySelector('[data-history-close]').onclick=closeHistory;
  panel.querySelector('[data-history-more]').onclick=()=>{
@@ -199,6 +196,14 @@ function formatPoints(value){
 }
 
 let confirmation=null;
+ // V1411: localization of system-owned labels only.
+ function vlTr(k){return window.LidyaI18n?.t(k)??k;}
+ function vlFmt(k,a=[]){k=String(k??'');return window.LidyaI18n?.format(k,a)??vlTr(k).replace(/[{]([0-9]+)[}]/g,(_,i)=>{const v=a[Number(i)];return String((typeof v==='function'?v():v)??'');});}
+ function vlText(n,k,a=[],attr='textContent'){if(!n)return;k=String(k??'');if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(n,k,a,attr);const v=vlFmt(k,a);if(attr==='textContent')n.textContent=v;else n.setAttribute(attr,v);}
+ function vlRaw(n,v){if(window.LidyaI18n?.rawText)return window.LidyaI18n.rawText(n,v);n.textContent=v;}
+ function vlApply(n){window.LidyaI18n?.apply?.(n);}
+ function vlNum(n){return ()=>n.toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR');}
+
 let financialController=null;
 let pendingRecord=null;
 let financialNotice='';
@@ -277,8 +282,7 @@ function refreshPendingControls(){
  panel.querySelector('[data-pending-later]').disabled=false;
 
  if(!valid){
-  panel.querySelector('.ln-pending-status').textContent=
-   'Bekleyen işlem bilgileri değişti. Pencereyi yeniden açın.';
+  vlText(panel.querySelector('.ln-pending-status'),'Bekleyen işlem bilgileri değişti. Pencereyi yeniden açın.');
  }
 }
 
@@ -309,17 +313,13 @@ function openPending(){
 
  pendingRecord=record;
 
- panel.querySelector('.ln-pending-action').textContent=
-  labels[record.action];
+ vlText(panel.querySelector('.ln-pending-action'),labels[record.action]);
 
- panel.querySelector('.ln-pending-rank').textContent=
-  rank.name;
+ vlText(panel.querySelector('.ln-pending-rank'),rank.name);
 
- panel.querySelector('.ln-pending-cost').textContent=
-  formatPoints(record.cost)+' puan';
+ vlText(panel.querySelector('.ln-pending-cost'),'{0} puan',[formatPoints(record.cost)]);
 
- panel.querySelector('.ln-pending-status').textContent=
-  financialNotice||'Önceki işlemin sonucu doğrulanamadı.';
+ vlText(panel.querySelector('.ln-pending-status'),financialNotice||'Önceki işlemin sonucu doğrulanamadı.');
 
  panel.querySelector('[data-pending-recover]').disabled=
   accountState!=='ready'||
@@ -370,7 +370,7 @@ async function runFinancial(mode){
   state=confirmedState();
 
   if(!state){
-   status.textContent='Onay bilgileri değişti. Yeniden kontrol edin.';
+   vlText(status,'Onay bilgileri değişti. Yeniden kontrol edin.');
    panel.querySelector('[data-confirm-submit]').disabled=true;
    return;
   }
@@ -379,7 +379,7 @@ async function runFinancial(mode){
 
   if(pending.kind!=='pending'||
      !samePendingRecord(pending.record,pendingRecord)){
-   status.textContent='Bekleyen işlem doğrulanamadı.';
+   vlText(status,'Bekleyen işlem doğrulanamadı.');
    refreshPendingControls();
    return;
   }
@@ -392,7 +392,7 @@ async function runFinancial(mode){
    accountData?.me?.configuration_valid!==true||
    accountData?.catalog?.enabled!==true
   )){
-   status.textContent='Yeniden gönderim şu anda kullanılamıyor.';
+   vlText(status,'Yeniden gönderim şu anda kullanılamıyor.');
    return;
   }
  }
@@ -406,7 +406,7 @@ async function runFinancial(mode){
   button=>{button.disabled=true;}
  );
 
- status.textContent='İşlem doğrulanıyor. Lütfen bekleyin.';
+ vlText(status,'İşlem doğrulanıyor. Lütfen bekleyin.');
 
  renderAction();
 
@@ -454,7 +454,7 @@ async function runFinancial(mode){
    ?'İşlem sonucu doğrulanamadı. Bekleyen kayıt korunuyor.'
    :'İşlem doğrulanamadı. Güncel bilgileri kontrol edin.';
 
-  window.toast?.(financialNotice);
+  window.toast?.(vlTr(financialNotice));
 
   if(pending.kind==='pending'){
    renderAction();
@@ -474,7 +474,7 @@ async function runFinancial(mode){
   financialNotice='Asalet işlemi başarıyla doğrulandı.';
  }
 
- window.toast?.(financialNotice);
+ window.toast?.(vlTr(financialNotice));
 
  if(api.sameSession(snapshot)){
   Promise.resolve()
@@ -621,7 +621,7 @@ function openConfirmation(){
  };
 
  const set=(selector,value)=>{
-  panel.querySelector(selector).textContent=value;
+  vlText(panel.querySelector(selector),value);
  };
 
  confirmation=Object.freeze({
@@ -681,8 +681,7 @@ function openConfirmation(){
   button=>{button.disabled=false;}
  );
 
- panel.querySelector('.ln-confirm-status').textContent=
-  'Onayladığınızda belirtilen Asalet puanı harcanacaktır.';
+ vlText(panel.querySelector('.ln-confirm-status'),'Onayladığınızda belirtilen Asalet puanı harcanacaktır.');
 
  panel.querySelector(
   '[data-confirm-submit]'
@@ -705,11 +704,11 @@ function renderAction(){
  if(!button||!note)return;
 
  button.disabled=true;
- button.textContent='Şu Anda Kullanılamıyor';
- note.textContent='';
+ vlText(button,'Şu Anda Kullanılamıyor');
+ vlText(note,'');
 
  if(financialBusy()){
-  button.textContent='İşlem Doğrulanıyor…';
+  vlText(button,'İşlem Doğrulanıyor…');
   return;
  }
 
@@ -717,25 +716,21 @@ function renderAction(){
   const pending=pendingStatus(accountSnapshot);
 
   if(pending.kind==='pending'){
-   button.textContent='Bekleyen Asalet İşlemi';
-   note.textContent=
-    'Önceki işlemin sonucu doğrulanmalıdır.';
+   vlText(button,'Bekleyen Asalet İşlemi');
+   vlText(note,'Önceki işlemin sonucu doğrulanmalıdır.');
    button.disabled=!financialAvailable();
    return;
   }
 
   if(pending.kind!=='clear'){
-   button.textContent='İşlem Güvenliği Sağlanamadı';
-   note.textContent=
-    'Yeni işlem şu anda başlatılamıyor.';
+   vlText(button,'İşlem Güvenliği Sağlanamadı');
+   vlText(note,'Yeni işlem şu anda başlatılamıyor.');
    return;
   }
  }
 
  if(accountState!=='ready'||!accountData){
-  button.textContent=accountState==='loading'
-   ?'Yükleniyor…'
-   :'Asalet Bilgileri Alınamadı';
+  vlText(button,accountState==='loading'?'Yükleniyor…':'Asalet Bilgileri Alınamadı');
   return;
  }
 
@@ -744,7 +739,7 @@ function renderAction(){
  }
 
  if(!financialAvailable()){
-  note.textContent='Finansal işlem bağlantısı kullanılamıyor.';
+  vlText(note,'Finansal işlem bağlantısı kullanılamıyor.');
   return;
  }
 
@@ -762,9 +757,9 @@ function renderAction(){
 
  if(state.kind==='unavailable'){
   if(state.reason==='higher_rank_active'){
-   button.textContent='Mevcut Asaletiniz Daha Yüksek';
+   vlText(button,'Mevcut Asaletiniz Daha Yüksek');
   }else if(state.reason==='refresh_required'){
-   button.textContent='Üyelik Bilgilerini Yenile';
+   vlText(button,'Üyelik Bilgilerini Yenile');
    button.disabled=false;
   }
 
@@ -776,20 +771,18 @@ function renderAction(){
  if(bar)bar.style.width=state.progress+'%';
 
  if(state.kind==='topup'){
-  button.textContent='Lidya Yükle';
+  vlText(button,'Lidya Yükle');
   button.disabled=
    typeof window.ErisPurchases?.open!=='function';
 
-  note.textContent=
-   'Eksik puan: '+formatPoints(state.missing);
+  vlText(note,'Eksik puan: {0}',[formatPoints(state.missing)]);
 
   return;
  }
 
- button.textContent=labels[state.action];
+ vlText(button,labels[state.action]);
 
- note.textContent=
-  'İşlem bedeli: '+formatPoints(state.cost)+' puan';
+ vlText(note,'İşlem bedeli: {0} puan',[formatPoints(state.cost)]);
 
  button.disabled=false;
 }
@@ -802,7 +795,7 @@ function renderAccount(){
  if(!footer)return;
 
  const set=(selector,value)=>{
-  footer.querySelector(selector).textContent=value;
+  vlText(footer.querySelector(selector),value);
  };
 
  const bar=footer.querySelector('.ln-progress-fill');
@@ -837,9 +830,7 @@ function renderAccount(){
 
   if(Number.isFinite(remaining)&&remaining>0){
    const hours=Math.ceil(remaining/3600000);
-   set('.ln-account-expiry',
-    'Kalan süre: '+Math.floor(hours/24)+' gün '+hours%24+' saat'
-   );
+   vlText(footer.querySelector('.ln-account-expiry'),'Kalan süre: {0} gün {1} saat',[Math.floor(hours/24),hours%24]);
   }
  }
 
@@ -874,9 +865,7 @@ function renderAccount(){
 
   bar.style.width=percent+'%';
 
-  set('.ln-account-status',
-   target.name+' hedefi: '+formatPoints(required)+' puan'
-  );
+  vlText(footer.querySelector('.ln-account-status'),'{0} hedefi: {1} puan',[()=>vlTr(target.name),formatPoints(required)]);
  }catch(_){
   set('.ln-account-status','Hedef puan bilgisi alınamadı.');
  }
@@ -971,7 +960,7 @@ function card(p){
  <span class="ln-feature-icon">
  ${icons[p.id]}
  </span>
- <span>${p.title}</span>
+ <span data-l10n="${p.title}">${p.title}</span>
  ${available?'':'<small>🔒</small>'}
  </button>`;
 }
@@ -1029,11 +1018,9 @@ function render(){
  r.id,'crest',symbols[selected]
  );
 
- root.querySelector('.ln-rank-title').textContent=
- r.name.toLocaleUpperCase('tr-TR');
+ vlText(root.querySelector('.ln-rank-title'),'{0}',[()=>vlTr(r.name).toLocaleUpperCase(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR')]);
 
- root.querySelector('.ln-count').textContent=
- 'Dahil Edilen Ayrıcalıklar '+available.length+'/16';
+ vlText(root.querySelector('.ln-count'),'Dahil Edilen Ayrıcalıklar {0}/16',[available.length]);
 
  const visual=privileges.filter(
  p=>p.category==='appearance'
@@ -1043,19 +1030,15 @@ function render(){
  p=>p.category==='privilege'
  );
 
- root.querySelector('.ln-visual-count').textContent=
- 'Özel Görünümler ('+
- visual.filter(p=>p.minRank<=r.id).length+'/6)';
+ vlText(root.querySelector('.ln-visual-count'),'Özel Görünümler ({0}/6)',[visual.filter(p=>p.minRank<=r.id).length]);
 
- root.querySelector('.ln-extra-count').textContent=
- 'Özel Ayrıcalıklar ('+
- extra.filter(p=>p.minRank<=r.id).length+'/10)';
+ vlText(root.querySelector('.ln-extra-count'),'Özel Ayrıcalıklar ({0}/10)',[extra.filter(p=>p.minRank<=r.id).length]);
 
  root.querySelector('.ln-visual-grid').innerHTML=
  visual.map(card).join('');
 
  root.querySelector('.ln-extra-grid').innerHTML=
- extra.map(card).join('');
+ extra.map(card).join('');vlApply(root);
 
  root.querySelectorAll('[data-privilege]').forEach(b=>{
   const id=b.dataset.privilege;
@@ -1079,16 +1062,14 @@ function showDetail(index){
 
  panel.hidden=false;
 
- panel.querySelector('.ln-detail-title').textContent=
- p.title;
+ vlText(panel.querySelector('.ln-detail-title'),p.title);
 
  renderAsset(
  panel.querySelector('.ln-detail-art'),
  r.id,p.id,icons[p.id]
  );
 
- panel.querySelector('.ln-detail-text').textContent=
- details[p.id];
+ vlText(panel.querySelector('.ln-detail-text'),details[p.id]);
 
  panel.querySelector('.ln-preview-play')?.remove();
  panel.querySelector('.ln-nobility-request')?.remove();
@@ -1101,15 +1082,13 @@ function showDetail(index){
   button.type='button';
   button.className='ln-preview-play ln-nobility-request';
 
-  button.textContent=p.id==='animated_avatar'
-   ?'Resmi Ekibe Başvur'
-   :'Onarım Başvurusu';
+  vlText(button,p.id==='animated_avatar'?'Resmi Ekibe Başvur':'Onarım Başvurusu');
 
   button.onclick=()=>{
    const support=window.ErisSupport;
 
    if(typeof support?.openNobilityRequest!=='function'){
-    window.toast?.('Destek merkezi şu anda kullanılamıyor.');
+    window.toast?.(vlTr("Destek merkezi şu anda kullanılamıyor."));
     return;
    }
 
@@ -1125,7 +1104,7 @@ function showDetail(index){
   const button=document.createElement('button');
   button.type='button';
   button.className='ln-preview-play';
-  button.textContent='▶ Ön İzlemeyi Oynat';
+  vlText(button,'▶ Ön İzlemeyi Oynat');
 
   button.onclick=async()=>{
    button.disabled=true;
@@ -1158,10 +1137,7 @@ function showDetail(index){
  }
 
 
- panel.querySelector('.ln-detail-status').textContent=
- available
- ? 'Bu seviyeye dahil'
- : 'Gerekli seviye: '+ranks[p.minRank-1].name;
+ vlText(panel.querySelector('.ln-detail-status'),available?'Bu seviyeye dahil':'Gerekli seviye: {0}',[()=>vlTr(ranks[p.minRank-1].name)]);
 
  panel.querySelector('.ln-detail-position').textContent=
  (detailIndex+1)+' / '+privileges.length;
@@ -1180,19 +1156,19 @@ function open(){
  root.className='ln-screen';
  root.setAttribute('role','dialog');
  root.setAttribute('aria-modal','true');
- root.setAttribute('aria-label','Lidya Asaleti');
+ vlText(root,'Lidya Asaleti',[],'aria-label');
 
  root.innerHTML=`
  <header class="ln-header">
- <button data-close aria-label="Geri">‹</button>
- <strong>Lidya Asaleti</strong>
- <button data-info aria-label="Bilgi">?</button>
+ <button data-close aria-label="Geri" data-l10n-aria-label="Geri">‹</button>
+ <strong data-l10n="Lidya Asaleti">Lidya Asaleti</strong>
+ <button data-info aria-label="Bilgi" data-l10n-aria-label="Bilgi">?</button>
  </header>
 
  <nav class="ln-tabs" role="tablist">
  ${ranks.map((r,i)=>`
  <button role="tab" data-rank="${i}">
- ${r.name}</button>`).join('')}
+ <span data-l10n="${r.name}">${r.name}</span></button>`).join('')}
  </nav>
 
  <main class="ln-content">
@@ -1215,11 +1191,11 @@ function open(){
 
  <footer class="ln-footer">
  <div class="ln-account-row">
- <strong>Mevcut Asaletim</strong>
+ <strong data-l10n="Mevcut Asaletim">Mevcut Asaletim</strong>
  <span class="ln-current-rank">—</span>
  </div>
  <div class="ln-account-row">
- <small>Asalet Puanlarım</small>
+ <small data-l10n="Asalet Puanlarım">Asalet Puanlarım</small>
  <strong class="ln-account-points">—</strong>
  </div>
  <small class="ln-account-expiry"></small>
@@ -1235,10 +1211,10 @@ function open(){
  <small class="ln-action-note"
  aria-live="polite"></small>
 
- <button type="button" data-account-retry hidden>
+ <button type="button" data-account-retry hidden data-l10n="Yeniden Dene">
  Yeniden Dene
  </button>
- <button type="button" data-history-open hidden>
+ <button type="button" data-history-open hidden data-l10n="Asalet İşlem Geçmişim">
  Asalet İşlem Geçmişim
  </button>
  </footer>
@@ -1252,7 +1228,7 @@ function open(){
  <button type="button"
  class="ln-confirm-close"
  data-confirm-cancel
- aria-label="Kapat">×</button>
+ aria-label="Kapat" data-l10n-aria-label="Kapat">×</button>
 
  <div class="ln-confirm-emblem"></div>
 
@@ -1264,32 +1240,32 @@ function open(){
  <div class="ln-confirm-summary">
 
  <div>
- <span>Mevcut Asalet</span>
+ <span data-l10n="Mevcut Asalet">Mevcut Asalet</span>
  <strong class="ln-confirm-current"></strong>
  </div>
 
  <div>
- <span>Seçilen Asalet</span>
+ <span data-l10n="Seçilen Asalet">Seçilen Asalet</span>
  <strong class="ln-confirm-target"></strong>
  </div>
 
  <div>
- <span>Mevcut puan</span>
+ <span data-l10n="Mevcut puan">Mevcut puan</span>
  <strong class="ln-confirm-balance"></strong>
  </div>
 
  <div>
- <span>Kesilecek puan</span>
+ <span data-l10n="Kesilecek puan">Kesilecek puan</span>
  <strong class="ln-confirm-cost"></strong>
  </div>
 
  <div>
- <span>Kalan puan</span>
+ <span data-l10n="Kalan puan">Kalan puan</span>
  <strong class="ln-confirm-remaining"></strong>
  </div>
 
  <div>
- <span>Üyelik süresi</span>
+ <span data-l10n="Üyelik süresi">Üyelik süresi</span>
  <strong class="ln-confirm-duration"></strong>
  </div>
 
@@ -1310,7 +1286,7 @@ function open(){
 
  <button type="button"
  class="ln-confirm-cancel"
- data-confirm-cancel>
+ data-confirm-cancel data-l10n="Vazgeç">
  Vazgeç
  </button>
 
@@ -1326,24 +1302,24 @@ function open(){
  <div class="ln-pending-symbol">◷</div>
 
  <h2 id="ln-pending-heading"
- class="ln-confirm-rank">Bekleyen Asalet İşlemi</h2>
+ class="ln-confirm-rank" data-l10n="Bekleyen Asalet İşlemi">Bekleyen Asalet İşlemi</h2>
 
  <div class="ln-confirm-summary">
  <div>
- <span>İşlem</span>
+ <span data-l10n="İşlem">İşlem</span>
  <strong class="ln-pending-action"></strong>
  </div>
  <div>
- <span>Asalet sınıfı</span>
+ <span data-l10n="Asalet sınıfı">Asalet sınıfı</span>
  <strong class="ln-pending-rank"></strong>
  </div>
  <div>
- <span>İşlem maliyeti</span>
+ <span data-l10n="İşlem maliyeti">İşlem maliyeti</span>
  <strong class="ln-pending-cost"></strong>
  </div>
  </div>
 
- <p class="ln-confirm-description">
+ <p class="ln-confirm-description" data-l10n="Yeniden gönderim, işlem daha önce tamamlanmadıysa belirtilen Asalet puanını harcayabilir.">
  Yeniden gönderim, işlem daha önce tamamlanmadıysa
  belirtilen Asalet puanını harcayabilir.
  </p>
@@ -1353,24 +1329,24 @@ function open(){
 
  <button type="button"
  class="ln-action-button"
- data-pending-recover disabled>
+ data-pending-recover disabled data-l10n="İşlemi Yeniden Gönder">
  İşlemi Yeniden Gönder
  </button>
 
  <button type="button"
  class="ln-confirm-cancel"
- data-pending-cancel disabled>
+ data-pending-cancel disabled data-l10n="İşlemi İptal Et">
  İşlemi İptal Et
  </button>
 
- <p class="ln-confirm-description">
+ <p class="ln-confirm-description" data-l10n="İptal, henüz gerçekleşmemiş işlemi engeller. Tamamlanmış işlemi geri almaz.">
  İptal, henüz gerçekleşmemiş işlemi engeller.
  Tamamlanmış işlemi geri almaz.
  </p>
 
  <button type="button"
  class="ln-confirm-cancel"
- data-pending-later>
+ data-pending-later data-l10n="Daha Sonra">
  Daha Sonra
  </button>
 
@@ -1379,18 +1355,18 @@ function open(){
 
  <div class="ln-detail" hidden>
  <section class="ln-detail-sheet"
- role="dialog" aria-label="Ayrıcalık detayı">
+ role="dialog" aria-label="Ayrıcalık detayı" data-l10n-aria-label="Ayrıcalık detayı">
  <div class="ln-detail-handle"></div>
  <button class="ln-detail-close"
- data-detail-close aria-label="Kapat">×</button>
+ data-detail-close aria-label="Kapat" data-l10n-aria-label="Kapat">×</button>
 
  <h2 class="ln-detail-title"></h2>
  <div class="ln-detail-art"></div>
 
  <div class="ln-detail-nav">
- <button data-prev aria-label="Önceki">‹</button>
+ <button data-prev aria-label="Önceki" data-l10n-aria-label="Önceki">‹</button>
  <span class="ln-detail-position"></span>
- <button data-next aria-label="Sonraki">›</button>
+ <button data-next aria-label="Sonraki" data-l10n-aria-label="Sonraki">›</button>
  </div>
 
  <p class="ln-detail-text"></p>
@@ -1398,7 +1374,7 @@ function open(){
  </section>
  </div>`;
 
- document.body.append(root);
+ document.body.append(root);vlApply(root);
 
  root.onclick=e=>{
   const b=e.target.closest('button');
@@ -1480,7 +1456,7 @@ function open(){
 
    if(state?.kind==='topup'){
     if(typeof window.ErisPurchases?.open!=='function'){
-     window.toast?.('Lidya yükleme şu anda kullanılamıyor.');
+     window.toast?.(vlTr("Lidya yükleme şu anda kullanılamıyor."));
      return;
     }
 
@@ -1502,7 +1478,7 @@ function open(){
   else if(b.hasAttribute('data-next'))
    showDetail(detailIndex+1);
   else if(b.hasAttribute('data-info'))
-   window.toast?.('Asalet kazanma kuralları hazırlanıyor.');
+   window.toast?.(vlTr("Asalet kazanma kuralları hazırlanıyor."));
   else if(b.hasAttribute('data-rank')){
    selected=Number(b.dataset.rank);
    render();
