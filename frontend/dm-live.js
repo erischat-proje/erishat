@@ -1,5 +1,34 @@
 (() => {
   const api = () => window.ErisPlatform;
+
+  const dmTr=key=>window.LidyaI18n?.t(key)??key;
+
+  function dmPaint(node,key,args=[],attr='textContent'){
+    if(!node)return;
+
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(node,key,args,attr);
+    }else{
+      const value=key.replace(
+        /[{]([0-9]+)[}]/g,
+        (_,i)=>String(args[Number(i)]??'')
+      );
+
+      if(attr==='textContent')node.textContent=value;
+      else node.setAttribute(attr,value);
+    }
+
+    return node;
+  }
+
+  function dmRaw(node,value){
+    if(!node)return;
+    if(window.LidyaI18n?.rawText)
+      window.LidyaI18n.rawText(node,value);
+    else node.textContent=value;
+  }
+
+
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '');
   const escapeHtml = value => esc(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -530,7 +559,7 @@
   }
 
   function showListError(list) {
-    if(list){list.innerHTML='<div class="dm-list-state" role="status"><b>Konuşmalar yüklenemedi</b><p>Bağlantını kontrol edip yeniden dene.</p><button type="button" data-retry>Tekrar dene</button></div>';list.querySelector('[data-retry]').onclick=loadConversations;}
+    if(list){list.innerHTML='<div class="dm-list-state" role="status"><b><span data-l10n="Konuşmalar yüklenemedi">Konuşmalar yüklenemedi</span></b><p><span data-l10n="Bağlantını kontrol edip yeniden dene.">Bağlantını kontrol edip yeniden dene.</span></p><button type="button" data-retry><span data-l10n="Tekrar dene">Tekrar dene</span></button></div>';list.querySelector('[data-retry]').onclick=loadConversations;}
   }
 
   async function fetchMedia(message, preview=false,thumbnail=false) {
@@ -1195,29 +1224,33 @@
       }
       for(const id of ids)await api().api('/conversations/'+encodeURIComponent(id)+'/folder',{method:'PATCH',body:JSON.stringify(kind==='locked'?{locked:inboxFolder!=='locked',...(removalPin?{pin:removalPin}:{})}:{archived:inboxFolder!=='archive'})});
       selectedConversations.clear();await loadConversations();
-      window.toast?.(kind==='locked'?'Kilitli sohbetler güncellendi.':'Arşiv güncellendi.');
-    }catch(e){window.toast?.(e.message||'Sohbet taşınamadı.');await loadConversations()}
+      window.toast?.(dmTr(kind==='locked'?'Kilitli sohbetler güncellendi.':'Arşiv güncellendi.'));
+    }catch(e){window.toast?.(e.message||dmTr('Sohbet taşınamadı.'));await loadConversations()}
   }
   function installFolderControls(root){
     if(root.querySelector('.dm-inbox-nav'))return;
-    const nav=document.createElement('div');nav.className='dm-inbox-nav';nav.innerHTML='<button type="button" data-back hidden>← Geri</button><button type="button" data-change hidden>🔒✎</button>';
-    const tools=document.createElement('div');tools.className='dm-list-tools';tools.hidden=true;tools.innerHTML='<button type="button" data-select-all aria-label="Görünen sohbetleri seç" title="Görünen sohbetleri seç">□</button><small data-count></small><button type="button" data-notify-selected>Bildirimler</button><button type="button" data-move>✉ Arşiv</button><button type="button" data-lock>🔒 Kilitle</button><button type="button" data-delete aria-label="Seçilen sohbetlerin mesajlarını sil">Sil</button><button type="button" data-cancel>×</button>';
+    const nav=document.createElement('div');nav.className='dm-inbox-nav';nav.innerHTML='<button type="button" data-back hidden><span data-l10n="← Geri">← Geri</span></button><button type="button" data-change hidden>🔒✎</button>';
+    const tools=document.createElement('div');tools.className='dm-list-tools';tools.hidden=true;tools.innerHTML='<button type="button" data-select-all aria-label="Görünen sohbetleri seç" data-l10n-aria-label="Görünen sohbetleri seç" title="Görünen sohbetleri seç" data-l10n-title="Görünen sohbetleri seç">□</button><small data-count></small><button type="button" data-notify-selected><span data-l10n="Bildirimler">Bildirimler</span></button><button type="button" data-move>✉ Arşiv</button><button type="button" data-lock>🔒 Kilitle</button><button type="button" data-delete aria-label="Seçilen sohbetlerin mesajlarını sil" data-l10n-aria-label="Seçilen sohbetlerin mesajlarını sil"><span data-l10n="Sil">Sil</span></button><button type="button" data-cancel>×</button>';
+    dmPaint(nav.querySelector('[data-change]'),
+      'Kilitli sohbet şifresini değiştir',[],'aria-label');
+    dmPaint(tools.querySelector('[data-cancel]'),
+      'Sohbet seçimini iptal et',[],'aria-label');
     root.querySelector('[data-dm-search]')?.after(nav,tools);
     nav.querySelector('[data-back]').onclick=()=>{inboxFolder='inbox';selectedConversations.clear();vaultToken='';window.ErisChatDMVaultToken='';loadConversations()};
     nav.querySelector('[data-change]').onclick=changeVault;
     tools.querySelector('[data-notify-selected]').onclick=()=>{if(selectedConversations.size===1)openNotificationSettings([...selectedConversations][0])};
     tools.querySelector('[data-move]').onclick=()=>moveSelected('archive');tools.querySelector('[data-lock]').onclick=()=>moveSelected('locked');tools.querySelector('[data-cancel]').onclick=()=>{selectedConversations.clear();loadConversations()};
     tools.querySelector('[data-select-all]').onclick=()=>{const rows=[...root.querySelectorAll('.list .item[data-conversation-id]')];const all=rows.length>0&&rows.every(row=>selectedConversations.has(row.dataset.conversationId));rows.forEach(row=>{if(all)selectedConversations.delete(row.dataset.conversationId);else selectedConversations.add(row.dataset.conversationId);row.classList.toggle('dm-list-selected',!all)});renderFolderControls(root)};
-    tools.querySelector('[data-delete]').onclick=async()=>{const ids=[...selectedConversations];if(!ids.length)return;const scope=await dmDeleteScope();if(!scope)return;if(!await dmConfirm(scope==='everyone'?'Bu mesajı iki taraf için de silmek istediğinize emin misiniz?':'Bu mesajı kendiniz için silmek istediğinize emin misiniz?'))return;try{for(const id of ids)await api().api('/messages/'+encodeURIComponent(id)+'/delete',{method:'POST',body:JSON.stringify({all:true,scope})});selectedConversations.clear();if(ids.includes(String(activeConversationId))){activeConversationId=null;chatRevision++;releaseMediaUrls($('chat'));document.getElementById('chat')?.classList.remove('show');document.getElementById('eris-required-gift')?.remove()}await loadConversations();window.toast?.('Sohbetler silindi.')}catch(e){window.toast?.(e.message||'Mesajlar silinemedi.')}};
+    tools.querySelector('[data-delete]').onclick=async()=>{const ids=[...selectedConversations];if(!ids.length)return;const scope=await dmDeleteScope();if(!scope)return;if(!await dmConfirm(scope==='everyone'?'Bu mesajı iki taraf için de silmek istediğinize emin misiniz?':'Bu mesajı kendiniz için silmek istediğinize emin misiniz?'))return;try{for(const id of ids)await api().api('/messages/'+encodeURIComponent(id)+'/delete',{method:'POST',body:JSON.stringify({all:true,scope})});selectedConversations.clear();if(ids.includes(String(activeConversationId))){activeConversationId=null;chatRevision++;releaseMediaUrls($('chat'));document.getElementById('chat')?.classList.remove('show');document.getElementById('eris-required-gift')?.remove()}await loadConversations();window.toast?.(dmTr('Sohbetler silindi.'))}catch(e){window.toast?.(e.message||dmTr('Mesajlar silinemedi.'))}};
   }
   function renderFolderControls(root){
     const nav=root.querySelector('.dm-inbox-nav'),tools=root.querySelector('.dm-list-tools');if(!nav||!tools)return;
     nav.querySelector('[data-back]').hidden=inboxFolder==='inbox';nav.querySelector('[data-change]').hidden=inboxFolder!=='locked';nav.hidden=inboxFolder==='inbox';
     tools.querySelector('[data-notify-selected]').disabled=selectedConversations.size!==1;
-    tools.hidden=!selectedConversations.size;tools.querySelector('[data-count]').textContent=selectedConversations.size+' sohbet seçildi';
+    tools.hidden=!selectedConversations.size;dmPaint(tools.querySelector('[data-count]'),'{0} sohbet seçildi',[selectedConversations.size]);
     const rows=[...root.querySelectorAll('.list .item[data-conversation-id]')];const all=rows.length>0&&rows.every(row=>selectedConversations.has(row.dataset.conversationId));tools.querySelector('[data-select-all]').textContent=all?'☑':'□';tools.querySelector('[data-select-all]').setAttribute('aria-pressed',String(all));
-    tools.querySelector('[data-move]').textContent=inboxFolder==='archive'?'✉ Arşivden çıkar':'✉ Arşivle';tools.querySelector('[data-move]').hidden=inboxFolder==='locked';
-    tools.querySelector('[data-lock]').textContent=inboxFolder==='locked'?'🔓 Kilidi kaldır':'🔒 Kilitle';
+    dmPaint(tools.querySelector('[data-move]'),inboxFolder==='archive'?'✉ Arşivden çıkar':'✉ Arşivle');tools.querySelector('[data-move]').hidden=inboxFolder==='locked';
+    dmPaint(tools.querySelector('[data-lock]'),inboxFolder==='locked'?'🔓 Kilidi kaldır':'🔒 Kilitle');
   }
   function installGroupCreation(root){
     if(root.querySelector('[data-group-create]'))return;
@@ -1239,8 +1272,8 @@
       `;document.head.appendChild(style);
     }
     const actions=document.createElement('div');actions.className='lidya-group-actions';
-    const btn=document.createElement('button');btn.type='button';btn.dataset.groupCreate='';btn.textContent='✦ Grup Kur';
-    const invites=document.createElement('button');invites.type='button';invites.dataset.groupInvites='';invites.textContent='✉ Davetler';invites.onclick=checkGroupInvites;
+    const btn=document.createElement('button');btn.type='button';btn.dataset.groupCreate='';dmPaint(btn,'✦ Grup Kur');
+    const invites=document.createElement('button');invites.type='button';invites.dataset.groupInvites='';dmPaint(invites,'✉ Davetler');invites.onclick=checkGroupInvites;
     actions.append(btn,invites);title.appendChild(actions);
     btn.onclick=()=>{
       const overlay=document.createElement('div');overlay.className='lidya-group-modal';
@@ -1413,20 +1446,23 @@
     const root=document.getElementById('messages');
     if(root)installGroupCreation(root);if(!root||root.querySelector('[data-dm-search]'))return;
     const title=root.querySelector('.title');const search=document.createElement('div');search.setAttribute('data-dm-search','');search.style.cssText='margin:0 0 14px;position:relative';search.innerHTML="<input data-dm-user-search class=\"search-input\" inputmode=\"text\" autocomplete=\"off\" placeholder=\"Kullanıcı ID ara…\" style=\"width:100%;box-sizing:border-box;background:color-mix(in srgb, var(--ui-panel) 6%, transparent);border:1px solid var(--ui-line);color:var(--ui-ink);border-radius:18px;padding:13px 45px 13px 15px;outline:none\"><button data-dm-search-btn class=\"primary\" style=\"position:absolute;right:5px;top:5px;height:36px;border-radius:14px\">⌕</button><div data-dm-search-result style=\"margin-top:7px\"></div>";title?.parentNode?.insertBefore(search,title.nextSibling);
-    const controls=document.createElement('div');controls.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:7px';const notify=document.createElement('button');notify.type='button';notify.textContent='Sohbet bildirimlerini yönet';notify.style.cssText="width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);color:var(--ui-ink);font-size:10px";notify.onclick=()=>{if(!activeConversationId){window.toast?.('Önce bir sohbet seçin.');return}openNotificationSettings(activeConversationId)};
-    notify.dataset.dmNotifications='';const archive=document.createElement('button');archive.type='button';archive.textContent='Arşiv';archive.style.cssText="width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);color:var(--ui-ink);font-size:10px";archive.onclick=()=>{inboxFolder='archive';selectedConversations.clear();loadConversations()};controls.append(notify,archive);search.append(controls);
-    const input=search.querySelector('[data-dm-user-search]'),out=search.querySelector('[data-dm-search-result]');let searchRevision=0;input.addEventListener('input',()=>{searchRevision++;out.replaceChildren()});const run=async()=>{const revision=++searchRevision,q=input.value.trim();if(!q){out.innerHTML='';return}if(/^\d{6}$/.test(q)){input.value='';out.replaceChildren();await enterLockedFolder(q);return}out.innerHTML="<div class=\"card\" style=\"padding:10px;font-size:9px;color:var(--ui-ink)\">Aranıyor…</div>";try{const u=await api().api('/users/'+encodeURIComponent(q));if(revision!==searchRevision)return;const publicId=/^\d{10}$/.test(String(u.public_id||''))?String(u.public_id):'gizli';out.innerHTML='<button type="button" class="item card" style="width:100%;text-align:left"><div class="ava round">👤</div><div class="grow"><b>'+escapeHtml(u.nickname||'Anonim kullanıcı')+'</b><small>ID: '+escapeHtml(publicId)+' • Profili görüntüle</small></div></button>';renderAvatar(out.querySelector('.ava'),avatarValue(u.avatar_asset||u.avatar_url||u.avatar,String(u.nickname||'A').slice(0,1).toUpperCase()),String(u.nickname||'A').slice(0,1).toUpperCase());window.ErisRoleBadges?.bind(out.querySelector('b'),u);out.querySelector('button').onclick=()=>loadUserProfile(u.id||q)}catch(e){if(revision!==searchRevision)return;out.innerHTML="<div class=\"card\" style=\"padding:10px;font-size:9px;color:var(--ui-danger)\">Kullanıcı bulunamadı.</div>"}};search.querySelector('[data-dm-search-btn]').setAttribute('aria-label','Kullanıcı ara');input.setAttribute('aria-label','Kullanıcı ID veya kilitli sohbet şifresi');search.querySelector('[data-dm-search-btn]').innerHTML=dmIcon('search');search.querySelector('[data-dm-search-btn]').onclick=run;input.onkeydown=e=>{if(e.key==='Enter')run()};installFolderControls(root);
+    const controls=document.createElement('div');controls.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:7px';const notify=document.createElement('button');notify.type='button';dmPaint(notify,'Sohbet bildirimlerini yönet');notify.style.cssText="width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);color:var(--ui-ink);font-size:10px";notify.onclick=()=>{if(!activeConversationId){window.toast?.(dmTr('Önce bir sohbet seçin.'));return}openNotificationSettings(activeConversationId)};
+    notify.dataset.dmNotifications='';const archive=document.createElement('button');archive.type='button';dmPaint(archive,'Arşiv');archive.style.cssText="width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);color:var(--ui-ink);font-size:10px";archive.onclick=()=>{inboxFolder='archive';selectedConversations.clear();loadConversations()};controls.append(notify,archive);search.append(controls);
+    const input=search.querySelector('[data-dm-user-search]'),out=search.querySelector('[data-dm-search-result]');let searchRevision=0;input.addEventListener('input',()=>{searchRevision++;out.replaceChildren()});const run=async()=>{const revision=++searchRevision,q=input.value.trim();if(!q){out.innerHTML='';return}if(/^\d{6}$/.test(q)){input.value='';out.replaceChildren();await enterLockedFolder(q);return}out.innerHTML="<div class=\"card\" style=\"padding:10px;font-size:9px;color:var(--ui-ink)\">Aranıyor…</div>";dmPaint(out.firstElementChild,'Aranıyor…');try{const u=await api().api('/users/'+encodeURIComponent(q));if(revision!==searchRevision)return;const publicId=/^\d{10}$/.test(String(u.public_id||''))?String(u.public_id):'gizli';out.innerHTML='<button type="button" class="item card" style="width:100%;text-align:left"><div class="ava round">👤</div><div class="grow"><b>'+escapeHtml(u.nickname||'Anonim kullanıcı')+'</b><small>ID: '+escapeHtml(publicId)+' • Profili görüntüle</small></div></button>';dmPaint(out.querySelector('small'),
+      'ID: {0} • Profili görüntüle',[publicId]);
+    renderAvatar(out.querySelector('.ava'),avatarValue(u.avatar_asset||u.avatar_url||u.avatar,String(u.nickname||'A').slice(0,1).toUpperCase()),String(u.nickname||'A').slice(0,1).toUpperCase());window.ErisRoleBadges?.bind(out.querySelector('b'),u);out.querySelector('button').onclick=()=>loadUserProfile(u.id||q)}catch(e){if(revision!==searchRevision)return;out.innerHTML="<div class=\"card\" style=\"padding:10px;font-size:9px;color:var(--ui-danger)\">Kullanıcı bulunamadı.</div>";dmPaint(out.firstElementChild,'Kullanıcı bulunamadı.')}};dmPaint(search.querySelector('[data-dm-search-btn]'),'Kullanıcı ara',[],'aria-label');dmPaint(input,'Kullanıcı ID veya kilitli sohbet şifresi',[],'aria-label');
+    dmPaint(input,'Kullanıcı ID ara…',[],'placeholder');search.querySelector('[data-dm-search-btn]').innerHTML=dmIcon('search');search.querySelector('[data-dm-search-btn]').onclick=run;input.onkeydown=e=>{if(e.key==='Enter')run()};installFolderControls(root);
   }
   function resetInbox(){
     cancelVoiceRecording();closeMessageActions();pinFetchRevision++;document.querySelector('[data-pin-banner]')?.remove();inboxAuthRevision++;clearTimeout(inboxSearchTimer);inboxQuery='';inboxView='all';inboxFolder='inbox';inboxLimit=50;inboxScope='';selectedConversations.clear();
     const input=document.querySelector('[data-inbox-query]');if(input)input.value='';
     document.querySelector('#messages .list')?.replaceChildren();
-    const root=$('messages');if(root){renderFolderControls(root);root.querySelectorAll('[data-inbox-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.inboxView==='all')));const status=root.querySelector('[data-inbox-status]');if(status)status.textContent='';const userSearch=root.querySelector('[data-dm-user-search]');if(userSearch)userSearch.value='';root.querySelector('[data-dm-search-result]')?.replaceChildren()}
+    const root=$('messages');if(root){renderFolderControls(root);root.querySelectorAll('[data-inbox-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.inboxView==='all')));const status=root.querySelector('[data-inbox-status]');dmRaw(status,'');const userSearch=root.querySelector('[data-dm-user-search]');if(userSearch)userSearch.value='';root.querySelector('[data-dm-search-result]')?.replaceChildren()}
   }
   function installInboxControls(){
     const root=$('messages');if(!root||root.querySelector('[data-inbox-controls]'))return;
     const panel=document.createElement('div');panel.dataset.inboxControls='';panel.className='dm-inbox-controls';
-    panel.innerHTML='<label>Sohbetlerde ara<input type="search" data-inbox-query maxlength="100" placeholder="Kişi, grup, aile adı veya kullanıcı ID" autocomplete="off"></label><div role="group" aria-label="Sohbet filtreleri"><button type="button" data-inbox-view="all">Tümü</button><button type="button" data-inbox-view="unread">Okunmamış</button><button type="button" data-inbox-view="pinned">Sabitlenmiş</button><button type="button" data-inbox-select>Seç</button></div><small data-inbox-status role="status" aria-live="polite"></small>';
+    panel.innerHTML='<label><span data-l10n="Sohbetlerde ara">Sohbetlerde ara</span><input type="search" data-inbox-query maxlength="100" placeholder="Kişi, grup, aile adı veya kullanıcı ID" data-l10n-placeholder="Kişi, grup, aile adı veya kullanıcı ID" autocomplete="off"></label><div role="group" aria-label="Sohbet filtreleri" data-l10n-aria-label="Sohbet filtreleri"><button type="button" data-inbox-view="all"><span data-l10n="Tümü">Tümü</span></button><button type="button" data-inbox-view="unread"><span data-l10n="Okunmamış">Okunmamış</span></button><button type="button" data-inbox-view="pinned"><span data-l10n="Sabitlenmiş">Sabitlenmiş</span></button><button type="button" data-inbox-select><span data-l10n="Seç">Seç</span></button></div><small data-inbox-status role="status" aria-live="polite"></small>';
     root.querySelector('.list')?.before(panel);
     const style=document.createElement('style');style.textContent=`
       .dm-inbox-controls{margin:12px 0;min-width:0}.dm-inbox-controls label{display:block;font-size:12px}
@@ -1443,13 +1479,13 @@
     panel.querySelector('[data-inbox-select]').onclick=()=>{const first=root.querySelector('.list .item[data-conversation-id]');if(first){const id=first.dataset.conversationId;if(selectedConversations.has(id))selectedConversations.delete(id);else selectedConversations.add(id);first.classList.toggle('dm-list-selected',selectedConversations.has(id));renderFolderControls(root)}};
     const tools=root.querySelector('.dm-list-tools');
     for(const [key,text,payload] of [['pin','Sabitle',{pinned:true}],['unpin','Sabitlemeyi kaldır',{pinned:false}],['read','Okundu',{unread:false}],['unread','Okunmadı',{unread:true}]]){
-      const b=document.createElement('button');b.type='button';b.dataset.inboxAction=key;b.textContent=text;tools?.appendChild(b);
+      const b=document.createElement('button');b.type='button';b.dataset.inboxAction=key;dmPaint(b,text);tools?.appendChild(b);
       b.onclick=async()=>{
         const ids=[...selectedConversations],user=currentUserId,authRevision=inboxAuthRevision;if(!ids.length)return;
         const buttons=[...tools.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);
         try{for(let i=0;i<ids.length;i+=100){if(user!==currentUserId||authRevision!==inboxAuthRevision)return;await api().api('/inbox/preferences',{method:'POST',body:JSON.stringify({conversation_ids:ids.slice(i,i+100),...payload})})}
-          if(user!==currentUserId||authRevision!==inboxAuthRevision)return;selectedConversations.clear();await loadConversations();window.toast?.('Sohbetler güncellendi.');
-        }catch(e){if(user===currentUserId)window.toast?.(e.message||'Sohbetler güncellenemedi.')}finally{buttons.forEach(b=>b.disabled=false)}
+          if(user!==currentUserId||authRevision!==inboxAuthRevision)return;selectedConversations.clear();await loadConversations();window.toast?.(dmTr('Sohbetler güncellendi.'));
+        }catch(e){if(user===currentUserId)window.toast?.(e.message||dmTr('Sohbetler güncellenemedi.'))}finally{buttons.forEach(b=>b.disabled=false)}
       };
     }
   }
@@ -1464,7 +1500,7 @@
     if(more===true)inboxLimit+=50;
     const revision=++listRevision,folder=inboxFolder,user=currentUserId,q=inboxQuery,view=inboxView;
     document.querySelectorAll('[data-inbox-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.inboxView===view)));
-    const status=document.querySelector('[data-inbox-status]');if(status)status.textContent='Sohbetler yükleniyor…';
+    const status=document.querySelector('[data-inbox-status]');dmPaint(status,'Sohbetler yükleniyor…');
     const valid=()=>revision===listRevision&&folder===inboxFolder&&q===inboxQuery&&view===inboxView&&(!user||String(user)===String(currentUserId));
     list.setAttribute('aria-busy','true');
     try {
@@ -1486,13 +1522,13 @@
         for(const c of page.slice(0,50)){const id=String(c.id||c.conversation_id);if(!seen.has(id)){seen.add(id);items.push(c)}}
         if(!hasMore)break;
       }
-      if(status)status.textContent=items.length+' sohbet'+(hasMore?' · Devamı var':'');
+      dmPaint(status,hasMore?'{0} sohbet · Devamı var':'{0} sohbet',[items.length]);
       renderFolderControls(document.getElementById('messages'));
       loadedForUserId = currentUserId;
       if (!items.length) {
         releaseMediaUrls(list);
-        if(q||view!=='all'){list.innerHTML='<div class="dm-list-state"><b>Bu filtrede sohbet yok</b><p>Aramayı veya sohbet filtresini değiştirebilirsin.</p></div>';return}
-        list.innerHTML = '<div class="dm-list-state"><span aria-hidden="true">'+dmIcon('chat')+'</span><b>'+(folder==='archive'?'Arşivin boş':folder==='locked'?'Kilitli sohbet yok':'İlk sohbetini başlat')+'</b><p>Bir kullanıcı ID’si aratarak konuşmaya başlayabilirsin.</p></div>';
+        if(q||view!=='all'){list.innerHTML='<div class="dm-list-state"><b><span data-l10n="Bu filtrede sohbet yok">Bu filtrede sohbet yok</span></b><p><span data-l10n="Aramayı veya sohbet filtresini değiştirebilirsin.">Aramayı veya sohbet filtresini değiştirebilirsin.</span></p></div>';return}
+        list.innerHTML = '<div class="dm-list-state"><span aria-hidden="true">'+dmIcon('chat')+'</span><b data-l10n="'+(folder==='archive'?'Arşivin boş':folder==='locked'?'Kilitli sohbet yok':'İlk sohbetini başlat')+'">'+(folder==='archive'?'Arşivin boş':folder==='locked'?'Kilitli sohbet yok':'İlk sohbetini başlat')+'</b><p><span data-l10n="Bir kullanıcı ID’si aratarak konuşmaya başlayabilirsin.">Bir kullanıcı ID’si aratarak konuşmaya başlayabilirsin.</span></p></div>';
         return;
       }
       await window.LidyaContactAliases?.load().catch(()=>{});if(!valid())return;
@@ -1537,12 +1573,20 @@
             );
         }
         b.querySelector('b').textContent = name;if(!family&&!welcome&&!group)window.ErisRoleBadges?.bind(b.querySelector('b'),other);
-        if(c.is_muted){const muted=document.createElement('span');muted.className='dm-list-muted';muted.textContent=' 🔕';muted.setAttribute('aria-label','Sohbet bildirimleri sessizde');muted.title=c.muted_until?'Şu zamana kadar sessizde: '+new Date(c.muted_until).toLocaleString('tr-TR'):'Süresiz sessizde';b.querySelector('.grow').append(muted)}
-        if(c.pinned){const pin=document.createElement('span');pin.className='dm-list-pin';pin.textContent='📌';pin.setAttribute('aria-label','Sabitlenmiş sohbet');b.querySelector('.grow').appendChild(pin)}
-        b.querySelector('small').textContent = c.last_message || (group ? 'Grup sohbeti' : family ? 'Aile sohbeti' : 'Mesajlaşma');
+        if(c.is_muted){const muted=document.createElement('span');muted.className='dm-list-muted';muted.textContent=' 🔕';dmPaint(muted,'Sohbet bildirimleri sessizde',[],'aria-label');dmPaint(muted,
+      c.muted_until?'Şu zamana kadar sessizde: {0}':'Süresiz sessizde',
+      [c.muted_until?new Date(c.muted_until).toLocaleString('tr-TR'):''],
+      'title');b.querySelector('.grow').append(muted)}
+        if(c.pinned){const pin=document.createElement('span');pin.className='dm-list-pin';pin.textContent='📌';dmPaint(pin,'Sabitlenmiş sohbet',[],'aria-label');b.querySelector('.grow').appendChild(pin)}
+        if(c.last_message)
+          b.querySelector('small').textContent=c.last_message;
+        else dmPaint(b.querySelector('small'),
+          group?'Grup sohbeti':family?'Aile sohbeti':'Mesajlaşma');
         const badge = b.querySelector('.dm-unread');
         const unread = Number(c.unread_count || 0);
-        if ((Number.isFinite(unread) && unread > 0) || c.manual_unread) { badge.hidden = false; badge.textContent = unread > 0 ? (unread > 99 ? '99+' : String(unread)) : '●';badge.setAttribute('aria-label',unread>0?unread+' okunmamış mesaj':'Okunmadı olarak işaretlendi'); }
+        if ((Number.isFinite(unread) && unread > 0) || c.manual_unread) { badge.hidden = false; badge.textContent = unread > 0 ? (unread > 99 ? '99+' : String(unread)) : '●';dmPaint(badge,
+      unread>0?'{0} okunmamış mesaj':'Okunmadı olarak işaretlendi',
+      [unread],'aria-label'); }
         else badge.remove();
         b.classList.toggle('dm-list-selected',selectedConversations.has(String(id)));
         let held=false,timer=null,x=0,y=0;
@@ -1554,11 +1598,11 @@
         b.onclick = e => {if(held){held=false;e.preventDefault();return}if(selectedConversations.size){toggle();return}window.__erisActiveDmUserId = family || welcome || group ? null : (other.id || other.user_id || null); openRealChat(id, name, group ? '👥' : family ? '👪' : avatar, window.__erisActiveDmUserId); };
         list.appendChild(b);
       });
-      if(hasMore){const next=document.createElement('button');next.type='button';next.className='dm-inbox-more';next.dataset.inboxMore='';next.textContent='Daha fazla sohbet';next.onclick=()=>{next.disabled=true;loadConversations(true)};list.appendChild(next)}
+      if(hasMore){const next=document.createElement('button');next.type='button';next.className='dm-inbox-more';next.dataset.inboxMore='';dmPaint(next,'Daha fazla sohbet');next.onclick=()=>{next.disabled=true;loadConversations(true)};list.appendChild(next)}
       renderFolderControls(document.getElementById('messages'));
     } catch (e) {
       console.warn('[LidyaChat] conversations unavailable', e);
-      if(valid()){if(status)status.textContent='Sohbetler yüklenemedi.';showListError(list)}
+      if(valid()){dmPaint(status,'Sohbetler yüklenemedi.');showListError(list)}
     }finally{if(revision===listRevision)list.setAttribute('aria-busy','false')}
   }
 
@@ -1638,8 +1682,8 @@
     (row.querySelector('.dm-message-meta')||row).append(badge);
   }
   function installStarControls(){
-    const searchRoot=$('messages');if(searchRoot&&!searchRoot.querySelector('[data-open-global-search]')){const button=document.createElement('button');button.type='button';button.dataset.openGlobalSearch='';button.textContent='Mesajlarda ara';button.onclick=openGlobalMessageSearch;searchRoot.querySelector('[data-inbox-controls]')?.append(button)}
-    const root=$('messages');if(root&&!root.querySelector('[data-open-stars]')){const button=document.createElement('button');button.type='button';button.dataset.openStars='';button.textContent='★ Yıldızlı mesajlar';button.onclick=()=>openStarredMessages();root.querySelector('[data-inbox-controls]')?.append(button)}
+    const searchRoot=$('messages');if(searchRoot&&!searchRoot.querySelector('[data-open-global-search]')){const button=document.createElement('button');button.type='button';button.dataset.openGlobalSearch='';dmPaint(button,'Mesajlarda ara');button.onclick=openGlobalMessageSearch;searchRoot.querySelector('[data-inbox-controls]')?.append(button)}
+    const root=$('messages');if(root&&!root.querySelector('[data-open-stars]')){const button=document.createElement('button');button.type='button';button.dataset.openStars='';dmPaint(button,'★ Yıldızlı mesajlar');button.onclick=()=>openStarredMessages();root.querySelector('[data-inbox-controls]')?.append(button)}
     if(document.getElementById('dm-stars-styles'))return;
     const style=document.createElement('style');style.id='dm-stars-styles';style.textContent=`
       .dm-message-star{color:var(--ui-gold,#b98c46);font-size:12px}#chat .dm-select-tools button[data-star-selected]{width:auto;font-size:11px;padding:0 8px}
