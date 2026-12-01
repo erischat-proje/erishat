@@ -23,10 +23,28 @@
     .eris-picker-status{font-size:12px;color:var(--ui-muted);line-height:1.5;min-height:18px}
   `;
   document.head.append(style);
+
+  const tr=key=>window.LidyaI18n?.t(key)??key;
+  const paint=(node,key,args=[],attr='textContent')=>{
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(node,key,args,attr);
+    }else{
+      const value=key.replace(/[{]([0-9]+)[}]/g,
+        (_,i)=>String(args[Number(i)]??''));
+      if(attr==='textContent')node.textContent=value;
+      else node.setAttribute(attr,value);
+    }
+    return node;
+  };
+  const raw=(node,value)=>{
+    if(window.LidyaI18n?.rawText)
+      window.LidyaI18n.rawText(node,value);
+    else node.textContent=value;
+  };
   function openAccountPicker(trigger) {
     if(document.getElementById('erisAccountPicker'))return;
     const shade=document.createElement('div');shade.id='erisAccountPicker';
-    shade.innerHTML='<section class="eris-account-dialog" role="dialog" aria-modal="true" aria-labelledby="erisAccountPickerTitle"><header class="eris-account-heading"><h2 id="erisAccountPickerTitle">Kayıtlı hesaplar</h2><button type="button" class="eris-picker-close" aria-label="Kapat">×</button></header><p class="eris-picker-note">Bu cihazda en fazla 5 hesap kaydedilebilir.</p><div data-picker-list></div><div class="eris-picker-status" role="status" aria-live="polite"></div><div data-picker-login></div></section>';
+    shade.innerHTML='<section class="eris-account-dialog" role="dialog" aria-modal="true" aria-labelledby="erisAccountPickerTitle"><header class="eris-account-heading"><h2 id="erisAccountPickerTitle"><span data-l10n="Kayıtlı hesaplar">Kayıtlı hesaplar</span></h2><button type="button" class="eris-picker-close" aria-label="Kapat" data-l10n-aria-label="Kapat">×</button></header><p class="eris-picker-note"><span data-l10n="Bu cihazda en fazla 5 hesap kaydedilebilir.">Bu cihazda en fazla 5 hesap kaydedilebilir.</span></p><div data-picker-list></div><div class="eris-picker-status" role="status" aria-live="polite"></div><div data-picker-login></div></section>';
     let busy=false;
     const close=()=>{if(busy)return;if(shade.querySelector('#erisGoogleGate'))window.ErisAuth.cancelAccountLogin();shade.remove();trigger?.focus();};
     shade.querySelector('.eris-picker-close').onclick=close;
@@ -44,7 +62,10 @@
     const render=()=>{
       list.replaceChildren();
       const rows=window.ErisAuth.rememberedAccounts();
-      if(!rows.length){list.textContent='Henüz kayıtlı hesap yok.';return;}
+      if(!rows.length){list.append(paint(
+      document.createElement('span'),
+      'Henüz kayıtlı hesap yok.'
+    ));return;}
       rows.forEach(account=>{
         const row=document.createElement('div');row.className='eris-picker-row';
         const select=document.createElement('button');select.type='button';select.className='eris-picker-select';
@@ -57,22 +78,25 @@
         if(valid){avatar.src=source;avatar.alt='';avatar.onerror=()=>{const fallback=document.createElement('span');fallback.className='eris-picker-avatar';fallback.textContent='👤';avatar.replaceWith(fallback);};}else avatar.textContent=account.avatar||'👤';
         const copy=document.createElement('span');copy.className='eris-picker-copy';
         const name=document.createElement('b');name.textContent=account.nickname;window.ErisRoleBadges?.bind(name,account);
-        const detail=document.createElement('small');detail.textContent=(active?'Aktif hesap · ':'')+'ID: '+(account.public_id||account.id);
+        const detail=document.createElement('small');paint(detail,
+      active?'Aktif hesap · ID: {0}':'ID: {0}',
+      [account.public_id||account.id]
+    );
         copy.append(name,detail);select.append(avatar,copy);
         select.onclick=async()=>{
           if(busy)return;if(active){close();return;}
-          busy=true;shade.querySelectorAll('button').forEach(button=>button.disabled=true);status.textContent='Hesaba geçiliyor…';
+          busy=true;shade.querySelectorAll('button').forEach(button=>button.disabled=true);paint(status,'Hesaba geçiliyor…');
           try{
             const switched=await window.ErisAuth.switchAccount(account.id);
             if(switched)return;
-            status.textContent='Bu hesabın ilk doğrulamasını aşağıdan tamamla.';
+            paint(status,'Bu hesabın ilk doğrulamasını aşağıdan tamamla.');
             if(shade.querySelector('#erisGoogleGate'))window.ErisAuth.cancelAccountLogin();
             window.ErisAuth.openAccountLogin(shade.querySelector('[data-picker-login]'),account);
-          }catch(error){status.textContent=error.message||'Hesaba geçilemedi.';}
+          }catch(error){(error.message?raw(status,error.message):paint(status,'Hesaba geçilemedi.'));}
           finally{busy=false;shade.querySelectorAll('button').forEach(button=>button.disabled=false);}
         };
-        const remove=document.createElement('button');remove.type='button';remove.className='eris-picker-remove';remove.textContent='×';remove.setAttribute('aria-label',account.nickname+' hesabını listeden kaldır');
-        remove.onclick=()=>{if(busy)return;window.ErisAuth.forgetAccount(account.id);if(shade.querySelector('#erisGoogleGate'))window.ErisAuth.cancelAccountLogin();render();status.textContent='Hesap kayıtlı listeden kaldırıldı.';};
+        const remove=document.createElement('button');remove.type='button';remove.className='eris-picker-remove';remove.textContent='×';paint(remove,'{0} hesabını listeden kaldır',[account.nickname],'aria-label');
+        remove.onclick=()=>{if(busy)return;window.ErisAuth.forgetAccount(account.id);if(shade.querySelector('#erisGoogleGate'))window.ErisAuth.cancelAccountLogin();render();paint(status,'Hesap kayıtlı listeden kaldırıldı.');};
         row.append(select,remove);list.append(row);
       });
     };
@@ -87,7 +111,7 @@
       button.onclick=async()=>{
         if(key==='switch'){openAccountPicker(button);return;}
         button.disabled=true;
-        try{await window.ErisAuth.logout();}catch(error){window.toast?.(error.message||'Çıkış tamamlanamadı.');button.disabled=false;}
+        try{await window.ErisAuth.logout();}catch(error){window.toast?.(error.message||tr('Çıkış tamamlanamadı.'));button.disabled=false;}
       };
       return button;
     });
@@ -100,7 +124,7 @@
     const card = document.createElement('div');
     card.setAttribute('data-erischat-session-status', '');
     card.style.cssText = "margin-top:10px;padding:11px 12px;border:1px solid var(--ui-line);border-radius:14px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);display:flex;align-items:center;gap:9px";
-    card.innerHTML = "<span data-session-dot style=\"width:8px;height:8px;border-radius:50%;background:var(--ui-panel);flex:none\"></span><div style=\"min-width:0\"><b data-session-title style=\"display:block;font-size:10px\">Oturum durumu</b><small data-session-detail style=\"display:block;color:var(--ui-ink);font-size:8px;margin-top:3px\">Kontrol ediliyor…</small></div>";
+    card.innerHTML = "<span data-session-dot style=\"width:8px;height:8px;border-radius:50%;background:var(--ui-panel);flex:none\"></span><div style=\"min-width:0\"><b data-session-title style=\"display:block;font-size:10px\"><span data-l10n=\"Oturum durumu\">Oturum durumu</span></b><small data-session-detail style=\"display:block;color:var(--ui-ink);font-size:8px;margin-top:3px\"><span data-l10n=\"Kontrol ediliyor…\">Kontrol ediliyor…</span></small></div>";
     const controls = profile.querySelector('[data-erischat-profile-controls]');
     if (controls) profile.insertBefore(card, controls); else profile.appendChild(card);
     const dot = card.querySelector('[data-session-dot]');
@@ -110,20 +134,20 @@
       const state = detailEvent?.detail?.state;
       const user = detailEvent?.detail?.user || window.ErisAuth?.user;
       if (state === 'error') {
-        title.textContent = detailEvent.type === 'erischat:ws' ? 'Canlı bağlantı hatası' : 'Oturum kullanılamıyor';
-        detail.textContent = detailEvent.type === 'erischat:ws' ? 'Bağlantı tekrar kurulacak.' : 'Oturum oluşturulamadı.';
+        paint(title,detailEvent.type === 'erischat:ws' ? 'Canlı bağlantı hatası' : 'Oturum kullanılamıyor');
+        paint(detail,detailEvent.type === 'erischat:ws' ? 'Bağlantı tekrar kurulacak.' : 'Oturum oluşturulamadı.');
         dot.style.background = "var(--ui-danger-bg)";
         return;
       }
-      if (state === 'logged_out') { title.textContent = 'Oturum kapalı'; detail.textContent = 'Hesap listede hatırlanır. Geri girişte doğrulama yapılır.'; dot.style.background = '#e4b85d'; return; }
+      if (state === 'logged_out') { paint(title,'Oturum kapalı'); paint(detail,'Hesap listede hatırlanır. Geri girişte doğrulama yapılır.'); dot.style.background = '#e4b85d'; return; }
       if (state === 'ready' || user) {
-        title.textContent = 'Oturum aktif';
-        detail.textContent = user?.nickname ? `${user.nickname} • oturum güvenli` : 'Oturum token ile aktif';
+        paint(title,'Oturum aktif');
+        if(user?.nickname)paint(detail,'{0} • oturum güvenli',[user.nickname]);else paint(detail,'Oturum token ile aktif');
         dot.style.background = '#54dfaa';
         return;
       }
-      if (state === 'open') { title.textContent = 'Canlı bağlantı aktif'; detail.textContent = 'Gerçek zamanlı bağlantı açık.'; dot.style.background = '#54dfaa'; return; }
-      if (state === 'closed') { title.textContent = 'Canlı bağlantı yeniden deneniyor'; detail.textContent = 'Oturum korunuyor, bağlantı tekrar kurulacak.'; dot.style.background = '#e4b85d'; return; }
+      if (state === 'open') { paint(title,'Canlı bağlantı aktif'); paint(detail,'Gerçek zamanlı bağlantı açık.'); dot.style.background = '#54dfaa'; return; }
+      if (state === 'closed') { paint(title,'Canlı bağlantı yeniden deneniyor'); paint(detail,'Oturum korunuyor, bağlantı tekrar kurulacak.'); dot.style.background = '#e4b85d'; return; }
     };
     window.addEventListener('erischat:auth', render);
     window.addEventListener('erischat:ws', render);

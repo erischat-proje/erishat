@@ -129,7 +129,8 @@
     host.replaceChildren();
     const rows=rememberedAccounts();host.hidden=!rows.length;
     if(!rows.length)return;
-    const title=document.createElement('h2');title.textContent='Bu cihazdaki hesaplar';host.append(title);
+    const title=document.createElement('h2');title.textContent='Bu cihazdaki hesaplar';
+title.setAttribute('data-l10n','Bu cihazdaki hesaplar');host.append(title);
     rows.forEach(account=>{
       const row=document.createElement('div');row.className='eris-account-row';
       const select=document.createElement('button');select.type='button';select.className='eris-account-select';
@@ -139,15 +140,27 @@
       select.onclick=()=>{
         gate.querySelector('#authLoginMode').click();
         gate.querySelector('#authEmailInput').value=account.email;
-        gate.querySelector('#erisGoogleStatus').textContent=account.nickname+' hesabına giriş yapmak için doğrulama yap.';
+        gate.querySelector('#erisGoogleStatus').textContent=
+      window.LidyaI18n?.format?.(
+        '{0} hesabına giriş yapmak için doğrulama yap.',
+        [account.nickname]
+      )??(account.nickname+' hesabına giriş yapmak için doğrulama yap.');
         if(account.provider==='google')googleRegister();
         else gate.querySelector('#authEmailInput').focus();
       };
       const remove=document.createElement('button');remove.type='button';remove.className='eris-account-remove';
-      remove.textContent='×';remove.setAttribute('aria-label',account.nickname+' hesabını bu cihazdaki listeden kaldır');
+      remove.textContent='×';if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(remove,
+        '{0} hesabını bu cihazdaki listeden kaldır',
+        [account.nickname],'aria-label');
+    }else{
+      remove.setAttribute('aria-label',
+        account.nickname+' hesabını bu cihazdaki listeden kaldır');
+    }
       remove.onclick=()=>forgetAccount(account.id);row.append(select,remove);host.append(row);
     });
     const another=document.createElement('button');another.type='button';another.className='authBtn';another.textContent='Başka hesap ile giriş yap';
+another.setAttribute('data-l10n','Başka hesap ile giriş yap');
     another.onclick=()=>{gate.querySelector('#authLoginMode').click();gate.querySelector('#authEmailInput').value='';gate.querySelector('#authOtpInput').value='';gate.querySelector('#authEmailInput').focus()};
     host.append(another);
   }
