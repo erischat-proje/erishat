@@ -42,7 +42,7 @@
 
   function notify(message){
     if(typeof window.toast==='function'){
-      window.toast(message);
+      window.toast(window.LidyaI18n?.t(message)??message);
     }
   }
 

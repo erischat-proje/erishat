@@ -1,5 +1,13 @@
 (()=>{
   'use strict';
+  // V1412a: bind system-owned display text without touching purchase data.
+  const wpTr=k=>window.LidyaI18n?.t(k)??k;
+  function wpText(e,k,args=[],attr='textContent'){
+    if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(e,k,args,attr);
+    const value=wpTr(k).replace(/\{(\d+)\}/g,(_,i)=>String((typeof args[Number(i)]==='function'?args[Number(i)]():args[Number(i)])??''));
+    if(attr==='textContent')e.textContent=value;else e.setAttribute(attr,value);
+  }
+
   const home=document.getElementById('home');
   const trigger=document.getElementById('lidyaWelcomePackages');
   if(!home||!trigger)return;
@@ -19,6 +27,7 @@
     return `${tr} (TR) / ${az} (AZ)`;
   };
   const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+  const lnode=(tag,key,cls,args=[])=>{const e=node(tag,undefined,cls);wpText(e,key,args);return e};
   let account='', revision=0, state=null, deadline=0, lastRequest=-Infinity, pending=false, overlay=null, priorFocus=null;
 
   // WELCOME_CHECKOUT_V109
@@ -61,7 +70,7 @@
 
   function checkoutMessage(message){
     const output=overlay?.querySelector('.lwp-checkout-status');
-    if(output)output.textContent=message;
+    if(output)wpText(output,message);
   }
 
   function paintCheckout(){
@@ -74,13 +83,13 @@
 
       button.disabled=!allowed||!!checkoutPending;
 
-      button.textContent=checkoutPending?.tier===button.dataset.tier
+      wpText(button,checkoutPending?.tier===button.dataset.tier
         ?'Güvenli kontrol yapılıyor…'
         :allowed
           ?(launchTiers.has(button.dataset.tier)
             ?(licenseTest?'Google Play ücretsiz test':'Google Play ile satın al')
             :'Ödeme uygunluğunu kontrol et')
-          :'Satış henüz açık değil';
+          :'Satış henüz açık değil');
     }
   }
 
@@ -374,11 +383,11 @@
     previewFocus=document.activeElement;
     const panel=node('div',undefined,'lwp-overlay lwp-preview-overlay');
     panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-labelledby','lwp-preview-title');
-    const head=node('header',undefined,'lwp-head');const title=node('h2','Hoş Geldin Paketleri');title.id='lwp-preview-title';
-    const x=node('button','×','lwp-close');x.type='button';x.setAttribute('aria-label','Kapat');x.onclick=()=>closePreview();head.append(title,x);
-    const body=node('div',undefined,'lwp-body');body.append(node('p','Paketleri inceleyebilirsin. Satın alma uygunluğun doğrulanmadıysa bu ekrandan ödeme başlatılamaz. Uygunluk değişirse ekranı yeniden aç.','lwp-note'));
+    const head=node('header',undefined,'lwp-head');const title=lnode('h2','Hoş Geldin Paketleri');title.id='lwp-preview-title';
+    const x=node('button','×','lwp-close');x.type='button';wpText(x,'Kapat',[],'aria-label');x.onclick=()=>closePreview();head.append(title,x);
+    const body=node('div',undefined,'lwp-body');body.append(lnode('p','Paketleri inceleyebilirsin. Satın alma uygunluğun doğrulanmadıysa bu ekrandan ödeme başlatılamaz. Uygunluk değişirse ekranı yeniden aç.','lwp-note'));
     if(window.LidyaWelcomeCatalogPreview)window.LidyaWelcomeCatalogPreview.render(body);
-    else body.append(node('p','Katalog yüklenemedi. Sayfayı yenileyin.','lwp-note'));
+    else body.append(lnode('p','Katalog yüklenemedi. Sayfayı yenileyin.','lwp-note'));
     panel.append(head,body);panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closePreview()}});
     previewOverlay=panel;document.body.append(panel);x.focus();
   }
@@ -432,15 +441,15 @@
     if(!eligible()){openPreview();return;}
     priorFocus=document.activeElement;overlay=node('div',undefined,'lwp-overlay');
     overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','lwp-title');
-    const head=node('header',undefined,'lwp-head'), headText=node('div');headText.append(node('small','LİDYACHAT • PREMIUM'));const title=node('h2','Hoş Geldin Paketleri');title.id='lwp-title';headText.append(title);
-    const x=node('button','×','lwp-close');x.type='button';x.setAttribute('aria-label','Kapat');x.onclick=()=>close();head.append(headText,x);
-    const body=node('div',undefined,'lwp-body'), intro=node('div',undefined,'lwp-intro');intro.append(node('strong',state.collection==='male'?'Erkek koleksiyonu':'Kadın koleksiyonu'),node('p','Yeni üyeliğine özel üç farklı koleksiyon. Her seviyeden en fazla bir paket.'));
+    const head=node('header',undefined,'lwp-head'), headText=node('div');headText.append(node('small','LİDYACHAT • PREMIUM'));const title=lnode('h2','Hoş Geldin Paketleri');title.id='lwp-title';headText.append(title);
+    const x=node('button','×','lwp-close');x.type='button';wpText(x,'Kapat',[],'aria-label');x.onclick=()=>close();head.append(headText,x);
+    const body=node('div',undefined,'lwp-body'), intro=node('div',undefined,'lwp-intro');intro.append(lnode('strong',state.collection==='male'?'Erkek koleksiyonu':'Kadın koleksiyonu'),lnode('p','Yeni üyeliğine özel üç farklı koleksiyon. Her seviyeden en fazla bir paket.'));
     const time=node('div',countdown(),'lwp-time');time.dataset.wpTime='';intro.append(time);body.append(intro);
-    for(const p of state.packages){const card=node('article',undefined,'lwp-card');card.dataset.tier=p.id;card.append(node('h3',p.name),node('div',number(p.lidya)+' Lidya','lwp-amount'),node('p',p.duration_days+' günlük özel görünüm hakkı'));
+    for(const p of state.packages){const card=node('article',undefined,'lwp-card');card.dataset.tier=p.id;card.append(node('h3',p.name),node('div',number(p.lidya)+' Lidya','lwp-amount'),lnode('p','{0} günlük özel görünüm hakkı',undefined,[p.duration_days]));
       const grid=node('div',undefined,'lwp-rewards');for(const r of p.cosmetic_rewards){const item=node('figure');const img=node('img');img.src='./'+r.preview_asset;img.alt=r.name;img.loading='lazy';const preview=node('button',undefined,'lwp-reward-preview');
 preview.type='button';
 preview.setAttribute('aria-expanded','false');
-preview.setAttribute('aria-label',r.name+' önizle');
+wpText(preview,'{0} önizle',[r.name],'aria-label');
 preview.append(img);
 preview.onclick=()=>{
   const opened=item.classList.toggle('expanded');
@@ -448,21 +457,21 @@ preview.onclick=()=>{
 };
 const entryKey=String(r.preview_asset).split('/').pop().replace(/\.svg$/,'');
     if(/^welcome_(male|female)_(silver|gold)_entrance_v1$/.test(entryKey)){
-      const play=node('button','▶ Animasyonu izle','lwp-reward-preview');
+      const play=lnode('button','▶ Animasyonu izle','lwp-reward-preview');
       play.type='button';
       play.onclick=()=>{
         if(!window.ErisRoomEntrance?.previewWelcome(entryKey))
-          alert('Animasyon şu anda kullanılamıyor.');
+          alert(wpTr('Animasyon şu anda kullanılamıyor.'));
       };
       item.append(play);
     }
 
     if(/^welcome_(male|female)_(silver|gold)_profile_v1$/.test(entryKey)){
-      const profile=node('button','Profili önizle','lwp-reward-preview');
+      const profile=lnode('button','Profili önizle','lwp-reward-preview');
       profile.type='button';
       profile.onclick=()=>{
         if(!window.ErisChatVIP?.previewWelcomeProfile(entryKey))
-          alert('Profil önizlemesi kullanılamıyor.');
+          alert(wpTr('Profil önizlemesi kullanılamıyor.'));
       };
       item.append(profile);
     }
@@ -477,12 +486,12 @@ const entryKey=String(r.preview_asset).split('/').pop().replace(/\.svg$/,'');
         bubble:'Balonu önizle',
         title:'Unvanı önizle'
       }[kind];
-      const demo=node('button',label,'lwp-reward-preview');
+      const demo=lnode('button',label,'lwp-reward-preview');
       demo.type='button';
       demo.onclick=()=>{
         const shop=window.ErisChatLiveShop;
         if(typeof shop?.preview!=='function'){
-          alert('Önizleme kullanılamıyor.');
+          alert(wpTr('Önizleme kullanılamıyor.'));
           return;
         }
         shop.preview({
@@ -491,13 +500,13 @@ const entryKey=String(r.preview_asset).split('/').pop().replace(/\.svg$/,'');
       };
       item.append(demo);
     }
-item.append(preview,node('figcaption',labels[r.type]));grid.append(item)}card.append(grid);
-      const buy=node('button','Satış henüz açık değil','lwp-buy');buy.type='button';buy.disabled=true;buy.dataset.tier=p.id;buy.onclick=()=>startCheckout(p.id);card.append(node('strong',packagePrice(p),'lwp-price'),buy);body.append(card)}
+item.append(preview,lnode('figcaption',labels[r.type]));grid.append(item)}card.append(grid);
+      const buy=lnode('button','Satış henüz açık değil','lwp-buy');buy.type='button';buy.disabled=true;buy.dataset.tier=p.id;buy.onclick=()=>startCheckout(p.id);card.append(node('strong',packagePrice(p),'lwp-price'),buy);body.append(card)}
     const checkoutInfo=node('p','','lwp-checkout-status');
     checkoutInfo.setAttribute('role','status');
     checkoutInfo.setAttribute('aria-live','polite');
     body.append(checkoutInfo);
-    body.append(node('p','Gösterilen fiyat katalog fiyatıdır. Satın almadan önce Google Play ödeme ekranındaki fiyatı kontrol edin.','lwp-note'));
+    body.append(lnode('p','Gösterilen fiyat katalog fiyatıdır. Satın almadan önce Google Play ödeme ekranındaki fiyatı kontrol edin.','lwp-note'));
     overlay.append(head,body);overlay.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}});document.body.append(overlay);x.focus();
     loadCheckout();
     refresh(true);

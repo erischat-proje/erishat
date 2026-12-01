@@ -1,5 +1,13 @@
 (()=>{
   'use strict';
+  // V1412a: bind system-owned display text without touching purchase data.
+  const wpTr=k=>window.LidyaI18n?.t(k)??k;
+  function wpText(e,k,args=[],attr='textContent'){
+    if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(e,k,args,attr);
+    const value=wpTr(k).replace(/\{(\d+)\}/g,(_,i)=>String((typeof args[Number(i)]==='function'?args[Number(i)]():args[Number(i)])??''));
+    if(attr==='textContent')e.textContent=value;else e.setAttribute(attr,value);
+  }
+
 
   if(window.LidyaWelcomeHistory)return;
 
@@ -38,6 +46,7 @@
     return e;
   };
 
+  const lnode=(tag,key,cls)=>{const e=node(tag,undefined,cls);wpText(e,key);return e};
   let account='';
   let revision=0;
   let records=[];
@@ -121,19 +130,19 @@
       card.dataset.tier=item.tier;
 
       card.append(
-        node('h3',tiers[item.tier]),
-        node('strong',labels[item.status])
+        lnode('h3',tiers[item.tier]),
+        lnode('strong',labels[item.status])
       );
 
       if(item.status==='reservation_expired'){
-        card.append(node(
+        card.append(lnode(
           'p',
           'Ödeme başlatılmadı. Kampanya hakkınız devam ediyorsa yeniden deneyebilirsiniz.'
         ));
       }
 
       if(item.status==='payment_unknown'){
-        card.append(node(
+        card.append(lnode(
           'p',
           'Ödemeyi kontrol edin. Sorun devam ederse destek ekibine başvurun.'
         ));
@@ -157,7 +166,7 @@
            item.reconciliation
          )){
 
-        card.append(node(
+        card.append(lnode(
           'p',
           reconciliationMessages[item.reconciliation]
         ));
@@ -165,7 +174,7 @@
 
       if(item.repurchase_blocked){
 
-        card.append(node(
+        card.append(lnode(
           'p',
           'Bu paket için yeniden satın alma engellendi.'
         ));
@@ -178,7 +187,7 @@
         'review_required'
       ].includes(item.status)){
 
-        card.append(node(
+        card.append(lnode(
           'p',
           'Ödeme kesinleşene kadar tekrar ödeme yapmayın.'
         ));
@@ -187,13 +196,13 @@
       body.append(card);
     }
 
-    body.append(node(
+    body.append(lnode(
       'p',
       'Bu bilgiler sistem kayıtlarına dayanır. Google Play anlık ödeme sorgusu değildir.',
       'lwp-note'
     ));
 
-    const reload=node(
+    const reload=lnode(
       'button','Kayıtları yenile','lwp-history-action'
     );
 
@@ -202,10 +211,10 @@
     reload.disabled=!!manual;
 
     if(manual)
-      reload.textContent='Ödemeler kontrol ediliyor…';
+      wpText(reload,'Ödemeler kontrol ediliyor…');
 
     if(manualMessage)
-      body.append(node(
+      body.append(lnode(
         'p',manualMessage,'lwp-note'
       ));
 
@@ -351,17 +360,15 @@
 
     panel.setAttribute('role','dialog');
     panel.setAttribute('aria-modal','true');
-    panel.setAttribute(
-      'aria-label','Hoş Geldin Ödemelerim'
-    );
+    wpText(panel,'Hoş Geldin Ödemelerim',[],'aria-label');
 
     const header=node('header',undefined,'lwp-head');
 
-    const title=node('h2','Hoş Geldin Ödemelerim');
+    const title=lnode('h2','Hoş Geldin Ödemelerim');
 
     const x=node('button','×','lwp-close');
     x.type='button';
-    x.setAttribute('aria-label','Kapat');
+    wpText(x,'Kapat',[],'aria-label');
     x.onclick=()=>close();
 
     header.append(title,x);
