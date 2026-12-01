@@ -120,10 +120,10 @@
 
 .eph-call-history{max-width:640px;margin:auto;min-width:0}.eph-call-history header>span{font-size:10px;letter-spacing:1.7px;color:var(--ui-gold);font-weight:700}.eph-call-history h3{font-size:24px!important;margin:7px 0!important}.eph-call-history header p{font-size:12px;color:var(--ui-gold);line-height:1.7;margin:0 0 20px}.eph-overlay .eph-call-history [data-clear]{min-height:44px;width:100%;font-size:12px;color:var(--ui-ink);border-color:var(--ui-line);background:color-mix(in srgb, var(--ui-danger-bg) 5%, transparent)}.eph-call-history [data-clear-confirm]{padding:16px;border:1px solid var(--ui-line);border-radius:16px;margin-top:12px;background:var(--ui-primary)}.eph-call-history [data-clear-confirm][hidden]{display:none!important}.eph-call-history [data-clear-confirm] p{color:var(--ui-primary-ink);font-size:12px;line-height:1.7;margin:0 0 12px}.eph-call-history [data-clear-confirm]>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}.eph-call-history [data-call-status]{font-size:12px;color:var(--ui-gold);line-height:1.6;margin:12px 0;overflow-wrap:anywhere}.eph-call-history [data-calls]{display:grid;gap:12px}.eph-call-card{display:grid;grid-template-columns:42px minmax(0,1fr);gap:13px;padding:16px;border:1px solid var(--ui-line);border-radius:18px;background:var(--ui-raised);align-items:center}.eph-call-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;background:color-mix(in srgb, var(--ui-button) 10%, transparent);color:var(--ui-gold);font-size:20px}.eph-overlay .eph-call-card .eph-call-name{min-width:0;min-height:0;padding:0;background:none;border:0;text-align:left;font-size:14px;line-height:1.5;font-weight:700;overflow-wrap:anywhere}.eph-call-card p{color:var(--ui-gold);font-size:11px;line-height:1.6;margin:6px 0}.eph-call-card small{color:var(--ui-gold);font-size:10px;line-height:1.6}.eph-calls-empty{text-align:center;padding:32px 16px;border:1px dashed var(--ui-line);border-radius:18px;color:var(--ui-gold);font-size:13px}.eph-call-history button:disabled{opacity:.45}.eph-call-history button:focus-visible{outline:2px solid var(--ui-line);outline-offset:3px}
 
-</style><div class="eph-nav"><span class="eph-section-label">Profil bölümleri</span><div id="ephTabs" class="eph-tabs" role="tablist" aria-label="Profil bölümleri"></div></div><div class="eph-body" role="tabpanel" aria-live="polite" hidden></div>`;
+</style><div class="eph-nav"><span class="eph-section-label" data-l10n="Profil bölümleri">Profil bölümleri</span><div id="ephTabs" class="eph-tabs" role="tablist" aria-label="Profil bölümleri" data-l10n-aria-label="Profil bölümleri"></div></div><div class="eph-body" role="tabpanel" aria-live="polite" hidden></div>`;
     view.append(hub);
     const overlay=document.createElement('div');overlay.className='eph-overlay';overlay.hidden=true;
-    overlay.innerHTML='<section class="eph-dialog" role="dialog" aria-modal="true" aria-labelledby="ephDialogTitle"><header class="eph-dialog-head"><div><small>LİDYACHAT • PROFİL</small><h2 id="ephDialogTitle">Profil</h2></div><button type="button" class="eph-close" aria-label="Kapat">×</button></header><div class="eph-dialog-content"></div></section>';
+    overlay.innerHTML='<section class="eph-dialog" role="dialog" aria-modal="true" aria-labelledby="ephDialogTitle"><header class="eph-dialog-head"><div><small>LİDYACHAT • PROFİL</small><h2 id="ephDialogTitle">Profil</h2></div><button type="button" class="eph-close" aria-label="Kapat" data-l10n-aria-label="Kapat">×</button></header><div class="eph-dialog-content"></div></section>';
     document.body.append(overlay);
     overlay.querySelector('.eph-dialog-content').append(hub.querySelector('.eph-body'));
     const settings=view.querySelector('[data-erischat-profile-controls]');if(settings)overlay.querySelector('.eph-dialog-content').append(settings);
@@ -135,7 +135,7 @@
     const strip = hub.querySelector('.eph-tabs');
     const icons={info:'profile',posts:'posts',social:'family','fan-ranking':'family',tasks:'posts',collection:'collection',vip:'vip',nobility:'vip',calls:'bell',gifts:'gifts',notifications:'bell',privacy:'privacy',blocked:'blocked',rooms:'discover',suggestion:'posts',settings:'security'};
     for (const [key,label] of tabs) {
-      const button = document.createElement('button');button.type='button';button.role='tab';button.dataset.tab=key;button.innerHTML=(key==='game-ranking'?'<img class="eph-icon pp-icon" src="./assets/lidya-wheel/leaderboard-v1.png" alt="">':key==='topup'?'<img class="eph-icon" src="./lidya-coin.png" alt="">':'<svg class="eph-icon" aria-hidden="true"><use href="#home-'+icons[key]+'"></use></svg>')+'<span>'+escape(label)+'</span>';
+      const button = document.createElement('button');button.type='button';button.role='tab';button.dataset.tab=key;button.innerHTML=(key==='game-ranking'?'<img class="eph-icon pp-icon" src="./assets/lidya-wheel/leaderboard-v1.png" alt="">':key==='topup'?'<img class="eph-icon" src="./lidya-coin.png" alt="">':'<svg class="eph-icon" aria-hidden="true"><use href="#home-'+icons[key]+'"></use></svg>')+'<span data-l10n="'+escape(label)+'">'+escape(label)+'</span>';
       button.onclick=()=>{if(key==='game-ranking'){window.LidyaGameRanking?.open();return}if(key==='nobility'){window.LidyaNobility?.open();return}if(key==='vip'){window.ErisChatVIP?.open?.();return}if(key==='topup'){window.ErisPurchases?.open?.();return}if(key==='suggestion'){window.ErisSuggestions?.open?.();return}if(key==='fan-ranking'){window.ErisPlatform.getMe().then(me=>window.ErisPersonalFanRanking?.(me.id)).catch(e=>window.toast?.(e.message));return}show(key,false,button)};strip.append(button);
     }
     show('overview');
@@ -158,7 +158,11 @@
     const settings=overlay.querySelector('[data-erischat-profile-controls]');if(settings)settings.hidden=true;
     const rooms=overlay.querySelector('#erisProfileRooms');if(rooms)rooms.hidden=key!=='rooms';
     if(key==='overview'){window.ErisSocialFeed?.release?.(body);body.replaceChildren();return;}
-    overlay.hidden=false;document.body.classList.add('eph-dialog-open');overlay.querySelector('#ephDialogTitle').textContent=labels[key];overlay.querySelector('.eph-close').focus();
+    overlay.hidden=false;document.body.classList.add('eph-dialog-open');{
+const heading=overlay.querySelector('#ephDialogTitle');
+if(window.LidyaI18n)window.LidyaI18n.setText(heading,labels[key]);
+else heading.textContent=labels[key];
+}overlay.querySelector('.eph-close').focus();
     if(key==='settings'){await window.ErisSettings.render(body,isCurrent);return;}
     if(key==='rooms'){await window.ErisProfileLists.rooms(body,isCurrent);return}
     body.textContent='Yükleniyor…';

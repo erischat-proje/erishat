@@ -83,7 +83,7 @@
     if(!strip || strip.querySelector('[data-account-action]'))return;
     const buttons=[['switch','Hesap değiştir','profile'],['logout','Çıkış yap','blocked']].map(([key,label,icon])=>{
       const button=document.createElement('button');button.type='button';button.dataset.accountAction=key;
-      button.innerHTML='<svg class="eph-icon" aria-hidden="true"><use href="#home-'+icon+'"></use></svg><span>'+label+'</span>';
+      button.innerHTML='<svg class="eph-icon" aria-hidden="true"><use href="#home-'+icon+'"></use></svg><span data-l10n="'+label+'">'+label+'</span>';
       button.onclick=async()=>{
         if(key==='switch'){openAccountPicker(button);return;}
         button.disabled=true;
