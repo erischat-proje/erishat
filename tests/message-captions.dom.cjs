@@ -11,10 +11,49 @@ const wait=(ms=35)=>new Promise(r=>setTimeout(r,ms));
  w.ErisPlatform={conversations(){},getMe:async()=>({id:'me'}),getAccessToken:()=>'',messageMediaUrl:path=>path,messages:async()=>latest,messageHistory:async()=>({messages:structuredClone(latest),has_more:false}),api:async path=>{
   if(path.startsWith('/conversations?'))return [conversation];if(path.startsWith('/message-search?'))return {items:[{conversation,message:makeMessage()}],has_more:false};return {};
  },sendMessageMedia:async(id,file,type,seconds,text)=>{uploads.push({id,file,type,seconds,caption:text});if(fail)throw new Error('Gönderim hatası');if(hold)return new Promise(r=>resolveUpload=r);const m={...makeMessage(),id:51,caption:text,text:'[Fotoğraf]'+(text?'\n'+text:'')};latest=[m];return m}};
+ w.eval(fs.readFileSync('frontend/lidya-i18n.js','utf8'));
+ w.LidyaI18n.setLanguage('tr');
  w.eval(fs.readFileSync('frontend/dm-attachment-preview.js','utf8'));w.eval(fs.readFileSync('frontend/dm-live.js','utf8'));await wait();await w.ErisChatDM.load();await w.ErisChatDM.open('dm','Kişi','K','peer');await wait();
  function choose(seconds=0){d.querySelector('[data-dm-photo]').click();if(seconds){d.querySelector('[data-temp="'+seconds+'"]').click();d.querySelector('[data-source=gallery]').click()}else d.querySelector('[data-gallery]').click();Object.defineProperty(picker,'files',{value:[new w.File(['photo'],'resim.png',{type:'image/png'})]});picker.onchange()}
  const field=()=>d.querySelector('[data-preview-caption]'),send=()=>d.querySelector('[data-preview-send]');
- d.querySelector('#chatInput').value='Metin taslağı';choose();assert.equal(field().maxLength,1000);field().value='  '+caption+'  ';field().dispatchEvent(new w.Event('input'));assert(d.querySelector('[data-preview-caption-count]').textContent.includes(String(field().value.length)));send().click();await wait();assert.equal(uploads[0].caption,caption);assert.equal(field().value,'  '+caption+'  ');assert(!field().disabled);assert(d.querySelector('[data-status]').textContent.includes('Gönderim hatası'));
+ d.querySelector('#chatInput').value='Metin taslağı';choose();assert.equal(field().maxLength,1000);field().value='  '+caption+'  ';field().dispatchEvent(new w.Event('input'));assert(d.querySelector('[data-preview-caption-count]').textContent.includes(String(field().value.length)));const originalField=field();
+ const originalCaption=field().value;
+ const originalPreview=d.querySelector('[data-preview-art] img');
+ const originalUrl=originalPreview.src;
+
+ w.LidyaI18n.setLanguage('az');
+
+ assert.equal(send().textContent,'Göndər');
+
+ assert.equal(
+   field().placeholder,
+   'Bu fayl üçün açıqlama yaz…'
+ );
+
+ assert.equal(
+   d.querySelector('[data-attachment-preview] h3').textContent,
+   'Göndərmə önizləməsi'
+ );
+
+ assert.equal(
+   d.querySelector('[data-preview-caption-title]').textContent,
+   'Açıqlama (istəyə bağlı)'
+ );
+
+ assert.equal(field(),originalField);
+ assert.equal(field().value,originalCaption);
+ assert.equal(originalPreview.src,originalUrl);
+ assert.equal(uploads.length,0);
+
+ w.LidyaI18n.setLanguage('tr');
+
+ assert.equal(send().textContent,'Gönder');
+ assert.equal(field().value,originalCaption);
+ assert.equal(uploads.length,0);
+
+ console.log('PASS: AZ/TR preview switch preserves caption and file');
+
+ send().click();await wait();assert.equal(uploads[0].caption,caption);assert.equal(field().value,'  '+caption+'  ');assert(!field().disabled);assert(d.querySelector('[data-status]').textContent.includes('Gönderim hatası'));
  fail=false;hold=true;send().click();send().click();await wait();assert.equal(uploads.length,2);assert(field().disabled);assert.equal(uploads[1].file,uploads[0].file);assert.equal(uploads[1].caption,caption);const m=makeMessage();latest=[m];resolveUpload(m);await wait();assert.equal(d.querySelector('[data-attachment-preview]'),null);assert.equal(d.querySelector('#chatInput').value,'Metin taslağı');const row=()=>d.querySelector('.bubble[data-message-id="50"]');assert.equal(row().querySelector('.dm-media-caption').textContent,caption);assert.equal(row().querySelector('.dm-media-caption img'),null);assert.equal(row().querySelector('.dm-media-caption script'),null);assert.equal(row().querySelectorAll('.dm-media-caption').length,1);
  // Metadata-only refresh changes text safely without replacing the photo player.
  const image=row().querySelector('.dm-inline-photo');latest=[{...m,caption:'Sunucudaki açıklama'}];await polls.find(p=>p.ms===8000).fn();await wait();assert.equal(row().querySelector('.dm-media-caption').textContent,'Sunucudaki açıklama');assert.equal(row().querySelector('.dm-inline-photo'),image);

@@ -16,18 +16,117 @@ const pause=()=>new Promise(r=>setTimeout(r,25)),date=new Date().toISOString();
   sendMessageMedia:async(id,file,type,seconds)=>{uploads.push({id,file,type,seconds});const result=media(30,type,file.name);result.sender_id='me';if(delayUpload)return new Promise(resolve=>{uploadResolve=()=>{latest.push(result);resolve(result)}});latest.push(result);return result},
   sharedMessages:async(id,kind,q,before)=>{sharedCalls.push({id,kind,q,before});return {messages:q?[doc]:kind==='video'?[video]:kind==='document'?[doc]:kind==='image'?[image]:kind==='voice'?[voice]:[doc,video,image,voice],has_more:kind==='document'&&!before,next_before:kind==='document'&&!before?10:null}}
  };
+ w.eval(fs.readFileSync('frontend/lidya-i18n.js','utf8'));
+ w.LidyaI18n.setLanguage('tr');
  w.eval(fs.readFileSync('frontend/dm-attachment-preview.js','utf8'));w.eval(fs.readFileSync('frontend/dm-live.js','utf8'));await pause();await w.ErisChatDM.load();await w.ErisChatDM.open('dm','Arkadaş','A','peer');await pause();
  const row=id=>w.document.querySelector('.bubble[data-message-id="'+id+'"]'),panel=()=>w.document.querySelector('[data-shared-panel]');
  assert.equal(row(10).querySelector('.dm-document-message b').textContent,doc.media_name);assert.equal(row(10).querySelector('img'),null);
  row(10).querySelector('button').click();await pause();assert.deepEqual(downloads,[doc.media_name]);assert.equal(requests.at(-1).options.headers.Authorization,'Bearer fixture');
  const nativeCalls=[],nativeChunks=[];responseBody='x'.repeat(150000);w.ErisChatAndroid={beginDocument:(name,size)=>{nativeCalls.push(['begin',name,size]);return 'native-1'},appendDocument:(id,data)=>{nativeChunks.push(Buffer.from(data,'base64'));return true},finishDocument:id=>nativeCalls.push(['finish',id]),abortDocument:id=>nativeCalls.push(['abort',id])};
- row(10).querySelector('button').click();await pause();await pause();assert.equal(nativeCalls[0][2],150000);assert.equal(nativeChunks.length,3);assert.equal(Buffer.concat(nativeChunks).length,150000);assert(nativeCalls.some(c=>c[0]==='finish'));assert.equal(downloads.length,1);w.dispatchEvent(new w.CustomEvent('erischat:document-saved',{detail:{id:'native-1',saved:true}}));assert(toasts.includes('Belge kaydedildi.'));
+ row(10).querySelector('button').click();
+
+ const deadline=Date.now()+5000;
+
+ while(!nativeCalls.some(c=>c[0]==='finish')
+       &&Date.now()<deadline){
+   await pause();
+ }
+
+ assert(
+   nativeCalls.some(c=>c[0]==='finish'),
+   'Native document transfer did not complete'
+ );
+
+ assert.equal(nativeCalls[0][2],150000);assert.equal(nativeChunks.length,3);assert.equal(Buffer.concat(nativeChunks).length,150000);assert(nativeCalls.some(c=>c[0]==='finish'));assert.equal(downloads.length,1);w.dispatchEvent(new w.CustomEvent('erischat:document-saved',{detail:{id:'native-1',saved:true}}));assert(toasts.includes('Belge kaydedildi.'));
  w.ErisChatAndroid={cameraVersion:()=>"3"};row(10).querySelector('button').click();await pause();assert(toasts.some(t=>t.includes('APK sürümünü güncelleyin')));assert.equal(downloads.length,1);delete w.ErisChatAndroid;responseBody='bytes';
  row(11).querySelector('button').click();await pause();assert(row(11).querySelector('video').src.startsWith('blob:fixture-'));assert.equal(row(11).querySelector('video').controls,true);
  w.document.querySelector('[data-shared-messages]').click();await pause();assert(panel());assert.equal(panel().querySelectorAll('.dm-shared-item').length,4);assert.equal(panel().querySelector('.dm-shared-info img'),null);assert(requests.some(r=>r.url.includes('thumbnail=1')));
+ const archivePanel=panel();
+ const originalCard=panel().querySelector('.dm-shared-item');
+ const originalName=originalCard.querySelector('.dm-shared-info b').textContent;
+ const originalCalls=sharedCalls.length;
+
+ w.LidyaI18n.setLanguage('az');
+
+ assert.equal(
+   panel().querySelector('header small').textContent,
+   'SÖHBƏT ARXİVİ'
+ );
+
+ assert.equal(
+   panel().querySelector('[data-kind="all"]').textContent,
+   'Hamısı'
+ );
+
+ assert.equal(
+   panel().querySelector('[data-kind="image"]').textContent,
+   'Fotoşəkil'
+ );
+
+ assert.equal(
+   panel().querySelector('[data-kind="voice"]').textContent,
+   'Səs'
+ );
+
+ assert.equal(
+   panel().querySelector('[data-kind="document"]').textContent,
+   'Sənəd'
+ );
+
+ assert.equal(
+   panel().querySelector('[data-more]').textContent,
+   'Daha köhnə paylaşımlar'
+ );
+
+ assert.equal(
+   panel().querySelector('nav').getAttribute('aria-label'),
+   'Fayl növü'
+ );
+
+ assert.equal(panel(),archivePanel);
+ assert.equal(panel().querySelector('.dm-shared-item'),originalCard);
+ assert.equal(originalCard.querySelector('.dm-shared-info b').textContent,originalName);
+ assert.equal(sharedCalls.length,originalCalls);
+
+ w.LidyaI18n.setLanguage('tr');
+
+ assert.equal(
+   panel().querySelector('[data-kind="all"]').textContent,
+   'Tümü'
+ );
+
+ assert.equal(sharedCalls.length,originalCalls);
+
+ console.log('PASS: AZ archive filters and existing media preserved');
+
  panel().querySelector('[data-kind="video"]').click();await pause();assert.equal(panel().querySelectorAll('.dm-shared-item').length,1);assert.equal(sharedCalls.at(-1).kind,'video');panel().querySelector('.dm-shared-actions button').click();await pause();const url=panel().querySelector('video').src;assert(url.startsWith('blob:fixture-'));
  panel().querySelector('[data-kind="document"]').click();await pause();assert(revoked.includes(url));assert.equal(panel().querySelector('[data-more]').hidden,false);panel().querySelector('[data-more]').click();await pause();assert.equal(sharedCalls.at(-1).before,10);
- let form=panel().querySelector('form');form.elements.q.value='rapor';form.dispatchEvent(new w.Event('submit',{cancelable:true}));await pause();assert.equal(sharedCalls.at(-1).q,'rapor');assert(panel().textContent.includes(doc.media_name));assert.equal(panel().querySelector('.dm-shared-info img'),null);panel().dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(panel(),null);
+ let form=panel().querySelector('form');form.elements.q.value='rapor';
+
+ form.elements.q.dispatchEvent(new w.Event('input'));
+
+ w.LidyaI18n.setLanguage('az');
+
+ assert.equal(
+   panel().querySelector('[data-kind="document"]')
+     .getAttribute('aria-selected'),
+   'true'
+ );
+
+ assert.equal(form.elements.q.value,'rapor');
+
+ assert.equal(
+   panel().querySelector('[data-status]').textContent,
+   w.LidyaI18n.t('Aramak için Ara düğmesine dokun.')
+ );
+
+ w.LidyaI18n.setLanguage('tr');
+
+ assert.equal(form.elements.q.value,'rapor');
+
+ console.log('PASS: Archive query and selected category survive language switching');
+
+ form.dispatchEvent(new w.Event('submit',{cancelable:true}));await pause();assert.equal(sharedCalls.at(-1).q,'rapor');assert(panel().textContent.includes(doc.media_name));assert.equal(panel().querySelector('.dm-shared-info img'),null);panel().dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(panel(),null);
  // File picker is bound to the person whose composer opened it.
  w.document.querySelector('[data-dm-photo]').click();assert(w.document.querySelector('[data-video]'));w.document.querySelector('[data-document]').click();assert(lastPicker.accept.includes('.pdf'));const stalePicker=lastPicker;
  await w.ErisChatDM.open('other','Diğer','D','otherUser');Object.defineProperty(stalePicker,'files',{value:[new w.File(['pdf'],'a.pdf',{type:'application/pdf'})]});stalePicker.onchange();assert.equal(uploads.length,0);assert(toasts.some(t=>t.includes('Sohbet değişti')));
