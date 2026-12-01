@@ -1,6 +1,14 @@
 /* Lidya rewards: every state-changing action is verified by the API. */
 (() => {
   "use strict";
+ // V1411: localization of system-owned labels only.
+ function vlTr(k){return window.LidyaI18n?.t(k)??k;}
+ function vlFmt(k,a=[]){k=String(k??'');return window.LidyaI18n?.format(k,a)??vlTr(k).replace(/[{]([0-9]+)[}]/g,(_,i)=>{const v=a[Number(i)];return String((typeof v==='function'?v():v)??'');});}
+ function vlText(n,k,a=[],attr='textContent'){if(!n)return;k=String(k??'');if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(n,k,a,attr);const v=vlFmt(k,a);if(attr==='textContent')n.textContent=v;else n.setAttribute(attr,v);}
+ function vlRaw(n,v){if(window.LidyaI18n?.rawText)return window.LidyaI18n.rawText(n,v);n.textContent=v;}
+ function vlApply(n){window.LidyaI18n?.apply?.(n);}
+ function vlNum(n){return ()=>n.toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR');}
+
   const base = () =>
     String(
       window.ERIS_API || "https://erischat-api-production.up.railway.app/v1",
@@ -106,6 +114,9 @@
     parent.append(b);
     return b;
   }
+
+  function vlEl(tag,cls,key,args=[]){const n=el(tag,cls);if(tag==='label'){const span=el('span');vlText(span,key,args);n.append(span);}else vlText(n,key,args);return n;}
+  function vlButton(parent,key,fn,disabled=false,args=[]){const b=button(parent,vlFmt(key,args),fn,disabled);vlText(b,key,args);return b;}
   function message(parent, text) {
     let s = parent.querySelector(":scope > .vp-message");
     if (!s) {
@@ -115,22 +126,22 @@
     }
     s.textContent = text;
   }
-  function modal(title) {
+  function modal(title,systemTitle=false) {
     const previous = document.activeElement,
       shade = el("section", "vp-overlay");
     shade.setAttribute("role", "dialog");
     shade.setAttribute("aria-modal", "true");
-    shade.setAttribute("aria-label", title);
+    shade.setAttribute("aria-label", title);if(systemTitle)vlText(shade,title,[],"aria-label");
     const box = el("div", "vp-modal"),
       h = el("header"),
       heading = el("h2", "", title),
       body = el("div", "vp-modal-body");
-    h.append(heading);
+    if(systemTitle)vlText(heading,title);h.append(heading);
     const close = () => {
       shade.remove();
       if (previous?.isConnected) previous.focus();
     };
-    button(h, "Kapat ×", close);
+    vlButton(h, "Kapat ×", close);
     box.append(h, body);
     shade.append(box);
     document.body.append(shade);
@@ -172,7 +183,7 @@
   }
   function trialSelect(parent, data) {
     const select = el("select");
-    select.setAttribute("aria-label", "Deneme sahnesi");
+    vlText(select,"Deneme sahnesi",[],"aria-label");
     for (const x of data.trial_options) {
       const opt = el("option", "", x.name);
       opt.value = x.id;
@@ -183,7 +194,7 @@
   }
   async function editor(key, data) {
     const spec = data.items.find((x) => x.id === key),
-      m = modal(spec?.name || "VIP ayrıcalığı");
+      m = modal(spec?.name || "VIP ayrıcalığı",!spec?.name);
     m.body.append(el("p", "", spec?.help || ""));
     if (key === "favorites" || key === "gift_favorites") {
       const kind = key === "favorites" ? "rooms" : "gifts";
@@ -196,12 +207,12 @@
           const row = el("div", "vp-list-row");
           row.append(el("span", "", x.name));
           if (kind === "rooms")
-            button(row, "Odaya git", () => {
+            vlButton(row, "Odaya git", () => {
               m.close();
               window.ErisChatVIP.close();
               window.openRoom?.(x.id);
             });
-          button(row, "Çıkar", () => {
+          vlButton(row, "Çıkar", () => {
             list = list.filter((i) => i.id !== x.id);
             paint();
           });
@@ -209,7 +220,7 @@
         }
       };
       paint();
-      const label = el(
+      const label = vlEl(
           "label",
           "",
           kind === "rooms" ? "Odanın 12 haneli ID’si" : "Hediye seç",
@@ -228,7 +239,7 @@
       }
       label.append(input);
       m.body.append(label);
-      button(m.body, "Listeye ekle", async () => {
+      vlButton(m.body, "Listeye ekle", async () => {
         const id = input.value.trim();
         if (!id || list.some((x) => x.id === id || x.public_id === id)) return;
         list.push({
@@ -238,7 +249,7 @@
         paint();
         if (kind === "rooms") input.value = "";
       });
-      button(m.body, "Kaydet", async () => {
+      vlButton(m.body, "Kaydet", async () => {
         await api("/me/vip/benefits/favorites/" + kind, "PUT", {
           ids: list.map((x) => x.id),
         });
@@ -271,7 +282,7 @@
       const max = isGallery ? 3 : data.showcase_capacity;
       if (!items.length)
         m.body.append(
-          el(
+          vlEl(
             "p",
             "",
             isGallery
@@ -293,7 +304,7 @@
         input.onchange = () => {
           if (input.checked && picks.size >= max) {
             input.checked = false;
-            message(m.body, "En fazla " + max + " ürün seçebilirsin.");
+            message(m.body, vlFmt("En fazla {0} ürün seçebilirsin.",[max]));
             return;
           }
           if (input.checked) picks.set(id, item);
@@ -309,7 +320,7 @@
         );
         m.body.append(label);
       }
-      button(m.body, "Vitrini kaydet", async () => {
+      vlButton(m.body, "Vitrini kaydet", async () => {
         await api(
           "/me/vip/benefits/" + (isGallery ? "gallery" : "showcase"),
           "PUT",
@@ -329,13 +340,13 @@
     }
     if (key === "friend_pass") {
       m.body.append(
-        el(
+        vlEl(
           "p",
           "",
-          `Bu ay ${data.friend_used}/${data.friend_limit} kart kullanıldı. Her kişiye ayda bir kart gönderilebilir.`,
+          "Bu ay {0}/{1} kart kullanıldı. Her kişiye ayda bir kart gönderilebilir.",[data.friend_used,data.friend_limit],
         ),
       );
-      const label = el("label", "", "Arkadaşının 10 haneli ID’si"),
+      const label = vlEl("label", "", "Arkadaşının 10 haneli ID’si"),
         input = el("input");
       input.inputMode = "numeric";
       input.maxLength = 10;
@@ -348,12 +359,12 @@
         verified = null;
         confirm.disabled = true;
       };
-      const confirm = button(
+      const confirm = vlButton(
         m.body,
         "Kartı gönder",
         async () => {
           if (!verified || verified.public_id !== input.value.trim())
-            throw Error("Önce kullanıcıyı doğrula.");
+            throw Error(vlTr("Önce kullanıcıyı doğrula."));
           await api("/me/vip/benefits/friend", "POST", {
             public_id: verified.public_id,
             item: select.value,
@@ -363,13 +374,13 @@
         },
         true,
       );
-      button(m.body, "Kullanıcıyı doğrula", async () => {
+      vlButton(m.body, "Kullanıcıyı doğrula", async () => {
         verified = await api(
           "/me/vip/benefits/friend/" + encodeURIComponent(input.value.trim()),
         );
         message(
           m.body,
-          "Alıcı: " + verified.nickname + " · ID " + verified.public_id,
+          vlFmt("Alıcı: {0} · ID {1}",[verified.nickname,verified.public_id]),
         );
         confirm.disabled = data.friend_used >= data.friend_limit;
       });
@@ -377,7 +388,7 @@
     }
     if (key === "vote") {
       const vote = await api("/me/vip/benefits/vote");
-      m.body.append(el("p", "", vote.period + " koleksiyon oylaması"));
+      m.body.append(vlEl("p", "", "{0} koleksiyon oylaması",[vote.period]));
       for (const [choice, count] of Object.entries(vote.counts))
         button(
           m.body,
@@ -393,16 +404,16 @@
     if (key === "early_access") {
       m.body.append(el("img", "vp-collection"));
       m.body.lastChild.src = asset + "palace.png";
-      m.body.lastChild.alt = "Yeni Lidya Saray koleksiyonu";
+      vlText(m.body.lastChild,"Yeni Lidya Saray koleksiyonu",[],"alt");
       m.body.append(
-        el(
+        vlEl(
           "p",
           "",
           "Sardis Işığı, Paktolos Mermeri ve Kraliyet Sarayı yeni profil sahnelerini deneme kartlarıyla önceden inceleyebilirsin.",
         ),
       );
       const select = trialSelect(m.body, data);
-      button(m.body, "Sahneyi önizle", () => preview(select.value));
+      vlButton(m.body, "Sahneyi önizle", () => preview(select.value));
       return;
     }
     if (key === "priority_support") {
@@ -419,20 +430,20 @@
     }
   }
   function preview(key) {
-    const m = modal("Lidya görünüm önizlemesi"),
+    const m = modal("Lidya görünüm önizlemesi",true),
       sample = el("section", "vp-preview vp-profile-surface");
     sample.dataset.vpScene = key;
     sample.append(el("img", "vp-preview-medallion"));
     sample.firstChild.src = asset + "lion.png";
-    sample.firstChild.alt = "Lidya altın aslan arması";
+    vlText(sample.firstChild,"Lidya altın aslan arması",[],"alt");
     sample.append(
-      el("h2", "", key === "early-golden-palace"
+      vlEl("h2", "", key === "early-golden-palace"
         ? "Altın Gece Sarayı" : "Lidya Sarayı"),
-      el("p", "", "Profil sahnesi · Altın ve mermer"),
+      vlEl("p", "", "Profil sahnesi · Altın ve mermer"),
     );
     m.body.append(sample);
     m.body.append(
-      el(
+      vlEl(
         "p",
         "",
         "Bu bir önizlemedir. Etkinleştirmek için ödülü kazanıp “Kullan” düğmesine bas.",
@@ -442,50 +453,49 @@
   function membershipPanel(parent, m) {
     if (!m) return;
     const section = el("section", "vp-membership");
-    section.setAttribute("aria-label", "VIP seviye sistemi");
+    vlText(section,"VIP seviye sistemi",[],"aria-label");
     section.append(
-      el("small", "", "SATIN ALIMLA YÜKSEL · 30 GÜNDE KORU"),
-      el(
+      vlEl("small", "", "SATIN ALIMLA YÜKSEL · 30 GÜNDE KORU"),
+      vlEl(
         "h3",
         "",
-        m.level ? "VIP " + m.level + " koruma dönemin" : "VIP seviyeni başlat",
+        m.level ? "VIP {0} koruma dönemin" : "VIP seviyeni başlat",[m.level],
       ),
     );
     section.append(
-      el(
+      vlEl(
         "p",
         "",
-        Number(m.total_purchased).toLocaleString("tr-TR") +
-          " Lidya doğrulanmış toplam satın alma",
+        "{0} Lidya doğrulanmış toplam satın alma",[vlNum(Number(m.total_purchased))],
       ),
     );
     if (m.level) {
       section.append(
-        el(
+        vlEl(
           "p",
           "vp-retention-warning",
-          `30 gün içinde ${m.retention_target.toLocaleString("tr-TR")} Lidya satın almazsan VIP seviyen 1 kademe düşecektir.`,
+          "30 gün içinde {0} Lidya satın almazsan VIP seviyen 1 kademe düşecektir.",[vlNum(m.retention_target)],
         ),
       );
       const progress = el("progress");
       progress.max = m.retention_target;
       progress.value = Math.min(m.retention_target, m.cycle_purchased);
-      progress.setAttribute("aria-label", "30 günlük yükleme ilerlemesi");
+      vlText(progress,"30 günlük yükleme ilerlemesi",[],"aria-label");
       section.append(progress);
       section.append(
-        el(
+        vlEl(
           "p",
           "",
-          `Bu dönem: ${m.cycle_purchased.toLocaleString("tr-TR")} / ${m.retention_target.toLocaleString("tr-TR")} Lidya · Eksik: ${m.retention_remaining.toLocaleString("tr-TR")}`,
+          "Bu dönem: {0} / {1} Lidya · Eksik: {2}",[vlNum(m.cycle_purchased),vlNum(m.retention_target),vlNum(m.retention_remaining)],
         ),
       );
       const timer = el("strong", "vp-countdown");
       section.append(
         timer,
-        el(
+        vlEl(
           "p",
           "vp-note",
-          "Bitiş: " + new Date(m.cycle_ends_at).toLocaleString("tr-TR"),
+          "Bitiş: {0}",[()=>new Date(m.cycle_ends_at).toLocaleString(window.LidyaI18n?.language()==="az"?"az-AZ":"tr-TR")],
         ),
       );
       const deadline = Date.now() + m.seconds_remaining * 1000;
@@ -494,7 +504,7 @@
         const days = Math.floor(seconds / 86400),
           hours = Math.floor((seconds % 86400) / 3600),
           minutes = Math.floor((seconds % 3600) / 60);
-        timer.textContent = `${days} gün ${hours} saat ${minutes} dakika kaldı`;
+        vlText(timer,"{0} gün {1} saat {2} dakika kaldı",[days,hours,minutes]);
       };
       const interval = setInterval(() => {
         if (!section.isConnected) {
@@ -506,7 +516,7 @@
       tick();
       if (m.retention_met)
         section.append(
-          el(
+          vlEl(
             "p",
             "vp-success",
             "✓ Bu dönemin koruma hedefi tamamlandı. Dönem bitiş tarihin değişmez.",
@@ -514,15 +524,13 @@
         );
     } else
       section.append(
-        el(
+        vlEl(
           "p",
           "",
-          m.recovery_target
-            ? `VIP ${m.recovery_level} seviyesine yeniden çıkmak için ${m.recovery_remaining.toLocaleString("tr-TR")} Lidya daha satın al.`
-            : "VIP 1 için toplam 4.000 Lidya satın alma gerekir.",
+          m.recovery_target ? "VIP {0} seviyesine yeniden çıkmak için {1} Lidya daha satın al." : "VIP 1 için toplam 4.000 Lidya satın alma gerekir.",[m.recovery_level,vlNum(Number(m.recovery_remaining)||0)],
         ),
       );
-    button(section, "? VIP seviye sistemi", help);
+    vlButton(section, "? VIP seviye sistemi", help);
     parent.append(section);
   }
   function previewReward(item, gender) {
@@ -537,7 +545,7 @@
     m.body.append(stage, el("p", "", item.help));
     if (gender !== item.gender)
       m.body.append(
-        el(
+        vlEl(
           "p",
           "vp-note",
           "Bu tasarım diğer koleksiyonun önizlemesidir. Etkinleştirmede hesabının cinsiyetine uygun görsel uygulanır.",
@@ -547,9 +555,9 @@
   function levelRewardGallery(parent, d) {
     const section = el("details", "vp-details vp-level-collection");
     section.open = true;
-    section.append(el("summary", "", "VIP 1–12 · Yeni kadın / erkek ödülleri"));
+    section.append(vlEl("summary", "", "VIP 1–12 · Yeni kadın / erkek ödülleri"));
     section.append(
-      el(
+      vlEl(
         "p",
         "",
         "Her seviyede yeni ödül. Seviyene ulaştığında otomatik açılır; VIP puanı veya ek ücret gerekmez.",
@@ -561,10 +569,10 @@
       card.dataset.reward = item.id;
       card.dataset.locked = String(!item.unlocked);
       card.append(
-        el(
+        vlEl(
           "small",
           "",
-          `VIP ${item.level} · ${item.unlocked ? "Kazanıldı" : "Kilitli"}`,
+          "VIP {0} · {1}",[item.level,()=>vlTr(item.unlocked?"Kazanıldı":"Kilitli")],
         ),
         el("h3", "", item.name),
       );
@@ -582,18 +590,16 @@
         );
         img.alt = `VIP ${item.level} ${gender === "female" ? "kadın" : "erkek"} ${item.name}`;
         img.loading = "lazy";
-        b.prepend(img);
+        const copy=el("span");vlText(copy,gender==="female"?"Kadın önizleme":"Erkek önizleme");b.replaceChildren(img,copy);
       }
       card.append(variants, el("p", "vp-note", item.help));
-      button(
+      vlButton(
         card,
-        item.equipped
-          ? "Seçili ✓"
-          : `${item.gender === "female" ? "Kadın" : "Erkek"} tasarımını kullan`,
+        item.equipped?"Seçili ✓":"{0} tasarımını kullan",
         () => set(item.slot, item.id),
-        !item.unlocked || item.equipped,
+        !item.unlocked || item.equipped,[()=>vlTr(item.gender==="female"?"Kadın":"Erkek")],
       );
-      if (item.equipped) button(card, "Kapat", () => set(item.slot, null));
+      if (item.equipped) vlButton(card, "Kapat", () => set(item.slot, null));
       grid.append(card);
     }
     section.append(grid);
@@ -618,9 +624,9 @@
       latest = d;
       area.replaceChildren();
       const hero = el("section", "vp-hero");
-      hero.innerHTML = `<div><small>LİDYA · AYRICALIKLAR</small><h2>VIP ${d.level} <span>Ödül sarayın</span></h2><p>Her seviyede yeni ödül · Puan veya ek ücret yok</p></div>`;
-      button(hero, "? Nasıl kullanılır", help);
-      area.append(hero);
+      hero.innerHTML = `<div><small data-l10n="LİDYA · AYRICALIKLAR">LİDYA · AYRICALIKLAR</small><h2>VIP ${d.level} <span data-l10n="Ödül sarayın">Ödül sarayın</span></h2><p data-l10n="Her seviyede yeni ödül · Puan veya ek ücret yok">Her seviyede yeni ödül · Puan veya ek ücret yok</p></div>`;
+      vlButton(hero, "? Nasıl kullanılır", help);
+      area.append(hero);vlApply(hero);
       membershipPanel(area, d.membership);
       levelRewardGallery(area, d);
 
@@ -636,13 +642,13 @@
       }
       const details = el("details", "vp-details");
       details.open = previous ?? true;
-      details.append(el("summary", "", "Ek ödüller ve etkinleştirme"));
+      details.append(vlEl("summary", "", "Ek ödüller ve etkinleştirme"));
       area.append(details);
       const filters = el("div", "vp-tabs");
       let selected = Number(root.dataset.vpLevel || d.level || 1),
         category = root.dataset.vpCategory || "all";
       const lvl = el("select");
-      lvl.setAttribute("aria-label", "VIP ödül seviyesi");
+      vlText(lvl,"VIP ödül seviyesi",[],"aria-label");
       for (const x of d.levels) {
         const o = el("option", "", `VIP ${x.level} · ${x.name}`);
         o.value = x.level;
@@ -650,12 +656,12 @@
         lvl.append(o);
       }
       const cat = el("select");
-      cat.setAttribute("aria-label", "Ödül kategorisi");
+      vlText(cat,"Ödül kategorisi",[],"aria-label");
       for (const [key, name] of Object.entries({
         all: "Tüm kategoriler",
         ...categories,
       })) {
-        const o = el("option", "", name);
+        const o = vlEl("option", "", name);
         o.value = key;
         o.selected = key === category;
         cat.append(o);
@@ -668,10 +674,10 @@
         root.dataset.vpLevel = lvl.value;
         root.dataset.vpCategory = cat.value;
         list.replaceChildren();
-        const cumulative = el(
+        const cumulative = vlEl(
           "p",
           "vp-cumulative",
-          `VIP ${lvl.value}: önceki seviyelerin tüm ödülleri dahildir. Yeni ödüller seviyende otomatik açılır · Aylık %${d.levels[+lvl.value - 1].coupon_percent} kupon.`,
+          "VIP {0}: önceki seviyelerin tüm ödülleri dahildir. Yeni ödüller seviyende otomatik açılır · Aylık %{1} kupon.",[lvl.value,d.levels[+lvl.value - 1].coupon_percent],
         );
         list.append(cumulative);
         for (const item of d.items.filter(
@@ -698,10 +704,10 @@
           card.append(visual);
           const title = el("h3", "", item.name),
             info = el("p", "", item.help),
-            tag = el(
+            tag = vlEl(
               "small",
               "",
-              `VIP ${item.level} · ${categories[item.category]}${item.unlocked ? "" : " · Kilitli"}`,
+              "VIP {0} · {1}{2}",[item.level,()=>vlTr(categories[item.category]||item.category),()=>item.unlocked?"":vlTr(" · Kilitli")],
             );
           card.append(tag, title, info);
           if (item.options.length) {
@@ -717,10 +723,10 @@
                 "aria-pressed",
                 String(d.active[item.id] === option),
               );
-              if (d.active[item.id] === option) b.textContent += " ✓";
+              if(Object.prototype.hasOwnProperty.call(labels,option))vlText(b,"{0}{1}",[()=>vlTr(labels[option]),d.active[item.id]===option?" ✓":""]);else if(d.active[item.id]===option)b.textContent+=" ✓";
             }
             if (d.selections[item.id])
-              button(
+              vlButton(
                 controls,
                 "Kapat",
                 () => set(item.id, null),
@@ -738,20 +744,20 @@
                 room_board: "board_text",
               }[item.id],
               limit = { status: 60, welcome: 80, room_board: 120 }[item.id];
-            const label = el("label", "", "Metnin"),
+            const label = vlEl("label", "", "Metnin"),
               input = el("input");
             input.maxLength = limit;
             input.value = d.selections[key] || "";
             label.append(input);
             card.append(label);
-            button(card, "Metni kaydet", () => set(key, input.value.trim()));
+            vlButton(card, "Metni kaydet", () => set(key, input.value.trim()));
           }
           if (
             ["weekly_trial", "weekly_box", "monthly_trial"].includes(item.id)
           ) {
             const select = trialSelect(card, d);
-            if (select) button(card, "Önizle", () => preview(select.value));
-            button(
+            if (select) vlButton(card, "Önizle", () => preview(select.value));
+            vlButton(
               card,
               d.period_claimed[item.id]
                 ? "Bu dönem alındı ✓"
@@ -765,14 +771,14 @@
               !item.unlocked || d.period_claimed[item.id],
             );
           } else if (!item.options.length)
-            button(
+            vlButton(
               card,
               "Aç ve yönet",
               () => editor(item.id, d),
               !item.unlocked,
             );
           if (item.id === "stickers" && item.unlocked) {
-            button(
+            vlButton(
               card,
               "VIP çıkartmalarını aç",
               () => {
@@ -783,7 +789,7 @@
             );
           }
           if (item.id === "early_access") {
-            button(
+            vlButton(
               card,
               "Altın Gece Sarayı önizle",
               () => preview("early-golden-palace"),
@@ -792,12 +798,12 @@
           }
           if (item.id === "coupon")
             card.append(
-              el(
+              vlEl(
                 "p",
                 "vp-note",
                 d.period_claimed.coupon
                   ? "Bu ayın kuponu kullanıldı."
-                  : `Mevcut oran: %${d.coupon_percent}. Sadece standart kozmetik alımlarında geçerli; Lidya, oyun ve hediyelere uygulanmaz.`,
+                  : "Mevcut oran: %{0}. Sadece standart kozmetik alımlarında geçerli; Lidya, oyun ve hediyelere uygulanmaz.",[d.coupon_percent],
               ),
             );
           list.append(card);
@@ -807,20 +813,20 @@
       cat.onchange = draw;
       draw();
       const inventory = el("details", "vp-details");
-      inventory.append(el("summary", "", "Deneme kartlarım"));
+      inventory.append(vlEl("summary", "", "Deneme kartlarım"));
       details.append(inventory);
       for (const trial of d.trials) {
         const row = el("article", "vp-reward");
         row.append(
           el("h3", "", trial.name),
-          el(
+          vlEl(
             "p",
             "",
-            `${trial.active ? "Kullanılabilir" : "Süresi doldu"} · ${new Date(trial.expires_at).toLocaleString("tr-TR")}`,
+            "{0} · {1}",[()=>vlTr(trial.active?"Kullanılabilir":"Süresi doldu"),()=>new Date(trial.expires_at).toLocaleString(window.LidyaI18n?.language()==="az"?"az-AZ":"tr-TR")],
           ),
         );
-        button(row, "Önizle", () => preview(trial.item));
-        button(
+        vlButton(row, "Önizle", () => preview(trial.item));
+        vlButton(
           row,
           d.active.trial_scene === trial.item ? "Seçili ✓" : "Kullan",
           () => set("trial_scene", trial.item),
@@ -829,12 +835,12 @@
         inventory.append(row);
       }
       if (d.active.trial_scene)
-        button(inventory, "Deneme sahnesini kapat", () =>
+        vlButton(inventory, "Deneme sahnesini kapat", () =>
           set("trial_scene", null),
         );
       if (!d.trials.length)
         inventory.append(
-          el(
+          vlEl(
             "p",
             "",
             "Henüz deneme kartın yok. Kazanılan kartlar ve arkadaşlarının gönderdikleri burada görünür.",
@@ -843,14 +849,14 @@
     } catch (e) {
       if (area._ticket === ticket) {
         area.replaceChildren(el("p", "", e.message));
-        button(area, "Tekrar dene", () => mount(root));
+        vlButton(area, "Tekrar dene", () => mount(root));
       }
     } finally {
       if (area._ticket === ticket) area.setAttribute("aria-busy", "false");
     }
   }
   function help() {
-    const m = modal("VIP kullanım rehberi");
+    const m = modal("VIP kullanım rehberi",true);
     const sections = [
       [
         "VIP seviye sistemi",
@@ -931,7 +937,7 @@
     ];
     for (const [title, text] of sections) {
       const d = el("details", "vp-details");
-      d.append(el("summary", "", title), el("p", "", text));
+      d.append(vlEl("summary", "", title), vlEl("p", "", text));
       m.body.append(d);
     }
     if (latest?.membership) {
@@ -949,7 +955,7 @@
           tr.append(el("td", "", String(value)));
         body.append(tr);
       }
-      table.append(body);
+      table.append(body);const headings=table.querySelectorAll("th");vlText(headings[1],"Toplam satın alma");vlText(headings[2],"30 günlük hedef");
       m.body.prepend(table);
     }
     if (latest)
@@ -1049,13 +1055,13 @@
               : "palace";
       cover.style.backgroundImage = `url("${d.level_cover ? rewardAsset(d.level_cover.asset) : asset + path + ".png"}")`;
       cover.dataset.variant = d.cover_pack || "";
-      cover.setAttribute("aria-label", "Lidya profil kapağı");
+      vlText(cover,"Lidya profil kapağı",[],"aria-label");
       card.prepend(cover);
     }
     card.querySelector(":scope>.vp-level-frame")?.remove();
     if (d.level_profile_frame) {
       const frame = el("img", "vp-level-frame");
-      frame.alt = "İmparatorluk profil işlemesi";
+      vlText(frame,"İmparatorluk profil işlemesi",[],"alt");
       frame.src = rewardAsset(d.level_profile_frame.asset);
       card.prepend(frame);
     }
@@ -1065,11 +1071,11 @@
       img.src = d.level_crest
         ? rewardAsset(d.level_crest.asset)
         : asset + "lion.png";
-      img.alt = "Lidya altın aslan arması";
+      vlText(img,"Lidya altın aslan arması",[],"alt");
       extra.append(img);
     }
     if ((d.status && d.status_text) || d.level_status_frame) {
-      const status = el("p", "vp-status", d.status_text || "Lidya Üyesi");
+      const status = el("p", "vp-status", d.status_text || "Lidya Üyesi");if(!d.status_text)vlText(status,"Lidya Üyesi");
       if (d.level_status_frame) {
         status.classList.add("vp-direct-status");
         status.style.backgroundImage = `url("${rewardAsset(d.level_status_frame.asset)}")`;
@@ -1079,17 +1085,14 @@
     }
     if (d.home_decor || d.level_home_decor) {
       const house = el("div", "vp-home-decor");
-      house.textContent =
-        d.home_decor === "couple" && relationship
-          ? "Hanedan Bağı · İlişki vitrini"
-          : "Lidya · Kişisel saray";
+      vlText(house,d.home_decor==="couple"&&relationship?"Hanedan Bağı · İlişki vitrini":"Lidya · Kişisel saray");
       if (d.level_home_decor)
         house.style.backgroundImage = `linear-gradient(#24170788,#24170788),url("${rewardAsset(d.level_home_decor.asset)}")`;
       extra.append(house);
     }
     if (d.showcase?.length) {
       const list = el("div", "vp-showcase");
-      list.setAttribute("aria-label", "Koleksiyon vitrini");
+      vlText(list,"Koleksiyon vitrini",[],"aria-label");
       for (const item of d.showcase) {
         const img = el("img");
         img.alt = "Koleksiyon · " + item.type;
@@ -1104,14 +1107,11 @@
     if (d.gallery?.length) {
       const gallery = el("div", "vp-gallery");
       gallery._urls = [];
-      gallery.setAttribute(
-        "aria-label",
-        d.shared_gallery ? "Hanedan fotoğraf vitrini" : "Fotoğraf vitrini",
-      );
+      vlText(gallery,d.shared_gallery?"Hanedan fotoğraf vitrini":"Fotoğraf vitrini",[],"aria-label");
       extra.append(gallery);
       for (const id of d.gallery) {
         const img = el("img");
-        img.alt = "Keşfet fotoğrafı";
+        vlText(img,"Keşfet fotoğrafı",[],"alt");
         img.loading = "lazy";
         gallery.append(img);
         fetch(base() + "/posts/" + encodeURIComponent(id) + "/media", {
@@ -1134,11 +1134,10 @@
     if (d.trial_expires_at) {
       extra.dataset.expires = d.trial_expires_at;
       extra.append(
-        el(
+        vlEl(
           "small",
           "vp-note",
-          "Deneme bitişi: " +
-            new Date(d.trial_expires_at).toLocaleString("tr-TR"),
+          "Deneme bitişi: {0}",[()=>new Date(d.trial_expires_at).toLocaleString(window.LidyaI18n?.language()==="az"?"az-AZ":"tr-TR")],
         ),
       );
     }
@@ -1186,10 +1185,10 @@
     node.dataset.vpParticles = d.particles || "";
     node.classList.toggle("vp-royal-entry", !!d.cinematic);
     const note = node.querySelector(".eris-vip-entry-identity>span");
-    if (note && d.welcome && d.welcome_text) note.textContent = d.welcome_text;
+    if (note && d.welcome && d.welcome_text) vlRaw(note,d.welcome_text);
     if (d.entry_card) node.classList.add("vp-entry-card");
     if (d.duo_entry && event.partner_present) {
-      const badge = el("span", "vp-duo-mark", "Hanedan birlikte");
+      const badge = vlEl("span", "vp-duo-mark", "Hanedan birlikte");
       node.querySelector(".eris-vip-entry-identity")?.append(badge);
     }
     if (d.entry_sound) sound(d.entry_sound);
@@ -1225,16 +1224,12 @@
       soundButton.onclick = () => {
         audioMuted = !audioMuted;
         localStorage.setItem("eris_vip_sounds", audioMuted ? "off" : "on");
-        soundButton.textContent = audioMuted
-          ? "VIP sesleri kapalı"
-          : "VIP sesleri açık";
+        vlText(soundButton,audioMuted?"VIP sesleri kapalı":"VIP sesleri açık");
         soundButton.setAttribute("aria-pressed", String(!audioMuted));
       };
       node.append(soundButton);
     }
-    soundButton.textContent = audioMuted
-      ? "VIP sesleri kapalı"
-      : "VIP sesleri açık";
+    vlText(soundButton,audioMuted?"VIP sesleri kapalı":"VIP sesleri açık");
     soundButton.setAttribute("aria-pressed", String(!audioMuted));
   }
   window.addEventListener("erischat:room-opened", (e) =>
@@ -1263,7 +1258,7 @@
     img.src = d.level_gift_seal
       ? rewardAsset(d.level_gift_seal.asset)
       : asset + "lion.png";
-    img.alt = "Lidya hediye mührü";
+    vlText(img,"Lidya hediye mührü",[],"alt");
     box.append(
       img,
       el(

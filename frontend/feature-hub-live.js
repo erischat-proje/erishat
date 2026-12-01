@@ -65,7 +65,7 @@
     }
 
     const titles={rooms:'Odalar',shop:'Mağaza',vip:'VIP merkezi',family:'Aile',discover:'Keşfet',profile:'Profil',privacy:'Gizlilik',report:'Güvenlik ve şikayet',support:'Destek'};
-    const title=document.getElementById('ehTitle'),kicker=document.getElementById('ehKicker');if(title){if(tab==='shop')roomHubText(title,'Mağaza');else if(tab==='family')roomHubText(title,'Aile');else if(tab==='discover')roomHubText(title,'Keşfet');else if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(title,titles[tab]||'LidyaChat');else title.textContent=titles[tab]||'LidyaChat';}if(kicker)kicker.textContent=tab==='report'?'GÜVENLİK':tab==='support'?'YARDIM MERKEZİ':'LİDYACHAT';
+    const title=document.getElementById('ehTitle'),kicker=document.getElementById('ehKicker');if(title){if(tab==='shop')roomHubText(title,'Mağaza');else if(tab==='family')roomHubText(title,'Aile');else if(tab==='discover')roomHubText(title,'Keşfet');else if(tab==='vip')roomHubText(title,'VIP merkezi');else if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(title,titles[tab]||'LidyaChat');else title.textContent=titles[tab]||'LidyaChat';}if(kicker)kicker.textContent=tab==='report'?'GÜVENLİK':tab==='support'?'YARDIM MERKEZİ':'LİDYACHAT';
     document.querySelectorAll('.eh-tab').forEach(x=>{x.classList.toggle('active',x.dataset.tab===tab);if(x.dataset.tab===tab)x.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'smooth'})});
     document.querySelectorAll('.eh-panel').forEach(x=>x.classList.toggle('active',x.id===`eh-${tab}`));
     const panel=document.getElementById(`eh-${tab}`); if(!panel) return;

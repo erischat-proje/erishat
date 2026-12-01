@@ -1,5 +1,13 @@
 (()=>{
 'use strict';
+ // V1411: localization of system-owned labels only.
+ function vlTr(k){return window.LidyaI18n?.t(k)??k;}
+ function vlFmt(k,a=[]){k=String(k??'');return window.LidyaI18n?.format(k,a)??vlTr(k).replace(/[{]([0-9]+)[}]/g,(_,i)=>{const v=a[Number(i)];return String((typeof v==='function'?v():v)??'');});}
+ function vlText(n,k,a=[],attr='textContent'){if(!n)return;k=String(k??'');if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(n,k,a,attr);const v=vlFmt(k,a);if(attr==='textContent')n.textContent=v;else n.setAttribute(attr,v);}
+ function vlRaw(n,v){if(window.LidyaI18n?.rawText)return window.LidyaI18n.rawText(n,v);n.textContent=v;}
+ function vlApply(n){window.LidyaI18n?.apply?.(n);}
+ function vlNum(n){return ()=>n.toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR');}
+
 
 let active=null;
 
@@ -64,7 +72,7 @@ function play(rank,nickname,onDone,options={}){
      ? ' lidya-duke-live-entrance'
      : ' lidya-king-live-entrance';
   overlay.setAttribute('role','region');
-  overlay.setAttribute('aria-label',knight?'Şövalye oda girişi':count?'Kont oda girişi':duke?'Dük oda girişi':'Kral oda girişi');
+  vlText(overlay,knight?'Şövalye oda girişi':count?'Kont oda girişi':duke?'Dük oda girişi':'Kral oda girişi',[],'aria-label');
  }else{
   overlay.setAttribute('role','dialog');
   overlay.setAttribute('aria-modal','true');

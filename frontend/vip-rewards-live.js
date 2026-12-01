@@ -1,5 +1,13 @@
 (() => {
   'use strict';
+ // V1411: localization of system-owned labels only.
+ function vlTr(k){return window.LidyaI18n?.t(k)??k;}
+ function vlFmt(k,a=[]){k=String(k??'');return window.LidyaI18n?.format(k,a)??vlTr(k).replace(/[{]([0-9]+)[}]/g,(_,i)=>{const v=a[Number(i)];return String((typeof v==='function'?v():v)??'');});}
+ function vlText(n,k,a=[],attr='textContent'){if(!n)return;k=String(k??'');if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(n,k,a,attr);const v=vlFmt(k,a);if(attr==='textContent')n.textContent=v;else n.setAttribute(attr,v);}
+ function vlRaw(n,v){if(window.LidyaI18n?.rawText)return window.LidyaI18n.rawText(n,v);n.textContent=v;}
+ function vlApply(n){window.LidyaI18n?.apply?.(n);}
+ function vlNum(n){return ()=>n.toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR');}
+
   const base=(window.ERIS_API||'https://erischat-api-production.up.railway.app/v1').replace(/\/$/,'');
   const token=()=>localStorage.getItem('erischat_access_token')||localStorage.getItem('erischat.accessToken.v1')||localStorage.getItem('token')||'';
   async function api(path,options={}) {
@@ -48,48 +56,51 @@
   const roots=new Set();let pending;
   async function load(root=document.getElementById('vipLiveMount')) {
     if(!root)return;for(const r of roots)if(!r.isConnected)roots.delete(r);roots.add(root);root.classList.add('eris-vip-content');
-    const ticket={};root._vipTicket=ticket;root.setAttribute('aria-busy','true');root.innerHTML='<div class="eris-vip-load-state" role="status">VIP ödülleri yükleniyor…</div>';
+    const ticket={};root._vipTicket=ticket;root.setAttribute('aria-busy','true');root.innerHTML='<div class="eris-vip-load-state" role="status" data-l10n="VIP ödülleri yükleniyor…">VIP ödülleri yükleniyor…</div>';
     try {
       if(!pending)pending=Promise.all([api('/me/vip'),api('/me/vip/rewards')]).finally(()=>{pending=null});
       const [v,rewards]=await pending;if(!root.isConnected||root._vipTicket!==ticket)return;
       const level=Math.max(0,Math.min(12,Number(v.level)||0)),spent=Number(v.total_purchased||0),next=level<12?thresholds[level+1]:null,prev=thresholds[level];
       const pct=next?Math.min(100,Math.max(0,(spent-prev)/(next-prev)*100)):100;
-      root.innerHTML=`<div class="eris-vip-summary"><small>VIP DURUMUN</small><h2>${level?'VIP '+level:'VIP üyesi ol'}</h2><small>${number(spent)} Lidya doğrulanmış satın alma</small><div class="eris-vip-progress"><i style="width:${pct}%"></i></div><small>${v.recovery_target?'VIP '+v.recovery_level+' seviyesine yeniden yükselmek için bu dönemde '+number(v.recovery_remaining)+' Lidya daha satın al':next?'VIP '+(level+1)+' seviyesine '+number(Math.max(0,next-spent))+' Lidya':'En yüksek seviye'}</small></div><p class="eris-vip-note">Seviyene ait avatar, çerçeve ve duvar kağıtları otomatik olarak koleksiyonuna eklenir. Bu görünüm paketleri Lidya veya elmas ödemesi içermez. Kazanılan VIP girişlerini Koleksiyon → Oda girişi bölümünden seçebilir veya normal girişe dönebilirsin. Gizli VIP ve VIP girişini gizle ayarları korunur.</p>`;
+      root.innerHTML=`<div class="eris-vip-summary"><small data-l10n="VIP DURUMUN">VIP DURUMUN</small><h2>${level?'VIP '+level:'VIP üyesi ol'}</h2><small data-vip-spent>${number(spent)} Lidya doğrulanmış satın alma</small><div class="eris-vip-progress"><i style="width:${pct}%"></i></div><small data-vip-target>${v.recovery_target?'VIP '+v.recovery_level+' seviyesine yeniden yükselmek için bu dönemde '+number(v.recovery_remaining)+' Lidya daha satın al':next?'VIP '+(level+1)+' seviyesine '+number(Math.max(0,next-spent))+' Lidya':'En yüksek seviye'}</small></div><p class="eris-vip-note" data-l10n="Seviyene ait avatar, çerçeve ve duvar kağıtları otomatik olarak koleksiyonuna eklenir. Bu görünüm paketleri Lidya veya elmas ödemesi içermez. Kazanılan VIP girişlerini Koleksiyon → Oda girişi bölümünden seçebilir veya normal girişe dönebilirsin. Gizli VIP ve VIP girişini gizle ayarları korunur.">Seviyene ait avatar, çerçeve ve duvar kağıtları otomatik olarak koleksiyonuna eklenir. Bu görünüm paketleri Lidya veya elmas ödemesi içermez. Kazanılan VIP girişlerini Koleksiyon → Oda girişi bölümünden seçebilir veya normal girişe dönebilirsin. Gizli VIP ve VIP girişini gizle ayarları korunur.</p>`;
+      vlText(root.querySelector('.eris-vip-summary h2'),level?'VIP '+level:'VIP üyesi ol');
+      vlText(root.querySelector('[data-vip-spent]'),'{0} Lidya doğrulanmış satın alma',[vlNum(spent)]);
+      vlText(root.querySelector('[data-vip-target]'),v.recovery_target?'VIP {0} seviyesine yeniden yükselmek için bu dönemde {1} Lidya daha satın al':next?'VIP {0} seviyesine {1} Lidya':'En yüksek seviye',v.recovery_target?[v.recovery_level,vlNum(Number(v.recovery_remaining)||0)]:[level+1,vlNum(Math.max(0,next-spent))]);vlApply(root);
       // The server owns VIP cycle dates and retention amounts. Never infer from spend.
       const cycle=document.createElement('section');cycle.className='eris-vip-cycle';
       const remaining=Math.max(0,Number(v.seconds_remaining)||0);
       const days=Math.floor(remaining/86400),hours=Math.floor((remaining%86400)/3600);
       const target=Math.max(0,Number(v.retention_target)||0),paid=Math.max(0,Number(v.cycle_purchased)||0);
       const outstanding=Math.max(0,Number(v.retention_remaining)||0);
-      const heading=document.createElement('b');heading.textContent=level?'30 günlük VIP koruması':'VIP üyeliği';cycle.append(heading);
+      const heading=document.createElement('b');vlText(heading,level?'30 günlük VIP koruması':'VIP üyeliği');cycle.append(heading);
       const line=document.createElement('p');
-      line.textContent=level?('Kalan süre: '+days+' gün '+hours+' saat · Bu dönemde: '+number(paid)+' / '+number(target)+' Lidya · Eksik: '+number(outstanding)+' Lidya'):'VIP seviyesi, doğrulanmış Lidya paket yüklemeleriyle yükselir.';
+      vlText(line,level?'Kalan süre: {0} gün {1} saat · Bu dönemde: {2} / {3} Lidya · Eksik: {4} Lidya':'VIP seviyesi, doğrulanmış Lidya paket yüklemeleriyle yükselir.',[days,hours,vlNum(paid),vlNum(target),vlNum(outstanding)]);
       cycle.append(line);
-      if(level){const detail=document.createElement('small');detail.textContent=v.retention_met?'Bu dönemin koruma hedefi tamamlandı.':'Dönem sonunda hedef tamamlanmazsa VIP seviyen 1 kademe düşer. Bakiye otomatik kesilmez.';cycle.append(detail)}
+      if(level){const detail=document.createElement('small');vlText(detail,v.retention_met?'Bu dönemin koruma hedefi tamamlandı.':'Dönem sonunda hedef tamamlanmazsa VIP seviyen 1 kademe düşer. Bakiye otomatik kesilmez.');cycle.append(detail)}
       root.append(cycle);
-      if(level>=10){const extra=document.createElement('div');extra.className='eris-vip-buttons';const badge=document.createElement('button');badge.type='button';badge.textContent=v.knight_badge_claimed?'✓ Saray muhafızı rozeti alındı':'VIP 10 · Saray muhafızı rozetini al';badge.disabled=!!v.knight_badge_claimed;badge.onclick=()=>action(badge,()=>api('/me/vip/claims/knight_badge',{method:'POST'}));extra.append(badge);root.append(extra)}
-      const filters=document.createElement('div');filters.className='eris-vip-filters';filters.setAttribute('role','group');filters.setAttribute('aria-label','VIP seviyelerini filtrele');root.append(filters);root._vipFilter=root._vipFilter||'all';
-      for(const [key,name] of [['all','Tüm seviyeler'],['unlocked','Kazanılanlar'],['locked','Kilitli']]){const button=document.createElement('button');button.type='button';button.dataset.filter=key;button.textContent=name;button.onclick=()=>{root._vipFilter=key;filterRows()};filters.append(button)}
+      if(level>=10){const extra=document.createElement('div');extra.className='eris-vip-buttons';const badge=document.createElement('button');badge.type='button';vlText(badge,v.knight_badge_claimed?'✓ Saray muhafızı rozeti alındı':'VIP 10 · Saray muhafızı rozetini al');badge.disabled=!!v.knight_badge_claimed;badge.onclick=()=>action(badge,()=>api('/me/vip/claims/knight_badge',{method:'POST'}));extra.append(badge);root.append(extra)}
+      const filters=document.createElement('div');filters.className='eris-vip-filters';filters.setAttribute('role','group');vlText(filters,'VIP seviyelerini filtrele',[],'aria-label');root.append(filters);root._vipFilter=root._vipFilter||'all';
+      for(const [key,name] of [['all','Tüm seviyeler'],['unlocked','Kazanılanlar'],['locked','Kilitli']]){const button=document.createElement('button');button.type='button';button.dataset.filter=key;vlText(button,name);button.onclick=()=>{root._vipFilter=key;filterRows()};filters.append(button)}
       function filterRows(){filters.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===root._vipFilter)));root.querySelectorAll('.eris-vip-row').forEach(row=>{row.hidden=root._vipFilter!=='all'&&row.dataset.unlocked!==String(root._vipFilter==='unlocked');row.style.display=row.hidden?'none':''})}
       for(const item of rewards||[]) {
         const row=document.createElement('article');row.className='eris-vip-row';row.dataset.unlocked=String(!!item.unlocked);const complete=!!item.claimed&&!!item.complete;
-        row.innerHTML=`<img class="eris-vip-level" src="${material('logo',item.level)}" alt="VIP ${item.level}" loading="lazy"><div><b>VIP ${item.level}</b><p class="eris-vip-note">${number(thresholds[item.level])} Lidya toplam satın alma</p><div class="eris-vip-assets">${(item.rewards||[]).map(x=>{const path=x.asset_url?'./'+x.asset_url.split('/').map(encodeURIComponent).join('/'):window.ErisChatCosmetics?.assetUrl?.(x.asset_key)||x.asset_key;return `<div class="eris-vip-asset"><img src="${esc(path)}" alt="VIP ${item.level} ${kinds[x.cosmetic_type]}" loading="lazy">${kinds[x.cosmetic_type]||''}</div>`}).join('')}</div><div class="eris-vip-buttons"><button type="button" data-claim ${!item.unlocked||complete?'disabled':''}>${complete&&item.unlocked?'✓ Ödüller hazır':!item.unlocked?'Kilitli':item.claimed?'Eksik ödülleri tamamla':'Ödülleri al'}</button></div></div>`;
-        const preview=document.createElement('button');preview.type='button';preview.dataset.previewProfile=String(item.level);preview.textContent='Profil penceresini gör';preview.onclick=()=>{close();window.ErisFloatingProfile?.preview?.(item.level)};row.querySelector('.eris-vip-buttons').append(preview);
+        row.innerHTML=`<img class="eris-vip-level" src="${material('logo',item.level)}" alt="VIP ${item.level}" loading="lazy"><div><b>VIP ${item.level}</b><p class="eris-vip-note">${number(thresholds[item.level])} Lidya toplam satın alma</p><div class="eris-vip-assets">${(item.rewards||[]).map(x=>{const path=x.asset_url?'./'+x.asset_url.split('/').map(encodeURIComponent).join('/'):window.ErisChatCosmetics?.assetUrl?.(x.asset_key)||x.asset_key;return `<div class="eris-vip-asset"><img src="${esc(path)}" alt="VIP ${item.level} ${kinds[x.cosmetic_type]}" loading="lazy"><span data-l10n="${kinds[x.cosmetic_type]||''}">${kinds[x.cosmetic_type]||''}</span></div>`}).join('')}</div><div class="eris-vip-buttons"><button type="button" data-claim ${!item.unlocked||complete?'disabled':''}>${complete&&item.unlocked?'✓ Ödüller hazır':!item.unlocked?'Kilitli':item.claimed?'Eksik ödülleri tamamla':'Ödülleri al'}</button></div></div>`;
+        const preview=document.createElement('button');preview.type='button';preview.dataset.previewProfile=String(item.level);vlText(preview,'Profil penceresini gör');preview.onclick=()=>{close();window.ErisFloatingProfile?.preview?.(item.level)};row.querySelector('.eris-vip-buttons').append(preview);
         const theme=window.ErisVIPDesigns?.get(item.level,v.entry_style||window.ErisAuth?.user?.gender);
         if(theme){
           row.style.setProperty('--vip-accent',theme.color);
           const presentation=document.createElement('div');presentation.className='eris-vip-presentation eris-vip-art-reward';
           const image=document.createElement('img');image.src=theme.frame;image.alt='VIP '+item.level+' profil çerçevesi';image.loading='lazy';
           const details=document.createElement('div'),name=document.createElement('strong'),benefits=document.createElement('span'),status=document.createElement('span');
-          name.textContent=theme.name;benefits.textContent='Özel profil penceresi + seviyeye özel oda giriş animasyonu';
-          status.textContent=item.unlocked?'✓ Seviye kazanıldı · Koleksiyon’da seçilebilir':'Bu seviyeye ulaşıldığında otomatik açılır';
+          name.textContent=theme.name;vlText(benefits,'Özel profil penceresi + seviyeye özel oda giriş animasyonu');
+          vlText(status,item.unlocked?'✓ Seviye kazanıldı · Koleksiyon’da seçilebilir':'Bu seviyeye ulaşıldığında otomatik açılır');
           details.append(name,benefits,status);presentation.append(image,details);row.querySelector('.eris-vip-assets').after(presentation);
           const entryArt=document.createElement('img');entryArt.className='eris-vip-entry-reward-art';entryArt.src=theme.entryFrame;entryArt.alt='VIP '+item.level+' tam oda giriş çerçevesi';entryArt.loading='lazy';presentation.after(entryArt);
-          const entry=document.createElement('button');entry.type='button';entry.dataset.previewEntry=String(item.level);entry.textContent='Oda girişini izle';entry.onclick=()=>window.ErisRoomEntrance?.preview(item.level,v.entry_style);row.querySelector('.eris-vip-buttons').append(entry);
-          const equip=document.createElement('button');equip.type='button';equip.textContent=v.entry_effect==='vip-entrance-'+item.level?'✓ Bu giriş seçili':'Bu girişi kullan';equip.disabled=!item.unlocked||v.entry_effect==='vip-entrance-'+item.level;equip.onclick=async()=>{equip.disabled=true;try{await api('/me/vip/entrance/equip',{method:'POST',body:JSON.stringify({asset_key:'vip-entrance-'+item.level})});window.toast?.('Oda girişi seçildi ✓');await load(root)}catch(e){equip.disabled=false;window.toast?.(e.message)}};row.querySelector('.eris-vip-buttons').append(equip);
+          const entry=document.createElement('button');entry.type='button';entry.dataset.previewEntry=String(item.level);vlText(entry,'Oda girişini izle');entry.onclick=()=>window.ErisRoomEntrance?.preview(item.level,v.entry_style);row.querySelector('.eris-vip-buttons').append(entry);
+          const equip=document.createElement('button');equip.type='button';vlText(equip,v.entry_effect==='vip-entrance-'+item.level?'✓ Bu giriş seçili':'Bu girişi kullan');equip.disabled=!item.unlocked||v.entry_effect==='vip-entrance-'+item.level;equip.onclick=async()=>{equip.disabled=true;try{await api('/me/vip/entrance/equip',{method:'POST',body:JSON.stringify({asset_key:'vip-entrance-'+item.level})});window.toast?.(vlTr("Oda girişi seçildi ✓"));await load(root)}catch(e){equip.disabled=false;window.toast?.(e.message)}};row.querySelector('.eris-vip-buttons').append(equip);
         }
-        const claim=row.querySelector('[data-claim]');claim.onclick=()=>action(claim,()=>api('/me/vip/rewards/'+item.level+'/claim',{method:'POST'}));
-        if(complete&&item.unlocked)for(const x of item.rewards||[]){const b=document.createElement('button');b.type='button';b.textContent=(kinds[x.cosmetic_type]||'Görünüm')+' uygula';b.onclick=async()=>{b.disabled=true;try{await api(x.cosmetic_type==='wallpaper'?'/me/wallpaper/apply':'/me/cosmetics/apply',{method:'POST',body:JSON.stringify({cosmetic_type:x.cosmetic_type,asset_key:x.asset_key})});window.toast?.('VIP görünümü uygulandı ✓');window.dispatchEvent(new Event('erischat:cosmetics-updated'))}catch(e){window.toast?.(e.message)}finally{b.disabled=false}};row.querySelector('.eris-vip-buttons').append(b)}
+        const claim=row.querySelector('[data-claim]');vlText(claim,complete&&item.unlocked?'✓ Ödüller hazır':!item.unlocked?'Kilitli':item.claimed?'Eksik ödülleri tamamla':'Ödülleri al');vlText(row.querySelector('.eris-vip-note'),'{0} Lidya toplam satın alma',[vlNum(thresholds[item.level]||0)]);vlApply(row);claim.onclick=()=>action(claim,()=>api('/me/vip/rewards/'+item.level+'/claim',{method:'POST'}));
+        if(complete&&item.unlocked)for(const x of item.rewards||[]){const b=document.createElement('button');b.type='button';vlText(b,'{0} uygula',[()=>vlTr(kinds[x.cosmetic_type]||'Görünüm')]);b.onclick=async()=>{b.disabled=true;try{await api(x.cosmetic_type==='wallpaper'?'/me/wallpaper/apply':'/me/cosmetics/apply',{method:'POST',body:JSON.stringify({cosmetic_type:x.cosmetic_type,asset_key:x.asset_key})});window.toast?.(vlTr("VIP görünümü uygulandı ✓"));window.dispatchEvent(new Event('erischat:cosmetics-updated'))}catch(e){window.toast?.(e.message)}finally{b.disabled=false}};row.querySelector('.eris-vip-buttons').append(b)}
         const feedback=document.createElement('div');feedback.className='eris-vip-status';feedback.setAttribute('role','status');row.lastElementChild.append(feedback);root.append(row);
         row.querySelectorAll('.eris-vip-asset img,.eris-vip-presentation>img,.eris-vip-entry-reward-art').forEach(image=>{const button=document.createElement('button');button.type='button';button.className='eris-vip-art-button';button.setAttribute('aria-label',image.alt+' büyük görselini aç');image.replaceWith(button);button.append(image);button.onclick=()=>previewArt(image.src,image.alt)});
       }
@@ -110,7 +121,7 @@
         duplicateMembership?.remove();
         const levelGallery=extraHub.querySelector('.vp-level-collection');
         if(levelGallery)core.append(levelGallery);
-        const nav=document.createElement('nav');nav.className='eris-vip-unified-tabs';nav.setAttribute('aria-label','VIP bölümleri');
+        const nav=document.createElement('nav');nav.className='eris-vip-unified-tabs';vlText(nav,'VIP bölümleri',[],'aria-label');
         const panes=[['levels','Seviyeler ve görünüm',core],['benefits','Ek ödüller ve ayrıcalıklar',extraHub]];
         const activate=(kind)=>{
           root.dataset.vipPane=kind;
@@ -118,28 +129,28 @@
           nav.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pane===kind)));
         };
         for(const [key,label] of panes){
-          const b=document.createElement('button');b.type='button';b.dataset.pane=key;b.textContent=label;
+          const b=document.createElement('button');b.type='button';b.dataset.pane=key;vlText(b,label);
           b.onclick=()=>activate(key);nav.append(b);
         }
         root.prepend(nav);root.append(core,extraHub);
         activate(root.dataset.vipPane==='benefits'?'benefits':'levels');
       }
 
-    }catch(e){if(root.isConnected&&root._vipTicket===ticket){root.replaceChildren();const state=document.createElement('div');state.className='eris-vip-load-state';state.setAttribute('role','status');state.textContent='VIP ödülleri yüklenemedi: '+e.message;const retry=document.createElement('button');retry.type='button';retry.textContent='Tekrar dene';retry.onclick=()=>load(root);state.append(retry);root.append(state)}}finally{if(root._vipTicket===ticket)root.setAttribute('aria-busy','false')}
+    }catch(e){if(root.isConnected&&root._vipTicket===ticket){root.replaceChildren();const state=document.createElement('div');state.className='eris-vip-load-state';state.setAttribute('role','status');const errorLabel=document.createElement('span');vlText(errorLabel,'VIP ödülleri yüklenemedi: {0}',[e.message]);state.append(errorLabel);const retry=document.createElement('button');retry.type='button';vlText(retry,'Tekrar dene');retry.onclick=()=>load(root);state.append(retry);root.append(state)}}finally{if(root._vipTicket===ticket)root.setAttribute('aria-busy','false')}
   }
-  async function action(button,fn){button.disabled=true;try{await fn();window.toast?.('VIP ödülleri envantere eklendi ✓');await Promise.all([...roots].filter(r=>r.isConnected).map(r=>load(r)))}catch(e){button.disabled=false;const status=button.closest('.eris-vip-row')?.querySelector('.eris-vip-status');if(status)status.textContent=e.message||'İşlem başarısız. Tekrar dene.';window.toast?.(e.message)}}
+  async function action(button,fn){button.disabled=true;try{await fn();window.toast?.(vlTr("VIP ödülleri envantere eklendi ✓"));await Promise.all([...roots].filter(r=>r.isConnected).map(r=>load(r)))}catch(e){button.disabled=false;const status=button.closest('.eris-vip-row')?.querySelector('.eris-vip-status');if(status){if(e.message)vlRaw(status,e.message);else vlText(status,'İşlem başarısız. Tekrar dene.');}window.toast?.(e.message)}}
   function previewArt(src,label){
-    document.querySelector('.eris-vip-art-preview')?.remove();const overlay=document.createElement('section');overlay.className='eris-vip-art-preview';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',label);const figure=document.createElement('figure'),image=document.createElement('img'),caption=document.createElement('figcaption'),button=document.createElement('button');image.src=src;image.alt=label;caption.textContent=label;button.type='button';button.textContent='Önizlemeyi kapat ×';const previous=document.activeElement;const close=()=>{overlay.remove();if(previous?.isConnected)previous.focus()};button.onclick=close;overlay.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close()}if(e.key==='Tab'){e.preventDefault();button.focus()}};figure.append(image,caption);overlay.append(figure,button);document.body.append(overlay);button.focus();
+    document.querySelector('.eris-vip-art-preview')?.remove();const overlay=document.createElement('section');overlay.className='eris-vip-art-preview';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',label);const figure=document.createElement('figure'),image=document.createElement('img'),caption=document.createElement('figcaption'),button=document.createElement('button');image.src=src;image.alt=label;caption.textContent=label;button.type='button';vlText(button,'Önizlemeyi kapat ×');const previous=document.activeElement;const close=()=>{overlay.remove();if(previous?.isConnected)previous.focus()};button.onclick=close;overlay.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close()}if(e.key==='Tab'){e.preventDefault();button.focus()}};figure.append(image,caption);overlay.append(figure,button);document.body.append(overlay);button.focus();
   }
   let lastTrigger;
   function close(){document.querySelector('.eris-vip-art-preview')?.remove();document.querySelector('.eris-vip-overlay')?.remove();document.body.classList.remove('eris-vip-open');if(lastTrigger?.isConnected)lastTrigger.focus()}
   function open(){
     if(document.querySelector('.eris-vip-overlay'))return;lastTrigger=document.activeElement;
-    const shade=document.createElement('div');shade.className='eris-vip-overlay';shade.innerHTML='<section class="eris-vip-dialog" role="dialog" aria-modal="true" aria-labelledby="erisVIPTitle"><header><h2 id="erisVIPTitle">VIP merkezi</h2><button type="button" aria-label="VIP merkezini kapat">×</button></header><div class="eris-vip-content"></div></section>';
-    const help=document.createElement('button');help.type='button';help.textContent='?';help.setAttribute('aria-label','VIP kullanım rehberi');help.onclick=()=>window.ErisVIPPrivileges?.help();shade.querySelector('header').insertBefore(help,shade.querySelector('header button'));
+    const shade=document.createElement('div');shade.className='eris-vip-overlay';shade.innerHTML='<section class="eris-vip-dialog" role="dialog" aria-modal="true" aria-labelledby="erisVIPTitle"><header><h2 id="erisVIPTitle" data-l10n="VIP merkezi">VIP merkezi</h2><button type="button" aria-label="VIP merkezini kapat" data-l10n-aria-label="VIP merkezini kapat">×</button></header><div class="eris-vip-content"></div></section>';
+    const help=document.createElement('button');help.type='button';help.textContent='?';vlText(help,'VIP kullanım rehberi',[],'aria-label');help.onclick=()=>window.ErisVIPPrivileges?.help();shade.querySelector('header').insertBefore(help,shade.querySelector('header button'));
     shade.querySelector('header button:last-child').onclick=close;shade.onclick=e=>{if(e.target===shade)close()};
     shade.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();close()}if(e.key==='Tab'){const buttons=[...shade.querySelectorAll('button:not(:disabled)')],first=buttons[0],last=buttons.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}};
-    document.body.append(shade);document.body.classList.add('eris-vip-open');shade.querySelector('button').focus();load(shade.querySelector('.eris-vip-content'));
+    document.body.append(shade);vlApply(shade);document.body.classList.add('eris-vip-open');shade.querySelector('button').focus();load(shade.querySelector('.eris-vip-content'));
   }
   const profileColors=['#b9a8ff','#91bfff','#6ed8d5','#99e0ab','#eacb88','#ffb79e','#d59cff','#98afff','#ed94cb','#ffd68d','#a5eaff','#dbabff'];
   function profileTheme(card,level,enabled=true,gender=window.ErisAuth?.user?.gender){
@@ -150,9 +161,9 @@
     if(theme&&visible){card.style.setProperty('--vip-accent',theme.color);card.style.setProperty('--vip-metal',theme.metal);card.style.setProperty('--vip-profile-art','url("'+theme.frame+'")')}
     else{card.style.removeProperty('--vip-profile-art');card.style.removeProperty('--vip-metal')}
     let hero=card.querySelector('.eris-mini-vip-hero');
-    if(!hero){hero=document.createElement('div');hero.className='eris-mini-vip-hero';hero.innerHTML='<img alt=""><div><small>LIDYA</small><strong></strong><span>Özel profil görünümü</span></div>';card.querySelector('.eris-mini-topbar')?.after(hero)}
+    if(!hero){hero=document.createElement('div');hero.className='eris-mini-vip-hero';hero.innerHTML='<img alt=""><div><small>LIDYA</small><strong></strong><span data-l10n="Özel profil görünümü">Özel profil görünümü</span></div>';card.querySelector('.eris-mini-topbar')?.after(hero)}
     hero.hidden=!visible;
-    if(visible){hero.querySelector('img').src=material('logo',n);hero.querySelector('img').alt='VIP '+n;hero.querySelector('strong').textContent='VIP '+n;hero.querySelector('span').textContent=theme?.name||'Özel profil görünümü';}
+    if(visible){hero.querySelector('img').src=material('logo',n);hero.querySelector('img').alt='VIP '+n;hero.querySelector('strong').textContent='VIP '+n;const label=hero.querySelector('span');label.removeAttribute('data-l10n');if(theme?.name)vlRaw(label,theme.name);else vlText(label,'Özel profil görünümü');}
   }
   const wheelTitles=Object.freeze({"welcome_wheel_male_bronze_title_v1": "Savaşçı", "welcome_wheel_female_bronze_title_v1": "İmparatoriçe", "welcome_wheel_male_silver_title_v1": "Kraliyet Muhafızı", "welcome_wheel_female_silver_title_v1": "Ay Işığı", "welcome_wheel_male_gold_title_v1": "Altın Lejyon", "welcome_wheel_female_gold_title_v1": "Kraliyet Üyesi", "welcome_wheel_male_dragon_title_v1": "Ejderha Ruhu", "welcome_wheel_female_phoenix_title_v1": "Anka Efsanesi", "welcome_wheel_male_conqueror_title_v1": "Olimpos Soylusu", "welcome_wheel_female_empress_title_v1": "Efsanevi Lider"});
   function premiumTitle(key){
@@ -550,9 +561,7 @@
     )?.close();
 
     dialog.className='lidya-profile-preview';
-    dialog.setAttribute(
-      'aria-label','Premium profil önizlemesi'
-    );
+    vlText(dialog,'Premium profil önizlemesi',[],'aria-label');
 
     const user=window.ErisAuth?.user||{};
 
