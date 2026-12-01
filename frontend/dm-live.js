@@ -58,17 +58,26 @@
   let voiceRecorder = null;
   let activeVoicePlayer=null, voicePlayRevision=0;
   let attachmentPreview = null;
+  let photoViewRevision=0,activePhotoClose=null;
+
+  function closePhotoViewer(){
+    photoViewRevision++;
+    activePhotoClose?.();
+  }
   const mediaUploadsInFlight = new Set();
 
-  function messageTime(value) {
+  function messageTime(value,locale='tr-TR') {
     if (!value) return '';
     const date = new Date(value), now = new Date();
     if (Number.isNaN(date.getTime())) return '';
-    const time = new Intl.DateTimeFormat('tr-TR', {hour:'2-digit',minute:'2-digit'}).format(date);
+    const time = new Intl.DateTimeFormat(locale, {hour:'2-digit',minute:'2-digit'}).format(date);
     const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const diff = Math.round((today - day) / 86400000);
-    const label = diff === 0 ? 'Bugün' : diff === 1 ? 'Dün' : new Intl.DateTimeFormat('tr-TR',{day:'numeric',month:'short',year:date.getFullYear()===now.getFullYear()?undefined:'numeric'}).format(date);
+    const label = diff === 0
+      ? (locale==='az-AZ'?'Bu gün':'Bugün')
+      : diff === 1
+      ? (locale==='az-AZ'?'Dünən':'Dün') : new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',year:date.getFullYear()===now.getFullYear()?undefined:'numeric'}).format(date);
     return `${label} · ${time}`;
   }
 
@@ -76,7 +85,8 @@
     message._expired = true;
     const row = document.querySelector(`#chat .bubble[data-message-id="${String(message.id).replace(/[^\w-]/g,'')}"]`);
     const media=row?.querySelector('.dm-image-message');
-    if(media)media.innerHTML='<div class="dm-temp-preview expired"><span class="dm-temp-lock">⌛</span><span><b>Süre doldu</b><small>Bu fotoğraf artık görüntülenemiyor</small></span></div>';
+    if(media)media.innerHTML='<div class="dm-temp-preview expired"><span class="dm-temp-lock">⌛</span><span><b data-l10n="Süre doldu">Süre doldu</b><small data-l10n="Bu fotoğraf artık görüntülenemiyor">Bu fotoğraf artık görüntülenemiyor</small></span></div>';
+    if(media)window.LidyaI18n?.apply(media);
   }
 
   function schedulePhotoExpiry(message, seconds) {
@@ -89,11 +99,13 @@
   function formatFileSize(value){
     const n=Number(value);if(!Number.isFinite(n)||n<=0)return 'Dosya';return n<1024?n+' B':n<1024*1024?(n/1024).toFixed(0)+' KB':(n/(1024*1024)).toFixed(1)+' MB';
   }
-  function setUploadStatus(value){const status=$('chat')?.querySelector('[data-upload-status]');if(status){status.textContent=value;status.hidden=!value}}
+  function setUploadStatus(value){const status=$('chat')?.querySelector('[data-upload-status]');if(status){if(value)dmPaint(status,value);
+    else dmRaw(status,'');
+    status.hidden=!value}}
   function pickAttachment(kind){
     const id=activeConversationId,revision=chatRevision,owner=currentUserId,input=document.createElement('input');input.type='file';
     input.accept=kind==='video'?'video/mp4,video/webm':'.pdf,.txt,.csv,.zip,.docx,.xlsx,.pptx';
-    input.onchange=()=>{const file=input.files?.[0];if(!file)return;if(owner!==currentUserId||revision!==chatRevision||String(activeConversationId)!==String(id)){window.toast?.('Sohbet değişti. Dosyayı yeniden seçin.');return}openAttachmentPreview(file,kind,0,{id,revision,user:owner})};input.click();
+    input.onchange=()=>{const file=input.files?.[0];if(!file)return;if(owner!==currentUserId||revision!==chatRevision||String(activeConversationId)!==String(id)){window.toast?.(dmTr('Sohbet değişti. Dosyayı yeniden seçin.'));return}openAttachmentPreview(file,kind,0,{id,revision,user:owner})};input.click();
   }
   function cancelNativeDocument(){
     if(nativeDocumentJob){try{window.ErisChatAndroid?.abortDocument?.(nativeDocumentJob.token)}catch{}nativeDocumentJob=null}
@@ -101,68 +113,121 @@
   async function saveNativeDocument(blob,name,owner,revision){
     const bridge=window.ErisChatAndroid;
     if(!bridge)return false;
-    if(!bridge.beginDocument||!bridge.appendDocument||!bridge.finishDocument)throw new Error('Belge kaydetmek için APK sürümünü güncelleyin.');
-    if(nativeDocumentJob)throw new Error('Önce açık dosya kaydetme işlemini tamamlayın.');
-    const token=String(bridge.beginDocument(name,blob.size)||'');if(!token)throw new Error('Dosya kaydetme başlatılamadı. Açık kaydetme penceresini kapatın.');
+    if(!bridge.beginDocument||!bridge.appendDocument||!bridge.finishDocument)throw new Error(dmTr('Belge kaydetmek için APK sürümünü güncelleyin.'));
+    if(nativeDocumentJob)throw new Error(dmTr('Önce açık dosya kaydetme işlemini tamamlayın.'));
+    const token=String(bridge.beginDocument(name,blob.size)||'');if(!token)throw new Error(dmTr('Dosya kaydetme başlatılamadı. Açık kaydetme penceresini kapatın.'));
     nativeDocumentJob={token,owner};
     try{
       for(let offset=0;offset<blob.size;offset+=65536){
-        if(owner!==currentUserId||revision!==chatRevision||nativeDocumentJob?.token!==token)throw new Error('Kaydetme iptal edildi.');
-        const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Dosya okunamadı.'));reader.readAsDataURL(blob.slice(offset,offset+65536))});
-        if(!bridge.appendDocument(token,encoded))throw new Error('Dosya aktarımı tamamlanamadı.');
+        if(owner!==currentUserId||revision!==chatRevision||nativeDocumentJob?.token!==token)throw new Error(dmTr('Kaydetme iptal edildi.'));
+        const encoded=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error(dmTr('Dosya okunamadı.')));reader.readAsDataURL(blob.slice(offset,offset+65536))});
+        if(!bridge.appendDocument(token,encoded))throw new Error(dmTr('Dosya aktarımı tamamlanamadı.'));
       }
-      if(owner!==currentUserId||revision!==chatRevision)throw new Error('Kaydetme iptal edildi.');
+      if(owner!==currentUserId||revision!==chatRevision)throw new Error(dmTr('Kaydetme iptal edildi.'));
       bridge.finishDocument(token);return true;
     }catch(e){try{bridge.abortDocument?.(token)}catch{}if(nativeDocumentJob?.token===token)nativeDocumentJob=null;throw e}
   }
   window.addEventListener('erischat:document-saved',event=>{
     const data=event.detail,job=nativeDocumentJob;if(!job||data?.id!==job.token)return;
-    nativeDocumentJob=null;if(job.owner===currentUserId)window.toast?.(data.saved?'Belge kaydedildi.':'Kaydetme iptal edildi veya tamamlanamadı.');
+    nativeDocumentJob=null;if(job.owner===currentUserId)window.toast?.(dmTr(data.saved
+      ?'Belge kaydedildi.'
+      :'Kaydetme iptal edildi veya tamamlanamadı.'));
   });
-  async function downloadAttachment(message,button){
+  async function downloadAttachment(message,button,label='Belgeyi indir'){
     if(button.disabled)return;const id=activeConversationId,owner=currentUserId,revision=chatRevision;button.disabled=true;
-    const label=button.textContent;button.textContent='İndiriliyor…';
+    dmPaint(button,'İndiriliyor…');
     try{const response=await fetchMedia(message),blob=await response.blob();if(!button.isConnected||revision!==chatRevision||String(activeConversationId)!==String(id)||owner!==currentUserId)return;
       if(await saveNativeDocument(blob,String(message.media_name||'belge'),owner,revision))return;
       const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=String(message.media_name||'belge').replace(/[\\/\x00-\x1f]/g,'_');link.rel='noopener';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){if(button.isConnected)window.toast?.(e.message||'Dosya indirilemedi.')}finally{if(button.isConnected){button.disabled=false;button.textContent=label}}
+    }catch(e){if(button.isConnected)window.toast?.(e.message||dmTr('Dosya indirilemedi.'))}finally{if(button.isConnected){button.disabled=false;dmPaint(button,label)}}
   }
   async function loadAttachmentVideo(message,video,button){
-    if(button.disabled)return;const id=activeConversationId,owner=currentUserId,revision=chatRevision;button.disabled=true;button.textContent='Video yükleniyor…';
+    if(button.disabled)return;const id=activeConversationId,owner=currentUserId,revision=chatRevision;button.disabled=true;dmPaint(button,'Video yükleniyor…');
     try{const response=await fetchMedia(message),blob=await response.blob();if(!video.isConnected||revision!==chatRevision||String(activeConversationId)!==String(id)||owner!==currentUserId)return;
-      const url=URL.createObjectURL(blob);video.dataset.objectUrl=url;video.src=url;button.textContent='Video hazır · Oynat düğmesine dokun';video.onerror=()=>{if(button.isConnected){button.textContent='Video oynatılamadı. Yeniden yükle';button.disabled=false;URL.revokeObjectURL(url);delete video.dataset.objectUrl}};
-    }catch(e){if(button.isConnected){button.textContent=e.message||'Video yüklenemedi. Tekrar dene';button.disabled=false}}
+      const url=URL.createObjectURL(blob);video.dataset.objectUrl=url;video.src=url;dmPaint(button,'Video hazır · Oynat düğmesine dokun');video.onerror=()=>{if(button.isConnected){dmPaint(button,'Video oynatılamadı. Yeniden yükle');button.disabled=false;URL.revokeObjectURL(url);delete video.dataset.objectUrl}};
+    }catch(e){if(button.isConnected){if(e.message)dmRaw(button,e.message);
+    else dmPaint(button,'Video yüklenemedi. Tekrar dene');button.disabled=false}}
   }
   function closeSharedMedia(){
     const panel=document.querySelector('[data-shared-panel]');if(panel){panel._thumbnailObserver?.disconnect();releaseMediaUrls(panel);panel.remove()}
   }
   function openSharedMedia(){
-    if(!activeConversationId||!api()?.sharedMessages){window.toast?.('Paylaşılanlar için uygulamayı yenileyin.');return}
+    if(!activeConversationId||!api()?.sharedMessages){window.toast?.(dmTr('Paylaşılanlar için uygulamayı yenileyin.'));return}
     closeSharedMedia();const id=activeConversationId,revision=chatRevision,previous=document.activeElement;
     const overlay=document.createElement('div');overlay.className='dm-shared-panel';overlay.dataset.sharedPanel='';
-    overlay.innerHTML='<section role="dialog" aria-modal="true" aria-label="Paylaşılanlar"><header><div><small>SOHBET ARŞİVİ</small><h3>Paylaşılanlar</h3></div><button type="button" data-close aria-label="Kapat">×</button></header><p>Bu sohbette paylaşılan dosyalar. Süreli fotoğraflar burada listelenmez.</p><nav role="tablist" aria-label="Dosya türü"></nav><form><label>Dosya adı veya mesajda ara<input name="q" maxlength="100" type="search" autocomplete="off"></label><button type="submit">Ara</button></form><p data-status role="status"></p><div data-results role="tabpanel" aria-label="Paylaşılan dosyalar"></div><button type="button" data-more hidden>Daha eski paylaşımlar</button></section>';
+    overlay.innerHTML='<section role="dialog" aria-modal="true" aria-label="Paylaşılanlar"><header><div><small>SOHBET ARŞİVİ</small><h3>Paylaşılanlar</h3></div><button type="button" data-close aria-label="Kapat">×</button></header><p>Bu sohbette paylaşılan dosyalar. Süreli fotoğraflar burada listelenmez.</p><nav role="tablist" aria-label="Dosya türü"></nav><form><label><span data-shared-search-label>Dosya adı veya mesajda ara</span><input name="q" maxlength="100" type="search" autocomplete="off"></label><button type="submit">Ara</button></form><p data-status role="status"></p><div data-results role="tabpanel" aria-label="Paylaşılan dosyalar"></div><button type="button" data-more hidden>Daha eski paylaşımlar</button></section>';
+    const labels=[
+      ['header small','SOHBET ARŞİVİ'],
+      ['header h3','Paylaşılanlar'],
+      ['section>p:not([data-status])',
+       'Bu sohbette paylaşılan dosyalar. Süreli fotoğraflar burada listelenmez.'],
+      ['[data-shared-search-label]','Dosya adı veya mesajda ara'],
+      ['form button[type="submit"]','Ara'],
+      ['[data-more]','Daha eski paylaşımlar']
+    ];
+
+    for(const [selector,key] of labels)
+      dmPaint(overlay.querySelector(selector),key);
+
+    const accessible=[
+      ['section','Paylaşılanlar'],
+      ['[data-close]','Kapat'],
+      ['nav','Dosya türü'],
+      ['[data-results]','Paylaşılan dosyalar']
+    ];
+
+    for(const [selector,key] of accessible)
+      dmPaint(overlay.querySelector(selector),key,[],'aria-label');
+
     const close=()=>{closeSharedMedia();previous?.focus?.()};overlay.querySelector('[data-close]').onclick=close;overlay.onkeydown=e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const nodes=[...overlay.querySelectorAll('button:not(:disabled):not([hidden]),input')],first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}};document.body.append(overlay);
     const tabs=overlay.querySelector('nav'),form=overlay.querySelector('form'),results=overlay.querySelector('[data-results]'),status=overlay.querySelector('[data-status]'),more=overlay.querySelector('[data-more]');let kind='all',query='',cursor=null,ticket=0,busy=false;
     const alive=()=>overlay.isConnected&&revision===chatRevision&&String(activeConversationId)===String(id);
-    const loadThumb=async(image,m)=>{if(image.dataset.requested)return;image.dataset.requested='1';try{const response=await fetchMedia(m,false,true),blob=await response.blob();if(!alive()||!image.isConnected)return;const url=URL.createObjectURL(blob);image.src=url;image.dataset.objectUrl=url}catch{if(image.isConnected)image.alt='Fotoğraf'}};
+    const loadThumb=async(image,m)=>{if(image.dataset.requested)return;image.dataset.requested='1';try{const response=await fetchMedia(m,false,true),blob=await response.blob();if(!alive()||!image.isConnected)return;const url=URL.createObjectURL(blob);image.src=url;image.dataset.objectUrl=url}catch{if(image.isConnected)dmPaint(image,'Fotoğraf',[],'alt')}};
     if('IntersectionObserver' in window){overlay._thumbnailObserver=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){const img=entry.target;overlay._thumbnailObserver.unobserve(img);loadThumb(img,img._message)}},{root:overlay,rootMargin:'150px'})}
     const draw=m=>{
       const card=document.createElement('article');card.className='dm-shared-item';const art=document.createElement('div');art.className='dm-shared-art';art.textContent=({image:'▧',video:'▶',voice:'♫',document:'▤'}[m.media_type]||'▤');
-      if(m.media_type==='image'){const image=document.createElement('img');image.alt='Fotoğraf';image._message=m;art.replaceChildren(image);if(overlay._thumbnailObserver)overlay._thumbnailObserver.observe(image);else loadThumb(image,m)}
-      const main=document.createElement('div');main.className='dm-shared-info';const name=document.createElement('b');name.textContent=m.media_name||({image:'Fotoğraf',video:'Video',voice:'Sesli mesaj',document:'Belge'}[m.media_type]||'Dosya');const details=document.createElement('small');details.textContent=(contactName(m.sender_id,m.sender_nickname||'Kullanıcı'))+' · '+messageTime(m.created_at)+' · '+formatFileSize(m.media_size);main.append(name,details);
-      const actions=document.createElement('div');actions.className='dm-shared-actions';const open=document.createElement('button');open.type='button';open.textContent=m.media_type==='document'?'İndir':m.media_type==='video'?'Videoyu yükle':'Aç';
-      open.onclick=()=>{if(m.media_type==='document')downloadAttachment(m,open);else if(m.media_type==='video')loadAttachmentVideo(m,card.querySelector('video'),open);else{close();if(m.media_type==='image')viewPhoto(m);else jumpToMessage(m.id)}};
-      const locate=document.createElement('button');locate.type='button';locate.textContent='Sohbette göster';locate.onclick=()=>{close();jumpToMessage(m.id)};actions.append(open,locate);main.append(actions);card.append(art,main);
-      if(m.media_type==='video'){const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='none';video.setAttribute('aria-label','Paylaşılan video');card.append(video)}
+      if(m.media_type==='image'){const image=document.createElement('img');dmPaint(image,'Fotoğraf',[],'alt');image._message=m;art.replaceChildren(image);if(overlay._thumbnailObserver)overlay._thumbnailObserver.observe(image);else loadThumb(image,m)}
+      const main=document.createElement('div');main.className='dm-shared-info';const name=document.createElement('b');if(m.media_name)dmRaw(name,m.media_name);
+      else dmPaint(name,
+        {image:'Fotoğraf',video:'Video',
+         voice:'Sesli mesaj',document:'Belge'}[m.media_type]||'Dosya');const details=document.createElement('small');const sender=document.createElement('span');
+      dmRaw(sender,contactName(
+        m.sender_id,m.sender_nickname||'Kullanıcı'));
+
+      const date=document.createElement('span');
+      if(window.LidyaI18n?.bindText){
+        dmPaint(date,'{0}',[()=>messageTime(
+          m.created_at,
+          window.LidyaI18n.language()==='az'?'az-AZ':'tr-TR'
+        )]);
+      }else dmRaw(date,messageTime(m.created_at));
+
+      const size=document.createElement('span');
+      const fileSize=formatFileSize(m.media_size);
+
+      if(fileSize==='Dosya')dmPaint(size,'Dosya');
+      else dmRaw(size,fileSize);
+
+      details.append(sender,' · ',date,' · ',size);main.append(name,details);
+      const actions=document.createElement('div');actions.className='dm-shared-actions';const open=document.createElement('button');open.type='button';dmPaint(open,
+      m.media_type==='document'?'İndir':
+      m.media_type==='video'?'Videoyu yükle':'Aç');
+      open.onclick=()=>{if(m.media_type==='document')downloadAttachment(m,open,'İndir');else if(m.media_type==='video')loadAttachmentVideo(m,card.querySelector('video'),open);else{close();if(m.media_type==='image')viewPhoto(m);else jumpToMessage(m.id)}};
+      const locate=document.createElement('button');locate.type='button';dmPaint(locate,'Sohbette göster');locate.onclick=()=>{close();jumpToMessage(m.id)};actions.append(open,locate);main.append(actions);card.append(art,main);
+      if(m.media_type==='video'){const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='none';dmPaint(video,'Paylaşılan video',[],'aria-label');card.append(video)}
       results.append(card);
     };
-    const load=async(append=false)=>{if(append&&busy)return;const own=++ticket;busy=true;more.disabled=true;status.textContent='Yükleniyor…';
+    const load=async(append=false)=>{if(append&&busy)return;const own=++ticket;busy=true;more.disabled=true;dmPaint(status,'Yükleniyor…');
       if(!append){overlay._thumbnailObserver?.disconnect();releaseMediaUrls(results);results.replaceChildren();cursor=null;more.hidden=true}
-      try{const page=await api().sharedMessages(id,kind,query,append?cursor:null);if(!alive()||own!==ticket)return;for(const m of asList(page,['messages']))draw(m);cursor=page.has_more?page.next_before:null;more.hidden=!cursor;status.textContent=results.children.length?'':'Bu bölümde paylaşım bulunamadı.'}
-      catch(e){if(alive()&&own===ticket)status.textContent=e.message||'Paylaşılanlar yüklenemedi.'}finally{if(own===ticket){busy=false;more.disabled=false}}
+      try{const page=await api().sharedMessages(id,kind,query,append?cursor:null);if(!alive()||own!==ticket)return;for(const m of asList(page,['messages']))draw(m);cursor=page.has_more?page.next_before:null;more.hidden=!cursor;if(results.children.length)dmRaw(status,'');
+      else dmPaint(status,'Bu bölümde paylaşım bulunamadı.')}
+      catch(e){if(alive()&&own===ticket){
+        if(e.message)dmRaw(status,e.message);
+        else dmPaint(status,'Paylaşılanlar yüklenemedi.');
+      }}finally{if(own===ticket){busy=false;more.disabled=false}}
     };
-    for(const [value,label] of [['all','Tümü'],['image','Fotoğraf'],['video','Video'],['voice','Ses'],['document','Belge']]){const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.kind=value;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(value===kind));button.onclick=()=>{kind=value;query=form.elements.q.value.trim();tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',String(b===button)));load()};tabs.append(button)}
-    form.onsubmit=e=>{e.preventDefault();query=form.elements.q.value.trim();load()};form.elements.q.oninput=()=>{ticket++;busy=false;more.hidden=true;status.textContent='Aramak için Ara düğmesine dokun.'};more.onclick=()=>load(true);overlay.querySelector('[data-close]').focus();load();
+    for(const [value,label] of [['all','Tümü'],['image','Fotoğraf'],['video','Video'],['voice','Ses'],['document','Belge']]){const button=document.createElement('button');button.type='button';dmPaint(button,label);button.dataset.kind=value;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(value===kind));button.onclick=()=>{kind=value;query=form.elements.q.value.trim();tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',String(b===button)));load()};tabs.append(button)}
+    form.onsubmit=e=>{e.preventDefault();query=form.elements.q.value.trim();load()};form.elements.q.oninput=()=>{ticket++;busy=false;more.hidden=true;dmPaint(status,'Aramak için Ara düğmesine dokun.')};more.onclick=()=>load(true);overlay.querySelector('[data-close]').focus();load();
   }
 
   function formatAudioTime(value) {
@@ -172,6 +237,8 @@
   }
 
   function releaseMediaUrls(root){
+    if(root?.id==='chat'||root?.classList.contains('chatBody'))
+      closePhotoViewer();
     root?.querySelectorAll('video').forEach(video=>{video.pause();video.removeAttribute('src');video.load()});
     root?.querySelectorAll('[data-object-url]').forEach(node=>{URL.revokeObjectURL(node.dataset.objectUrl);delete node.dataset.objectUrl});
     root?.querySelectorAll('.dm-voice-player').forEach(releaseVoicePlayer);
@@ -182,11 +249,13 @@
       const url = URL.createObjectURL(await response.blob());
       if (!image.isConnected) { URL.revokeObjectURL(url); return; }
       image.src = url; image.dataset.objectUrl = url; image.classList.add('loaded'); status?.remove();
-    }).catch(error => { if (image.isConnected && status) status.textContent = error.message || 'Fotoğraf yüklenemedi'; });
+    }).catch(error => { if (image.isConnected && status) (error.message
+      ?dmRaw(status,error.message)
+      :dmPaint(status,'Fotoğraf yüklenemedi')); });
   }
 
   function loadTemporaryPreview(message,image,status){
-    fetchMedia(message,true).then(async response=>{const url=URL.createObjectURL(await response.blob());if(!image.isConnected){URL.revokeObjectURL(url);return}image.src=url;image.dataset.objectUrl=url;status?.remove()}).catch(error=>{if(error?.message?.includes('süresi doldu')||error?.message?.includes('artık kullanılamıyor'))markPhotoExpired(message);else if(status)status.textContent='Süreli fotoğraf'});
+    fetchMedia(message,true).then(async response=>{const url=URL.createObjectURL(await response.blob());if(!image.isConnected){URL.revokeObjectURL(url);return}image.src=url;image.dataset.objectUrl=url;status?.remove()}).catch(error=>{if(error?.message?.includes('süresi doldu')||error?.message?.includes('artık kullanılamıyor'))markPhotoExpired(message);else if(status)dmPaint(status,'Süreli fotoğraf')});
   }
 
   function renderMessage(message, mine) {
@@ -256,31 +325,64 @@
       const media=document.createElement('div');media.className='dm-image-message';
       const expired=message.temporary&&message.expires_at&&new Date(message.expires_at).getTime()<=Date.now();
       if(message.temporary){
-        const open=document.createElement('button');open.type='button';open.className='dm-temp-preview'+(expired?' expired':'');open.innerHTML=expired?'<span class="dm-temp-lock">⌛</span><span><b>Süre doldu</b><small>Bu fotoğraf artık görüntülenemiyor</small></span>':`<span class="dm-temp-lock">◉</span><span class="dm-temp-label"><b>Süreli fotoğraf</b><small>${Number(message.view_seconds||10)} sn · Dokunup aç</small></span>`;
+        const open=document.createElement('button');open.type='button';open.className='dm-temp-preview'+(expired?' expired':'');open.innerHTML=expired?'<span class="dm-temp-lock">⌛</span><span><b data-l10n="Süre doldu">Süre doldu</b><small data-l10n="Bu fotoğraf artık görüntülenemiyor">Bu fotoğraf artık görüntülenemiyor</small></span>':`<span class="dm-temp-lock">◉</span><span class="dm-temp-label"><b>Süreli fotoğraf</b><small>${Number(message.view_seconds||10)} sn · Dokunup aç</small></span>`;
         
-        open.disabled=!!expired;open.onclick=()=>viewPhoto(message);media.append(open);
+        if(!expired){
+          dmPaint(open.querySelector('.dm-temp-label b'),
+            'Süreli fotoğraf');
+          dmPaint(open.querySelector('.dm-temp-label small'),
+            '{0} sn · Dokunup aç',
+            [Number(message.view_seconds||10)]);
+        }else window.LidyaI18n?.apply(open);
+
+        open.disabled=!!expired;
+        open.onclick=()=>viewPhoto(message);
+        media.append(open);
       }else{
-        const image=document.createElement('img');image.className='dm-inline-photo';image.alt='Gönderilen fotoğraf';image.loading='lazy';
-        const status=document.createElement('span');status.className='dm-media-loading';status.textContent='Fotoğraf yükleniyor…';
-        const open=document.createElement('button');open.type='button';open.className='dm-photo-open';open.setAttribute('aria-label','Fotoğrafı büyüt');open.append(image,status);open.onclick=()=>viewPhoto(message);media.append(open);loadRegularPhoto(message,image,status);
+        const image=document.createElement('img');image.className='dm-inline-photo';dmPaint(image,'Gönderilen fotoğraf',[],'alt');image.loading='lazy';
+        const status=document.createElement('span');status.className='dm-media-loading';dmPaint(status,'Fotoğraf yükleniyor…');
+        const open=document.createElement('button');open.type='button';open.className='dm-photo-open';dmPaint(open,'Fotoğrafı büyüt',[],'aria-label');open.append(image,status);open.onclick=()=>viewPhoto(message);media.append(open);loadRegularPhoto(message,image,status);
       }
       if(storyReply)row.prepend(media);else row.append(media);
     } else if(message?.media_type==='video'){
       const media=document.createElement('div');media.className='dm-video-message';
-      const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='none';video.setAttribute('aria-label','Gönderilen video');
-      const load=document.createElement('button');load.type='button';load.className='dm-attachment-action';load.textContent='▶ Videoyu yükle · '+formatFileSize(message.media_size);load.onclick=()=>loadAttachmentVideo(message,video,load);media.append(video,load);row.append(media);
+      const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='none';dmPaint(video,'Gönderilen video',[],'aria-label');
+      const load=document.createElement('button');load.type='button';load.className='dm-attachment-action';const fileSize=formatFileSize(message.media_size);
+      if(fileSize==='Dosya')
+        dmPaint(load,'▶ Videoyu yükle · Dosya');
+      else dmPaint(load,'▶ Videoyu yükle · {0}',[fileSize]);load.onclick=()=>loadAttachmentVideo(message,video,load);media.append(video,load);row.append(media);
     } else if(message?.media_type==='document'){
-      const file=document.createElement('div');file.className='dm-document-message';const name=document.createElement('b');name.textContent=message.media_name||'Belge';const size=document.createElement('small');size.textContent=formatFileSize(message.media_size);const download=document.createElement('button');download.type='button';download.className='dm-attachment-action';download.textContent='Belgeyi indir';download.onclick=()=>downloadAttachment(message,download);file.append(name,size,download);row.append(file);
+      const file=document.createElement('div');file.className='dm-document-message';const name=document.createElement('b');if(message.media_name)dmRaw(name,message.media_name);
+      else dmPaint(name,'Belge');const size=document.createElement('small');const fileSize=formatFileSize(message.media_size);
+      if(fileSize==='Dosya')dmPaint(size,'Dosya');
+      else dmRaw(size,fileSize);const download=document.createElement('button');download.type='button';download.className='dm-attachment-action';dmPaint(download,'Belgeyi indir');download.onclick=()=>downloadAttachment(message,download);file.append(name,size,download);row.append(file);
     } else if (message?.media_type === 'voice') {
       const player=document.createElement('div');player.className='dm-voice-player';
       player.innerHTML='<button type="button" class="dm-voice-toggle" aria-label="Sesli mesajı oynat">▶</button><div class="dm-voice-main"><div class="dm-wave" aria-hidden="true">'+Array.from({length:24},(_,i)=>`<i style="--h:${20+((i*17+9)%68)}%"></i>`).join('')+'</div><input class="dm-voice-progress" type="range" min="0" max="1000" value="0" aria-label="Sesli mesaj konumu"><div class="dm-track" aria-hidden="true"><i></i></div><small class="dm-voice-time">0:00</small></div><div class="dm-voice-controls"><button type="button" class="dm-voice-speed" aria-label="Oynatma hızı: 1 kat">1×</button><div><button type="button" data-voice-seek="-10" aria-label="10 saniye geri" disabled>−10</button><button type="button" data-voice-seek="10" aria-label="10 saniye ileri" disabled>+10</button></div></div><span class="dm-voice-status" role="status" aria-live="polite"></span>';
+      dmPaint(player.querySelector('.dm-voice-toggle'),
+        'Sesli mesajı oynat',[],'aria-label');
+
+      dmPaint(player.querySelector('.dm-voice-progress'),
+        'Sesli mesaj konumu',[],'aria-label');
+
+      dmPaint(player.querySelector('.dm-voice-speed'),
+        'Oynatma hızı: {0} kat',[1],'aria-label');
+
+      dmPaint(player.querySelector('[data-voice-seek="-10"]'),
+        '10 saniye geri',[],'aria-label');
+
+      dmPaint(player.querySelector('[data-voice-seek="10"]'),
+        '10 saniye ileri',[],'aria-label');
+
       player.querySelector('.dm-voice-toggle').onclick=()=>playVoice(message,player);
       player.querySelector('.dm-voice-progress').disabled=true;
       player.querySelector('.dm-voice-progress').oninput=()=>seekVoice(player,null);
       player.querySelectorAll('[data-voice-seek]').forEach(button=>button.onclick=()=>seekVoice(player,Number(button.dataset.voiceSeek)));
       player.querySelector('.dm-voice-speed').onclick=()=>{
         const rates=[1,1.5,2];player._rate=rates[(rates.indexOf(player._rate||1)+1)%rates.length];
-        const button=player.querySelector('.dm-voice-speed');button.textContent=String(player._rate).replace('.',',')+'×';button.setAttribute('aria-label','Oynatma hızı: '+String(player._rate).replace('.',',')+' kat');
+        const button=player.querySelector('.dm-voice-speed');button.textContent=String(player._rate).replace('.',',')+'×';dmPaint(button,'Oynatma hızı: {0} kat',
+          [String(player._rate).replace('.',',')],
+          'aria-label');
         if(player._audio)player._audio.playbackRate=player._rate;
       };row.append(player);
     }
@@ -600,31 +702,81 @@
   async function fetchMedia(message, preview=false,thumbnail=false) {
     const token=api()?.getAccessToken?.()||localStorage.getItem('erischat_access_token')||localStorage.getItem('token')||'';
     let url=api()?.messageMediaUrl?.(message.media_url);
-    if(!url)throw new Error('Medya adresi bulunamadı.');
+    if(!url)throw new Error(dmTr('Medya adresi bulunamadı.'));
     if(preview)url+=(url.includes('?')?'&':'?')+'preview=1';
     if(thumbnail)url+=(url.includes('?')?'&':'?')+'thumbnail=1';
     const headers=token?{Authorization:'Bearer '+token}:{};
     if(vaultToken)headers['X-Eris-DM-Vault']=vaultToken;
     const response=await fetch(url,{headers,cache:'no-store'});
-    if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.detail||'Medya açılamadı.');}
+    if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.detail||dmTr('Medya açılamadı.'));}
     return response;
   }
 
   async function viewPhoto(message) {
-    if(message._expired)return;
+    if(message._expired||!activeConversationId)return;
+
+    closePhotoViewer();
+
+    const owner=currentUserId;
+    const cid=activeConversationId;
+    const revision=chatRevision;
+    const photoRevision=photoViewRevision;
+
+    const valid=()=>owner===currentUserId
+      &&String(cid)===String(activeConversationId)
+      &&revision===chatRevision
+      &&photoRevision===photoViewRevision
+      &&!!$('chat')?.classList.contains('show');
     let response,objectUrl;
-    try{response=await fetchMedia(message);objectUrl=URL.createObjectURL(await response.blob());}
-    catch(error){if(error?.message?.includes('süresi doldu')||error?.message?.includes('artık kullanılamıyor'))markPhotoExpired(message);window.toast?.(error.message||'Fotoğraf açılamadı.');return;}
+    try{
+      response=await fetchMedia(message);
+      const blob=await response.blob();
+
+      if(!valid())return;
+
+      objectUrl=URL.createObjectURL(blob);
+    }
+    catch(error){if(!valid())return;if(error?.message?.includes('süresi doldu')||error?.message?.includes('artık kullanılamıyor'))markPhotoExpired(message);window.toast?.(error.message||dmTr('Fotoğraf açılamadı.'));return;}
     const seconds=Number(response.headers.get('X-Erischat-Expires-In')||0);
     const protectedView=!!message.temporary;
     if(protectedView)schedulePhotoExpiry(message,seconds);
     const modal=document.createElement('div');modal.id='erisTemporaryPhotoViewer';modal.className='dm-photo-viewer';
     modal.innerHTML='<div class="dm-photo-viewer-head"><b data-photo-label></b><button type="button" data-photo-close aria-label="Kapat">×</button></div><img data-photo-image alt="Gönderilen fotoğraf"><small data-photo-timer></small>';
-    document.body.append(modal);modal.querySelector('[data-photo-image]').src=objectUrl;
+    dmPaint(modal.querySelector('[data-photo-image]'),
+      'Gönderilen fotoğraf',[],'alt');
+
+    dmPaint(modal.querySelector('[data-photo-close]'),
+      'Kapat',[],'aria-label');
+
+    document.body.append(modal);
+    modal.querySelector('[data-photo-image]').src=objectUrl;
     let timer=null;const expiresAt=Date.now()+seconds*1000;
     const label=modal.querySelector('[data-photo-label]'),countdown=modal.querySelector('[data-photo-timer]');
-    const update=()=>{const remain=Math.max(0,Math.ceil((expiresAt-Date.now())/1000));label.textContent=protectedView?'Süreli fotoğraf':'';countdown.textContent=protectedView?`Kalan süre · ${remain} sn`:'';return remain};update();
-    let closed=false;const close=()=>{if(closed)return;closed=true;if(protectedView)markPhotoExpired(message);if(timer)clearInterval(timer);window.ErisScreenProtection?.set?.('temporary-photo',false);modal.remove();URL.revokeObjectURL(objectUrl);document.removeEventListener('contextmenu',block);document.removeEventListener('keydown',keyBlock,true);window.removeEventListener('blur',blurCheck);document.removeEventListener('visibilitychange',visibilityCheck);window.removeEventListener('popstate',close);window.removeEventListener('pagehide',close)};
+    const update=()=>{const remain=Math.max(0,Math.ceil((expiresAt-Date.now())/1000));if(protectedView){
+      dmPaint(label,'Süreli fotoğraf');
+      dmPaint(countdown,'Kalan süre · {0} sn',[remain]);
+    }else{
+      dmRaw(label,'');
+      dmRaw(countdown,'');
+    }return remain};update();
+    let closed=false;
+    const close=()=>{
+      if(closed)return;
+      closed=true;
+
+      if(activePhotoClose===close)activePhotoClose=null;
+
+      if(protectedView){
+        clearTimeout(message._expiryTimer);
+        message._expired=true;
+
+        if(owner===currentUserId
+          &&revision===chatRevision
+          &&String(cid)===String(activeConversationId))
+          markPhotoExpired(message);
+      }if(timer)clearInterval(timer);window.ErisScreenProtection?.set?.('temporary-photo',false);modal.remove();URL.revokeObjectURL(objectUrl);document.removeEventListener('contextmenu',block);document.removeEventListener('keydown',keyBlock,true);window.removeEventListener('blur',blurCheck);document.removeEventListener('visibilitychange',visibilityCheck);window.removeEventListener('popstate',close);window.removeEventListener('pagehide',close)};
+    activePhotoClose=close;
+
     const block=e=>{if(protectedView)e.preventDefault()};
     const keyBlock=e=>{if(protectedView&&(e.key==='PrintScreen'||(e.ctrlKey&&['s','p','c'].includes(e.key.toLowerCase())))){e.preventDefault();e.stopImmediatePropagation()}};
     const blurCheck=()=>{if(protectedView){modal.classList.add('capture-hidden');close()}};
@@ -636,7 +788,10 @@
   function voiceButton(player,playing=false,loading=false){
     const button=player.querySelector('.dm-voice-toggle');
     button.disabled=loading;button.textContent=loading?'…':playing?'Ⅱ':'▶';
-    button.setAttribute('aria-label',loading?'Sesli mesaj yükleniyor':playing?'Sesli mesajı duraklat':'Sesli mesajı oynat');
+    dmPaint(button,
+      loading?'Sesli mesaj yükleniyor':
+      playing?'Sesli mesajı duraklat':'Sesli mesajı oynat',
+      [],'aria-label');
     button.setAttribute('aria-pressed',String(playing));player.setAttribute('aria-busy',String(loading));
   }
   function releaseVoicePlayer(player){
@@ -672,7 +827,7 @@
     }
     const revision=++voicePlayRevision,job={};activeVoicePlayer=player;player._voiceJob=job;
     const valid=()=>player.isConnected&&player._voiceJob===job&&revision===voicePlayRevision&&activeVoicePlayer===player;
-    const status=player.querySelector('.dm-voice-status');status.textContent='';voiceButton(player,false,true);
+    const status=player.querySelector('.dm-voice-status');dmRaw(status,'');voiceButton(player,false,true);
     try{
       if(!player._audio){
         const response=await fetchMedia(message),blob=await response.blob();if(!valid())return;
@@ -682,11 +837,12 @@
         audio.onplay=()=>{if(!player.isConnected||activeVoicePlayer!==player){audio.pause();return}voiceButton(player,true)};
         audio.onpause=()=>voiceButton(player);
         audio.onended=()=>{audio.currentTime=0;sync();voiceButton(player)};
-        audio.onerror=()=>{releaseVoicePlayer(player);if(player.isConnected)status.textContent='Sesli mesaj açılamadı. Yeniden deneyin.'};sync();
+        audio.onerror=()=>{releaseVoicePlayer(player);if(player.isConnected)dmPaint(status,'Sesli mesaj açılamadı. Yeniden deneyin.')};sync();
       }
       const audio=player._audio;audio.playbackRate=player._rate||1;audio.preservesPitch=true;
       await audio.play();if(!valid()){audio.pause();return}voiceButton(player,!audio.paused);
-    }catch(error){if(valid()){voiceButton(player);status.textContent=error.message||'Sesli mesaj oynatılamadı. Yeniden deneyin.'}}
+    }catch(error){if(valid()){voiceButton(player);if(error.message)dmRaw(status,error.message);
+    else dmPaint(status,'Sesli mesaj oynatılamadı. Yeniden deneyin.')}}
     finally{if(player._voiceJob===job){player._voiceJob=null;if(player.isConnected)voiceButton(player,!!player._audio&&!player._audio.paused)}}
   }
 
@@ -694,12 +850,17 @@
     const conversationId=expected?.id||activeConversationId,revision=expected?.revision??chatRevision,owner=expected?.user??currentUserId;
     const valid=()=>revision===chatRevision&&String(activeConversationId)===String(conversationId)&&owner===currentUserId;
     const reject=message=>{if(expected)throw new Error(message);window.toast?.(message);return false};
-    if(expected&&!valid())return reject('Sohbet değişti. Dosyayı yeniden seçin.');
-    if(!conversationId||!api()?.sendMessageMedia||!file)return reject('Medya gönderimi şu anda kullanılamıyor.');
+    if(expected&&!valid())return reject(dmTr('Sohbet değişti. Dosyayı yeniden seçin.'));
+    if(!conversationId||!api()?.sendMessageMedia||!file)return reject(dmTr('Medya gönderimi şu anda kullanılamıyor.'));
     const maximum=type==='video'?25*1024*1024:type==='document'?20*1024*1024:12*1024*1024;
-    if(file.size>maximum)return reject('Dosya en fazla '+maximum/(1024*1024)+' MB olabilir.');
+    if(file.size>maximum)return reject(
+      window.LidyaI18n?.format?.(
+        'Dosya en fazla {0} MB olabilir.',
+        [maximum/(1024*1024)]
+      )??('Dosya en fazla '+maximum/(1024*1024)+' MB olabilir.')
+    );
     const lock=String(conversationId);
-    if(mediaUploadsInFlight.has(lock))return reject('Bu sohbette bir dosya gönderiliyor. Tamamlanınca yeniden deneyin.');
+    if(mediaUploadsInFlight.has(lock))return reject(dmTr('Bu sohbette bir dosya gönderiliyor. Tamamlanınca yeniden deneyin.'));
     mediaUploadsInFlight.add(lock);setUploadStatus('Dosya gönderiliyor…');
     try{
       const message=await api().sendMessageMedia(conversationId,file,type,seconds,caption);
@@ -708,26 +869,29 @@
         if(body)body.scrollTop=body.scrollHeight;
       }
       if(owner===currentUserId)loadConversations();return message;
-    }catch(error){if(expected)throw error;if(valid())window.toast?.(error.message||'Medya gönderilemedi.');return false}
+    }catch(error){if(expected)throw error;if(valid())window.toast?.(error.message||dmTr('Medya gönderilemedi.'));return false}
     finally{mediaUploadsInFlight.delete(lock);if(valid())setUploadStatus('')}
   }
 
   function closeAttachmentPreview(){attachmentPreview?.close();attachmentPreview=null}
   function openAttachmentPreview(file,type,seconds,context){
     const chat=$('chat'),valid=()=>context.id===activeConversationId&&context.revision===chatRevision&&context.user===currentUserId&&chat?.classList.contains('show')&&!chat.querySelector('.compose')?.hidden&&chat.dataset.groupWriteBlocked!=='1'&&!isSystemConversation();
-    if(!valid()){window.toast?.('Sohbet değişti veya gönderim izni kaldırıldı.');return}
+    if(!valid()){window.toast?.(dmTr('Sohbet değişti veya gönderim izni kaldırıldı.'));return}
     if(voiceRecorder?.isActive()){window.toast?.(dmTr('Önce ses kaydını gönderin veya silin.'));return}
-    if(!window.ErisAttachmentPreview){window.toast?.('Gönderim önizlemesi için uygulamayı yenileyin.');return}
+    if(!window.ErisAttachmentPreview){window.toast?.(dmTr('Gönderim önizlemesi için uygulamayı yenileyin.'));return}
     let panel;
     try{file=window.ErisAttachmentPreview.prepare(file,type,seconds);panel=messageActionPanel('Gönderim önizlemesi');
+    dmPaint(panel.querySelector('h3'),'Gönderim önizlemesi');
+    dmPaint(panel.querySelector('section'),'Gönderim önizlemesi',[],'aria-label');
+    dmPaint(panel.querySelector('[data-close]'),'Kapat',[],'aria-label');
       attachmentPreview=window.ErisAttachmentPreview.open({panel,host:chat,file,type,seconds,name:chat.querySelector('.chatHead b')?.textContent,valid,
         send:(chosen,caption)=>uploadMedia(chosen,type,seconds,context,caption),reselect:()=>type==='image'?pickPhoto(seconds):pickAttachment(type),closed:()=>{attachmentPreview=null;chat.querySelector('[data-dm-photo]')?.focus()}});
-    }catch(e){panel?.remove();window.toast?.(e.message||'Dosya önizlemesi açılamadı.')}
+    }catch(e){panel?.remove();window.toast?.(e.message||dmTr('Dosya önizlemesi açılamadı.'))}
   }
 
   function pickPhoto(seconds=0,camera=false){
     const id=activeConversationId,revision=chatRevision,owner=currentUserId,input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp,image/gif';if(camera)input.setAttribute('capture','environment');
-    input.onchange=()=>{const file=input.files?.[0];if(!file)return;if(owner!==currentUserId||revision!==chatRevision||String(activeConversationId)!==String(id)){window.toast?.('Sohbet değişti. Dosyayı yeniden seçin.');return}openAttachmentPreview(file,'image',seconds,{id,revision,user:owner})};input.click();
+    input.onchange=()=>{const file=input.files?.[0];if(!file)return;if(owner!==currentUserId||revision!==chatRevision||String(activeConversationId)!==String(id)){window.toast?.(dmTr('Sohbet değişti. Dosyayı yeniden seçin.'));return}openAttachmentPreview(file,'image',seconds,{id,revision,user:owner})};input.click();
   }
 
   function openPhotoChooser(){
@@ -738,9 +902,55 @@
     for(const kind of ['video','document'])attachments.querySelector('[data-'+kind+']').onclick=()=>{modal.remove();pickAttachment(kind)};
     modal.dataset.attachmentChooser='';modal.querySelector('section').setAttribute('role','dialog');modal.querySelector('section').setAttribute('aria-modal','true');modal.querySelector('section').setAttribute('aria-label','Fotoğraf, video ve belge gönder');
     modal.onkeydown=e=>{if(e.key==='Escape')modal.remove();if(e.key==='Tab'){const nodes=[...modal.querySelectorAll('button:not(:disabled)')],first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}};modal.querySelector('[data-x]').focus();
+    const labels=[
+      ['section>div b','Fotoğraf, video ve belge'],
+      ['section>p','Normal fotoğraf mesajda kalır. Süreli fotoğraf, alıcı ilk açtığında seçilen sürenin sonunda silinir.'],
+      ['[data-gallery]','🖼 Galeriden fotoğraf'],
+      ['[data-camera]','📷 Kamerayla fotoğraf'],
+      ['section>b','Süreli fotoğraf'],
+      ['[data-source="gallery"]','🖼 Süreli galeriden'],
+      ['[data-source="camera"]','📸 Süreli kamera'],
+      ['[data-video]','▶ Video gönder'],
+      ['[data-document]','▤ Belge gönder']
+    ];
+
+    for(const [selector,key] of labels)
+      dmPaint(modal.querySelector(selector),key);
+
+    modal.querySelectorAll('[data-temp]').forEach(b=>{
+      dmPaint(b,'{0} sn',[Number(b.dataset.temp)]);
+    });
+
+    dmPaint(modal.querySelector('section'),
+      'Fotoğraf, video ve belge gönder',[],'aria-label');
+
+    dmPaint(modal.querySelector('[data-x]'),
+      'Kapat',[],'aria-label');
+
+    const limits=attachments.querySelector('small');
+    const videoLimit=document.createElement('span');
+    const documentLimit=document.createElement('span');
+
+    dmPaint(videoLimit,
+      'Video: MP4/WEBM · 25 MB · 2 dakika');
+
+    dmPaint(documentLimit,
+      'Belge: PDF, TXT, CSV, ZIP, DOCX, XLSX, PPTX · 20 MB');
+
+    limits.replaceChildren(
+      videoLimit,
+      document.createElement('br'),
+      documentLimit
+    );
+
     let duration=10;modal.querySelector('[data-x]').onclick=()=>modal.remove();modal.addEventListener('click',e=>{if(e.target===modal)modal.remove()});
     modal.querySelector('[data-gallery]').onclick=()=>{modal.remove();pickPhoto(0,false)};modal.querySelector('[data-camera]').onclick=()=>{modal.remove();pickPhoto(0,true)};
-    modal.querySelectorAll('[data-temp]').forEach(b=>b.onclick=()=>{duration=Number(b.dataset.temp);modal.querySelectorAll('[data-temp]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));modal.querySelector('[data-temp-source]').style.outline='1px solid var(--ui-gold,#b98c46)';window.toast?.('Süre '+duration+' saniye seçildi; galeriden veya kameradan gönder.')});
+    modal.querySelectorAll('[data-temp]').forEach(b=>b.onclick=()=>{duration=Number(b.dataset.temp);modal.querySelectorAll('[data-temp]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));modal.querySelector('[data-temp-source]').style.outline='1px solid var(--ui-gold,#b98c46)';window.toast?.(
+      window.LidyaI18n?.format?.(
+        'Süre {0} saniye seçildi; galeriden veya kameradan gönder.',
+        [duration]
+      )??('Süre '+duration+' saniye seçildi; galeriden veya kameradan gönder.')
+    )});
     modal.querySelectorAll('[data-source]').forEach(b=>b.onclick=()=>{modal.remove();pickPhoto(duration,b.dataset.source==='camera')});
   }
 
@@ -750,10 +960,12 @@
     const chat=$('chat'),context={id:activeConversationId,revision:chatRevision,user:currentUserId};
     const valid=()=>!!context.id&&context.id===activeConversationId&&context.revision===chatRevision&&context.user===currentUserId&&chat?.classList.contains('show')&&!chat.querySelector('.compose')?.hidden&&chat.dataset.groupWriteBlocked!=='1'&&!isSystemConversation();
     if(!valid())return;
-    if(messageMode){window.toast?.('Önce yanıt veya düzenleme işlemini tamamlayın.');return}
-    if(!window.ErisVoiceRecorder){window.toast?.('Ses kaydı araçlarını yüklemek için uygulamayı yenileyin.');return}
+    if(messageMode){window.toast?.(dmTr('Önce yanıt veya düzenleme işlemini tamamlayın.'));return}
+    if(!window.ErisVoiceRecorder){window.toast?.(dmTr('Ses kaydı araçlarını yüklemek için uygulamayı yenileyin.'));return}
     voiceRecorder=window.ErisVoiceRecorder.create({host:chat,valid,send:file=>uploadMedia(file,'voice',0,context),notice:text=>window.toast?.(text),changed:active=>{
-      button.setAttribute('aria-pressed',String(active));button.title=active?'Ses kaydı araçlarını aç':'Ses kaydet';button.setAttribute('aria-label',button.title);
+      button.setAttribute('aria-pressed',String(active));const key=active?'Ses kaydı araçlarını aç':'Ses kaydet';
+    dmPaint(button,key,[],'title');
+    dmPaint(button,key,[],'aria-label');
     }});
     await voiceRecorder.start();
   }
@@ -1111,8 +1323,10 @@
     if(compose&&systemChat){compose.style.display='none';}
     else if(compose){compose.style.display='';}
     if (compose && !familyChat && !systemChat && !compose.querySelector('[data-dm-gift]')) { const button = document.createElement('button'); button.type='button'; button.dataset.dmGift=''; button.className='close'; button.innerHTML=dmIcon('gift'); button.title='Hediye gönder';button.setAttribute('aria-label','Hediye gönder'); compose.insertBefore(button,compose.firstChild); button.onclick=()=>openGiftSheet(); }
-    if (compose && !systemChat && !compose.querySelector('[data-dm-photo]')) {const b=document.createElement('button');b.type='button';b.dataset.dmPhoto='';b.className='close';b.innerHTML=dmIcon('camera');b.title='Fotoğraf, video veya belge gönder';b.setAttribute('aria-label',b.title);compose.insertBefore(b,compose.firstChild);b.onclick=openPhotoChooser;}
-    if (compose && !systemChat && !compose.querySelector('[data-dm-voice]')) {const b=document.createElement('button');b.type='button';b.dataset.dmVoice='';b.className='close';b.innerHTML=dmIcon('mic');b.title='Ses kaydet';b.setAttribute('aria-label','Ses kaydet');compose.insertBefore(b,compose.firstChild);b.onclick=()=>toggleVoiceRecording(b);}
+    if (compose && !systemChat && !compose.querySelector('[data-dm-photo]')) {const b=document.createElement('button');b.type='button';b.dataset.dmPhoto='';b.className='close';b.innerHTML=dmIcon('camera');dmPaint(b,'Fotoğraf, video veya belge gönder',[],'title');
+    dmPaint(b,'Fotoğraf, video veya belge gönder',[],'aria-label');compose.insertBefore(b,compose.firstChild);b.onclick=openPhotoChooser;}
+    if (compose && !systemChat && !compose.querySelector('[data-dm-voice]')) {const b=document.createElement('button');b.type='button';b.dataset.dmVoice='';b.className='close';b.innerHTML=dmIcon('mic');dmPaint(b,'Ses kaydet',[],'title');
+    dmPaint(b,'Ses kaydet',[],'aria-label');compose.insertBefore(b,compose.firstChild);b.onclick=()=>toggleVoiceRecording(b);}
   }
 
   async function requiredGift(cid,uid){
@@ -1940,21 +2154,33 @@
   function openCaptionEditor(row){
     if(!canEditCaption(row)||$('chat')?.dataset.groupWriteBlocked==='1')return;
     const cid=String(activeConversationId),revision=chatRevision,user=currentUserId,message={...row._message};
-    const panel=messageActionPanel('Dosya açıklamasını düzenle');panel.dataset.captionEditor='';
+    const panel=messageActionPanel('Dosya açıklamasını düzenle');
+    dmPaint(panel.querySelector('h3'),'Dosya açıklamasını düzenle');
+    dmPaint(panel.querySelector('section'),'Dosya açıklamasını düzenle',[],'aria-label');
+    dmPaint(panel.querySelector('[data-close]'),'Kapat',[],'aria-label');panel.dataset.captionEditor='';
     const content=panel.querySelector('[data-content]'),status=panel.querySelector('[data-status]');
-    content.innerHTML='<p>Açıklamayı ilk 15 dakika içinde değiştirebilirsiniz. Alanı boş bırakırsanız açıklama kaldırılır.</p><form><label>Açıklama<textarea data-caption-input maxlength="1000" rows="4"></textarea></label><small data-caption-count></small><button type="submit" data-caption-save>Kaydet</button></form>';
+    content.innerHTML='<p>Açıklamayı ilk 15 dakika içinde değiştirebilirsiniz. Alanı boş bırakırsanız açıklama kaldırılır.</p><form><label><span data-caption-label>Açıklama</span><textarea data-caption-input maxlength="1000" rows="4"></textarea></label><small data-caption-count></small><button type="submit" data-caption-save>Kaydet</button></form>';
     const field=content.querySelector('textarea'),save=content.querySelector('[data-caption-save]'),counter=content.querySelector('[data-caption-count]');
+    dmPaint(content.querySelector('p'),
+      'Açıklamayı ilk 15 dakika içinde değiştirebilirsiniz. Alanı boş bırakırsanız açıklama kaldırılır.');
+
+    dmPaint(content.querySelector('[data-caption-label]'),'Açıklama');
+    dmPaint(save,'Kaydet');
+
     field.value=message.caption||'';const count=()=>counter.textContent=field.value.length+' / 1000';field.oninput=count;count();let busy=false;
     const valid=()=>panel.isConnected&&revision===chatRevision&&user===currentUserId&&cid===String(activeConversationId);
     content.querySelector('form').onsubmit=async event=>{
       event.preventDefault();if(busy||!valid())return;
-      if(field.value.length>1000){status.textContent='Açıklama en fazla 1000 karakter olabilir.';field.focus();return}
-      busy=true;save.disabled=field.disabled=true;status.textContent='Kaydediliyor…';
+      if(field.value.length>1000){dmPaint(status,'Açıklama en fazla 1000 karakter olabilir.');field.focus();return}
+      busy=true;save.disabled=field.disabled=true;dmPaint(status,'Açıklama kaydediliyor…');
       try{const result=await api().editMediaCaption(cid,message.id,field.value.trim(),message.text);
         if(!valid())return;const body=$('chat')?.querySelector('.chatBody');
         if(body?.querySelector('[data-message-id="'+String(message.id)+'"]'))appendMessageOnce(body,result,true);
         panel.remove();selectionBar?.querySelector('[data-clear-selected]')?.click();loadConversations();
-      }catch(error){if(valid())status.textContent=error.message||'Açıklama kaydedilemedi. Yeniden deneyin.'}
+      }catch(error){if(valid()){
+        if(error.message)dmRaw(status,error.message);
+        else dmPaint(status,'Açıklama kaydedilemedi. Yeniden deneyin.');
+      }}
       finally{busy=false;if(valid())save.disabled=field.disabled=false}
     };field.focus();
   }

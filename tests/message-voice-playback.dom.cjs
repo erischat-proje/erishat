@@ -16,10 +16,78 @@ const wait=(ms=25)=>new Promise(r=>setTimeout(r,ms));
  }
  w.Audio=FakeAudio;
  w.ErisPlatform={conversations(){},getMe:async()=>({id:'me'}),getAccessToken:()=> 'token',messageMediaUrl:path=>path,messageMediaHeaders:()=>({Authorization:'Bearer token','X-Eris-Dm-Vault':'vault-fixture'}),messages:async()=>rows,messageHistory:async()=>({messages:structuredClone(rows),has_more:false}),api:async path=>path.startsWith('/conversations?')?conversations:{}};
+ w.eval(fs.readFileSync('frontend/lidya-i18n.js','utf8'));
+ w.LidyaI18n.setLanguage('tr');
  w.eval(fs.readFileSync('frontend/dm-live.js','utf8'));await wait();await w.ErisChatDM.load();await w.ErisChatDM.open('dm','Kişi','K','peer');await wait();
  const player=id=>d.querySelector(`[data-message-id="${id}"] .dm-voice-player`),toggle=id=>player(id).querySelector('.dm-voice-toggle'),speed=id=>player(id).querySelector('.dm-voice-speed'),progress=id=>player(id).querySelector('.dm-voice-progress');
  assert(progress(1).disabled);assert(player(1).querySelector('[data-voice-seek]').disabled);
  speed(1).click();assert.equal(speed(1).textContent,'1,5×');toggle(1).click();toggle(1).click();await wait();assert.equal(requests.length,1);assert.equal(audios.length,1);assert.equal(audios[0].playbackRate,1.5);assert.equal(audios[0].preservesPitch,true);assert.equal(toggle(1).getAttribute('aria-label'),'Sesli mesajı duraklat');assert(!progress(1).disabled);assert.equal(requests[0].options.headers.Authorization,'Bearer token');
+ // Language switching must not recreate or restart audio.
+ const originalAudio=audios[0];
+ const originalUrl=originalAudio.src;
+ originalAudio.currentTime=17;
+ originalAudio.ontimeupdate();
+
+ const beforeLanguageRequests=requests.length;
+ const beforeLanguageAudioCount=audios.length;
+
+ w.LidyaI18n.setLanguage('az');
+
+ assert.equal(
+   toggle(1).getAttribute('aria-label'),
+   w.LidyaI18n.t('Sesli mesajı duraklat')
+ );
+
+ assert.notEqual(
+   toggle(1).getAttribute('aria-label'),
+   'Sesli mesajı duraklat'
+ );
+
+ assert.equal(
+   speed(1).getAttribute('aria-label'),
+   'Oynatma sürəti: 1,5 dəfə'
+ );
+
+ assert.equal(
+   player(1).querySelector('[data-voice-seek="-10"]')
+     .getAttribute('aria-label'),
+   '10 saniyə geri'
+ );
+
+ assert.equal(
+   player(1).querySelector('[data-voice-seek="10"]')
+     .getAttribute('aria-label'),
+   '10 saniyə irəli'
+ );
+
+ assert.equal(player(1)._audio,originalAudio);
+ assert.equal(originalAudio.src,originalUrl);
+ assert.equal(originalAudio.currentTime,17);
+ assert.equal(originalAudio.playbackRate,1.5);
+ assert.equal(originalAudio.paused,false);
+ assert.equal(requests.length,beforeLanguageRequests);
+ assert.equal(audios.length,beforeLanguageAudioCount);
+
+ console.log('PASS: AZ playback controls and original audio preserved');
+
+ w.LidyaI18n.setLanguage('tr');
+
+ assert.equal(
+   toggle(1).getAttribute('aria-label'),
+   'Sesli mesajı duraklat'
+ );
+
+ assert.equal(
+   speed(1).getAttribute('aria-label'),
+   'Oynatma hızı: 1,5 kat'
+ );
+
+ assert.equal(originalAudio.currentTime,17);
+ assert.equal(originalAudio.playbackRate,1.5);
+ assert.equal(originalAudio.paused,false);
+ assert.equal(requests.length,beforeLanguageRequests);
+
+ console.log('PASS: TR restoration without restarting playback');
  speed(1).click();assert.equal(audios[0].playbackRate,2);speed(1).click();assert.equal(audios[0].playbackRate,1);
  audios[0].currentTime=5;player(1).querySelector('[data-voice-seek="-10"]').click();assert.equal(audios[0].currentTime,0);audios[0].currentTime=55;player(1).querySelector('[data-voice-seek="10"]').click();assert.equal(audios[0].currentTime,60);
  progress(1).value='500';progress(1).dispatchEvent(new w.Event('input'));assert.equal(audios[0].currentTime,30);assert.equal(progress(1).getAttribute('aria-valuetext'),'0:30 / 1:00');
@@ -31,7 +99,23 @@ const wait=(ms=25)=>new Promise(r=>setTimeout(r,ms));
  // play() refusal is visible and recoverable, including resuming an already loaded message.
  failPlay=true;toggle(2).click();await wait();assert(player(2).querySelector('.dm-voice-status').textContent.includes('Oynatma reddedildi'));assert.equal(toggle(2).getAttribute('aria-pressed'),'false');assert(!toggle(2).disabled);failPlay=false;toggle(2).click();await wait();assert(!audios[1].paused);assert.equal(player(2).querySelector('.dm-voice-status').textContent,'');
  // Decoder/network media errors release the old URL and retry downloads afresh.
- const brokenUrl=audios[1].src;audios[1].onerror();assert(revoked.includes(brokenUrl));assert.equal(audios[1].src,'');assert(player(2).querySelector('.dm-voice-status').textContent.includes('Yeniden deneyin'));failFetch=true;toggle(2).click();await wait();assert(player(2).querySelector('.dm-voice-status').textContent.includes('Ağ hatası'));failFetch=false;toggle(2).click();await wait();assert.equal(audios.length,3);assert(!audios[2].paused);
+ const brokenUrl=audios[1].src;audios[1].onerror();assert(revoked.includes(brokenUrl));assert.equal(audios[1].src,'');assert(player(2).querySelector('.dm-voice-status').textContent.includes('Yeniden deneyin'));w.LidyaI18n.setLanguage('az');
+
+ assert.equal(
+   player(2).querySelector('.dm-voice-status').textContent,
+   'Səsli mesaj açılmadı. Yenidən cəhd edin.'
+ );
+
+ w.LidyaI18n.setLanguage('tr');
+
+ assert.equal(
+   player(2).querySelector('.dm-voice-status').textContent,
+   'Sesli mesaj açılamadı. Yeniden deneyin.'
+ );
+
+ console.log('PASS: Live playback error localization');
+
+ failFetch=true;toggle(2).click();await wait();assert(player(2).querySelector('.dm-voice-status').textContent.includes('Ağ hatası'));failFetch=false;toggle(2).click();await wait();assert.equal(audios.length,3);assert(!audios[2].paused);
  // Server metadata refresh keeps the playing audio node and playhead.
  audios[2].currentTime=19;await polls.find(p=>p.ms===8000).fn();await wait();assert.equal(player(2)._audio,audios[2]);assert.equal(audios[2].currentTime,19);
  // Deleting a message stops playback and clears its URL.

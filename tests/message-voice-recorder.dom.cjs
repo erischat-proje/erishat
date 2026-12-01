@@ -25,13 +25,55 @@ async function setup(){
   if(path==='/message-groups/grp_demo')return {name:'Grup',my_role:'member',closed:false,admins_only:control.blocked};
   if(path==='/message-groups/grp_demo/members')return [{user_id:'me'}];return {};
  },sendMessageMedia:async(id,file,type,seconds)=>{uploads.push({id,file,type,seconds});if(control.failUpload)throw new Error('Bağlantı kesildi');if(control.upload)return control.upload;return {id:50,conversation_id:id,sender_id:'me',text:'[Sesli mesaj]',created_at:new Date().toISOString(),media_type:'voice'}}};
+ w.eval(fs.readFileSync('frontend/lidya-i18n.js','utf8'));
+ w.LidyaI18n.setLanguage('tr');
  w.eval(fs.readFileSync('frontend/dm-voice-recorder.js','utf8'));w.eval(fs.readFileSync('frontend/dm-live.js','utf8'));await wait();await w.ErisChatDM.load();await w.ErisChatDM.open('dm','Kişi','K','peer');await wait();
  const button=name=>d.querySelector('[data-voice-'+name+']'),panel=()=>d.querySelector('[data-voice-composer]');
  return {dom,w,d,errors,toasts,uploads,recorders,tracks,revoked,polls,timers,control,stream,tick,button,panel,start:async()=>{d.querySelector('[data-dm-voice]').click();await wait()},stop:async()=>{button('stop').click();await wait()},finish(){assert.deepEqual(errors,[]);dom.window.close()}};
 }
 (async()=>{
  let t=await setup();t.d.querySelector('#chatInput').value='Taslağım';await t.start();assert.equal(t.panel().dataset.state,'recording');assert.equal(t.recorders.length,1);assert.equal(t.uploads.length,0);t.d.querySelector('[data-dm-voice]').click();await wait();assert.equal(t.recorders.length,1);
- t.tick(1200);assert(t.button('time').textContent.startsWith('00:01'));t.button('pause').click();assert.equal(t.panel().dataset.state,'paused');t.tick(50000);assert(t.button('time').textContent.startsWith('00:01'));t.button('pause').click();t.tick(1000);await t.stop();assert.equal(t.panel().dataset.state,'preview');assert(t.d.querySelector('audio[controls]'));assert.equal(t.uploads.length,0);assert(t.tracks[0].stops>0);assert.equal(t.timers.size,0);assert.equal(t.d.querySelector('#chatInput').value,'Taslağım');t.button('send').click();await wait();assert.equal(t.uploads.length,1);assert.equal(t.uploads[0].id,'dm');assert.equal(t.uploads[0].type,'voice');assert.equal(t.uploads[0].seconds,0);assert.equal(t.uploads[0].file.type,'audio/webm');assert.equal(t.panel(),null);assert.equal(t.revoked.length,1);assert.equal(t.d.querySelector('#chatInput').value,'Taslağım');t.finish();
+ t.tick(1200);
+
+ const originalRecorder=t.recorders[0];
+ const originalPanel=t.panel();
+ const originalTime=t.button('time').textContent;
+
+ t.w.LidyaI18n.setLanguage('az');
+
+ assert.equal(t.panel(),originalPanel);
+ assert.equal(t.recorders[0],originalRecorder);
+ assert.equal(t.recorders.length,1);
+ assert.equal(originalRecorder.state,'recording');
+ assert.equal(t.tracks[0].stops,0);
+ assert.equal(t.uploads.length,0);
+ assert.equal(t.button('time').textContent,originalTime);
+ assert.equal(t.button('stop').textContent,'Bitir və dinlə');
+ assert.equal(t.button('pause').textContent,'Fasilə ver');
+ assert.equal(
+   t.button('status').textContent,
+   'Səs yazılır… Söhbətdən çıxsan, səs yazısı silinəcək.'
+ );
+
+ t.button('pause').click();
+
+ assert.equal(t.panel().dataset.state,'paused');
+ assert.equal(t.button('pause').textContent,'Davam et');
+
+ t.w.LidyaI18n.setLanguage('tr');
+
+ assert.equal(t.button('pause').textContent,'Devam et');
+ assert.equal(t.button('time').textContent,originalTime);
+
+ t.button('pause').click();
+
+ assert.equal(t.recorders.length,1);
+ assert.equal(t.uploads.length,0);
+ assert.equal(t.d.querySelector('#chatInput').value,'Taslağım');
+
+ console.log('PASS: AZ/TR active recording and paused state preservation');
+
+ assert(t.button('time').textContent.startsWith('00:01'));t.button('pause').click();assert.equal(t.panel().dataset.state,'paused');t.tick(50000);assert(t.button('time').textContent.startsWith('00:01'));t.button('pause').click();t.tick(1000);await t.stop();assert.equal(t.panel().dataset.state,'preview');assert(t.d.querySelector('audio[controls]'));assert.equal(t.uploads.length,0);assert(t.tracks[0].stops>0);assert.equal(t.timers.size,0);assert.equal(t.d.querySelector('#chatInput').value,'Taslağım');t.button('send').click();await wait();assert.equal(t.uploads.length,1);assert.equal(t.uploads[0].id,'dm');assert.equal(t.uploads[0].type,'voice');assert.equal(t.uploads[0].seconds,0);assert.equal(t.uploads[0].file.type,'audio/webm');assert.equal(t.panel(),null);assert.equal(t.revoked.length,1);assert.equal(t.d.querySelector('#chatInput').value,'Taslağım');t.finish();
  console.log('PASS: explicit preview/send, timer excluding pause, resume, no automatic send, one recorder, text draft, microphone and URL cleanup');
  t=await setup();await t.start();await t.stop();t.control.failUpload=true;const file=t.d.querySelector('audio').src;t.button('send').click();await wait();assert.equal(t.panel().dataset.state,'preview');assert(t.button('status').textContent.includes('Bağlantı kesildi'));assert(!t.button('send').disabled);assert.equal(t.d.querySelector('audio').src,file);t.control.failUpload=false;let resolveUpload;t.control.upload=new Promise(r=>resolveUpload=r);t.button('send').click();t.button('send').click();await wait();assert.equal(t.uploads.length,2);assert(t.button('send').disabled);resolveUpload({id:51,conversation_id:'dm',sender_id:'me',text:'[Sesli mesaj]'});await wait();assert.equal(t.panel(),null);assert.equal(t.uploads[0].file,t.uploads[1].file);t.finish();
  console.log('PASS: failed upload retains recording, retry uses same file, pending send cannot be duplicated');
