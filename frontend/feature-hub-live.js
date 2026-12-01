@@ -22,7 +22,7 @@
       <div id="erisHub"><div class="eh-sheet">
         <div class="eh-head"><div><div class="eh-kicker" id="ehKicker">LİDYACHAT</div><h2 id="ehTitle">Odalar</h2></div><button class="eh-close" id="ehClose" aria-label="Kapat">×</button></div>
         <div class="eh-tabs">
-          <button class="eh-tab active" data-tab="rooms">Odalar</button><button class="eh-tab" data-tab="shop">Mağaza</button><button class="eh-tab" data-tab="vip">VIP</button><button class="eh-tab" data-tab="family">Aile</button>
+          <button class="eh-tab active" data-tab="rooms">Odalar</button><button class="eh-tab" data-tab="shop">Mağaza</button><button class="eh-tab" data-tab="vip">VIP</button><button class="eh-tab" data-tab="family" data-l10n="Aile">Aile</button>
           <button class="eh-tab" data-tab="discover" data-l10n="Keşif">Keşif</button><button class="eh-tab" data-tab="profile">Profil</button><button class="eh-tab" data-tab="privacy">Gizlilik</button><button class="eh-tab" data-tab="report">Şikayet</button><button class="eh-tab" data-tab="support">Destek</button>
         </div>
         <div id="eh-rooms" class="eh-panel active"></div><div id="eh-shop" class="eh-panel"></div><div id="eh-vip" class="eh-panel"></div><div id="eh-family" class="eh-panel"></div>
@@ -65,7 +65,7 @@
     }
 
     const titles={rooms:'Odalar',shop:'Mağaza',vip:'VIP merkezi',family:'Aile',discover:'Keşfet',profile:'Profil',privacy:'Gizlilik',report:'Güvenlik ve şikayet',support:'Destek'};
-    const title=document.getElementById('ehTitle'),kicker=document.getElementById('ehKicker');if(title){if(tab==='discover')roomHubText(title,'Keşfet');else if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(title,titles[tab]||'LidyaChat');else title.textContent=titles[tab]||'LidyaChat';}if(kicker)kicker.textContent=tab==='report'?'GÜVENLİK':tab==='support'?'YARDIM MERKEZİ':'LİDYACHAT';
+    const title=document.getElementById('ehTitle'),kicker=document.getElementById('ehKicker');if(title){if(tab==='family')roomHubText(title,'Aile');else if(tab==='discover')roomHubText(title,'Keşfet');else if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(title,titles[tab]||'LidyaChat');else title.textContent=titles[tab]||'LidyaChat';}if(kicker)kicker.textContent=tab==='report'?'GÜVENLİK':tab==='support'?'YARDIM MERKEZİ':'LİDYACHAT';
     document.querySelectorAll('.eh-tab').forEach(x=>{x.classList.toggle('active',x.dataset.tab===tab);if(x.dataset.tab===tab)x.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'smooth'})});
     document.querySelectorAll('.eh-panel').forEach(x=>x.classList.toggle('active',x.id===`eh-${tab}`));
     const panel=document.getElementById(`eh-${tab}`); if(!panel) return;
@@ -80,7 +80,7 @@
     return window.LidyaI18n?.format(key,args)
       ??roomHubTr(key).replace(
         /[{]([0-9]+)[}]/g,
-        (_,i)=>String(args[Number(i)]??'')
+        (_,i)=>{const value=args[Number(i)];return String((typeof value==='function'?value():value)??'');}
       );
   }
 
@@ -132,50 +132,128 @@
     link.href=new URL('family-v2.css?v=family-operations-v4-20261125',source?.src||location.href).href;
     document.head.appendChild(link);
   }
+  function localizeFamilyHome(shell,f,level,next,left,authorities){
+    const number=n=>Number(n||0).toLocaleString(window.LidyaI18n?.language?.()==='az'?'az-AZ':'tr-TR');
+    roomHubText(shell.querySelector('[data-family-id-label]'),'AİLE ID · {0}',[f.id]);
+    roomHubText(shell.querySelector('[data-family-rank-label]'),'🏆 Sıralama #{0}',[Number(f.rank||1)]);
+    roomHubText(shell.querySelector('[data-family-level-label]'),'Seviye {0} · {1} / {2} üye',[level,Number(f.member_count||0),Number(f.capacity||0)]);
+    const progress=shell.querySelectorAll('.eh-family-progress-label span');
+    roomHubText(progress[0],'{0} aile deneyimi',[()=>number(f.balance)]);
+    roomHubText(progress[1],next?'{0} sonraki seviyeye':'MAX SEVİYE',next?[()=>number(left)]:[]);
+    roomHubText(shell.querySelector('.eh-family-section-title span:last-child'),'{0} yetkili',[authorities.length]);
+    window.LidyaI18n?.apply(shell);
+  }
+  const familyDiscoverToken=()=>window.ErisPlatform?.getAccessToken?.()||'';
+  function familyDiscoverValid(shell,session){
+    return !!session&&shell.isConnected&&familyDiscoverToken()===session;
+  }
+  function renderFamilyCreate(shell,refresh){
+    const session=familyDiscoverToken();
+    shell.innerHTML='<div class="eh-family-hero"><div class="eh-family-head"><div class="eh-family-crest" data-family-crest>♛</div><div><b data-l10n="Aile kur, birlikte büyü">Aile kur, birlikte büyü</b><div class="eh-family-meta" data-l10n="Üyeler, aile seviyesi ve sohbet tek bir yerde.">Üyeler, aile seviyesi ve sohbet tek bir yerde.</div></div></div></div><div class="eh-family-empty" style="margin-top:12px" data-l10n="Henüz bir ailede değilsin. Bir aile oluşturup üyelerini davet edebilirsin.">Henüz bir ailede değilsin. Bir aile oluşturup üyelerini davet edebilirsin.</div><form id="ehFamilyCreate" class="eh-family-inline"><input name="name" required maxlength="64" placeholder="Aile adı" data-l10n-placeholder="Aile adı" aria-label="Aile adı" data-l10n-aria-label="Aile adı"><button class="eh-btn" type="submit" data-l10n="＋ Oluştur">＋ Oluştur</button></form><div id="ehFamilyError" class="eh-note" role="status"></div>';
+    window.LidyaI18n?.apply(shell);
+    const form=shell.querySelector('form'),input=form.querySelector('[name=name]'),button=form.querySelector('button'),status=shell.querySelector('#ehFamilyError');
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(button.disabled||!familyDiscoverValid(shell,session))return;
+      const name=input.value.trim();
+      if(!name){roomHubText(status,'Aile adı yaz.');return;}
+      button.disabled=true;roomHubText(status,'Aile oluşturuluyor…');
+      try{
+        const f=await api('/families',{method:'POST',body:JSON.stringify({name})});
+        if(!familyDiscoverValid(shell,session))return;
+        localStorage.setItem('eris_family_id',f.id);
+        await refresh();
+      }catch(err){if(familyDiscoverValid(shell,session))roomHubText(status,err.message||'Aile oluşturulamadı.');}
+      finally{if(familyDiscoverValid(shell,session))button.disabled=false;}
+    };
+  }
   async function family(panel){
     panel.querySelectorAll('[data-family-feed]').forEach(feed=>{
       feed._familyDispose?.();
     });
 
     if(!document.getElementById('ehFamilyProStyle')){const style=document.createElement('style');style.id='ehFamilyProStyle';style.textContent=".eh-family-shell{color:var(--ui-ink)}.eh-family-hero{padding:18px;border:1px solid var(--ui-line);border-radius:22px;background:radial-gradient(circle at 85% 12%,color-mix(in srgb, var(--ui-danger-bg) 16%, transparent),transparent 34%),linear-gradient(145deg,var(--ui-panel),var(--ui-panel));position:relative;overflow:hidden}.eh-family-head{display:flex;gap:13px;align-items:center}.eh-family-crest{width:68px;height:68px;flex:none;border-radius:22px;display:grid;place-items:center;background:linear-gradient(145deg,var(--ui-button),var(--ui-button));font-size:30px;box-shadow:0 8px 24px var(--ui-shadow);background-size:cover;background-position:center}.eh-family-meta{font-size:10px;color:var(--ui-muted);margin-top:5px}.eh-family-level{margin-left:auto;font-size:26px;font-weight:950;color:var(--ui-gold)}.eh-family-progress{height:8px;background:color-mix(in srgb, var(--ui-panel) 8%, transparent);border-radius:99px;margin:15px 0 6px;overflow:hidden}.eh-family-progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--ui-button),var(--ui-button))}.eh-family-progress-label{display:flex;justify-content:space-between;color:var(--ui-muted);font-size:9px}.eh-family-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0}.eh-family-actions button{min-height:42px;border:1px solid var(--ui-line);border-radius:13px;background:color-mix(in srgb, var(--ui-raised) 3%, transparent);color:var(--ui-ink);font-size:10px;font-weight:800}.eh-family-member-strip{display:flex;gap:13px;overflow:auto;padding:5px 0 10px}.eh-family-person{min-width:72px;text-align:center;color:var(--ui-ink)}.eh-family-avatar{width:56px;height:56px;margin:0 auto 5px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,var(--ui-button),var(--ui-raised));border:2px solid var(--ui-line);font-size:24px;background-position:center;background-size:cover;position:relative}.eh-family-vip{position:absolute;right:-6px;bottom:-4px;border-radius:99px;padding:2px 5px;background:var(--ui-button);font-size:8px}.eh-family-person b{display:block;max-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px}.eh-family-role{display:inline-block;margin-top:3px;padding:3px 7px;border-radius:99px;background:color-mix(in srgb, var(--ui-button) 23%, transparent);color:var(--ui-gold);font-size:8px}.eh-family-row{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--ui-line);color:var(--ui-ink)}.eh-family-row [data-family-profile]{display:flex;align-items:center;gap:10px;flex:1;min-width:0;border:0;background:transparent;color:var(--ui-ink);text-align:left;cursor:pointer}.eh-family-row [data-family-message]{flex:none;border:1px solid var(--ui-line);background:color-mix(in srgb, var(--ui-raised) 3%, transparent);color:var(--ui-ink);border-radius:9px;padding:7px;font-size:9px}.eh-family-row .eh-family-avatar{width:48px;height:48px;flex:none;margin:0}.eh-family-row small{display:block;color:var(--ui-muted);font-size:9px;margin-top:4px}.eh-family-section-title{display:flex;justify-content:space-between;align-items:center;margin:18px 0 9px;font-size:13px;font-weight:900}.eh-family-inline{display:flex;gap:7px;margin:9px 0}.eh-family-inline input,.eh-family-form input{min-width:0;flex:1;padding:10px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-panel) 3%, transparent);color:var(--ui-ink)}.eh-family-empty{padding:20px;border:1px solid var(--ui-line);border-radius:18px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);text-align:center;color:var(--ui-ink);font-size:11px;line-height:1.5}.eh-family-menu summary{list-style:none;cursor:pointer;border:1px solid var(--ui-line);border-radius:10px;padding:6px 10px}.eh-family-menu summary::-webkit-details-marker{display:none}.eh-family-menu button{display:block;width:100%;min-height:34px;text-align:left;padding:7px 9px}.eh-family-confirm{padding:12px;margin:10px 0;border:1px solid var(--ui-line);border-radius:15px;background:color-mix(in srgb, var(--ui-primary) 7%, transparent)}.eh-family-confirm-actions{display:flex;gap:8px;margin-top:10px}.eh-family-confirm-actions button{flex:1}";document.head.append(style)}
-    panel.innerHTML='<div class="eh-family-shell" id="ehFamilyShell"><div class="eh-family-empty">Aile bilgileri yükleniyor…</div></div>';
+    panel.innerHTML='<div class="eh-family-shell" id="ehFamilyShell"><div class="eh-family-empty" data-l10n="Aile bilgileri yükleniyor…">Aile bilgileri yükleniyor…</div></div>';
     const shell=panel.querySelector('#ehFamilyShell');let id=localStorage.getItem('eris_family_id')||'';let families=[];
-    async function showInvitations(alreadyMember){try{const rows=await api('/families/invitations');if(!rows.length)return;const section=document.createElement('section');section.innerHTML='<div class="eh-family-section-title">Aile davetleri <span>'+rows.length+'</span></div>';rows.forEach(invite=>{const card=document.createElement('div');card.className='eh-card';const name=document.createElement('b');name.textContent=(invite.family_name||'Aile')+' · '+(invite.inviter_nickname||'Kullanıcı');const note=document.createElement('small');note.textContent=alreadyMember?'Başka bir aileye katılmak için mevcut ailenden ayrılmalısın.':'Seni aileye davet etti.';card.append(name,note);const actions=document.createElement('div');actions.className='eh-family-actions';const reject=document.createElement('button');reject.textContent='Reddet';reject.onclick=async()=>{try{await api('/families/invitations/'+encodeURIComponent(invite.id)+'/reject',{method:'POST'});window.toast?.('Aile davetini reddettiniz.');await family(panel)}catch(err){window.toast?.(err.message)}};actions.append(reject);if(!alreadyMember){const accept=document.createElement('button');accept.textContent='Kabul et';accept.onclick=async()=>{try{await api('/families/invitations/'+encodeURIComponent(invite.id)+'/accept',{method:'POST'});await family(panel)}catch(err){window.toast?.(err.message)}};actions.append(accept)}card.append(actions);section.append(card)});shell.prepend(section)}catch(_){}}
-    async function showFamilyNotifications(){
+    async function showInvitations(alreadyMember){
+      const session=familyDiscoverToken(),valid=()=>familyDiscoverValid(shell,session);
+      if(!valid())return;
       try{
-        const rows=await api('/me/notifications?limit=50');
-        const unread=(rows||[]).filter(n=>String(n.kind||'').startsWith('family_')&&n.kind!=='family_invite'&&!n.read).slice(0,8);
-        if(!unread.length)return;
-        const section=document.createElement('section');
-        section.innerHTML='<div class="eh-family-section-title">Aile bildirimleri <span>'+unread.length+'</span></div>';
-        unread.forEach(n=>{
-          const card=document.createElement('div');card.className='eh-card';card.style.margin='7px 0';
-          const title=document.createElement('b');title.textContent=n.title||'Aile bildirimi';
-          const marker=String(n.body||'').match(/\[family_request:([^:]+):([^\]]+)\]/);
-          const body=document.createElement('small');body.textContent=String(n.body||'').replace(/\s*\[family_request:[^\]]+\]/,'');
-          card.append(title,body);
-          if(marker){
-            const actions=document.createElement('div');actions.className='eh-family-actions';
-            const respond=async(decision)=>{
-              const path='/families/'+encodeURIComponent(marker[1])+'/applications/'+encodeURIComponent(marker[2])+'/'+decision;
-              try{
-                await api(path,{method:'POST'});
-                window.toast?.(decision==='accept'?'Aile başvurusu kabul edildi.':'Aile başvurusu reddedildi.');
-                await family(panel);
-              }catch(err){window.toast?.(err.message)}
-            };
-            const accept=document.createElement('button');accept.textContent='Kabul et';accept.onclick=()=>respond('accept');
-            const reject=document.createElement('button');reject.textContent='Reddet';reject.onclick=()=>respond('reject');
-            actions.append(accept,reject);card.append(actions);
-          }
-          section.append(card);
-          api('/me/notifications/'+encodeURIComponent(n.id)+'/read',{method:'POST'}).catch(()=>{});
-        });
-        shell.append(section);
+        const rows=await api('/families/invitations');if(!valid()||!rows.length)return;
+        const section=document.createElement('section');section.innerHTML='<div class="eh-family-section-title"><span data-l10n="Aile davetleri">Aile davetleri</span> <span>'+rows.length+'</span></div>';
+        rows.forEach(invite=>{
+          const card=document.createElement('div');card.className='eh-card';
+          const name=document.createElement('b');roomHubText(name,'{0} · {1}',[()=>invite.family_name||roomHubTr('Aile'),()=>invite.inviter_nickname||roomHubTr('Kullanıcı')]);
+          const note=document.createElement('small');roomHubText(note,alreadyMember?'Başka bir aileye katılmak için mevcut ailenden ayrılmalısın.':'Seni aileye davet etti.');card.append(name,note);
+          const actions=document.createElement('div');actions.className='eh-family-actions';let busy=false;
+          const respond=async decision=>{
+            if(busy||!valid()||!card.isConnected||(alreadyMember&&decision==='accept'))return;
+            busy=true;actions.querySelectorAll('button').forEach(b=>b.disabled=true);
+            try{
+              await api('/families/invitations/'+encodeURIComponent(invite.id)+'/'+decision,{method:'POST'});
+              if(!valid())return;
+              if(decision==='reject')window.toast?.(roomHubTr('Aile davetini reddettiniz.'));
+              await family(panel);
+            }catch(err){if(valid()){window.toast?.(roomHubTr(err.message||'İşlem tamamlanamadı.'));busy=false;actions.querySelectorAll('button').forEach(b=>b.disabled=false);}}
+          };
+          actions.append(roomHubText(btn('Reddet',()=>respond('reject')),'Reddet'));
+          if(!alreadyMember)actions.append(roomHubText(btn('Kabul et',()=>respond('accept')),'Kabul et'));
+          card.append(actions);section.append(card);
+        });shell.prepend(section);window.LidyaI18n?.apply(section);
       }catch(_){}
     }
-    try{const raw=await api('/families');families=Array.isArray(raw)?raw:(raw?.families||[]);if(!id||!families.some(f=>f.id===id)){id=families[0]?.id||'';if(id)localStorage.setItem('eris_family_id',id)}}catch(_){ }
-    if(!id){localStorage.removeItem('eris_family_id');shell.innerHTML='<div class="eh-family-hero"><div class="eh-family-head"><div class="eh-family-crest" data-family-crest>♛</div><div><b>Aile kur, birlikte büyü</b><div class="eh-family-meta">Üyeler, aile seviyesi ve sohbet tek bir yerde.</div></div></div></div><div class="eh-family-empty" style="margin-top:12px">Henüz bir ailede değilsin. Bir aile oluşturup üyelerini davet edebilirsin.</div><form id="ehFamilyCreate" class="eh-family-inline"><input name="name" required maxlength="64" placeholder="Aile adı"><button class="eh-btn">＋ Oluştur</button></form><div id="ehFamilyError" class="eh-note"></div>';shell.querySelector('form').onsubmit=async e=>{e.preventDefault();try{const f=await api('/families',{method:'POST',body:JSON.stringify({name:shell.querySelector('[name=name]').value.trim()})});localStorage.setItem('eris_family_id',f.id);await family(panel)}catch(err){shell.querySelector('#ehFamilyError').textContent=err.message}};await showInvitations(false);await showFamilyNotifications();await renderFamilyDiscover(shell,false);return}
+    async function showFamilyNotifications(){
+      const session=familyDiscoverToken(),valid=()=>familyDiscoverValid(shell,session);
+      if(!valid())return;
+      try{
+        const rows=await api('/me/notifications?limit=50');if(!valid())return;
+        const unread=(rows||[]).filter(n=>String(n.kind||'').startsWith('family_')&&n.kind!=='family_invite'&&!n.read).slice(0,8);
+        if(!unread.length)return;
+        const section=document.createElement('section');section.innerHTML='<div class="eh-family-section-title"><span data-l10n="Aile bildirimleri">Aile bildirimleri</span> <span>'+unread.length+'</span></div>';
+        unread.forEach(n=>{
+          const card=document.createElement('div');card.className='eh-card';card.style.margin='7px 0';
+          const title=document.createElement('b');if(n.title)title.textContent=n.title;else roomHubText(title,'Aile bildirimi');
+          const marker=String(n.body||'').match(/\[family_request:([^:]+):([^\]]+)\]/);
+          const body=document.createElement('small');body.textContent=String(n.body||'').replace(/\s*\[family_request:[^\]]+\]/,'');card.append(title,body);
+          if(marker){
+            const actions=document.createElement('div');actions.className='eh-family-actions';let busy=false;
+            const respond=async decision=>{
+              if(busy||!valid()||!card.isConnected)return;
+              busy=true;actions.querySelectorAll('button').forEach(b=>b.disabled=true);
+              const path='/families/'+encodeURIComponent(marker[1])+'/applications/'+encodeURIComponent(marker[2])+'/'+decision;
+              try{await api(path,{method:'POST'});if(!valid())return;window.toast?.(roomHubTr(decision==='accept'?'Aile başvurusu kabul edildi.':'Aile başvurusu reddedildi.'));await family(panel);}
+              catch(err){if(valid()){busy=false;actions.querySelectorAll('button').forEach(b=>b.disabled=false);window.toast?.(roomHubTr(err.message||'İşlem tamamlanamadı.'));}}
+            };
+            actions.append(roomHubText(btn('Kabul et',()=>respond('accept')),'Kabul et'),roomHubText(btn('Reddet',()=>respond('reject')),'Reddet'));card.append(actions);
+          }
+          section.append(card);api('/me/notifications/'+encodeURIComponent(n.id)+'/read',{method:'POST'}).catch(()=>{});
+        });shell.append(section);window.LidyaI18n?.apply(section);
+      }catch(_){}
+    }
+    const membershipSession=familyDiscoverToken();
+    try{
+      const raw=await api('/families');
+      if(!familyDiscoverValid(shell,membershipSession))return;
+      families=Array.isArray(raw)?raw:raw?.families;
+      if(!Array.isArray(families))throw Error('Aile üyeliği doğrulanamadı. Tekrar dene.');
+      if(!id||!families.some(f=>f.id===id)){id=families[0]?.id||'';if(id)localStorage.setItem('eris_family_id',id);}
+    }catch(_){
+      if(!familyDiscoverValid(shell,membershipSession))return;
+      const note=document.createElement('div');note.className='eh-family-empty';
+      roomHubText(note,'Aile üyeliği doğrulanamadı. Tekrar dene.');
+      shell.replaceChildren(note,roomHubText(btn('Tekrar dene',()=>family(panel)),'Tekrar dene'));
+      return;
+    }
+    if(!id){
+      localStorage.removeItem('eris_family_id');
+      renderFamilyCreate(shell,()=>family(panel));
+      await showInvitations(false);
+      if(!familyDiscoverValid(shell,membershipSession))return;
+      await showFamilyNotifications();
+      if(!familyDiscoverValid(shell,membershipSession))return;
+      await renderFamilyDiscover(shell,false);
+      return;
+    }
     try{
       const [f,members]=await Promise.all([api('/families/'+encodeURIComponent(id)),api('/families/'+encodeURIComponent(id)+'/members')]);
       const level=Number(f.level||1),pct=Number(f.next_level_progress||100),next=Number(f.next_level_required||0),left=next?Math.max(0,next-Number(f.balance||0)):0;
@@ -237,43 +315,44 @@ const people=authorities.map(m=>{
     +familyMemberAvatar(m)
     +'<b data-eris-role-user="'+esc(m.user_id)+'">'
     +esc(m.nickname)+'</b>'
-    +'<span class="eh-family-role">'+label+'</span></div>';
+    +'<span class="eh-family-role" data-l10n="'+label+'">'+label+'</span></div>';
 }).join('');
 
-      shell.innerHTML='<div class="eh-family-hero"><div class="eh-family-head"><div class="eh-family-crest" data-family-crest>♛</div><div style="min-width:0"><b style="font-size:18px">'+esc(f.name)+'</b><div class="eh-family-meta">AİLE ID · '+esc(f.id)+'<br>🏆 Sıralama #'+Number(f.rank||1)+'</div></div><div class="eh-family-level">'+level+'</div></div><div class="eh-family-meta">Seviye '+level+' · '+Number(f.member_count||0)+' / '+Number(f.capacity||0)+' üye</div><div class="eh-family-progress"><i style="width:'+pct+'%"></i></div><div class="eh-family-progress-label"><span>'+Number(f.balance||0).toLocaleString('tr-TR')+' aile deneyimi</span><span>'+(next?left.toLocaleString('tr-TR')+' sonraki seviyeye':'MAX SEVİYE')+'</span></div></div>'+(viewerRole==='owner'?'<button data-action="family-avatar" class="eh-btn alt" style="margin-top:10px">🖼 Aile görselini değiştir</button>':'')+'<div class="eh-family-actions"><button data-action="members">👥 Üyeler</button><button data-action="chat">💬 Aile sohbeti</button>'+(isManager?'<button data-action="invite">＋ Üye davet et</button><button data-action="applications">📨 Başvurular</button><button data-action="manage">⚙️ Aileyi yönet</button>':'')+(viewerRole==='owner'?'<button data-action="referral-reward" class="er-ref-family-shortcut">✦ Referans Kod Talep Et</button>':'')+"<button data-action=\"donate\">💎 Aileye destek</button><button data-action=\"leave\">🚪 Aileden ayrıl</button></div><div class=\"eh-family-section-title\"><span>Aile yetkilileri</span><span style=\"color:var(--ui-ink);font-size:10px\">"+authorities.length+' yetkili</span></div><div class="eh-family-member-strip">'+(people||'<span class="eh-note">Aile üyesi bulunamadı.</span>')+'</div><div data-family-panel></div>';
+      shell.innerHTML='<div class="eh-family-hero"><div class="eh-family-head"><div class="eh-family-crest" data-family-crest>♛</div><div style="min-width:0"><b style="font-size:18px">'+esc(f.name)+'</b><div class="eh-family-meta"><span data-family-id-label>AİLE ID · '+esc(f.id)+'</span><br><span data-family-rank-label>🏆 Sıralama #'+Number(f.rank||1)+'</span></div></div><div class="eh-family-level">'+level+'</div></div><div class="eh-family-meta" data-family-level-label>Seviye '+level+' · '+Number(f.member_count||0)+' / '+Number(f.capacity||0)+' üye</div><div class="eh-family-progress"><i style="width:'+pct+'%"></i></div><div class="eh-family-progress-label"><span>'+Number(f.balance||0).toLocaleString('tr-TR')+' aile deneyimi</span><span>'+(next?left.toLocaleString('tr-TR')+' sonraki seviyeye':'MAX SEVİYE')+'</span></div></div>'+(viewerRole==='owner'?'<button data-action="family-avatar" class="eh-btn alt" style="margin-top:10px" data-l10n="🖼 Aile görselini değiştir">🖼 Aile görselini değiştir</button>':'')+'<div class="eh-family-actions"><button data-action="members" data-l10n="👥 Üyeler">👥 Üyeler</button><button data-action="chat" data-l10n="💬 Aile sohbeti">💬 Aile sohbeti</button>'+(isManager?'<button data-action="invite" data-l10n="＋ Üye davet et">＋ Üye davet et</button><button data-action="applications" data-l10n="📨 Başvurular">📨 Başvurular</button><button data-action="manage" data-l10n="⚙️ Aileyi yönet">⚙️ Aileyi yönet</button>':'')+(viewerRole==='owner'?'<button data-action="referral-reward" class="er-ref-family-shortcut" data-l10n="✦ Referans Kod Talep Et">✦ Referans Kod Talep Et</button>':'')+"<button data-action=\"donate\" data-l10n=\"💎 Aileye destek\">💎 Aileye destek</button><button data-action=\"leave\" data-l10n=\"🚪 Aileden ayrıl\">🚪 Aileden ayrıl</button></div><div class=\"eh-family-section-title\"><span data-l10n=\"Aile yetkilileri\">Aile yetkilileri</span><span style=\"color:var(--ui-ink);font-size:10px\">"+authorities.length+' yetkili</span></div><div class="eh-family-member-strip">'+(people||'<span class="eh-note" data-l10n="Aile üyesi bulunamadı.">Aile üyesi bulunamadı.</span>')+'</div><div data-family-panel></div>';
+      localizeFamilyHome(shell,f,level,next,left,authorities);
       watchFamilyPortraits(shell);
 
       if(f.avatar_url)loadFamilyAvatar(shell.querySelector('[data-family-crest]'),id);
-      shell.querySelector('[data-action=family-avatar]')?.addEventListener('click',()=>{const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;const form=new FormData();form.append('file',file);try{await api('/families/'+encodeURIComponent(id)+'/avatar',{method:'PUT',body:form});window.toast?.('Aile görseli güncellendi.');await family(panel)}catch(err){window.toast?.(err.message||'Görsel yüklenemedi.')}};input.click()});
+      shell.querySelector('[data-action=family-avatar]')?.addEventListener('click',()=>{const input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.onchange=async()=>{const file=input.files?.[0];if(!file)return;const form=new FormData();form.append('file',file);try{await api('/families/'+encodeURIComponent(id)+'/avatar',{method:'PUT',body:form});window.toast?.(roomHubTr('Aile görseli güncellendi.'));await family(panel)}catch(err){window.toast?.(roomHubTr(err.message||'Görsel yüklenemedi.'))}};input.click()});
       await showInvitations(true);await showFamilyNotifications();
       const out=shell.querySelector('[data-family-panel]');
       shell.addEventListener('click',e=>{const msg=e.target.closest('[data-family-message]');if(msg){e.preventDefault();window.ErisChatDM?.create?.(msg.dataset.familyMessage,msg.dataset.familyName);return}const row=e.target.closest('[data-family-profile]');if(row){e.preventDefault();window.openUserProfile?.(row.dataset.familyProfile)}});
       shell.querySelector('[data-action=referral-reward]')?.addEventListener('click',()=>window.ErisReferral?.openFamily?.(id));
-      shell.querySelector('[data-action=donate]').onclick=()=>{out.innerHTML='<div class="eh-card"><b>Aile deneyimine katkı</b><small>Katkı doğrudan aile bakiyesine eklenir.</small><form class="eh-family-inline" id="ehDonate"><input type="number" min="1" max="10000000" required placeholder="Lidya miktarı"><button class="eh-btn">Bağış yap</button></form></div>';out.querySelector('form').onsubmit=async e=>{e.preventDefault();try{const amount=Number(out.querySelector('input').value);await api('/families/'+encodeURIComponent(id)+'/donate',{method:'POST',body:JSON.stringify({amount})});window.toast?.('Aile bakiyesine eklendi ✓');await family(panel)}catch(err){window.toast?.(err.message)}}};
-      if(isManager)shell.querySelector('[data-action=invite]').onclick=()=>{out.innerHTML='<div class="eh-card"><b>Aileye davet gönder</b><small>Kullanıcı ID ile davet et.</small><form class="eh-family-inline"><input name="uid" required placeholder="Kullanıcı ID"><button class="eh-btn">Davet et</button></form></div>';out.querySelector('form').onsubmit=async e=>{e.preventDefault();try{await api('/families/'+encodeURIComponent(id)+'/members',{method:'POST',body:JSON.stringify({user_id:out.querySelector('[name=uid]').value.trim()})});out.innerHTML='<div class="eh-note">✓ Aile daveti gönderildi.</div>'}catch(err){window.toast?.(err.message)}}};
-      shell.querySelector('[data-action=members]').onclick=()=>{out.innerHTML='<div class="eh-family-section-title">Üye listesi <span>'+ordinaryMembers.length+'</span></div><div>'+ordinaryMembers.map(m=>'<div class="eh-family-row"><button type="button" data-family-profile="'+esc(m.user_id)+'">'+familyMemberAvatar(m)+'<div style="flex:1;min-width:0"><b data-eris-role-user="'+esc(m.user_id)+'">'+esc(m.nickname)+'</b><small>Üye · VIP '+Number(m.vip_level||0)+' · ID '+esc(m.public_id||'')+'</small></div><span aria-hidden="true">›</span></button><button type="button" data-family-message="'+esc(m.user_id)+'" data-family-name="'+esc(m.nickname)+'">💬 Mesaj</button></div>').join('')+'</div>'+(ordinaryMembers.length?'':'<div class="eh-note">Henüz normal üye bulunmuyor.</div>');watchFamilyPortraits(out)};
+      shell.querySelector('[data-action=donate]').onclick=()=>{out.innerHTML='<div class="eh-card"><b data-l10n="Aile deneyimine katkı">Aile deneyimine katkı</b><small data-l10n="Katkı doğrudan aile bakiyesine eklenir.">Katkı doğrudan aile bakiyesine eklenir.</small><form class="eh-family-inline" id="ehDonate"><input type="number" min="1" max="10000000" required placeholder="Lidya miktarı" data-l10n-placeholder="Lidya miktarı"><button class="eh-btn" data-l10n="Bağış yap">Bağış yap</button></form></div>';window.LidyaI18n?.apply(out);let pending=false;out.querySelector('form').onsubmit=async e=>{e.preventDefault();if(pending||!familyDiscoverValid(shell,membershipSession))return;pending=true;const submit=out.querySelector('button');submit.disabled=true;try{const amount=Number(out.querySelector('input').value);await api('/families/'+encodeURIComponent(id)+'/donate',{method:'POST',body:JSON.stringify({amount})});if(!familyDiscoverValid(shell,membershipSession))return;window.toast?.(roomHubTr('Aile bakiyesine eklendi ✓'));await family(panel)}catch(err){if(familyDiscoverValid(shell,membershipSession)){window.toast?.(err.message);roomHubText(submit,'Tekrar işlem yapmadan kontrol et');}}}};
+      if(isManager)shell.querySelector('[data-action=invite]').onclick=()=>{out.innerHTML='<div class="eh-card"><b data-l10n="Aileye davet gönder">Aileye davet gönder</b><small data-l10n="Kullanıcı ID ile davet et.">Kullanıcı ID ile davet et.</small><form class="eh-family-inline"><input name="uid" required placeholder="Kullanıcı ID" data-l10n-placeholder="Kullanıcı ID"><button class="eh-btn" data-l10n="Davet et">Davet et</button></form></div>';window.LidyaI18n?.apply(out);out.querySelector('form').onsubmit=async e=>{e.preventDefault();try{await api('/families/'+encodeURIComponent(id)+'/members',{method:'POST',body:JSON.stringify({user_id:out.querySelector('[name=uid]').value.trim()})});out.innerHTML='<div class="eh-note" data-l10n="✓ Aile daveti gönderildi.">✓ Aile daveti gönderildi.</div>';window.LidyaI18n?.apply(out)}catch(err){window.toast?.(err.message)}}};
+      shell.querySelector('[data-action=members]').onclick=()=>{out.innerHTML='<div class="eh-family-section-title"><span data-l10n="Üye listesi">Üye listesi</span> <span>'+ordinaryMembers.length+'</span></div><div>'+ordinaryMembers.map(m=>'<div class="eh-family-row"><button type="button" data-family-profile="'+esc(m.user_id)+'">'+familyMemberAvatar(m)+'<div style="flex:1;min-width:0"><b data-eris-role-user="'+esc(m.user_id)+'">'+esc(m.nickname)+'</b><small data-family-member-meta>Üye · VIP '+Number(m.vip_level||0)+' · ID '+esc(m.public_id||'')+'</small></div><span aria-hidden="true">›</span></button><button type="button" data-family-message="'+esc(m.user_id)+'" data-family-name="'+esc(m.nickname)+'" data-l10n="💬 Mesaj">💬 Mesaj</button></div>').join('')+'</div>'+(ordinaryMembers.length?'':'<div class="eh-note" data-l10n="Henüz normal üye bulunmuyor.">Henüz normal üye bulunmuyor.</div>');out.querySelectorAll('[data-family-member-meta]').forEach((node,i)=>{const m=ordinaryMembers[i];roomHubText(node,'Üye · VIP {0} · ID {1}',[Number(m.vip_level||0),m.public_id||'']);});window.LidyaI18n?.apply(out);watchFamilyPortraits(out)};
       if(viewerRole==='owner'){
-        const closeButton=document.createElement('button');closeButton.type='button';closeButton.dataset.action='close';closeButton.textContent='Aileyi kapat';
+        const closeButton=document.createElement('button');closeButton.type='button';closeButton.dataset.action='close';roomHubText(closeButton,'Aileyi kapat');
         shell.querySelector('.eh-family-actions').append(closeButton);
         closeButton.onclick=()=>{
           out.replaceChildren();const box=document.createElement('div');box.className='eh-family-confirm';
-          const title=document.createElement('b');title.textContent='Aileyi kalıcı olarak kapatmak istiyor musunuz?';
-          const note=document.createElement('small');note.textContent='Tüm üyeler aileden çıkarılır ve aile sohbetine erişim kapanır. Yapılan katkılar iade edilmez.';
+          const title=document.createElement('b');roomHubText(title,'Aileyi kalıcı olarak kapatmak istiyor musunuz?');
+          const note=document.createElement('small');roomHubText(note,'Tüm üyeler aileden çıkarılır ve aile sohbetine erişim kapanır. Yapılan katkılar iade edilmez.');
           const controls=document.createElement('div');controls.className='eh-family-confirm-actions';
-          const yes=document.createElement('button');yes.type='button';yes.textContent='Aileyi kapat';
-          const no=document.createElement('button');no.type='button';no.textContent='Vazgeç';no.onclick=()=>box.remove();
-          yes.onclick=async()=>{yes.disabled=true;no.disabled=true;try{
-            await api('/families/'+encodeURIComponent(id),{method:'DELETE'});localStorage.removeItem('eris_family_id');
+          const yes=document.createElement('button');yes.type='button';roomHubText(yes,'Aileyi kapat');
+          const no=document.createElement('button');no.type='button';roomHubText(no,'Vazgeç');no.onclick=()=>box.remove();
+          yes.onclick=async()=>{if(yes.disabled||!box.isConnected||!familyDiscoverValid(shell,membershipSession))return;yes.disabled=true;no.disabled=true;try{
+            await api('/families/'+encodeURIComponent(id),{method:'DELETE'});if(!familyDiscoverValid(shell,membershipSession))return;localStorage.removeItem('eris_family_id');
             document.getElementById('chat')?.classList.remove('show');window.ErisChatDM?.load?.();
-            window.toast?.('Aile kapatıldı.');await family(panel);
-          }catch(err){window.toast?.(err.message||'Aile kapatılamadı.');yes.disabled=false;no.disabled=false}};
+            window.toast?.(roomHubTr('Aile kapatıldı.'));await family(panel);
+          }catch(err){window.toast?.(err.message||roomHubTr('Aile kapatılamadı.'));yes.disabled=false;no.disabled=false}};
           controls.append(yes,no);box.append(title,note,controls);out.append(box);
         };
       }
-      shell.querySelector('[data-action=leave]').onclick=()=>{out.innerHTML='';const box=document.createElement('div');box.className='eh-family-confirm';const title=document.createElement('b');title.textContent='Aileden ayrılmak istiyor musun?';const note=document.createElement('small');note.textContent='Ayrılırsan aile sohbetinden çıkarılacaksın. Kurucu önce aile sahipliğini devretmelidir.';const actions=document.createElement('div');actions.className='eh-family-confirm-actions';const yes=document.createElement('button');yes.textContent='Kabul et';const no=document.createElement('button');no.textContent='Reddet';no.onclick=()=>box.remove();yes.onclick=async()=>{yes.disabled=true;try{const result=await api('/families/'+encodeURIComponent(id)+'/leave',{method:'DELETE'});localStorage.removeItem('eris_family_id');window.toast?.((result.family_name||f.name)+' ailesinden ayrıldınız.');await family(panel)}catch(err){window.toast?.(err.message);yes.disabled=false}};actions.append(yes,no);box.append(title,note,actions);out.append(box)};
-      shell.querySelector('[data-action=chat]').onclick=async()=>{try{const chat=await api('/families/'+encodeURIComponent(id)+'/chat');if(window.ErisChatDM?.open){window.__erisActiveDmUserId=null;window.ErisChatDM.open(chat.conversation_id,f.name+' aile sohbeti','👪',null);return}window.toast?.('Mesaj kutusu henüz hazır değil.')}catch(err){window.toast?.(err.message)}};
-      if(isManager)shell.querySelector('[data-action=applications]').onclick=async()=>{try{const rows=await api('/families/'+encodeURIComponent(id)+'/applications');out.innerHTML='<div class="eh-family-section-title">Bekleyen başvurular <span>'+rows.length+'</span></div>'+(rows.map(r=>'<div class="eh-card" style="margin:7px 0"><b data-eris-role-user="'+esc(r.user_id)+'">'+esc(r.nickname||r.user_id)+'</b><small>'+esc(r.message||'Başvuru mesajı yok')+'</small><div class="eh-family-actions"><button data-accept="'+esc(r.id)+'">Kabul et</button><button data-reject="'+esc(r.id)+'">Reddet</button></div></div>').join('')||'<div class="eh-note">Bekleyen başvuru yok.</div>');out.querySelectorAll('[data-accept]').forEach(b=>b.onclick=async()=>{try{await api('/families/'+encodeURIComponent(id)+'/applications/'+encodeURIComponent(b.dataset.accept)+'/accept',{method:'POST'});await shell.querySelector('[data-action=applications]').click();await family(panel)}catch(err){window.toast?.(err.message)}});out.querySelectorAll('[data-reject]').forEach(b=>b.onclick=async()=>{try{await api('/families/'+encodeURIComponent(id)+'/applications/'+encodeURIComponent(b.dataset.reject)+'/reject',{method:'POST'});window.toast?.((b.closest('.eh-card')?.querySelector('b')?.textContent||'Kullanıcının')+' adlı kullanıcının aile katılma isteğini reddettiniz.');await shell.querySelector('[data-action=applications]').click()}catch(err){window.toast?.(err.message)}})}catch(err){window.toast?.(err.message)}};
-      if(isManager)shell.querySelector('[data-action=manage]').onclick=async()=>{try{const roster=await api('/families/'+encodeURIComponent(id)+'/members');const manageable=viewerRole==='owner'?roster.filter(m=>m.role!=='owner'):roster.filter(m=>m.role==='member');out.innerHTML='<div class="eh-family-section-title">Üye işlemleri <span>'+manageable.length+'</span></div><div class="eh-note">'+(viewerRole==='owner'?'Kurucu üyeleri çıkarabilir ve yetki verip alabilir.':'Yetkili yalnızca normal üyeleri aileden çıkarabilir.')+'</div>';if(!manageable.length){out.insertAdjacentHTML('beforeend','<div class="eh-note">Yönetilecek üye yok.</div>');return}manageable.forEach(m=>{const row=document.createElement('div');row.className='eh-family-row';const avatar=document.createElement('div');avatar.className='eh-family-avatar';avatar.textContent=m.avatar||'👤';const identity=document.createElement('div');identity.style.cssText='flex:1;min-width:0';const name=document.createElement('b');name.textContent=m.nickname;window.ErisRoleBadges?.bind(name,m);const meta=document.createElement('small');meta.textContent=(m.role==='admin'?'Aile yetkilisi':'Üye')+' · ID '+(m.public_id||m.user_id);identity.append(name,meta);const menu=document.createElement('details');menu.className='eh-family-menu';const summary=document.createElement('summary');summary.textContent='⋯';menu.append(summary);const addAction=(label,run)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{menu.open=false;const ask=document.createElement('div');ask.className='eh-family-confirm';const h=document.createElement('b');h.textContent=label==='Ailemden çıkar'?'Üyeyi aileden çıkarmayı onaylıyor musunuz?':label==='Kurucu yap'?'Aile sahipliğini bu üyeye devretmeyi onaylıyor musunuz?':(m.role==='admin'?'Yetki almayı onaylıyor musunuz?':'Bu üyeye yetki vermeyi onaylıyor musunuz?');const d=document.createElement('small');d.textContent=m.nickname+' için bu işlem uygulanacak.';const controls=document.createElement('div');controls.className='eh-family-confirm-actions';const accept=document.createElement('button');accept.textContent='Kabul et';const reject=document.createElement('button');reject.textContent='Reddet';reject.onclick=()=>{ask.remove();if(label==='Yetki ver')window.toast?.(m.nickname+' adlı kullanıcıya yetki verme işlemi reddedildi.')};accept.onclick=async()=>{accept.disabled=true;try{await run();ask.remove();if(label==='Kurucu yap'){window.toast?.(m.nickname+' yeni aile kurucusu oldu.');await family(panel);return}window.toast?.(label==='Ailemden çıkar'?m.nickname+' adlı kullanıcı aileden çıkarıldı.':m.nickname+' adlı kullanıcıya yetki işlemi uygulandı.');shell.querySelector('[data-action=manage]').click()}catch(err){window.toast?.(err.message);accept.disabled=false}};controls.append(accept,reject);ask.append(h,d,controls);out.append(ask)};menu.append(b)};addAction('Ailemden çıkar',()=>api('/families/'+encodeURIComponent(id)+'/members/'+encodeURIComponent(m.user_id),{method:'DELETE'}));if(viewerRole==='owner'){addAction(m.role==='admin'?'Yetki al':'Yetki ver',()=>api('/families/'+encodeURIComponent(id)+'/members/'+encodeURIComponent(m.user_id),{method:'PATCH',body:JSON.stringify({user_id:m.user_id,role:m.role==='admin'?'member':'admin'})}));addAction('Kurucu yap',()=>api('/families/'+encodeURIComponent(id)+'/transfer-ownership',{method:'POST',body:JSON.stringify({user_id:m.user_id})}))}row.append(avatar,identity,menu);out.append(row)})}catch(err){window.toast?.(err.message)}};
+      shell.querySelector('[data-action=leave]').onclick=()=>{out.innerHTML='';const box=document.createElement('div');box.className='eh-family-confirm';const title=document.createElement('b');roomHubText(title,'Aileden ayrılmak istiyor musun?');const note=document.createElement('small');roomHubText(note,'Ayrılırsan aile sohbetinden çıkarılacaksın. Kurucu önce aile sahipliğini devretmelidir.');const actions=document.createElement('div');actions.className='eh-family-confirm-actions';const yes=document.createElement('button');roomHubText(yes,'Kabul et');const no=document.createElement('button');roomHubText(no,'Reddet');no.onclick=()=>box.remove();yes.onclick=async()=>{if(yes.disabled||!box.isConnected||!familyDiscoverValid(shell,membershipSession))return;yes.disabled=no.disabled=true;try{const result=await api('/families/'+encodeURIComponent(id)+'/leave',{method:'DELETE'});if(!familyDiscoverValid(shell,membershipSession))return;localStorage.removeItem('eris_family_id');window.toast?.(roomHubFormat('{0} ailesinden ayrıldınız.',[result.family_name||f.name]));await family(panel)}catch(err){if(familyDiscoverValid(shell,membershipSession))window.toast?.(err.message);yes.disabled=no.disabled=false}};actions.append(yes,no);box.append(title,note,actions);out.append(box)};
+      shell.querySelector('[data-action=chat]').onclick=async()=>{try{const chat=await api('/families/'+encodeURIComponent(id)+'/chat');if(!familyDiscoverValid(shell,membershipSession))return;if(window.ErisChatDM?.open){window.__erisActiveDmUserId=null;window.ErisChatDM.open(chat.conversation_id,roomHubFormat('{0} aile sohbeti',[f.name]),'👪',null);return}window.toast?.(roomHubTr('Mesaj kutusu henüz hazır değil.'))}catch(err){window.toast?.(err.message)}};
+      if(isManager)shell.querySelector('[data-action=applications]').onclick=async()=>{try{const rows=await api('/families/'+encodeURIComponent(id)+'/applications');out.innerHTML='<div class="eh-family-section-title"><span data-l10n="Bekleyen başvurular">Bekleyen başvurular</span> <span>'+rows.length+'</span></div>'+(rows.map(r=>'<div class="eh-card" style="margin:7px 0"><b data-eris-role-user="'+esc(r.user_id)+'">'+esc(r.nickname||r.user_id)+'</b><small'+(r.message?'':' data-l10n="Başvuru mesajı yok"')+'>'+esc(r.message||'Başvuru mesajı yok')+'</small><div class="eh-family-actions"><button data-accept="'+esc(r.id)+'" data-l10n="Kabul et">Kabul et</button><button data-reject="'+esc(r.id)+'" data-l10n="Reddet">Reddet</button></div></div>').join('')||'<div class="eh-note" data-l10n="Bekleyen başvuru yok.">Bekleyen başvuru yok.</div>');window.LidyaI18n?.apply(out);out.querySelectorAll('[data-accept]').forEach(b=>b.onclick=async()=>{try{await api('/families/'+encodeURIComponent(id)+'/applications/'+encodeURIComponent(b.dataset.accept)+'/accept',{method:'POST'});await shell.querySelector('[data-action=applications]').click();await family(panel)}catch(err){window.toast?.(err.message)}});out.querySelectorAll('[data-reject]').forEach(b=>b.onclick=async()=>{try{await api('/families/'+encodeURIComponent(id)+'/applications/'+encodeURIComponent(b.dataset.reject)+'/reject',{method:'POST'});window.toast?.(roomHubFormat('{0} adlı kullanıcının aile katılma isteğini reddettiniz.',[b.closest('.eh-card')?.querySelector('b')?.textContent||roomHubTr('Kullanıcı')]));await shell.querySelector('[data-action=applications]').click()}catch(err){window.toast?.(err.message)}})}catch(err){window.toast?.(err.message)}};
+      if(isManager)shell.querySelector('[data-action=manage]').onclick=async()=>{try{const roster=await api('/families/'+encodeURIComponent(id)+'/members');if(!familyDiscoverValid(shell,membershipSession))return;const manageable=viewerRole==='owner'?roster.filter(m=>m.role!=='owner'):roster.filter(m=>m.role==='member');out.innerHTML='<div class="eh-family-section-title"><span data-l10n="Üye işlemleri">Üye işlemleri</span> <span>'+manageable.length+'</span></div><div class="eh-note" data-legacy-role-note>'+ (viewerRole==='owner'?'Kurucu üyeleri çıkarabilir ve yetki verip alabilir.':'Yetkili yalnızca normal üyeleri aileden çıkarabilir.')+'</div>';roomHubText(out.querySelector('[data-legacy-role-note]'),viewerRole==='owner'?'Kurucu üyeleri çıkarabilir ve yetki verip alabilir.':'Yetkili yalnızca normal üyeleri aileden çıkarabilir.');window.LidyaI18n?.apply(out);if(!manageable.length){out.insertAdjacentHTML('beforeend','<div class="eh-note" data-l10n="Yönetilecek üye yok.">Yönetilecek üye yok.</div>');return}manageable.forEach(m=>{const row=document.createElement('div');row.className='eh-family-row';const avatar=document.createElement('div');avatar.className='eh-family-avatar';avatar.textContent=m.avatar||'👤';const identity=document.createElement('div');identity.style.cssText='flex:1;min-width:0';const name=document.createElement('b');name.textContent=m.nickname;window.ErisRoleBadges?.bind(name,m);const meta=document.createElement('small');roomHubText(meta,'{0} · ID {1}',[()=>roomHubTr(m.role==='admin'?'Aile yetkilisi':'Üye'),m.public_id||m.user_id]);identity.append(name,meta);const menu=document.createElement('details');menu.className='eh-family-menu';const summary=document.createElement('summary');summary.textContent='⋯';menu.append(summary);const addAction=(label,run)=>{const b=document.createElement('button');roomHubText(b,label);b.onclick=()=>{if(!familyDiscoverValid(shell,membershipSession)||out.querySelector('.eh-family-confirm'))return;menu.open=false;const ask=document.createElement('div');ask.className='eh-family-confirm';const h=document.createElement('b');roomHubText(h,label==='Ailemden çıkar'?'Üyeyi aileden çıkarmayı onaylıyor musunuz?':label==='Kurucu yap'?'Aile sahipliğini bu üyeye devretmeyi onaylıyor musunuz?':(m.role==='admin'?'Yetki almayı onaylıyor musunuz?':'Bu üyeye yetki vermeyi onaylıyor musunuz?'));const d=document.createElement('small');roomHubText(d,'{0} için bu işlem uygulanacak.',[m.nickname]);const controls=document.createElement('div');controls.className='eh-family-confirm-actions';const accept=document.createElement('button');roomHubText(accept,'Kabul et');const reject=document.createElement('button');roomHubText(reject,'Reddet');reject.onclick=()=>{ask.remove();if(label==='Yetki ver')window.toast?.(roomHubFormat('{0} adlı kullanıcıya yetki verme işlemi reddedildi.',[m.nickname]))};accept.onclick=async()=>{if(accept.disabled||!familyDiscoverValid(shell,membershipSession)||!ask.isConnected)return;accept.disabled=reject.disabled=true;try{await run();if(!familyDiscoverValid(shell,membershipSession))return;ask.remove();if(label==='Kurucu yap'){window.toast?.(roomHubFormat('{0} yeni aile kurucusu oldu.',[m.nickname]));await family(panel);return}window.toast?.(roomHubFormat(label==='Ailemden çıkar'?'{0} adlı kullanıcı aileden çıkarıldı.':'{0} adlı kullanıcıya yetki işlemi uygulandı.',[m.nickname]));shell.querySelector('[data-action=manage]').click()}catch(err){window.toast?.(err.message);accept.disabled=reject.disabled=false}};controls.append(accept,reject);ask.append(h,d,controls);out.append(ask)};menu.append(b)};addAction('Ailemden çıkar',()=>api('/families/'+encodeURIComponent(id)+'/members/'+encodeURIComponent(m.user_id),{method:'DELETE'}));if(viewerRole==='owner'){addAction(m.role==='admin'?'Yetki al':'Yetki ver',()=>api('/families/'+encodeURIComponent(id)+'/members/'+encodeURIComponent(m.user_id),{method:'PATCH',body:JSON.stringify({user_id:m.user_id,role:m.role==='admin'?'member':'admin'})}));addAction('Kurucu yap',()=>api('/families/'+encodeURIComponent(id)+'/transfer-ownership',{method:'POST',body:JSON.stringify({user_id:m.user_id})}))}row.append(avatar,identity,menu);out.append(row)})}catch(err){window.toast?.(err.message)}};
       // ERIS_FAMILY_V2_INTEGRATION: progressive enhancement after all handlers.
       try {
         if (!window.__erisFamilyV2Ready) {
@@ -287,12 +366,53 @@ const people=authorities.map(m=>{
         }
         await window.__erisFamilyV2Ready;
         await window.ErisFamilyV2?.enhance(shell,f,members,viewerRole,api,()=>family(panel));
-      } catch(error) { console.error('Family V3 load failed:',error); const alert=document.createElement('div');alert.className='eh-note';alert.setAttribute('role','alert');alert.textContent='Yeni Aile Merkezi yüklenemedi. Sayfayı yenileyin. Sorun sürerse destek ekibine bildirin.';shell.prepend(alert); }
+      } catch(error) { console.error('Family V3 load failed:',error); const alert=document.createElement('div');alert.className='eh-note';alert.setAttribute('role','alert');roomHubText(alert,'Yeni Aile Merkezi yüklenemedi. Sayfayı yenileyin. Sorun sürerse destek ekibine bildirin.');shell.prepend(alert); }
       shell.querySelectorAll('[data-family-discover]').forEach(el=>el.closest('section')?.remove());
       // FAMILY_PREMIUM_DISCOVERY_GUARD: aile üyelerine keşfet gösterilmez.
-    }catch(e){shell.innerHTML='<div class="eh-family-empty">Aile bilgileri alınamadı: '+esc(e.message)+'</div>'}
+    }catch(e){shell.innerHTML='<div class="eh-family-empty"></div>';roomHubText(shell.firstElementChild,'Aile bilgileri alınamadı: {0}',[e.message||''])}
   }
-  async function renderFamilyDiscover(shell,alreadyMember){if(alreadyMember)return;try{const rows=await api('/families/discover?limit=12');const section=document.createElement('section');section.innerHTML='<div class="eh-family-section-title" style="margin-top:20px">Aile keşfet <span>›</span></div><div data-family-discover></div>';const list=section.querySelector('[data-family-discover]');if(!rows.length){list.innerHTML='<div class="eh-note">Şu anda keşfedilecek aile yok.</div>'}rows.forEach(f=>{const card=document.createElement('article');card.className='eh-card';card.style.margin='8px 0';const status=f.is_member?'Bu ailenin üyesisin':f.application_status==='pending'?'Başvurun bekliyor':f.application_status==='rejected'?'Başvurun reddedildi · Yeniden başvur':alreadyMember?'Mevcut ailenden ayrılmadan başvuramazsın':'＋ Başvur';card.innerHTML='<div style="display:flex;gap:10px;align-items:center"><div class="eh-family-crest" style="width:48px;height:48px;border-radius:15px;font-size:22px">♛</div><div style="flex:1"><b>'+esc(f.name)+'</b><small>Seviye '+Number(f.level)+' · '+Number(f.member_count)+'/'+Number(f.capacity)+' üye · #'+Number(f.rank)+' sıra</small><small>Kurucu · '+esc(f.owner_name||'LidyaChat üyesi')+'</small></div></div><button class="eh-btn" style="margin-top:8px" '+(f.is_member||f.application_status==='pending'||alreadyMember?'disabled':'')+'>'+esc(status)+'</button>';const b=card.querySelector('button');b.onclick=async()=>{try{await api('/families/'+encodeURIComponent(f.id)+'/applications',{method:'POST',body:JSON.stringify({message:''})});b.textContent='Başvurun iletildi';b.disabled=true;window.toast?.('Aile başvurun gönderildi.')}catch(e){window.toast?.(e.message)}};list.append(card)});shell.append(section)}catch(_){}}
+  async function renderFamilyDiscover(shell,alreadyMember){
+    if(alreadyMember)return;
+    const session=familyDiscoverToken();
+    const valid=()=>familyDiscoverValid(shell,session);
+    if(!valid())return;
+    try{
+      const rows=await api('/families/discover?limit=12');
+      if(!valid())return;
+      const section=document.createElement('section');
+      section.innerHTML='<div class="eh-family-section-title" style="margin-top:20px"><span data-l10n="Aile keşfet">Aile keşfet</span> <span>›</span></div><div data-family-discover></div>';
+      const list=section.querySelector('[data-family-discover]');
+      if(!rows.length){list.innerHTML='<div class="eh-note" data-l10n="Şu anda keşfedilecek aile yok.">Şu anda keşfedilecek aile yok.</div>';}
+      rows.forEach(f=>{
+        const card=document.createElement('article');card.className='eh-card';card.style.margin='8px 0';
+        const status=f.is_member?'Bu ailenin üyesisin':f.application_status==='pending'?'Başvurun bekliyor':f.application_status==='rejected'?'Başvurun reddedildi · Yeniden başvur':'＋ Başvur';
+        card.innerHTML='<div style="display:flex;gap:10px;align-items:center"><div class="eh-family-crest" style="width:48px;height:48px;border-radius:15px;font-size:22px">♛</div><div style="flex:1"><b></b><small data-family-discover-meta></small><small data-family-discover-owner></small></div></div><button class="eh-btn" type="button" style="margin-top:8px"></button>';
+        card.querySelector('b').textContent=f.name??'';
+        roomHubText(card.querySelector('[data-family-discover-meta]'),'Seviye {0} · {1}/{2} üye · #{3} sıra',[Number(f.level),Number(f.member_count),Number(f.capacity),Number(f.rank)]);
+        roomHubText(card.querySelector('[data-family-discover-owner]'),'Kurucu · {0}',[()=>f.owner_name||roomHubTr('LidyaChat üyesi')]);
+        const b=roomHubText(card.querySelector('button'),status);
+        b.disabled=!!f.is_member||f.application_status==='pending';
+        b.onclick=async()=>{
+          if(b.disabled||!valid())return;
+          b.disabled=true;roomHubText(b,'Başvuru gönderiliyor…');
+          try{
+            await api('/families/'+encodeURIComponent(f.id)+'/applications',{method:'POST',body:JSON.stringify({message:''})});
+            if(!valid())return;
+            roomHubText(b,'Başvurun iletildi');window.toast?.(roomHubTr('Aile başvurun gönderildi.'));
+          }catch(e){if(valid()){roomHubText(b,status);b.disabled=false;window.toast?.(roomHubTr(e.message||'Aile başvurusu gönderilemedi.'));}}
+        };
+        list.append(card);
+      });
+      shell.append(section);window.LidyaI18n?.apply(section);
+    }catch(_){
+      if(!valid())return;
+      const section=document.createElement('section');
+      const note=document.createElement('div');note.className='eh-note';
+      roomHubText(note,'Aileler yüklenemedi.');
+      section.append(note,roomHubText(btn('Tekrar dene',()=>{section.remove();renderFamilyDiscover(shell,false); }),'Tekrar dene'));
+      shell.append(section);
+    }
+  }
   async function discover(panel){
     panel.innerHTML='<div class="eh-note" data-disc-note></div><div class="eh-grid" id="ehDiscActions"></div><div id="ehDiscResults" style="margin-top:9px"></div>';
     roomHubText(panel.querySelector('[data-disc-note]'),'Konum/discovery izinleri backend tercihleriyle çalışır. Konum izni verilmeden yakın kullanıcılar listelenmez.');
