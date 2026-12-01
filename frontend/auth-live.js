@@ -94,7 +94,7 @@
     const card=gate.querySelector('.erisGoogleCard');
     card.style.cssText='width:100%;max-height:none;padding:14px 0;border:0;background:none;box-shadow:none';
     gate.querySelector('[data-remembered-accounts]').hidden=true;
-    gate.querySelector('h1').textContent='Hesabı doğrula';
+    window.LidyaI18n.setText(gate.querySelector('h1'),'Hesabı doğrula');
     gate.querySelector('#authEmailInput').value=account.email||'';
     if(account.provider==='google')googleRegister();
     else gate.querySelector('#authEmailInput').focus();
@@ -224,42 +224,50 @@
     <div class="erisGoogleCard">
       <div class="lidyaAuthIdentity"><img class="lidya-auth-light" src="./assets/lidya-menu/light-logo.png?v=lidya-horizontal-v2" alt="LidyaChat" width="1800" height="386" decoding="async"><img class="lidya-auth-dark" src="./assets/lidya-menu/dark-logo.png?v=lidya-horizontal-v2" alt="" aria-hidden="true" width="1800" height="405" decoding="async"></div>
       <div style="font-size:11px;letter-spacing:1.3px;color:var(--ui-gold);font-weight:700;margin-bottom:9px">LİDYACHAT • HESAP</div>
-      <h1>Hoş geldin</h1>
-      <p>Hesabına giriş yap veya yeni hesabını oluştur.</p>
+      <h1 data-l10n="Hoş geldin">Hoş geldin</h1>
+      <p data-l10n="Hesabına giriş yap veya yeni hesabını oluştur.">Hesabına giriş yap veya yeni hesabını oluştur.</p>
 
-      <section data-remembered-accounts hidden aria-label="Hatırlanan hesaplar"></section>
+      <div class="lidya-language-control">
+  <label for="lidyaAuthLanguage" data-l10n="Uygulama dili">Uygulama dili</label>
+  <select id="lidyaAuthLanguage" data-lidya-language>
+    <option value="auto" data-l10n="Otomatik">Otomatik</option>
+    <option value="tr">Türkçe</option>
+    <option value="az">Azərbaycan dili</option>
+  </select>
+</div>
+<section data-remembered-accounts hidden aria-label="Hatırlanan hesaplar"></section>
       <div class="authMethods">
         <div id="erisGoogleButton"></div>
-        <button type="button" id="authGoogleBtn" class="authBtn authGoogle" hidden>Google ile devam et</button>
+        <button type="button" id="authGoogleBtn" class="authBtn authGoogle" hidden data-l10n="Google ile devam et">Google ile devam et</button>
 
         <div class="authEmail">
-          <div class="authDivider">veya e-posta ile</div>
+          <div class="authDivider" data-l10n="veya e-posta ile">veya e-posta ile</div>
           <div class="authModes" role="group" aria-label="E-posta işlemi">
-            <button type="button" class="authMode" id="authLoginMode" aria-pressed="true">Giriş yap</button>
-            <button type="button" class="authMode" id="authRegisterMode" aria-pressed="false">Hesap oluştur</button>
+            <button type="button" class="authMode" id="authLoginMode" aria-pressed="true" data-l10n="Giriş yap">Giriş yap</button>
+            <button type="button" class="authMode" id="authRegisterMode" aria-pressed="false" data-l10n="Hesap oluştur">Hesap oluştur</button>
           </div>
-          <label for="authEmailInput">E-posta adresi</label>
+          <label for="authEmailInput" data-l10n="E-posta adresi">E-posta adresi</label>
           <input id="authEmailInput" type="email" autocomplete="email" required placeholder="ornek@eposta.com">
-          <button type="button" id="authEmailBtn" class="authBtn">E-posta kodu gönder</button>
+          <button type="button" id="authEmailBtn" class="authBtn" data-l10n="E-posta kodu gönder">E-posta kodu gönder</button>
           <div class="authOtp" id="authOtpBox">
-            <input id="authOtpInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 haneli kod" aria-label="E-posta doğrulama kodu">
-            <button type="button" id="authOtpBtn">Doğrula</button>
+            <input id="authOtpInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6 haneli kod" data-l10n-placeholder="6 haneli kod" aria-label="E-posta doğrulama kodu">
+            <button type="button" id="authOtpBtn" data-l10n="Doğrula">Doğrula</button>
           </div>
         </div>
       </div>
 
       <section id="lidyaReviewLogin" hidden style="margin-top:16px;border-top:1px solid var(--ui-line);padding-top:12px">
-        <button type="button" id="lidyaReviewToggle" class="authBtn authGoogle" style="width:100%">İnceleme hesabıyla giriş</button>
+        <button type="button" id="lidyaReviewToggle" class="authBtn authGoogle" style="width:100%" data-l10n="İnceleme hesabıyla giriş">İnceleme hesabıyla giriş</button>
         <div id="lidyaReviewFields" hidden style="gap:9px;margin-top:10px">
-          <label for="lidyaReviewName">İnceleme kullanıcı adı</label>
+          <label for="lidyaReviewName" data-l10n="İnceleme kullanıcı adı">İnceleme kullanıcı adı</label>
           <input id="lidyaReviewName" autocomplete="username" maxlength="80" style="padding:12px;width:100%;box-sizing:border-box" />
-          <label for="lidyaReviewPass">İnceleme parolası</label>
+          <label for="lidyaReviewPass" data-l10n="İnceleme parolası">İnceleme parolası</label>
           <input id="lidyaReviewPass" type="password" autocomplete="current-password" maxlength="256" style="padding:12px;width:100%;box-sizing:border-box" />
-          <button type="button" id="lidyaReviewSubmit" class="authBtn">Giriş yap</button>
+          <button type="button" id="lidyaReviewSubmit" class="authBtn" data-l10n="Giriş yap">Giriş yap</button>
         </div>
       </section>
       <div id="erisGoogleStatus" class="authStatus" role="status" aria-live="polite"></div>
-      <div class="realOnly">Doğrulama kodu yalnızca bu e-posta adresine gönderilir.</div>
+      <div class="realOnly" data-l10n="Doğrulama kodu yalnızca bu e-posta adresine gönderilir.">Doğrulama kodu yalnızca bu e-posta adresine gönderilir.</div>
     </div>
   `;
 
@@ -272,7 +280,7 @@
     emailPurpose = purpose;
     gate.querySelector('#authLoginMode').setAttribute('aria-pressed',String(purpose==='login'));
     gate.querySelector('#authRegisterMode').setAttribute('aria-pressed',String(purpose==='register'));
-    if(emailCodeRequested){emailCodeRequested=false;gate.querySelector('#authOtpBox').style.display='none';gate.querySelector('#authOtpInput').value='';gate.querySelector('#authEmailBtn').disabled=false;gate.querySelector('#authEmailBtn').textContent='E-posta kodu gönder';}
+    if(emailCodeRequested){emailCodeRequested=false;gate.querySelector('#authOtpBox').style.display='none';gate.querySelector('#authOtpInput').value='';gate.querySelector('#authEmailBtn').disabled=false;window.LidyaI18n.setText(gate.querySelector('#authEmailBtn'),'E-posta kodu gönder');}
     status.textContent = purpose==='login' ? 'Mevcut hesabınla giriş yap.' : 'Yeni hesap için e-posta doğrulaması gönder.';
   };
   gate.querySelector('#authLoginMode').onclick=()=>setEmailPurpose('login');
@@ -293,7 +301,7 @@
       emailCodeRequested=true;
       gate.querySelector('#authOtpBox').style.display = 'flex';
       gate.querySelector('#authOtpInput').focus();
-      button.textContent='Kod yeniden gönder';
+      window.LidyaI18n.setText(button,'Kod yeniden gönder');
       status.textContent = 'Kod e-posta adresine gönderildi. Gelen kutunu ve spam klasörünü kontrol et.';
     } catch (e) {
       status.textContent = /cooldown/i.test(e.message||'') ? 'Yeni kod istemeden önce bir dakika bekle.' : (e.message || 'Kod gönderilemedi.');

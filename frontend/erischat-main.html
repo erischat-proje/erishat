@@ -3,6 +3,9 @@
 <head>
 <meta name="google-adsense-account" content="ca-pub-9842221080536523">
 <meta charset="utf-8">
+<link rel="stylesheet" href="./lidya-i18n.css?v=1">
+<script src="./lidya-i18n.js?v=1"></script>
+
 <script src="./runtime-config.js?v=html-audit-20261003"></script>
 <script src="./api-transport.js?v=optimization-20261003"></script>
 <script src="./device-access.js?v=html-audit-20261003"></script><script src="./chat-ban-notice.js?v=theme-audit-20261013"></script>
@@ -199,7 +202,7 @@ column-gap:9px
 <main class="app"><header class="top"><div class="brand eris-brand"><img class="eris-brand-image lidya-brand-light" src="./assets/lidya-menu/light-logo.png?v=lidya-horizontal-v2" alt="LidyaChat" width="1800" height="386" decoding="async"><img class="eris-brand-image lidya-brand-dark" src="./assets/lidya-menu/dark-logo.png?v=lidya-horizontal-v2" alt="" aria-hidden="true" width="1800" height="405" decoding="async"></div><div class="actions"><div class="balance" id="demoBalance">0 Lidya</div><button class="icon" onclick="showView('search')">⌕</button></div></header><section class="content">
 <section id="home" class="view show">
 <div class="section lidya-home-room-heading">
-  <h3>Ana menü</h3>
+  <h3 data-l10n="Ana menü">Ana menü</h3>
   <div class="lidya-home-room-actions"><button type="button" class="lidya-home-create-room" id="lidyaHomeCreateRoom" onclick="openCreateRoomModal()" aria-label="Yeni sesli oda aç"><span aria-hidden="true">＋</span> Oda Aç</button><button type="button" class="lidya-home-create-room lidya-home-my-room" id="lidyaHomeMyRoom" hidden aria-label="Odamı aç">⌂ Odam</button></div>
 </div>
 
@@ -208,69 +211,69 @@ column-gap:9px
  <div class="lhr-heading"><span class="lhr-title">🎙️ Canlı Odalar</span><span data-room-status></span><button type="button" class="lhr-see-all" data-room-all>Tümünü Gör ›</button></div>
  <div class="lhr-scroller"><button type="button" class="lhr-arrow" data-room-prev aria-label="Önceki odalar">‹</button><div class="lhr-track" data-room-track role="group" aria-label="Kaydırılabilir canlı odalar"></div><button type="button" class="lhr-arrow" data-room-next aria-label="Sonraki odalar">›</button></div>
 </section>
-<button type="button" id="lidyaWelcomePackages" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-gifts"/></svg><span><strong>Hoş Geldin Paketleri</strong><small>Yeni üyeliğine özel</small></span></button>
+<button type="button" id="lidyaWelcomePackages" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-gifts"/></svg><span><strong data-l10n="Hoş Geldin Paketleri">Hoş Geldin Paketleri</strong><small data-l10n="Yeni üyeliğine özel">Yeni üyeliğine özel</small></span></button>
 <button type="button" id="lidyaWelcomeHistory" hidden>
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <rect x="5" y="3" width="14" height="18" rx="2"/>
     <path d="M8 8h8M8 12h8M8 16h5"/>
   </svg>
   <span>
-    <strong>Hoş Geldin Ödemelerim</strong>
-    <small>Ödeme ve teslimat takibi</small>
+    <strong data-l10n="Hoş Geldin Ödemelerim">Hoş Geldin Ödemelerim</strong>
+    <small data-l10n="Ödeme ve teslimat takibi">Ödeme ve teslimat takibi</small>
   </span>
 </button>
 
 <div class="homeMenu">
-  <div class="homeMenuGroup">Sosyal alan</div>
+  <div class="homeMenuGroup" data-l10n="Sosyal alan">Sosyal alan</div>
 
   <button class="homeMenuItem" onclick="showView('messages');window.ErisChatDM?.load?.()">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-chat"></use></svg><div class="homeMenuCopy"><strong>Mesajlar</strong><small>Gerçek konuşmalar</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-chat"></use></svg><div class="homeMenuCopy"><strong data-l10n="Mesajlar">Mesajlar</strong><small data-l10n="Gerçek konuşmalar">Gerçek konuşmalar</small></div>
   </button>
 
   <button class="homeMenuItem" onclick="openRoomsFromHome()">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-discover"></use></svg><div class="homeMenuCopy"><strong>Keşfet</strong><small>Odalar ve kullanıcılar</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-discover"></use></svg><div class="homeMenuCopy"><strong data-l10n="Keşfet">Keşfet</strong><small data-l10n="Odalar ve kullanıcılar">Odalar ve kullanıcılar</small></div>
   </button>
 
   <button class="homeMenuItem" onclick="showView('profile');window.ErisProfile?.refresh?.()">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-profile"></use></svg><div class="homeMenuCopy"><strong>Profilim</strong><small>Avatar, çerçeve ve sosyal</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-profile"></use></svg><div class="homeMenuCopy"><strong data-l10n="Profilim">Profilim</strong><small data-l10n="Avatar, çerçeve ve sosyal">Avatar, çerçeve ve sosyal</small></div>
   </button>
 
   <button class="homeMenuItem" onclick="showView('shop')">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-shop"></use></svg><div class="homeMenuCopy"><strong>Lidya mağazası</strong><small>Avatar ve çerçeveler</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-shop"></use></svg><div class="homeMenuCopy"><strong data-l10n="Lidya mağazası">Lidya mağazası</strong><small data-l10n="Avatar ve çerçeveler">Avatar ve çerçeveler</small></div>
   </button>
 
   <button class="homeMenuItem" onclick="window.ErisChatVIP?.open?.()">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-vip"></use></svg><div class="homeMenuCopy"><strong>VIP merkezi</strong><small>VIP 1 → VIP 12</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-vip"></use></svg><div class="homeMenuCopy"><strong data-l10n="VIP merkezi">VIP merkezi</strong><small>VIP 1 → VIP 12</small></div>
   </button>
 
   <button class="homeMenuItem" type="button" data-home-privacy="1" onclick="if(window.ErisProfileHub?.openPrivacy){window.ErisProfileHub.openPrivacy(this)}else{window.toast?.('Gizlilik ekrani yuklenemedi. Sayfayi yenileyin.')}">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-privacy"></use></svg><div class="homeMenuCopy"><strong>Gizlilik</strong><small>Görünürlük ayarları</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-privacy"></use></svg><div class="homeMenuCopy"><strong data-l10n="Gizlilik">Gizlilik</strong><small data-l10n="Görünürlük ayarları">Görünürlük ayarları</small></div>
   </button>
 
   <button type="button" class="homeMenuItem" id="lidyaHomeWheel" aria-label="Çarklar · Kalıcı ödülleri keşfet" hidden>
-    <div class="homeMenuCopy"><strong>Çarklar</strong><small>Kalıcı ödülleri keşfet</small></div>
+    <div class="homeMenuCopy"><strong data-l10n="Çarklar">Çarklar</strong><small data-l10n="Kalıcı ödülleri keşfet">Kalıcı ödülleri keşfet</small></div>
   </button>
 
-  <div class="homeMenuGroup">Anonim işlemler</div>
-  <button type="button" class="homeMenuItem" onclick="window.ErisAnonymousCalls?.open('voice')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-voice"></use></svg><div class="homeMenuCopy"><strong>Anonim Sesli Arama</strong><small>Ortak sesli eşleşme havuzu</small></div></button>
-  <button type="button" class="homeMenuItem" onclick="window.ErisAnonymousCalls?.open('video')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-video"></use></svg><div class="homeMenuCopy"><strong>Anonim Görüntülü Arama</strong><small>Ortak görüntülü eşleşme havuzu</small></div></button>
-  <div class="homeMenuGroup">Konuma göre eşleşme</div>
-  <button type="button" class="homeMenuItem" onclick="window.ErisLocationCalls?.open('voice')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-voice"></use></svg><div class="homeMenuCopy"><strong>Konuma Göre Sesli</strong></div></button>
-  <button type="button" class="homeMenuItem" onclick="window.ErisLocationCalls?.open('video')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-video"></use></svg><div class="homeMenuCopy"><strong>Konuma Göre Görüntülü</strong></div></button>
+  <div class="homeMenuGroup" data-l10n="Anonim işlemler">Anonim işlemler</div>
+  <button type="button" class="homeMenuItem" onclick="window.ErisAnonymousCalls?.open('voice')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-voice"></use></svg><div class="homeMenuCopy"><strong data-l10n="Anonim Sesli Arama">Anonim Sesli Arama</strong><small data-l10n="Ortak sesli eşleşme havuzu">Ortak sesli eşleşme havuzu</small></div></button>
+  <button type="button" class="homeMenuItem" onclick="window.ErisAnonymousCalls?.open('video')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-video"></use></svg><div class="homeMenuCopy"><strong data-l10n="Anonim Görüntülü Arama">Anonim Görüntülü Arama</strong><small data-l10n="Ortak görüntülü eşleşme havuzu">Ortak görüntülü eşleşme havuzu</small></div></button>
+  <div class="homeMenuGroup" data-l10n="Konuma göre eşleşme">Konuma göre eşleşme</div>
+  <button type="button" class="homeMenuItem" onclick="window.ErisLocationCalls?.open('voice')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-voice"></use></svg><div class="homeMenuCopy"><strong data-l10n="Konuma Göre Sesli">Konuma Göre Sesli</strong></div></button>
+  <button type="button" class="homeMenuItem" onclick="window.ErisLocationCalls?.open('video')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-video"></use></svg><div class="homeMenuCopy"><strong data-l10n="Konuma Göre Görüntülü">Konuma Göre Görüntülü</strong></div></button>
 
   <div id="adminMenuMount" style="display:contents"></div>
 
-  <div class="homeMenuGroup">Topluluk ve destek</div>
+  <div class="homeMenuGroup" data-l10n="Topluluk ve destek">Topluluk ve destek</div>
   <button class="homeMenuItem" type="button" data-hub-tab="family">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-family"></use></svg><div class="homeMenuCopy"><strong>Aile</strong><small>Aile ve bağış sistemi</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-family"></use></svg><div class="homeMenuCopy"><strong data-l10n="Aile">Aile</strong><small data-l10n="Aile ve bağış sistemi">Aile ve bağış sistemi</small></div>
   </button>
 
   <button class="homeMenuItem" type="button" data-hub-tab="report">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-security"></use></svg><div class="homeMenuCopy"><strong>Güvenlik</strong><small>Şikayet ve güvenlik</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-security"></use></svg><div class="homeMenuCopy"><strong data-l10n="Güvenlik">Güvenlik</strong><small data-l10n="Şikayet ve güvenlik">Şikayet ve güvenlik</small></div>
   </button>
 
   <button class="homeMenuItem" onclick="window.ErisSupport?.open?.()">
-    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-support"></use></svg><div class="homeMenuCopy"><strong>Destek taleplerim</strong><small>Talep aç ve ekiple yanıtlaş</small></div>
+    <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-support"></use></svg><div class="homeMenuCopy"><strong data-l10n="Destek taleplerim">Destek taleplerim</strong><small data-l10n="Talep aç ve ekiple yanıtlaş">Talep aç ve ekiple yanıtlaş</small></div>
   </button>
 
 </div>
@@ -278,23 +281,31 @@ column-gap:9px
 
 
 </section>
-<section id="messages" class="view"><div class="eyebrow">MESAJLAR</div><h1 class="title">Mesajlar</h1><div class="list"><div class="card" style="padding:16px;color:var(--ui-ink)">Konuşmalar yükleniyor…</div></div></section>
+<section id="messages" class="view"><div class="eyebrow">MESAJLAR</div><h1 class="title" data-l10n="Mesajlar">Mesajlar</h1><div class="list"><div class="card" style="padding:16px;color:var(--ui-ink)">Konuşmalar yükleniyor…</div></div></section>
 <section id="support" class="view"><div class="eyebrow">YARDIM MERKEZİ</div><h1 class="title">Destek.</h1><div id="supportLiveMount"></div></section>
-<section id="explore" class="view"><div class="eyebrow">KEŞFET</div><h1 class="title">Keşfet</h1><div class="tabs"><button class="tab active" onclick="tab('rooms',this)">🔥 Odalar</button><button class="tab" onclick="tab('people',this)">👥 İnsanlar</button><button class="tab" onclick="tab('followingRooms',this);window.ErisChatRoomList?.loadFollowing?.()">☆ Takip ettiklerim</button></div><div id="rooms" class="list"><div class="card" style="padding:16px;text-align:center;color:var(--ui-ink);font-size:10px">Gerçek odalar yükleniyor…</div></div><div id="people" class="list" style="display:none"><div class="card" style="padding:16px;color:var(--ui-ink)">Kullanıcılar yükleniyor…</div></div><div id="followingRooms" class="list" style="display:none"><div class="card" style="padding:16px;color:var(--ui-ink)">Takip edilen odalar yükleniyor…</div></div>
+<section id="explore" class="view"><div class="eyebrow">KEŞFET</div><h1 class="title" data-l10n="Keşfet">Keşfet</h1><div class="tabs"><button class="tab active" onclick="tab('rooms',this)">🔥 Odalar</button><button class="tab" onclick="tab('people',this)">👥 İnsanlar</button><button class="tab" onclick="tab('followingRooms',this);window.ErisChatRoomList?.loadFollowing?.()">☆ Takip ettiklerim</button></div><div id="rooms" class="list"><div class="card" style="padding:16px;text-align:center;color:var(--ui-ink);font-size:10px">Gerçek odalar yükleniyor…</div></div><div id="people" class="list" style="display:none"><div class="card" style="padding:16px;color:var(--ui-ink)">Kullanıcılar yükleniyor…</div></div><div id="followingRooms" class="list" style="display:none"><div class="card" style="padding:16px;color:var(--ui-ink)">Takip edilen odalar yükleniyor…</div></div>
 </section>
-<section id="profile" class="view"><div class="eyebrow">LİDYACHAT • HESABIM</div><div class="toolbar"><h2>Profilim</h2></div><div class="profile card"><div class="glow"></div><div class="stage"><div class="face"><div class="hair"></div><div class="eyes"></div></div><img class="frameImg" alt="" src=""><div class="crown">♛</div></div><div class="name"><div class="eris-profile-title"><h2>Eris Kullanıcısı</h2><img class="eris-vip-card" data-vip-card hidden alt=""></div></div><div class="stats"><div class="stat"><b id="profileFollowers" data-followers>—</b><span>Takipçi</span></div><div class="stat"><b id="profileFollowing" data-following>—</b><span>Takip</span></div><div class="stat"><b data-received-gifts>—</b><span>Alınan hediye</span></div></div></div><section id="erisThemeControl" aria-labelledby="erisThemeTitle">
-  <h3 id="erisThemeTitle">Görünüm</h3>
+<section id="profile" class="view"><div class="eyebrow">LİDYACHAT • HESABIM</div><div class="toolbar"><h2 data-l10n="Profilim">Profilim</h2></div><div class="profile card"><div class="glow"></div><div class="stage"><div class="face"><div class="hair"></div><div class="eyes"></div></div><img class="frameImg" alt="" src=""><div class="crown">♛</div></div><div class="name"><div class="eris-profile-title"><h2>Eris Kullanıcısı</h2><img class="eris-vip-card" data-vip-card hidden alt=""></div></div><div class="stats"><div class="stat"><b id="profileFollowers" data-followers>—</b><span data-l10n="Takipçi">Takipçi</span></div><div class="stat"><b id="profileFollowing" data-following>—</b><span data-l10n="Takip">Takip</span></div><div class="stat"><b data-received-gifts>—</b><span data-l10n="Alınan hediye">Alınan hediye</span></div></div></div><div class="lidya-language-control">
+  <label for="lidyaProfileLanguage" data-l10n="Uygulama dili">Uygulama dili</label>
+  <select id="lidyaProfileLanguage" data-lidya-language>
+    <option value="auto" data-l10n="Otomatik">Otomatik</option>
+    <option value="tr">Türkçe</option>
+    <option value="az">Azərbaycan dili</option>
+  </select>
+</div>
+<section id="erisThemeControl" aria-labelledby="erisThemeTitle">
+  <h3 id="erisThemeTitle" data-l10n="Görünüm">Görünüm</h3>
   <p>Lidya tasarımını açık veya koyu renklerle kullan.</p>
   <div class="eris-theme-options" role="group" aria-label="Uygulama teması">
-    <button type="button" data-eris-theme-choice="light" aria-pressed="true"><span class="eris-theme-sample" aria-hidden="true"><i></i><i></i></span><strong>Açık tema</strong></button>
-    <button type="button" data-eris-theme-choice="dark" aria-pressed="false"><span class="eris-theme-sample dark" aria-hidden="true"><i></i><i></i></span><strong>Koyu tema</strong></button>
+    <button type="button" data-eris-theme-choice="light" aria-pressed="true"><span class="eris-theme-sample" aria-hidden="true"><i></i><i></i></span><strong data-l10n="Açık tema">Açık tema</strong></button>
+    <button type="button" data-eris-theme-choice="dark" aria-pressed="false"><span class="eris-theme-sample dark" aria-hidden="true"><i></i><i></i></span><strong data-l10n="Koyu tema">Koyu tema</strong></button>
   </div>
   <small data-eris-theme-status role="status" aria-live="polite">Açık tema seçili.</small>
 </section>
 </section>
 <section id="shop" class="view"><div class="eyebrow">MAĞAZA</div><h1 class="title">Tarzını seç.</h1><div id="lidyaAdmobRewardMount"></div><div id="shopLiveMount" class="shopGrid"><div class="card" style="padding:16px;text-align:center;color:var(--ui-ink);font-size:10px">Lidya koleksiyonu yükleniyor…</div></div></section>
 <section id="vip" class="view"><div class="eyebrow">VIP MERKEZİ</div><h1 class="title">VIP 1 → VIP 12</h1><div id="vipLiveMount" class="vipList"><div class="card" style="padding:16px;text-align:center;color:var(--ui-ink);font-size:10px">VIP merkezi yükleniyor…</div></div></section>
-<section id="anon" class="view"><div class="eyebrow">PROFİL</div><h1 class="title">Gizlilik</h1><div data-privacy-page></div></section>
+<section id="anon" class="view"><div class="eyebrow">PROFİL</div><h1 class="title" data-l10n="Gizlilik">Gizlilik</h1><div data-privacy-page></div></section>
 <section id="games" class="view"><div class="eyebrow">OYUN MERKEZİ</div><h1 class="title">Oyna.</h1><div class="quick">
 
 
@@ -308,8 +319,8 @@ column-gap:9px
     }
   });
 </script></section>
-<section id="search" class="view"><div class="lgs-head"><button type="button" data-lgs-back aria-label="Keşfet'e dön">‹</button><h1 class="title">Arama</h1></div><form class="lgs-form" role="search"><input id="searchInput" type="search" maxlength="80" aria-label="İsim veya ID ile ara" placeholder="İsim veya ID ile ara…"><button class="primary" type="submit">Ara</button></form><div class="lgs-tabs" role="group" aria-label="Arama türü"><button type="button" data-lgs-kind="people" aria-pressed="true">Kişiler</button><button type="button" data-lgs-kind="rooms" aria-pressed="false">Odalar</button></div><p data-lgs-status role="status">Kullanıcı adı veya ID gir.</p><div id="searchResults" class="lgs-results"></div><button type="button" data-lgs-more hidden>Daha fazla göster</button></section>
-</section><nav class="nav"><button class="active" onclick="showView('home',this)"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/></svg></b>Ana sayfa</button><button onclick="showView('messages',this);window.ErisChatDM?.load?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-chat"/></svg></b>Mesaj</button><button onclick="showView('explore',this);window.ErisChatRoomList?.load?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-discover"/></svg></b>Keşfet</button><button onclick="showView('games',this)"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10c3 0 5 12 3 13-2 1-4-4-5-4H9c-1 0-3 5-5 4C2 19 4 7 7 7Z"/><path d="M6 11h5M8.5 8.5v5M16 11h.1M18 13h.1"/></svg></b>Oyun</button><button onclick="showView('profile',this);window.ErisProfile?.refresh?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-profile"/></svg></b>Profil</button></nav></main>
+<section id="search" class="view"><div class="lgs-head"><button type="button" data-lgs-back aria-label="Keşfet'e dön">‹</button><h1 class="title" data-l10n="Arama">Arama</h1></div><form class="lgs-form" role="search"><input id="searchInput" type="search" maxlength="80" aria-label="İsim veya ID ile ara" placeholder="İsim veya ID ile ara…"><button class="primary" type="submit" data-l10n="Ara">Ara</button></form><div class="lgs-tabs" role="group" aria-label="Arama türü"><button type="button" data-lgs-kind="people" aria-pressed="true" data-l10n="Kişiler">Kişiler</button><button type="button" data-lgs-kind="rooms" aria-pressed="false" data-l10n="Odalar">Odalar</button></div><p data-lgs-status role="status">Kullanıcı adı veya ID gir.</p><div id="searchResults" class="lgs-results"></div><button type="button" data-lgs-more hidden data-l10n="Daha fazla göster">Daha fazla göster</button></section>
+</section><nav class="nav"><button class="active" onclick="showView('home',this)"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3Z"/></svg></b><span data-l10n="Ana sayfa">Ana sayfa</span></button><button onclick="showView('messages',this);window.ErisChatDM?.load?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-chat"/></svg></b><span data-l10n="Mesaj">Mesaj</span></button><button onclick="showView('explore',this);window.ErisChatRoomList?.load?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-discover"/></svg></b><span data-l10n="Keşfet">Keşfet</span></button><button onclick="showView('games',this)"><b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h10c3 0 5 12 3 13-2 1-4-4-5-4H9c-1 0-3 5-5 4C2 19 4 7 7 7Z"/><path d="M6 11h5M8.5 8.5v5M16 11h.1M18 13h.1"/></svg></b><span data-l10n="Oyun">Oyun</span></button><button onclick="showView('profile',this);window.ErisProfile?.refresh?.()"><b><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-profile"/></svg></b><span data-l10n="Profil">Profil</span></button></nav></main>
 <div id="chat" class="chat"><div class="chatSheet"><div class="chatHead"><div class="ava round" id="chatAva">R</div><div class="grow"><b id="chatTitle">Sohbet</b><small class="muted">Özel sohbet</small></div><button class="close" aria-label="Sohbeti kapat" onclick="closeChat()">×</button></div><div class="chatBody" id="chatBody"></div><div class="compose"><textarea id="chatInput" rows="1" maxlength="2000" aria-label="Mesaj yaz" placeholder="Mesaj yaz…"></textarea><button class="primary" onclick="sendChat()">Gönder</button></div></div></div>
 <div id="realRoomModal" class="modal"><div class="sheet"><div class="sheetHead"><div><b id="realRoomTitle">Oda</b><small id="realRoomMeta" class="muted" style="display:block;margin-top:4px">Gerçek oda</small></div><button class="close" onclick="window.closeRealRoom?.()">×</button></div><div id="realRoomSeats" class="list"></div><div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="primary" style="height:42px;width:100%" onclick="window.openRoomGift?.()">🎁 Hediye</button><button class="primary" style="height:42px;width:100%" onclick="window.ErisChatMusic?.open?.()">🎵 Müzik</button></div><div class="card" style="margin-top:10px;padding:12px"><div id="realRoomChat" style="min-height:50px;max-height:180px;overflow:auto;font-size:10px;color:var(--ui-ink)"><div class="muted" style="font-size:9px">Canlı oda sohbeti ayrı bağlantı üzerinden açılır.</div></div><button class="primary" style="width:100%;height:40px;margin-top:8px" onclick="window.openLiveRoomChat?.()">💬 Canlı oda sohbetini aç</button></div></div></div><div id="createRoomModal" class="modal"><div class="sheet"><div class="sheetHead"><div><b>＋ Yeni oda</b><small class="muted" style="display:block;margin-top:4px">Kendi odanı oluştur</small></div><button class="close" onclick="closeCreateRoom()">×</button></div><input id="newRoomName" class="search-input" placeholder="Oda adı" style="width:100%;box-sizing:border-box;background:color-mix(in srgb, var(--ui-panel) 3%, transparent);border:1px solid var(--ui-line);color:var(--ui-ink);border-radius:13px;padding:12px;outline:none"><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px"><button class="primary" style="height:44px" onclick="createRoom()">Odayı oluştur</button><button class="close" style="width:auto;height:44px" onclick="closeCreateRoom()">İptal</button></div><div id="createRoomStatus" class="muted" style="margin-top:10px;font-size:9px"></div></div></div>
 <div id="toast" class="toast"></div>
