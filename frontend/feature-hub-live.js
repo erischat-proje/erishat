@@ -23,7 +23,7 @@
         <div class="eh-head"><div><div class="eh-kicker" id="ehKicker">LİDYACHAT</div><h2 id="ehTitle">Odalar</h2></div><button class="eh-close" id="ehClose" aria-label="Kapat">×</button></div>
         <div class="eh-tabs">
           <button class="eh-tab active" data-tab="rooms">Odalar</button><button class="eh-tab" data-tab="shop">Mağaza</button><button class="eh-tab" data-tab="vip">VIP</button><button class="eh-tab" data-tab="family">Aile</button>
-          <button class="eh-tab" data-tab="discover">Keşif</button><button class="eh-tab" data-tab="profile">Profil</button><button class="eh-tab" data-tab="privacy">Gizlilik</button><button class="eh-tab" data-tab="report">Şikayet</button><button class="eh-tab" data-tab="support">Destek</button>
+          <button class="eh-tab" data-tab="discover" data-l10n="Keşif">Keşif</button><button class="eh-tab" data-tab="profile">Profil</button><button class="eh-tab" data-tab="privacy">Gizlilik</button><button class="eh-tab" data-tab="report">Şikayet</button><button class="eh-tab" data-tab="support">Destek</button>
         </div>
         <div id="eh-rooms" class="eh-panel active"></div><div id="eh-shop" class="eh-panel"></div><div id="eh-vip" class="eh-panel"></div><div id="eh-family" class="eh-panel"></div>
         <div id="eh-discover" class="eh-panel"></div><div id="eh-profile" class="eh-panel"></div><div id="eh-privacy" class="eh-panel"></div><div id="eh-report" class="eh-panel"></div><div id="eh-support" class="eh-panel"></div>
@@ -65,7 +65,7 @@
     }
 
     const titles={rooms:'Odalar',shop:'Mağaza',vip:'VIP merkezi',family:'Aile',discover:'Keşfet',profile:'Profil',privacy:'Gizlilik',report:'Güvenlik ve şikayet',support:'Destek'};
-    const title=document.getElementById('ehTitle'),kicker=document.getElementById('ehKicker');if(title)title.textContent=titles[tab]||'LidyaChat';if(kicker)kicker.textContent=tab==='report'?'GÜVENLİK':tab==='support'?'YARDIM MERKEZİ':'LİDYACHAT';
+    const title=document.getElementById('ehTitle'),kicker=document.getElementById('ehKicker');if(title){if(tab==='discover')roomHubText(title,'Keşfet');else if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(title,titles[tab]||'LidyaChat');else title.textContent=titles[tab]||'LidyaChat';}if(kicker)kicker.textContent=tab==='report'?'GÜVENLİK':tab==='support'?'YARDIM MERKEZİ':'LİDYACHAT';
     document.querySelectorAll('.eh-tab').forEach(x=>{x.classList.toggle('active',x.dataset.tab===tab);if(x.dataset.tab===tab)x.scrollIntoView?.({block:'nearest',inline:'nearest',behavior:'smooth'})});
     document.querySelectorAll('.eh-panel').forEach(x=>x.classList.toggle('active',x.id===`eh-${tab}`));
     const panel=document.getElementById(`eh-${tab}`); if(!panel) return;
@@ -294,27 +294,44 @@ const people=authorities.map(m=>{
   }
   async function renderFamilyDiscover(shell,alreadyMember){if(alreadyMember)return;try{const rows=await api('/families/discover?limit=12');const section=document.createElement('section');section.innerHTML='<div class="eh-family-section-title" style="margin-top:20px">Aile keşfet <span>›</span></div><div data-family-discover></div>';const list=section.querySelector('[data-family-discover]');if(!rows.length){list.innerHTML='<div class="eh-note">Şu anda keşfedilecek aile yok.</div>'}rows.forEach(f=>{const card=document.createElement('article');card.className='eh-card';card.style.margin='8px 0';const status=f.is_member?'Bu ailenin üyesisin':f.application_status==='pending'?'Başvurun bekliyor':f.application_status==='rejected'?'Başvurun reddedildi · Yeniden başvur':alreadyMember?'Mevcut ailenden ayrılmadan başvuramazsın':'＋ Başvur';card.innerHTML='<div style="display:flex;gap:10px;align-items:center"><div class="eh-family-crest" style="width:48px;height:48px;border-radius:15px;font-size:22px">♛</div><div style="flex:1"><b>'+esc(f.name)+'</b><small>Seviye '+Number(f.level)+' · '+Number(f.member_count)+'/'+Number(f.capacity)+' üye · #'+Number(f.rank)+' sıra</small><small>Kurucu · '+esc(f.owner_name||'LidyaChat üyesi')+'</small></div></div><button class="eh-btn" style="margin-top:8px" '+(f.is_member||f.application_status==='pending'||alreadyMember?'disabled':'')+'>'+esc(status)+'</button>';const b=card.querySelector('button');b.onclick=async()=>{try{await api('/families/'+encodeURIComponent(f.id)+'/applications',{method:'POST',body:JSON.stringify({message:''})});b.textContent='Başvurun iletildi';b.disabled=true;window.toast?.('Aile başvurun gönderildi.')}catch(e){window.toast?.(e.message)}};list.append(card)});shell.append(section)}catch(_){}}
   async function discover(panel){
-    panel.innerHTML='<div class="eh-note">Konum/discovery izinleri backend tercihleriyle çalışır. Konum izni verilmeden yakın kullanıcılar listelenmez.</div><div class="eh-grid" id="ehDiscActions"></div><div id="ehDiscResults" style="margin-top:9px"></div>';
+    panel.innerHTML='<div class="eh-note" data-disc-note></div><div class="eh-grid" id="ehDiscActions"></div><div id="ehDiscResults" style="margin-top:9px"></div>';
+    roomHubText(panel.querySelector('[data-disc-note]'),'Konum/discovery izinleri backend tercihleriyle çalışır. Konum izni verilmeden yakın kullanıcılar listelenmez.');
     const g=panel.querySelector('#ehDiscActions'),out=panel.querySelector('#ehDiscResults');
-    const render=(title,rows,empty='Sonuç bulunamadı.')=>{
+    const render=(title,rows,empty='Sonuç bulunamadı.',args=[])=>{
+      if(!out.isConnected||panel.querySelector('#ehDiscResults')!==out)return;
       const arr=Array.isArray(rows)?rows:(rows?.users||rows?.items||rows?.results||rows?.data||rows?.rooms||[]);
-      out.innerHTML='<div class="eh-kicker">'+esc(title)+'</div>'+ (arr.length
-        ? '<div class="eh-grid">'+arr.map(u=>{const uid=u.user_id||u.id||u.user?.id||'';const rid=u.room_id||u.room?.id||'';const name=u.nickname||u.display_name||u.name||u.user?.nickname||'Kullanıcı';const meta=u.distance_km!=null?String(u.distance_km)+' km':(u.room_name||u.title||u.conversation_id||rid||'Eşleşme bulundu');const action=rid&&window.openRoom?'<button class="eh-btn" data-disc-room="'+esc(rid)+'">Odayı aç</button>':uid&&window.ErisChatDM?.create?'<button class="eh-btn" data-disc-user="'+esc(uid)+'">Sohbet</button>':'';return '<div class="eh-card"><b data-eris-role-user="'+esc(uid)+'">'+esc(name)+'</b><small>'+esc(meta)+'</small>'+action+'</div>';}).join('')+'</div>'
-        : '<div class="eh-note">'+esc(empty)+'</div>');
+      const heading=document.createElement('div');heading.className='eh-kicker';roomHubText(heading,title);out.replaceChildren(heading);
+      if(!arr.length){const note=document.createElement('div');note.className='eh-note';roomHubText(note,empty,args);out.append(note);return;}
+      const grid=document.createElement('div');grid.className='eh-grid';
+      for(const u of arr){
+        const uid=u.user_id||u.id||u.user?.id||'',rid=u.room_id||u.room?.id||'';
+        const card=document.createElement('div');card.className='eh-card';
+        const name=document.createElement('b');name.dataset.erisRoleUser=String(uid);
+        const raw=u.nickname||u.display_name||u.name||u.user?.nickname;
+        if(raw)name.textContent=raw;else roomHubText(name,'Kullanıcı');
+        const meta=document.createElement('small');const rawMeta=u.room_name||u.title||u.conversation_id||rid;
+        if(u.distance_km!=null)meta.textContent=String(u.distance_km)+' km';else if(rawMeta)meta.textContent=rawMeta;else roomHubText(meta,'Eşleşme bulundu');
+        card.append(name,meta);
+        if(rid&&window.openRoom){const b=btn('Odayı aç',()=>{});b.dataset.discRoom=String(rid);roomHubText(b,'Odayı aç');card.append(b);}
+        else if(uid&&window.ErisChatDM?.create){const b=btn('Sohbet',()=>{});b.dataset.discUser=String(uid);roomHubText(b,'Sohbet');card.append(b);}
+        grid.append(card);
+      }
+      out.append(grid);
     };
     out.addEventListener('click',e=>{const rb=e.target.closest('[data-disc-room]');if(rb){window.openRoom?.(rb.dataset.discRoom);return;}const ub=e.target.closest('[data-disc-user]');if(ub){window.ErisChatDM?.create?.(ub.dataset.discUser,ub.dataset.discUser);}});
-    g.append(btn('Yakındakiler',async()=>{
+    const action=(key,fn)=>{const b=btn(key,fn);roomHubText(b,key);g.append(b);};
+    action('Yakındakiler',async()=>{
       try{const x=await api('/discover/nearby');render('Yakındaki kullanıcılar',x,'Yakında kullanıcı yok.');}
-      catch(e){render('Yakındaki kullanıcılar',[], 'Yakındakiler şu anda kullanılamıyor: '+(e.message||'servis hatası'));}
-    }));
-    g.append(btn('Rastgele sohbet',async()=>{
+      catch(e){render('Yakındaki kullanıcılar',[], 'Yakındakiler şu anda kullanılamıyor: {0}',[e.message||roomHubTr('servis hatası')]);}
+    });
+    action('Rastgele sohbet',async()=>{
       try{const x=await api('/discover/random-chat',{method:'POST'});render('Rastgele sohbet',x?.users||[x],'Eşleşme bulunamadı.');}
-      catch(e){render('Rastgele sohbet',[], 'Rastgele sohbet şu anda kullanılamıyor: '+(e.message||'servis hatası'));}
-    }));
-    g.append(btn('Rastgele oda',async()=>{
+      catch(e){render('Rastgele sohbet',[], 'Rastgele sohbet şu anda kullanılamıyor: {0}',[e.message||roomHubTr('servis hatası')]);}
+    });
+    action('Rastgele oda',async()=>{
       try{const x=await api('/discover/random-room',{method:'POST'});render('Rastgele oda',x?.rooms||[x],'Uygun oda bulunamadı.');}
-      catch(e){render('Rastgele oda',[], 'Rastgele oda şu anda kullanılamıyor: '+(e.message||'servis hatası'));}
-    }));
+      catch(e){render('Rastgele oda',[], 'Rastgele oda şu anda kullanılamıyor: {0}',[e.message||roomHubTr('servis hatası')]);}
+    });
   }
   async function profile(panel){
     try{
