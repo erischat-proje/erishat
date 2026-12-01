@@ -38,3 +38,105 @@ html[data-eris-theme="dark"] body #home #lidyaWelcomePackages:not([hidden]){
 }
 html[data-eris-theme="dark"] body #home #lidyaWelcomePackages::before{background-image:url('./assets/lidya-home-premium/dark-gift.webp')}
 html[data-eris-theme="dark"] body #home #lidyaWelcomePackages small{color:#f3dca8!important}
+
+
+/* LANGUAGE V1.2 - Localized premium home cards */
+
+html[lang="az"][data-eris-theme] body #home
+.homeMenuItem:not(.eris-admin-menu){
+  position:relative!important;
+  border:1px solid var(--lm-line)!important;
+  background:linear-gradient(
+    115deg,var(--lm-surface),var(--lm-bg)
+  )!important;
+  min-height:64px!important;
+}
+
+html[lang="az"][data-eris-theme] body #home
+.homeMenuItem:not(.eris-admin-menu)>.homeMenuCopy{
+  position:absolute!important;
+  inset:0 42% 0 0!important;
+  width:auto!important;
+  height:auto!important;
+  clip-path:none!important;
+  overflow:hidden!important;
+  white-space:normal!important;
+  background:none!important;
+  padding:7px 8px!important;
+  display:flex!important;
+  flex-direction:column!important;
+  justify-content:center!important;
+  text-align:left!important;
+  gap:3px!important;
+  z-index:2!important;
+}
+
+html[lang="az"][data-eris-theme] body #home
+.homeMenuItem:not(.eris-admin-menu)>.homeMenuCopy strong{
+  display:block!important;
+  font:700 clamp(11px,3.5vw,17px)/1.18 Georgia,serif!important;
+  color:var(--lm-ink)!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+}
+
+html[lang="az"][data-eris-theme] body #home
+.homeMenuItem:not(.eris-admin-menu)>.homeMenuCopy small{
+  display:block!important;
+  font:500 9px/1.2 system-ui!important;
+  color:var(--lm-muted)!important;
+  white-space:normal!important;
+  overflow-wrap:anywhere!important;
+}
+
+html[lang="az"][data-eris-theme] body #home
+.homeMenuItem:not(.eris-admin-menu)>.homeMenuIcon{
+  position:absolute!important;
+  display:block!important;
+  left:auto!important;
+  right:6%!important;
+  top:50%!important;
+  width:30%!important;
+  height:65%!important;
+  transform:translateY(-50%)!important;
+  color:#c39a52!important;
+  z-index:1!important;
+}
+
+html[lang="az"][data-eris-theme] body #home
+.homeMenuItem:not(.eris-admin-menu)>.lm-art{
+  display:none!important;
+}
+
+html[lang="az"][data-eris-theme="dark"] body #home
+.homeMenuItem[data-lm-key]:not(.eris-admin-menu)>.lm-art{
+  display:block!important;
+  inset:0 0 0 auto!important;
+  width:42%!important;
+  height:100%!important;
+  overflow:hidden!important;
+}
+
+html[lang="az"][data-eris-theme="dark"] body #home
+.homeMenuItem[data-lm-key]:not(.eris-admin-menu)>.homeMenuIcon{
+  display:none!important;
+}
+
+html[lang="az"][data-eris-theme] body #home
+.homeMenuItem[data-lm-key^="anon-"]>.homeMenuCopy small{
+  display:none!important;
+}
+
+html[lang="az"] body .app>.nav
+button[data-lm-nav]>.lm-nav-label{
+  font-size:clamp(8px,2.5vw,11px)!important;
+}
+
+/* LANGUAGE V1.2 - Wheel background override */
+html[lang="az"][data-eris-theme] body #home
+#lidyaHomeWheel.homeMenuItem{
+  background:linear-gradient(
+    115deg,var(--lm-surface),var(--lm-bg)
+  )!important;
+  min-height:64px!important;
+}

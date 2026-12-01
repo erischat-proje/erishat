@@ -392,7 +392,17 @@
     if(restore&&priorFocus?.isConnected&&!priorFocus.hidden)priorFocus.focus();
     priorFocus=null;
   }
-  function clear(){state=null;deadline=0;trigger.hidden=!account;trigger.querySelector('small').textContent='Paketleri incele · Önizleme';close(false)}
+  function localizeHomeWelcome(){
+    const label=trigger.querySelector('small');
+    const tr=key=>window.LidyaI18n?.t(key)??key;
+    label.removeAttribute('data-l10n');
+    label.textContent=eligible()
+      ?tr('Kalan süre')+': '+countdown()
+      :tr('Paketleri incele · Önizleme');
+  }
+  window.addEventListener('lidyachat:language-change',localizeHomeWelcome);
+  window.addEventListener('languagechange',localizeHomeWelcome);
+  function clear(){state=null;deadline=0;trigger.hidden=!account;localizeHomeWelcome();close(false)}
   function syncAccount(){const next=token();if(next!==account){
       try{bridge()?.cancelWelcomeLaunch?.()}catch(_){}
       closePreview(false);account=next;revision++;pending=false;lastRequest=-Infinity;clear()}return !!account}
@@ -402,7 +412,7 @@
     return tiers.every((tier,i)=>{const p=data.packages[i];return p?.id===tier&&p.collection===data.collection&&typeof p.name==='string'&&Number.isSafeInteger(p.lidya)&&p.lidya>0&&Number.isSafeInteger(p.price_kurus)&&p.price_kurus>0&&p.currency==='TRY'&&p.purchase_limit===1&&p.duration_days===[7,15,30][i]&&Array.isArray(p.cosmetic_rewards)&&p.cosmetic_rewards.length===[2,4,5][i]&&p.cosmetic_rewards.every(r=>['frame','bubble','profile','entrance','title'].includes(r.type)&&r.gender===data.collection&&r.tier===tier&&r.asset_key===`welcome_${data.collection}_${tier}_${r.type}_v1`&&r.preview_asset===`welcome-premium-v3/${r.asset_key}.svg`&&r.preview_ready===true&&typeof r.name==='string')&&new Set(p.cosmetic_rewards.map(r=>r.type)).size===p.cosmetic_rewards.length});
   }
   function countdown(){let s=remaining();return `${Math.floor(s/86400)}g ${String(Math.floor(s%86400/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`}
-  function update(){if(!eligible()){clear();return}trigger.hidden=false;trigger.querySelector('small').textContent='Kalan süre: '+countdown();if(overlay)overlay.querySelector('[data-wp-time]').textContent=countdown()}
+  function update(){if(!eligible()){clear();return}trigger.hidden=false;localizeHomeWelcome();if(overlay)overlay.querySelector('[data-wp-time]').textContent=countdown()}
   async function refresh(force=false){
     if(!syncAccount()||!window.ErisPlatform?.api||pending)return;
     if(!force&&(document.hidden||!home.classList.contains('show')||now()-lastRequest<60000))return;
