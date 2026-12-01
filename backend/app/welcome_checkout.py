@@ -20,6 +20,7 @@ from .dealer_routes import DealerInventory
 from .welcome_purchase_service import prepare_intent
 from .welcome_payment_accounts import bind_account
 from .welcome_cosmetics import utc
+from .welcome_regional_prices import regional_grant
 from .play_billing import _account_hash
 from .play_billing import _checkout_ready, settings
 from . import welcome_pilot_test as pilot
@@ -434,6 +435,7 @@ def reserve_launch(
             "currency": "TRY",
             "catalog_price_kurus": intent.price_kurus,
             "price_micros": intent.price_kurus * 10000,
+            **regional_grant(intent.tier),
             "expires_at": expiry.isoformat(),
             "launch_allowed": False,
             "reservation_created": True,

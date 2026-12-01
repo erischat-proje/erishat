@@ -67,6 +67,22 @@ public final class WelcomeLaunchPolicy {
             && priceMicros == priceKurus * 10000L;
     }
 
+    public static boolean validAznPrice(long micros) {
+        return micros > 0
+            && micros <= 100000000L
+            && micros % 10000L == 0;
+    }
+
+    public static boolean matchesAznPrice(
+        long expectedMicros,
+        String playCurrency,
+        long playMicros
+    ) {
+        return validAznPrice(expectedMicros)
+            && "AZN".equals(playCurrency)
+            && expectedMicros == playMicros;
+    }
+
     public static boolean matchesPlayPrice(
         String expectedCurrency,
         long expectedMicros,

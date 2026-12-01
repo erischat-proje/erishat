@@ -24,6 +24,7 @@ final class WelcomeLaunchAuthorization {
         final String accountHash;
         final String currency;
         final long priceMicros;
+        final long aznPriceMicros;
 
         private final String permitId;
         private final String requestId;
@@ -39,6 +40,7 @@ final class WelcomeLaunchAuthorization {
             String accountHash,
             String currency,
             long priceMicros,
+            long aznPriceMicros,
             String permitId,
             String requestId,
             long expiresAt,
@@ -48,10 +50,20 @@ final class WelcomeLaunchAuthorization {
             this.accountHash = accountHash;
             this.currency = currency;
             this.priceMicros = priceMicros;
+            this.aznPriceMicros = aznPriceMicros;
             this.permitId = permitId;
             this.requestId = requestId;
             this.expiresAt = expiresAt;
             this.monotonicExpiry = monotonicExpiry;
+        }
+
+        boolean matchesPrice(String currency, long micros) {
+            return WelcomeLaunchPolicy.matchesPlayPrice(
+                this.currency, this.priceMicros,
+                currency, micros
+            ) || WelcomeLaunchPolicy.matchesAznPrice(
+                aznPriceMicros, currency, micros
+            );
         }
 
         String attemptProfileId() {
@@ -333,6 +345,23 @@ final class WelcomeLaunchAuthorization {
                 currency, priceKurus, priceMicros
             )) return null;
 
+            long aznPriceMicros = 0L;
+
+            if (data.has("azn_price_micros")) {
+                Object rawAzn = data.get("azn_price_micros");
+
+                if (!(rawAzn instanceof Integer
+                    || rawAzn instanceof Long))
+                    return null;
+
+                aznPriceMicros =
+                    ((Number) rawAzn).longValue();
+
+                if (!WelcomeLaunchPolicy.validAznPrice(
+                    aznPriceMicros
+                )) return null;
+            }
+
             long expiresAt = OffsetDateTime.parse(
                 data.getString("expires_at")
             ).toInstant().toEpochMilli();
@@ -358,6 +387,7 @@ final class WelcomeLaunchAuthorization {
                 accountHash,
                 currency,
                 priceMicros,
+                aznPriceMicros,
                 permitId,
                 requestId,
                 expiresAt,

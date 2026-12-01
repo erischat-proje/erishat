@@ -110,11 +110,43 @@ public class WelcomeLaunchPolicyTest {
             "TRY",499990000L,"TRY",599990000L
         ), "Google Play price mismatch rejected");
 
-        if (passed != 26)
+        check(WelcomeLaunchPolicy.matchesAznPrice(
+            3490000L, "AZN", 3490000L
+        ), "AZN bronze exact price");
+
+        check(WelcomeLaunchPolicy.matchesAznPrice(
+            8490000L, "AZN", 8490000L
+        ), "AZN silver exact price");
+
+        check(WelcomeLaunchPolicy.matchesAznPrice(
+            16990000L, "AZN", 16990000L
+        ), "AZN gold exact price");
+
+        check(!WelcomeLaunchPolicy.matchesAznPrice(
+            3490000L, "USD", 3490000L
+        ), "Foreign currency rejected");
+
+        check(!WelcomeLaunchPolicy.matchesAznPrice(
+            3490000L, "AZN", 10000L
+        ), "Lower price rejected");
+
+        check(!WelcomeLaunchPolicy.matchesAznPrice(
+            3490000L, "AZN", 4490000L
+        ), "Higher price rejected");
+
+        check(!WelcomeLaunchPolicy.validAznPrice(
+            0L
+        ), "Disabled AZN rejected");
+
+        check(!WelcomeLaunchPolicy.validAznPrice(
+            -3490000L
+        ), "Negative price rejected");
+
+        if (passed != 34)
             throw new AssertionError("Test count mismatch");
 
         System.out.println(
-            "=== WELCOME LAUNCH POLICY: 26/26 PASS ==="
+            "=== WELCOME LAUNCH POLICY: 34/34 PASS ==="
         );
     }
 }
