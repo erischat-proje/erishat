@@ -20,10 +20,16 @@ const end=source.indexOf(
 
 assert(start>=0&&end>start);
 
-const ctx=vm.createContext({});
+const helpersStart=source.indexOf('const uiTr=');
+const helpersEnd=source.indexOf('const uiText=',helpersStart);
+
+assert(helpersStart>=0&&helpersEnd>helpersStart);
+
+const ctx=vm.createContext({window:{}});
 
 vm.runInContext(
- source.slice(start,end)+
+ source.slice(helpersStart,helpersEnd)+
+ '\n'+source.slice(start,end)+
  '\nthis.permanent=welcomePermanent;'+
  'this.timeValid=welcomeTimeValid;'+
  'this.canChange=welcomeCanChange;'+
