@@ -386,7 +386,7 @@
         if(player._audio)player._audio.playbackRate=player._rate;
       };row.append(player);
     }
-    if (message?.is_pinned) { const pin=document.createElement('span'); pin.dataset.pinIcon=''; pin.textContent='📌 '; pin.style.cssText="font-size:8px;color:var(--ui-gold)"; row.prepend(pin); }
+    if (message?.is_pinned) { const pin=document.createElement('span'); pin.dataset.pinIcon=''; pin.textContent='📌 '; dmPaint(pin,'Sabitlenmiş mesaj',[],'aria-label'); pin.style.cssText="font-size:8px;color:var(--ui-gold)"; row.prepend(pin); }
     const meta = document.createElement('small');
     meta.style.cssText = "display:flex;justify-content:flex-end;gap:5px;margin-top:4px;font-size:8px;line-height:1;color:color-mix(in srgb, var(--ui-ink) 61%, transparent);white-space:nowrap";
     meta.className='dm-message-meta';
@@ -572,7 +572,7 @@
     dmPaint(pin,key,[],'title');
     dmPaint(pin,key,[],'aria-label');}
     selectionBar.querySelector('[data-delete-selected]').disabled = !selectedMessages.size;
-    selectionBar.querySelector('[data-pin-selected]').disabled = pinBusy || !one || $('chat')?.dataset.pinManage!=='1' || (!one?._message?.is_pinned && (!!one?._message?.temporary||!!one?._message?.expires_at||!!one?._message?.protected_message));
+    selectionBar.querySelector('[data-pin-selected]').disabled = pinBusy() || !one || $('chat')?.dataset.pinManage!=='1' || (!one?._message?.is_pinned && (!!one?._message?.temporary||!!one?._message?.expires_at||!!one?._message?.protected_message));
     selectionBar.querySelector('[data-all-selected]').setAttribute('aria-pressed',String(allMessagesSelected));selectionBar.querySelector('[data-all-selected]').textContent=allMessagesSelected?'☑':'□';
     compactDmSelection();
   }
@@ -2452,39 +2452,249 @@
       [data-poll-create]{position:fixed;inset:0;z-index:100090;overflow:auto;background:var(--ui-panel,#fffaf0);color:var(--ui-ink,#30271c)}[data-poll-create] section{box-sizing:border-box;width:min(620px,100%);margin:auto;padding:18px 16px calc(24px + env(safe-area-inset-bottom))}[data-poll-create] header{display:flex;justify-content:space-between;align-items:center;gap:10px}[data-poll-create] label{display:block;margin:14px 0;font-size:13px}[data-poll-create] input:not([type=checkbox]),[data-poll-create] textarea,[data-poll-create] select{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:12px;border:1px solid var(--ui-line,#c8ae79);border-radius:11px;background:var(--ui-raised,var(--ui-panel,#fffaf0));color:inherit;font:inherit}[data-poll-create] button{min-height:44px;border:1px solid var(--ui-line,#c8ae79);border-radius:11px;padding:9px 12px;background:var(--ui-raised,var(--ui-panel,#fffaf0));color:inherit;font:inherit}[data-poll-create] p{font-size:13px;line-height:1.6}.dm-poll-option-editor{display:flex;gap:8px;align-items:end}.dm-poll-option-editor label{flex:1;min-width:0}.dm-poll-option-editor button{margin-bottom:14px}
     `;document.head.append(style);
   }
+  const pollWrites=new Set();
+
+  function pollSession(){
+    return {
+      cid:activeConversationId,
+      user:currentUserId,
+      revision:chatRevision,
+      auth:inboxAuthRevision
+    };
+  }
+
+  function validPollSession(ctx){
+    const chat=$('chat');
+
+    return !!ctx?.cid&&!!ctx.user
+      &&ctx.cid===activeConversationId
+      &&ctx.user===currentUserId
+      &&ctx.revision===chatRevision
+      &&ctx.auth===inboxAuthRevision
+      &&chat?.classList.contains('show')
+      &&['group','family'].includes(chat.dataset.conversationType);
+  }
+
+  function validPollForm(row,form){
+    return validPollSession(form?._pollContext)
+      &&row?.isConnected
+      &&form.isConnected
+      &&row.querySelector('.dm-poll')===form
+      &&$('chat')?.querySelector('.chatBody')?.contains(row);
+  }
+
+  function cancelPollConfirmations(owner=null){
+    document.querySelectorAll('.dm-vault-modal').forEach(modal=>{
+      if(modal._confirmOwner?.classList.contains('dm-poll')
+        &&(!owner||modal._confirmOwner===owner))
+        modal._cancelConfirm?.();
+    });
+  }
+
   function renderMessagePoll(row,message){
     if(!message.poll&&!message.has_poll)return;ensurePollStyles();const p=message.poll,old=row.querySelector('.dm-poll');
-    if(old?.dataset.dirty==='1'&&p&&!p.is_closed&&$('chat')?.dataset.groupWriteBlocked!=='1'&&JSON.stringify(old._options)===JSON.stringify(p.options.map(x=>x.text))){old.querySelectorAll('[data-option-count]').forEach(x=>{x.textContent=String(p.options[Number(x.dataset.optionCount)]?.count||0)});old.querySelector('[data-total]').textContent=p.voter_count+' kişi oy verdi';return}
-    old?.remove();const form=document.createElement('form');form.className='dm-poll';form.dataset.messageId=String(message.id);form.onclick=e=>e.stopPropagation();
-    if(!p){const label=document.createElement('p');label.textContent='Anket yükleniyor…';const retry=document.createElement('button');retry.type='button';retry.textContent='Yeniden yükle';retry.onclick=()=>refreshPollMessage(row);form.append(label,retry);row.append(form);return}
-    form._options=p.options.map(x=>x.text);const title=document.createElement('h4');title.textContent=p.question;form.append(title);
+    if(old?.dataset.dirty==='1'&&p&&!p.is_closed&&$('chat')?.dataset.groupWriteBlocked!=='1'&&JSON.stringify(old._options)===JSON.stringify(p.options.map(x=>x.text))){old.querySelectorAll('[data-option-count]').forEach(x=>{x.textContent=String(p.options[Number(x.dataset.optionCount)]?.count||0)});dmPaint(old.querySelector('[data-total]'),
+      '{0} kişi oy verdi',[p.voter_count]);return}
+    if(old){
+      cancelPollConfirmations(old);
+      old.remove();
+    }
+
+    const form=document.createElement('form');
+    form._pollContext=pollSession();form.className='dm-poll';form.dataset.messageId=String(message.id);form.onclick=e=>e.stopPropagation();
+    if(!p){const label=document.createElement('p');dmPaint(label,'Anket yükleniyor…');const retry=document.createElement('button');retry.type='button';dmPaint(retry,'Yeniden yükle');retry.onclick=()=>refreshPollMessage(row);form.append(label,retry);row.append(form);return}
+    form._options=p.options.map(x=>x.text);const title=document.createElement('h4');dmRaw(title,p.question);form.append(title);
     const blocked=p.is_closed||$('chat')?.dataset.groupWriteBlocked==='1';
-    for(const option of p.options){const label=document.createElement('label'),input=document.createElement('input'),text=document.createElement('span'),count=document.createElement('small');input.type=p.multiple?'checkbox':'radio';input.name='choice';input.value=String(option.id);input.checked=p.my_choices.includes(option.id);input.disabled=blocked;input.onchange=()=>{form.dataset.dirty='1'};text.textContent=option.text;count.dataset.optionCount=String(option.id);count.textContent=String(option.count);label.append(input,text,count);form.append(label)}
-    const total=document.createElement('p');total.dataset.total='';total.textContent=p.voter_count+' kişi oy verdi';const state=document.createElement('p');state.textContent=(p.multiple?'Birden fazla seçenek işaretlenebilir.':'Tek seçenek seçilebilir.')+' '+(p.is_closed?'Anket kapalı.':p.expires_at?'Bitiş: '+new Date(p.expires_at).toLocaleString('tr-TR'):'');form.append(total,state);
-    const status=document.createElement('p');status.dataset.pollStatus='';status.setAttribute('role','status');const submit=document.createElement('button');submit.type='submit';submit.textContent='Oyu kaydet';submit.disabled=blocked;const clear=document.createElement('button');clear.type='button';clear.textContent='Oyumu kaldır';clear.disabled=blocked||!p.my_choices.length;
+    for(const option of p.options){const label=document.createElement('label'),input=document.createElement('input'),text=document.createElement('span'),count=document.createElement('small');input.type=p.multiple?'checkbox':'radio';input.name='choice';input.value=String(option.id);input.checked=p.my_choices.includes(option.id);input.disabled=blocked;input.onchange=()=>{form.dataset.dirty='1'};dmRaw(text,option.text);count.dataset.optionCount=String(option.id);count.textContent=String(option.count);label.append(input,text,count);form.append(label)}
+    const total=document.createElement('p');total.dataset.total='';dmPaint(total,'{0} kişi oy verdi',[p.voter_count]);const state=document.createElement('p');
+    state.dataset.pollState='';
+
+    const mode=document.createElement('span');
+
+    dmPaint(mode,p.multiple
+      ?'Birden fazla seçenek işaretlenebilir.'
+      :'Tek seçenek seçilebilir.');
+
+    state.append(mode);
+
+    if(p.is_closed||p.expires_at){
+      const detail=document.createElement('span');
+      detail.dataset.pollDetail='';
+
+      if(p.is_closed){
+        dmPaint(detail,'Anket kapalı.');
+      }else{
+        const date=()=>new Date(p.expires_at).toLocaleString(
+          window.LidyaI18n?.language()==='az'
+            ?'az-AZ':'tr-TR'
+        );
+
+        dmPaint(detail,'Bitiş: {0}',[
+          window.LidyaI18n?.bindText?date:date()
+        ]);
+      }
+
+      state.append(' ',detail);
+    }
+
+    form.append(total,state);
+    const status=document.createElement('p');status.dataset.pollStatus='';status.setAttribute('role','status');const submit=document.createElement('button');submit.type='submit';dmPaint(submit,'Oyu kaydet');submit.disabled=blocked;const clear=document.createElement('button');clear.type='button';dmPaint(clear,'Oyumu kaldır');clear.disabled=blocked||!p.my_choices.length;
     form.onsubmit=e=>{e.preventDefault();savePoll(row,form,'vote',{choices:[...form.querySelectorAll('input:checked')].map(x=>Number(x.value))})};clear.onclick=()=>savePoll(row,form,'vote',{choices:[]});form.append(submit,clear);
-    if(p.can_close){const close=document.createElement('button');close.type='button';close.textContent='Anketi kapat';close.onclick=async()=>{if(await dmConfirm('Anket kapatılacak ve yeni oy kabul edilmeyecek. Devam edilsin mi?'))savePoll(row,form,'close')};form.append(close)}
+    if(p.can_close){const close=document.createElement('button');close.type='button';dmPaint(close,'Anketi kapat');close.onclick=async()=>{
+      if(!validPollForm(row,form)||close.disabled
+        ||form.dataset.busy==='1'
+        ||row._message?.poll?.is_closed
+        ||!row._message?.poll?.can_close)return;
+
+      close.disabled=true;
+
+      try{
+        const accepted=await dmConfirm(
+          'Anket kapatılacak ve yeni oy kabul edilmeyecek. Devam edilsin mi?',
+          [],form
+        );
+
+        if(accepted&&validPollForm(row,form))
+          await savePoll(row,form,'close');
+      }finally{
+        if(validPollForm(row,form)
+          &&form.dataset.busy!=='1'){
+          const latest=row._message?.poll;
+
+          close.disabled=!latest?.can_close||!!latest.is_closed;
+        }
+      }
+    };form.append(close)}
     form.append(status);(row.querySelector('.dm-award-content')||row).append(form);
   }
   async function refreshPollMessage(row){
-    const cid=activeConversationId,revision=chatRevision,id=Number(row?.dataset.messageId);if(!cid||!id)return;
-    try{const poll=await api().api('/message-polls/'+encodeURIComponent(cid)+'/'+id);if(revision!==chatRevision||String(activeConversationId)!==String(cid))return;const body=$('chat')?.querySelector('.chatBody'),current=body?.querySelector('[data-message-id="'+id+'"]');if(current)appendMessageOnce(body,{...current._message,poll},current._mine)}catch(e){if(revision===chatRevision){const label=row.querySelector('.dm-poll p');if(label)label.textContent=e.message||'Anket yüklenemedi.'}}
+    const ctx=row?.querySelector('.dm-poll')?._pollContext;
+    const cid=ctx?.cid,id=Number(row?.dataset.messageId);
+
+    if(!validPollSession(ctx)||!row?.isConnected||!id)return;
+    try{const poll=await api().api('/message-polls/'+encodeURIComponent(cid)+'/'+id);if(!validPollSession(ctx))return;const body=$('chat')?.querySelector('.chatBody'),current=body?.querySelector('[data-message-id="'+id+'"]');if(current)appendMessageOnce(body,{...current._message,poll},current._mine)}catch(e){if(validPollSession(ctx)&&row.isConnected){
+      const label=row.querySelector('.dm-poll p');if(label){
+      if(e.message)dmRaw(label,e.message);
+      else dmPaint(label,'Anket yüklenemedi.');
+    }}}
   }
   async function savePoll(row,form,action,payload){
-    const cid=activeConversationId,revision=chatRevision,id=Number(row.dataset.messageId);if(form.dataset.busy==='1'||!cid||!row.isConnected||String(row._message?.conversation_id||cid)!==String(cid))return;form.dataset.busy='1';form.querySelectorAll('input,button').forEach(x=>x.disabled=true);
-    try{const poll=await api().api('/message-polls/'+encodeURIComponent(cid)+'/'+id+'/'+action,{method:action==='vote'?'PUT':'POST',...(payload?{body:JSON.stringify(payload)}:{})});if(revision!==chatRevision)return;const body=$('chat')?.querySelector('.chatBody'),current=body?.querySelector('[data-message-id="'+id+'"]');if(current){const active=current.querySelector('.dm-poll');if(active)active.dataset.dirty='';const updated=appendMessageOnce(body,{...current._message,poll},current._mine);if(updated?.querySelector('.dm-poll')===active)renderMessagePoll(updated,updated._message)}}
-    catch(e){if(revision===chatRevision&&form.isConnected){form.querySelector('[data-poll-status]').textContent=e.message||'Anket işlemi kaydedilemedi.';form.querySelectorAll('input,button').forEach(x=>x.disabled=false)}}finally{form.dataset.busy=''}
+    if(!validPollForm(row,form))return;
+
+    const ctx=form._pollContext;
+    const cid=ctx.cid,id=Number(row.dataset.messageId);
+    const poll=row._message?.poll;
+
+    if(!id||!poll||poll.is_closed
+      ||form.dataset.busy==='1'
+      ||String(row._message?.conversation_id||cid)!==String(cid))
+      return;
+
+    if(action==='vote'){
+      if($('chat')?.dataset.groupWriteBlocked==='1')return;
+    }else if(action==='close'){
+      if(!poll.can_close)return;
+    }else{
+      return;
+    }
+
+    const writeKey=JSON.stringify([
+      ctx.user,ctx.auth,ctx.revision,cid,id
+    ]);
+
+    if(pollWrites.has(writeKey))return;
+
+    pollWrites.add(writeKey);
+    form.dataset.busy='1';
+
+    const controls=[...form.querySelectorAll('input,button')]
+      .map(node=>[node,node.disabled]);
+
+    controls.forEach(([node])=>node.disabled=true);
+    try{const poll=await api().api('/message-polls/'+encodeURIComponent(cid)+'/'+id+'/'+action,{method:action==='vote'?'PUT':'POST',...(payload?{body:JSON.stringify(payload)}:{})});if(!validPollSession(ctx))return;
+      const body=$('chat')?.querySelector('.chatBody'),
+        current=body?.querySelector('[data-message-id="'+id+'"]');if(current){const active=current.querySelector('.dm-poll');if(active)active.dataset.dirty='';const updated=appendMessageOnce(body,{...current._message,poll},current._mine);if(updated?.querySelector('.dm-poll')===active)renderMessagePoll(updated,updated._message)}}
+    catch(e){if(validPollForm(row,form)){const status=form.querySelector('[data-poll-status]');
+
+      if(e.message)dmRaw(status,e.message);
+      else dmPaint(status,'Anket işlemi kaydedilemedi.');const latest=row._message?.poll;
+      const blocked=!latest||latest.is_closed
+        ||$('chat')?.dataset.groupWriteBlocked==='1';
+
+      controls.forEach(([node,disabled])=>{
+        node.disabled=disabled||!!latest?.is_closed;
+
+        if(blocked&&(node.matches('input,[type=submit]')
+          ||node.textContent===dmTr('Oyumu kaldır')))
+          node.disabled=true;
+
+        if(node.textContent===dmTr('Oyumu kaldır')
+          &&!latest?.my_choices?.length)
+          node.disabled=true;
+      });
+    }}finally{
+      pollWrites.delete(writeKey);
+      form.dataset.busy='';
+    }
   }
   function openCreatePoll(){
-    const cid=activeConversationId,revision=chatRevision,user=currentUserId;if(!cid||!['group','family'].includes($('chat')?.dataset.conversationType))return;
+    const ctx=pollSession();
+    const cid=ctx.cid;
+
+    const writable=()=>validPollSession(ctx)
+      &&$('chat')?.dataset.groupWriteBlocked!=='1'
+      &&!$('chat')?.querySelector('.compose')?.hidden;
+
+    if(!writable())return;
     ensurePollStyles();const panel=messageActionPanel('Anket oluştur');panel.dataset.pollCreate='';const content=panel.querySelector('[data-content]'),status=panel.querySelector('[data-status]');
-    const form=document.createElement('form');form.innerHTML='<label>Soru<textarea name="question" required maxlength="180" rows="3"></textarea></label><div data-options></div><button type="button" data-add-option>Seçenek ekle</button><label><input name="multiple" type="checkbox"> Birden fazla seçenek seçilebilsin</label><label>Oylama süresi<select name="duration"><option value="">Elle kapatana kadar</option><option value="86400">1 gün</option><option value="604800">1 hafta</option></select></label><p>Sonuçlarda oy sayıları ve yalnızca kendi seçimin görünür. Anketi oluşturan kişi veya sohbet yöneticisi kapatabilir. Soru ve seçenekler gönderildikten sonra değiştirilemez.</p><button type="submit">Anketi gönder</button>';content.append(form);
-    const options=form.querySelector('[data-options]'),add=form.querySelector('[data-add-option]');
-    const labels=()=>{const rows=[...options.children];rows.forEach((row,i)=>{row.querySelector('span').textContent='Seçenek '+(i+1);row.querySelector('input').setAttribute('aria-label','Seçenek '+(i+1));row.querySelector('button').disabled=rows.length<=2});add.disabled=rows.length>=10};
-    const append=()=>{const row=document.createElement('div');row.className='dm-poll-option-editor';row.innerHTML='<label><span></span><input required maxlength="80"></label><button type="button" aria-label="Seçeneği kaldır">×</button>';row.querySelector('button').onclick=()=>{row.remove();labels()};options.append(row);labels()};add.onclick=append;append();append();
+    const form=document.createElement('form');form.innerHTML='<label><span data-poll-question-label>Soru</span><textarea name="question" required maxlength="180" rows="3"></textarea></label><div data-options></div><button type="button" data-add-option>Seçenek ekle</button><label><input name="multiple" type="checkbox"> <span data-poll-multiple-label>Birden fazla seçenek seçilebilsin</span></label><label><span data-poll-duration-label>Oylama süresi</span><select name="duration"><option value="">Elle kapatana kadar</option><option value="86400">1 gün</option><option value="604800">1 hafta</option></select></label><p>Sonuçlarda oy sayıları ve yalnızca kendi seçimin görünür. Anketi oluşturan kişi veya sohbet yöneticisi kapatabilir. Soru ve seçenekler gönderildikten sonra değiştirilemez.</p><button type="submit">Anketi gönder</button>';content.append(form);
+    dmPaint(panel.querySelector('h3'),'Anket oluştur');
+
+    dmPaint(panel.querySelector('section'),
+      'Anket oluştur',[],'aria-label');
+
+    dmPaint(panel.querySelector('[data-close]'),
+      'Kapat',[],'aria-label');
+
+    const fields=[
+      ['[data-poll-question-label]','Soru'],
+      ['[data-poll-multiple-label]',
+       'Birden fazla seçenek seçilebilsin'],
+      ['[data-poll-duration-label]','Oylama süresi'],
+      ['[data-add-option]','Seçenek ekle'],
+      ['button[type=submit]','Anketi gönder']
+    ];
+
+    for(const [selector,key] of fields)
+      dmPaint(form.querySelector(selector),key);
+
+    dmPaint(form.querySelector('p'),
+      'Sonuçlarda oy sayıları ve yalnızca kendi seçimin görünür. Anketi oluşturan kişi veya sohbet yöneticisi kapatabilir. Soru ve seçenekler gönderildikten sonra değiştirilemez.');
+
+    for(const option of form.querySelectorAll('select option'))
+      dmPaint(option,option.textContent);
+
+    const options=form.querySelector('[data-options]'),
+      add=form.querySelector('[data-add-option]');
+    const labels=()=>{const rows=[...options.children];rows.forEach((row,i)=>{dmPaint(row.querySelector('span'),'Seçenek {0}',[i+1]);dmPaint(row.querySelector('input'),'Seçenek {0}',[i+1],'aria-label');row.querySelector('button').disabled=rows.length<=2});add.disabled=rows.length>=10};
+    const append=()=>{const row=document.createElement('div');row.className='dm-poll-option-editor';row.innerHTML='<label><span></span><input required maxlength="80"></label><button type="button" aria-label="Seçeneği kaldır">×</button>';dmPaint(row.querySelector('button'),
+      'Seçeneği kaldır',[],'aria-label');
+
+      row.querySelector('button').onclick=()=>{
+        row.remove();
+        labels();
+      };options.append(row);labels()};add.onclick=append;append();append();
     const key=window.crypto?.randomUUID?.()||('poll_'+Date.now()+'_'+Math.random().toString(36).slice(2));let busy=false;
-    form.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;const payload={question:form.elements.question.value.trim(),options:[...options.querySelectorAll('input')].map(x=>x.value.trim()),multiple:form.elements.multiple.checked,request_key:key,...(form.elements.duration.value?{duration_seconds:Number(form.elements.duration.value)}:{})};form.querySelectorAll('input,button,textarea,select').forEach(x=>x.disabled=true);status.textContent='Anket gönderiliyor…';
-      try{const message=await api().api('/message-polls/'+encodeURIComponent(cid),{method:'POST',body:JSON.stringify(payload)});if(revision!==chatRevision||user!==currentUserId)return;appendMessageOnce($('chat').querySelector('.chatBody'),message,true);if(panel.isConnected)panel.remove();loadConversations();window.toast?.('Anket oluşturuldu.')}catch(error){if(panel.isConnected&&revision===chatRevision)status.textContent=error.message||'Anket gönderilemedi.'}finally{busy=false;if(panel.isConnected){form.querySelectorAll('input,button,textarea,select').forEach(x=>x.disabled=false);labels()}}
+    form.onsubmit=async e=>{
+      e.preventDefault();
+
+      if(busy||!panel.isConnected||!writable())return;
+
+      busy=true;const payload={question:form.elements.question.value.trim(),options:[...options.querySelectorAll('input')].map(x=>x.value.trim()),multiple:form.elements.multiple.checked,request_key:key,...(form.elements.duration.value?{duration_seconds:Number(form.elements.duration.value)}:{})};form.querySelectorAll('input,button,textarea,select').forEach(x=>x.disabled=true);dmPaint(status,'Anket gönderiliyor…');
+      try{const message=await api().api('/message-polls/'+encodeURIComponent(cid),{method:'POST',body:JSON.stringify(payload)});if(!validPollSession(ctx))return;appendMessageOnce($('chat').querySelector('.chatBody'),message,true);if(panel.isConnected)panel.remove();loadConversations();window.toast?.(dmTr('Anket oluşturuldu.'))}catch(error){if(panel.isConnected&&validPollSession(ctx)){
+        if(error.message)dmRaw(status,error.message);
+        else dmPaint(status,'Anket gönderilemedi.');
+      }}finally{busy=false;if(panel.isConnected&&writable()){form.querySelectorAll('input,button,textarea,select').forEach(x=>x.disabled=false);labels()}}
     };
   }
   function renderMessageStar(row,message){
@@ -2511,20 +2721,49 @@
       refreshSelectionBar();window.toast?.(data.is_starred?'Mesaj yıldızlandı.':'Mesajın yıldızı kaldırıldı.');
     }catch(e){if(revision===chatRevision&&user===currentUserId){window.toast?.(e.message||'Yıldız kaydedilemedi.');refreshSelectionBar()}}
   }
-  let pinFetchRevision=0,pinBusy=false;
+  let pinFetchRevision=0;
+  const pinWriteJobs=new Set();
+
+  function pinWriteKey(){
+    return JSON.stringify([
+      currentUserId,
+      inboxAuthRevision,
+      activeConversationId
+    ]);
+  }
+
+  function pinBusy(){
+    return pinWriteJobs.has(pinWriteKey());
+  }
+
+  function validPinPanel(panel){
+    return !!panel?.isConnected
+      &&panel._pinUser===currentUserId
+      &&panel._pinAuth===inboxAuthRevision
+      &&panel._pinRevision===chatRevision
+      &&panel.dataset.conversationId===String(activeConversationId)
+      &&$('chat')?.classList.contains('show')
+      &&!isSystemConversation();
+  }
   function updatePinRows(items){
     const ids=new Set(items.map(x=>String(x.message.id)));
     $('chat')?.querySelectorAll('.bubble[data-message-id]').forEach(row=>{
       const pinned=ids.has(row.dataset.messageId);if(row._message)row._message.is_pinned=pinned;
       row.dataset.pinned=pinned?'1':'0';row.querySelectorAll('[data-pin-icon]').forEach(x=>x.remove());
-      if(pinned){const icon=document.createElement('span');icon.dataset.pinIcon='';icon.textContent='📌 ';icon.setAttribute('aria-label','Sabitlenmiş mesaj');row.prepend(icon)}
+      if(pinned){const icon=document.createElement('span');icon.dataset.pinIcon='';icon.textContent='📌 ';dmPaint(icon,'Sabitlenmiş mesaj',[],'aria-label');row.prepend(icon)}
     });refreshSelectionBar();
   }
   async function refreshPinnedMessages(){
-    const cid=activeConversationId,user=currentUserId,revision=chatRevision,own=++pinFetchRevision,chat=$('chat');
+    const cid=activeConversationId,user=currentUserId,revision=chatRevision,
+      auth=inboxAuthRevision,own=++pinFetchRevision,chat=$('chat');
     if(!chat?.isConnected||!cid||isSystemConversation())return;
     const valid=()=>!!window.document&&chat.isConnected
-      &&revision===chatRevision&&user===currentUserId&&String(cid)===String(activeConversationId)&&own===pinFetchRevision;
+      &&revision===chatRevision
+      &&auth===inboxAuthRevision
+      &&user===currentUserId
+      &&chat.classList.contains('show')
+      &&String(cid)===String(activeConversationId)
+      &&own===pinFetchRevision;
     try{const data=await api().api('/conversations/'+encodeURIComponent(cid)+'/pins');if(!valid())return;
       const items=asList(data,['items']).filter(x=>x.message?.id);chat.dataset.pinManage=data.can_manage?'1':'0';updatePinRows(items);
       const button=chat.querySelector('[data-pinned-messages]');if(button){
@@ -2533,39 +2772,234 @@
           [items.length]);
       }
       let banner=chat.querySelector('[data-pin-banner]');if(!banner){banner=document.createElement('button');banner.type='button';banner.dataset.pinBanner='';banner.className='dm-pinned';banner.onclick=openPinnedMessages;chat.querySelector('.chatBody').before(banner)}
-      banner.hidden=!items.length;banner.textContent=items.length?'📌 '+items.length+' sabit mesaj · '+String(items[0].message.media_name||items[0].message.text||'Mesaj').slice(0,100):'';
-      const panel=document.querySelector('[data-pinned-panel]');if(panel?.dataset.conversationId===String(cid))renderPinnedMessages(panel,data);
+      banner.hidden=!items.length;
+
+      if(items.length){
+        const first=items[0].message;
+
+        const preview=String(
+          first.media_name||first.text||'Mesaj'
+        ).slice(0,100);
+
+        dmPaint(banner,
+          '📌 {0} sabit mesaj · {1}',
+          [items.length,preview]);
+
+        dmPaint(banner,'{0} sabit mesaj',
+          [items.length],'aria-label');
+      }else{
+        dmRaw(banner,'');
+
+        window.LidyaI18n?.rawText(
+          banner,null,'aria-label'
+        );
+
+        banner.removeAttribute('aria-label');
+      }
+      const panel=document.querySelector('[data-pinned-panel]');if(validPinPanel(panel))renderPinnedMessages(panel,data);
       return data;
-    }catch(e){if(valid()){chat.dataset.pinManage='0';refreshSelectionBar();chat.querySelector('[data-pin-banner]')?.remove();const panel=document.querySelector('[data-pinned-panel]');if(panel){panel.querySelector('[data-pin-results]').replaceChildren();panel.querySelector('[data-status]').textContent=e.message||'Sabitlenen mesajlar yüklenemedi.'}}}
+    }catch(e){if(valid()){chat.dataset.pinManage='0';refreshSelectionBar();chat.querySelector('[data-pin-banner]')?.remove();const panel=document.querySelector('[data-pinned-panel]');if(validPinPanel(panel)){
+      panel._pinSnapshot=new Map();
+      cancelPinConfirmations(panel);
+      panel.querySelector('[data-pin-results]').replaceChildren();const status=panel.querySelector('[data-status]');
+
+      if(e.message)dmRaw(status,e.message);
+      else dmPaint(status,'Sabitlenen mesajlar yüklenemedi.')}}}
   }
   function renderPinnedMessages(panel,data){
+    if(!validPinPanel(panel))return;
+
     const content=panel.querySelector('[data-pin-results]'),status=panel.querySelector('[data-status]');content.replaceChildren();
-    const items=asList(data,['items']);status.textContent=items.length?items.length+' / '+(data.limit||5)+' sabit mesaj':'Bu sohbette sabitlenmiş mesaj yok.';
+    const items=asList(data,['items']).filter(x=>x.message?.id);
+    panel._pinSnapshot=new Map(
+      items.map(item=>[String(item.message.id),item.message])
+    );
+if(items.length){
+      dmPaint(status,'{0} / {1} sabit mesaj',
+        [items.length,data.limit||5]);
+    }else{
+      dmPaint(status,'Bu sohbette sabitlenmiş mesaj yok.');
+    }
     for(const item of items){const m=item.message,card=document.createElement('article');card.className='dm-pin-card';card.dataset.pinMessageId=String(m.id);
       const title=document.createElement('b'),text=document.createElement('p'),meta=document.createElement('small'),footer=document.createElement('footer');
-      title.textContent=contactName(m.sender_id,m.sender_nickname||'Kullanıcı');text.textContent=m.media_name||m.text||'Mesaj';meta.textContent=messageTime(m.created_at)+(m.media_type?' · '+({image:'Fotoğraf',voice:'Sesli mesaj',video:'Video',document:'Belge'}[m.media_type]||'Medya'):'');
-      const open=document.createElement('button');open.type='button';open.dataset.pinGoto='';open.textContent='Sohbette göster';open.onclick=()=>{if(panel.dataset.conversationId!==String(activeConversationId))return;panel.remove();jumpToMessage(m.id)};footer.append(open);
-      if(data.can_manage){const remove=document.createElement('button');remove.type='button';remove.dataset.pinRemove='';remove.textContent='Sabitlemeyi kaldır';remove.disabled=pinBusy;remove.onclick=()=>changeMessagePin(m,panel);footer.append(remove)}
+      const sender=contactName(
+        m.sender_id,m.sender_nickname||''
+      );
+
+      if(sender)dmRaw(title,sender);
+      else dmPaint(title,'Kullanıcı');
+
+      if(m.media_name||m.text)
+        dmRaw(text,m.media_name||m.text);
+      else dmPaint(text,'Mesaj');
+
+      const date=document.createElement('span');
+      date.dataset.pinDate='';
+
+      const localizedDate=()=>messageTime(
+        m.created_at,
+        window.LidyaI18n?.language()==='az'
+          ?'az-AZ':'tr-TR'
+      );
+
+      dmPaint(date,'{0}',[
+        window.LidyaI18n?.bindText
+          ?localizedDate:localizedDate()
+      ]);
+
+      meta.append(date);
+
+      if(m.media_type){
+        const kind=document.createElement('span');
+        kind.dataset.pinMediaKind='';
+
+        const types={
+          image:'Fotoğraf',
+          voice:'Sesli mesaj',
+          video:'Video',
+          document:'Belge'
+        };
+
+        dmPaint(kind,
+          Object.prototype.hasOwnProperty.call(
+            types,m.media_type
+          )?types[m.media_type]:'Medya'
+        );
+
+        meta.append(' · ',kind);
+      }
+      const open=document.createElement('button');open.type='button';open.dataset.pinGoto='';dmPaint(open,'Sohbette göster');open.onclick=()=>{if(!validPinPanel(panel)||!open.isConnected)return;
+      cancelPinConfirmations(panel);
+      panel.remove();
+      jumpToMessage(m.id)};footer.append(open);
+      if(data.can_manage){const remove=document.createElement('button');remove.type='button';remove.dataset.pinRemove='';dmPaint(remove,'Sabitlemeyi kaldır');remove.disabled=pinBusy();remove.onclick=()=>{
+      if(validPinPanel(panel)&&remove.isConnected&&!remove.disabled)
+        changeMessagePin(m,panel);
+    };footer.append(remove)}
       card.append(title,meta,text,footer);content.append(card);
     }
   }
   function openPinnedMessages(){
     if(!activeConversationId||isSystemConversation())return;
-    const panel=messageActionPanel('Sabitlenen mesajlar');panel.dataset.pinnedPanel='';panel.dataset.conversationId=String(activeConversationId);
+    const panel=messageActionPanel('Sabitlenen mesajlar');panel.dataset.pinnedPanel='';
+    panel.dataset.conversationId=String(activeConversationId);
+    panel._pinUser=currentUserId;
+    panel._pinAuth=inboxAuthRevision;
+    panel._pinRevision=chatRevision;
     panel.querySelector('[data-content]').innerHTML='<p>Sabitlenenler sohbetteki herkes içindir. Sana özel kaydetmek için Yıldızla seçeneğini kullanabilirsin.</p><button type="button" data-pin-refresh>Yenile</button><div data-pin-results></div>';
-    panel.querySelector('[data-pin-refresh]').onclick=refreshPinnedMessages;refreshPinnedMessages();
+    dmPaint(panel.querySelector('h3'),
+      'Sabitlenen mesajlar');
+
+    dmPaint(panel.querySelector('section'),
+      'Sabitlenen mesajlar',[],'aria-label');
+
+    dmPaint(panel.querySelector('[data-close]'),
+      'Kapat',[],'aria-label');
+
+    dmPaint(panel.querySelector('[data-content] p'),
+      'Sabitlenenler sohbetteki herkes içindir. Sana özel kaydetmek için Yıldızla seçeneğini kullanabilirsin.');
+
+    dmPaint(panel.querySelector('[data-pin-refresh]'),
+      'Yenile');
+
+    panel.querySelector('[data-pin-refresh]')
+      .onclick=()=>{
+      if(validPinPanel(panel))refreshPinnedMessages();
+    };
+
+    refreshPinnedMessages();
   }
   async function changeMessagePin(message,panel=null){
-    const cid=activeConversationId,user=currentUserId,revision=chatRevision;if(!message?.id||!cid||pinBusy)return;
-    const valid=()=>revision===chatRevision&&user===currentUserId&&String(activeConversationId)===String(cid);
+    const cid=activeConversationId,
+      user=currentUserId,
+      revision=chatRevision,
+      auth=inboxAuthRevision,
+      chat=$('chat');
+
+    if(!message?.id||!cid||!user||pinBusy()||!chat)
+      return;
+
+    const owner=panel||chat;
+
+    const valid=()=>revision===chatRevision
+      &&auth===inboxAuthRevision
+      &&user===currentUserId
+      &&String(activeConversationId)===String(cid)
+      &&chat.classList.contains('show')
+      &&!isSystemConversation();
+
+    const canManage=()=>valid()
+      &&chat.dataset.pinManage==='1'
+      &&(!panel||validPinPanel(panel));
+
+    if(!canManage())return;
+
+    if([...document.querySelectorAll('.dm-vault-modal')]
+      .some(modal=>modal._confirmOwner===owner))
+      return;
+
     const pinned=!message.is_pinned;
-    if(!await dmConfirm(pinned?'Bu mesaj sohbetteki herkes için sabitlensin mi?':'Mesajın sabitlemesi herkes için kaldırılsın mı?'))return;
-    if(!valid()||pinBusy)return;pinBusy=true;refreshSelectionBar();panel?.querySelectorAll('[data-pin-remove]').forEach(b=>b.disabled=true);
+
+    if(pinned&&(message.temporary
+      ||message.expires_at
+      ||message.protected_message))return;
+    if(!await dmConfirm(
+      pinned
+        ?'Bu mesaj sohbetteki herkes için sabitlensin mi?'
+        :'Mesajın sabitlemesi herkes için kaldırılsın mı?',
+      [],owner
+    ))return;
+    if(!canManage()||pinBusy())return;
+
+    const latest=panel
+      ?panel._pinSnapshot?.get(String(message.id))
+      :[...chat.querySelectorAll('.bubble[data-message-id]')]
+        .find(row=>row.dataset.messageId===String(message.id))
+        ?._message;
+
+    if(!latest
+      ||!!latest.is_pinned===pinned
+      ||(latest.conversation_id!=null
+        &&String(latest.conversation_id)!==String(cid))
+      ||(pinned&&(latest.temporary
+        ||latest.expires_at||latest.protected_message)))
+      return;
+
+    const writeKey=pinWriteKey();
+    pinWriteJobs.add(writeKey);refreshSelectionBar();panel?.querySelectorAll('[data-pin-remove]').forEach(b=>b.disabled=true);
     try{await api().api('/conversations/'+encodeURIComponent(cid)+'/pins/'+Number(message.id),{method:pinned?'POST':'DELETE'});
       if(!valid())return;await refreshPinnedMessages();if(!valid())return;
-      window.toast?.(pinned?'Mesaj sabitlendi.':'Sabitleme kaldırıldı.');
-    }catch(e){if(valid()){const status=panel?.querySelector('[data-status]');if(status)status.textContent=e.message||'Sabitleme değiştirilemedi.';else window.toast?.(e.message||'Sabitleme değiştirilemedi.')}}
-    finally{pinBusy=false;refreshSelectionBar();document.querySelector('[data-pinned-panel]')?.querySelectorAll('[data-pin-remove]').forEach(b=>b.disabled=false)}
+      window.toast?.(dmTr(pinned
+        ?'Mesaj sabitlendi.'
+        :'Sabitleme kaldırıldı.'
+      ));
+    }catch(e){if(valid()){const status=panel?.querySelector('[data-status]');if(status&&panel?.isConnected){
+        if(e.message)dmRaw(status,e.message);
+        else dmPaint(status,'Sabitleme değiştirilemedi.');
+      }else{
+        window.toast?.(
+          e.message||dmTr('Sabitleme değiştirilemedi.')
+        );
+      }}}
+    finally{
+      pinWriteJobs.delete(writeKey);
+
+      if(writeKey===pinWriteKey()){
+        refreshSelectionBar();
+
+        const livePanel=document.querySelector(
+          '[data-pinned-panel]'
+        );
+
+        if(validPinPanel(livePanel)){
+          livePanel.querySelectorAll('[data-pin-remove]')
+            .forEach(button=>{
+              button.disabled=pinBusy()
+                ||$('chat')?.dataset.pinManage!=='1';
+            });
+        }
+      }
+    }
   }
   function openGlobalMessageSearch(){
     installStarControls();const panel=messageActionPanel('Tüm mesajlarda ara');panel.dataset.globalSearch='';
@@ -2633,13 +3067,31 @@
   const REACTION_EMOJIS=['👍','❤️','😂','😮','😢','🙏','🔥','👏'];
   const reactionJobs=new Set();
   function canForwardMessage(m){return !!m&&!m.poll&&!m.has_poll&&!m.gift_key&&!m.temporary&&!m.expires_at&&!m.protected_message}
-  function closeMessageActions(){closeAttachmentPreview();document.querySelector('[data-message-action-panel]')?.remove()}
+  function cancelPinConfirmations(target=null){
+    document.querySelectorAll('.dm-vault-modal')
+      .forEach(modal=>{
+        const owner=modal._confirmOwner;
+
+        if(owner&&(!target||owner===target)&&(
+          owner===$('chat')
+          ||owner.hasAttribute?.('data-pinned-panel')
+        ))modal._cancelConfirm?.();
+      });
+  }
+
+  function closeMessageActions(){
+    cancelPinConfirmations();
+    cancelPollConfirmations();closeAttachmentPreview();document.querySelector('[data-message-action-panel]')?.remove()}
   function messageActionPanel(title){
     closeMessageActions();const panel=document.createElement('div');panel.className='dm-action-panel';panel.dataset.messageActionPanel='';
     panel.innerHTML='<section role="dialog" aria-modal="true"><header><h3></h3><button type="button" data-close aria-label="Kapat">×</button></header><div data-content></div><p data-status role="status" aria-live="polite"></p></section>';
     if(!document.getElementById('dm-pins-style')){const style=document.createElement('style');style.id='dm-pins-style';style.textContent='[data-pin-banner][hidden]{display:none!important}[data-pin-banner]{text-align:start;cursor:pointer;color:var(--ui-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:40px}.dm-pin-card{padding:14px;margin:12px 0;border:1px solid var(--ui-line);border-radius:14px;overflow-wrap:anywhere}.dm-pin-card p{white-space:pre-wrap}.dm-pin-card small{display:block;margin-top:8px;opacity:.75}.dm-pin-card footer{display:flex;gap:8px;flex-wrap:wrap}';document.head.append(style)}
     panel.querySelector('h3').textContent=title;panel.querySelector('section').setAttribute('aria-label',title);
-    const previous=document.activeElement,close=()=>{panel.remove();previous?.focus?.()};panel.querySelector('[data-close]').onclick=close;
+    const previous=document.activeElement,close=()=>{
+      cancelPinConfirmations(panel);
+      panel.remove();
+      previous?.focus?.();
+    };panel.querySelector('[data-close]').onclick=close;
     panel.onkeydown=e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const nodes=[...panel.querySelectorAll('button:not(:disabled),input,select,textarea')].filter(node=>!node.disabled&&!node.closest('[hidden]')),first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}};document.body.append(panel);panel.querySelector('[data-close]').focus();return panel;
   }
   async function setMessageReaction(row,emoji,button){

@@ -46,6 +46,8 @@ jobs:
           node --check frontend/notification-center.js
           node --check frontend/dm-attachment-preview.js
           node --check frontend/dm-voice-recorder.js
+          node --check tests/message-polls.dom.cjs
+          node --check tests/message-pins.dom.cjs
 
       - name: Azerbaijani and Turkish language regression
         run: |
@@ -67,4 +69,7 @@ jobs:
             tests/message-attachment-preview.dom.cjs \
             tests/message-captions.dom.cjs \
             tests/message-caption-edit.dom.cjs \
-            tests/message-actions.dom.cjs
+            tests/message-actions.dom.cjs \
+            tests/message-polls.dom.cjs \
+            tests/message-pins.dom.cjs \
+            tests/message-tools.dom.cjs
