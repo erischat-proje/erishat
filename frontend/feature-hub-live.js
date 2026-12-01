@@ -73,10 +73,42 @@
     if(tab==='discover') return discover(panel); if(tab==='profile') return profile(panel); if(tab==='privacy') return privacy(panel); if(tab==='report') return report(panel); if(tab==='support') return support(panel);
   }
   const btn=(label,fn,alt=false)=>{const b=document.createElement('button');b.className=`eh-btn${alt?' alt':''}`;b.textContent=label;b.onclick=fn;return b;};
+  const roomHubTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function roomHubFormat(key,args=[]){
+    return window.LidyaI18n?.format(key,args)
+      ??roomHubTr(key).replace(
+        /[{]([0-9]+)[}]/g,
+        (_,i)=>String(args[Number(i)]??'')
+      );
+  }
+
+  function roomHubText(node,key,args=[]){
+    if(window.LidyaI18n?.bindText)
+      window.LidyaI18n.bindText(node,key,args);
+    else
+      node.textContent=roomHubFormat(key,args);
+    return node;
+  }
+
   async function rooms(panel){
-    panel.innerHTML='<div class="eh-note">Buradan kendi odanı açabilir, odalara katılabilir, koltukları deneyebilir ve oda seviyesini/gelişimini canlı görebilirsin.</div><input id="ehRoomName" class="eh-input" placeholder="Yeni oda adı"><div id="ehRoomActions"></div><div class="eh-kicker">Canlı odalar</div><div id="ehRoomList">Yükleniyor…</div>';
-    const act=panel.querySelector('#ehRoomActions'); act.append(btn('＋ Oda aç',async()=>{try{const name=panel.querySelector('#ehRoomName').value.trim();if(!name)return (window.toast?.('Oda adı yaz.'), null);const r=await api('/rooms',{method:'POST',body:JSON.stringify({name})});window.toast?.(`Oda açıldı: ${r.name}`);await rooms(panel);}catch(e){window.toast?.(e.message)}}));
-    try{const raw=await api('/rooms');const list=Array.isArray(raw)?raw:(raw?.rooms||raw?.items||raw?.data||[]);const wrap=panel.querySelector('#ehRoomList');wrap.innerHTML=''; if(!list.length){wrap.innerHTML='<div class="eh-note">Henüz oda yok. İlk odayı sen açabilirsin.</div>';return;} list.forEach(r=>{const row=document.createElement('div');row.className='eh-row';row.innerHTML=`<div><b>${esc(r.name)}</b><small>Lv.${r.level} • ${r.member_count}/${r.capacity} kişi • ${r.spent_lidya} Lidya</small></div>`;const controls=document.createElement('div');controls.append(btn('Katıl',async()=>{try{await api(`/rooms/${encodeURIComponent(r.id)}/join`,{method:'POST'});await roomDetail(r.id);}catch(e){window.toast?.(e.message)}}));row.append(controls);wrap.append(row);});}catch(e){panel.innerHTML+=`<div class="eh-err">Odalar yüklenemedi: ${esc(e.message)}</div>`;}
+    panel.innerHTML='<div class="eh-note" data-l10n="Buradan kendi odanı açabilir, odalara katılabilir, koltukları deneyebilir ve oda seviyesini/gelişimini canlı görebilirsin.">Buradan kendi odanı açabilir, odalara katılabilir, koltukları deneyebilir ve oda seviyesini/gelişimini canlı görebilirsin.</div><input id="ehRoomName" class="eh-input" placeholder="Yeni oda adı" data-l10n-placeholder="Yeni oda adı"><div id="ehRoomActions"></div><div class="eh-kicker" data-l10n="Canlı odalar">Canlı odalar</div><div id="ehRoomList" data-l10n="Yükleniyor…">Yükleniyor…</div>';
+    window.LidyaI18n?.apply(panel);
+    const act=panel.querySelector('#ehRoomActions'); act.append(roomHubText(btn('＋ Oda aç',async()=>{try{const name=panel.querySelector('#ehRoomName').value.trim();if(!name)return (window.toast?.(roomHubTr('Oda adı yaz.')), null);const r=await api('/rooms',{method:'POST',body:JSON.stringify({name})});window.toast?.(roomHubFormat('Oda açıldı: {0}',[r.name]));await rooms(panel);}catch(e){window.toast?.(roomHubTr(e.message))}}),'＋ Oda aç'));
+    try{const raw=await api('/rooms');const list=Array.isArray(raw)?raw:(raw?.rooms||raw?.items||raw?.data||[]);const wrap=panel.querySelector('#ehRoomList');wrap.innerHTML=''; if(!list.length){wrap.innerHTML='<div class="eh-note" data-l10n="Henüz oda yok. İlk odayı sen açabilirsin.">Henüz oda yok. İlk odayı sen açabilirsin.</div>';return;} list.forEach(r=>{const row=document.createElement('div');row.className='eh-row';row.innerHTML=`<div><b>${esc(r.name)}</b><small>Lv.${r.level} • ${r.member_count}/${r.capacity} kişi • ${r.spent_lidya} Lidya</small></div>`;roomHubText(
+      row.querySelector('small'),
+      'Lv.{0} • {1}/{2} kişi • {3} Lidya',
+      [r.level,r.member_count,r.capacity,r.spent_lidya]
+    );
+    const controls=document.createElement('div');
+    controls.append(roomHubText(btn('Katıl',async()=>{try{await api(`/rooms/${encodeURIComponent(r.id)}/join`,{method:'POST'});await roomDetail(r.id);}catch(e){window.toast?.(roomHubTr(e.message))}}),'Katıl'));row.append(controls);wrap.append(row);});}catch(e){const error=document.createElement('div');
+    error.className='eh-err';
+    roomHubText(
+      error,'Odalar yüklenemedi: {0}',
+      [e.message||'']
+    );
+    panel.append(error);}
   }
   async function roomDetail(id){
     const panel=document.getElementById('eh-rooms'); try{const r=await api(`/rooms/${encodeURIComponent(id)}`);panel.innerHTML=`<div class="eh-row"><div><b>${esc(r.name)}</b><small>Seviye ${r.level} • ${r.member_count}/${r.capacity} • ${r.chat_enabled?'chat açık':'chat kapalı'}</small></div></div><div class="eh-grid"><div class="eh-card"><b>Oda sahibi</b><small>${esc(r.owner_id)}</small></div><div class="eh-card"><b>Seviye ilerlemesi</b><small>${r.spent_lidya} Lidya harcandı</small></div></div><div class="eh-kicker">Koltuklar</div><div class="eh-seats" id="ehSeats"></div><div style="display:flex;gap:7px;margin-top:9px" id="ehRoomCtl"></div><div class="eh-note" style="margin-top:9px">Oda işlemleri artık gerçek backend sistemine bağlı. Yönetici kontrolleri yalnızca yetkili kullanıcıda çalışır.</div>`;const seats=panel.querySelector('#ehSeats');const seatList=Array.isArray(r?.seats)?r.seats:(Array.isArray(r?.data?.seats)?r.data.seats:[]);seatList.forEach(s=>{const b=btn(`${s.seat_number} ${s.user_id?'●':'○'}`,async()=>{try{await api(`/rooms/${encodeURIComponent(r.id)}/seats/${s.seat_number}/join`,{method:'POST'});await roomDetail(r.id);}catch(e){window.toast?.(e.message)}});b.classList.toggle('occupied',!!s.user_id);b.disabled=!!s.locked;seats.append(b);});const ctl=panel.querySelector('#ehRoomCtl');ctl.append(btn('Koltuğu bırak',async()=>{try{await api(`/rooms/${encodeURIComponent(r.id)}/seats/leave`,{method:'DELETE'});await roomDetail(r.id);}catch(e){window.toast?.(e.message)}} ,true));ctl.append(btn('Odadan ayrıl',async()=>{try{await api(`/rooms/${encodeURIComponent(r.id)}/leave`,{method:'POST'});await rooms(panel);}catch(e){window.toast?.(e.message)}} ,true));}catch(e){panel.innerHTML=`<div class="eh-err">${esc(e.message)}</div>`;}

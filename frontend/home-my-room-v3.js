@@ -26,10 +26,10 @@
   }
   button.addEventListener('click',async()=>{
     await refresh(true);
-    if(!owned){window.toast?.('Sahibi olduğun oda bulunamadı.');return}
-    if(typeof window.openRoom!=='function'){window.toast?.('Oda henüz hazır değil.');return}
+    if(!owned){window.toast?.(window.LidyaI18n?.t('Sahibi olduğun oda bulunamadı.')??'Sahibi olduğun oda bulunamadı.');return}
+    if(typeof window.openRoom!=='function'){window.toast?.(window.LidyaI18n?.t('Oda henüz hazır değil.')??'Oda henüz hazır değil.');return}
     const id=owned.id||owned.room_id;
-    if(!id){window.toast?.('Oda kimliği bulunamadı.');return}
+    if(!id){window.toast?.(window.LidyaI18n?.t('Oda kimliği bulunamadı.')??'Oda kimliği bulunamadı.');return}
     window.ErisCurrentRoomId=id;
     window.currentRoomId=id;
     window.openRoom(id,owned.name||owned.title||'Odam');

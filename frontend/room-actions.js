@@ -1,8 +1,9 @@
 /* ErisChat room REST actions. Keeps room controls behind the authenticated platform API. */
 (() => {
+  const tr=key=>window.LidyaI18n?.t(key)??key;
   const api = (path, options = {}) => window.ErisPlatform && window.ErisPlatform.api
     ? window.ErisPlatform.api(path, options)
-    : Promise.reject(new Error('ErisPlatform hazır değil'));
+    : Promise.reject(new Error(tr('ErisPlatform hazır değil')));
   const id = value => encodeURIComponent(String(value));
   const body = payload => ({ method: 'POST', body: JSON.stringify(payload) });
 
@@ -59,14 +60,14 @@
     leaderboard: roomId => api(`/rooms/${id(roomId)}/gift-leaderboard`),
     sendGift: (roomId, recipientId, giftKey, quantity = 1) => api(`/rooms/${id(roomId)}/gifts`, body({ recipient_id: recipientId, gift_key: giftKey, quantity: Number(quantity) })),
     addMusic: async (roomId, title, file) => {
-      if (!(file instanceof File)) throw new Error('Telefonundan bir müzik dosyası seç.');
-      if (file.size > 8 * 1024 * 1024) throw new Error('Müzik en fazla 8 MB olabilir.');
+      if (!(file instanceof File)) throw new Error(tr('Telefonundan bir müzik dosyası seç.'));
+      if (file.size > 8 * 1024 * 1024) throw new Error(tr('Müzik en fazla 8 MB olabilir.'));
       const form = new FormData(); form.append('title', title || file.name); form.append('file', file);
       const token = localStorage.getItem('erischat_access_token') || localStorage.getItem('erischat.accessToken.v1') || localStorage.getItem('token') || '';
       const base = (window.ERIS_API || window.ERISCHAT_API || 'https://erischat-api-production.up.railway.app/v1').replace(/\/$/, '');
       const response = await fetch(`${base}/rooms/${id(roomId)}/music`, {method:'POST', body:form, headers:{Authorization:`Bearer ${token}`}});
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.detail || 'Müzik yüklenemedi.');
+      if (!response.ok) throw new Error(data.detail || tr('Müzik yüklenemedi.'));
       return data;
     },
     music: roomId => api(`/rooms/${id(roomId)}/music`),

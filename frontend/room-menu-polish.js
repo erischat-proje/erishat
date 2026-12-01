@@ -33,18 +33,45 @@
   }
   const controls={erisRoomMinimize:['home','Odayı küçült'],erisRoomMoreTop:['more','Oda menüsü'],erisRoomLeaveTop:['exit','Odadan ayrıl'],erisRoomGift:['gift','Hediye'],erisRoomMusic:['music','Müzik'],erisRoomWallpaper:['image','Duvar'],erisRoomGiftInline:['gift','Hediye gönder'],erisRoomContributionButton:['crown','Oda katkısı']};
   const menuIcons={info:'home',users:'users',guests:'users',staff:'shield',moderators:'crown',promote:'plus',gifts:'gift',music:'music',report:'shield',adminroomban:'ban',bans:'ban',mutes:'mute',settings:'settings',theme:'image',ludo:'dice',okey101:'tiles',uno:'cards'};
+  function localizeStatic(button,label){
+    if(!button)return;
+
+    button.setAttribute('data-l10n-title',label);
+    button.setAttribute('data-l10n-aria-label',label);
+
+    const caption=button.querySelector('.erm-caption');
+    if(caption)
+      caption.setAttribute('data-l10n',label);
+
+    window.LidyaI18n?.apply(button);
+  }
+
   let queued=false;
   function refresh(){
     queued=false;
     const room=document.getElementById('erisRoomSurface');
     if(room){
       room.classList.add('room-menu-polished');
-      for(const [id,[key,label]] of Object.entries(controls))paint(document.getElementById(id),key,label,['erisRoomContributionButton','erisRoomGift','erisRoomMusic','erisRoomWallpaper'].includes(id));
+      for(const [id,[key,label]] of Object.entries(controls)){
+        const button=document.getElementById(id);
+
+        paint(button,key,label,[
+          'erisRoomContributionButton',
+          'erisRoomGift',
+          'erisRoomMusic',
+          'erisRoomWallpaper'
+        ].includes(id));
+
+        localizeStatic(button,label);
+      }
       const mic=document.getElementById('erisRoomMicInline');paint(mic,'mic',mic?.getAttribute('aria-label')||'Mikrofon');
       const output=document.getElementById('erisRoomAudioOutput');paint(output,output?.getAttribute('aria-pressed')==='false'?'mute':'audio',output?.getAttribute('aria-label')||'Oda sesi');
       room.querySelectorAll('[data-v5]').forEach(b=>{const span=b.firstElementChild,key=menuIcons[b.dataset.v5];if(span&&key&&!span.querySelector('[data-erm-icon]'))span.innerHTML=svg(key)});
       room.querySelectorAll('.room-v3-close,.room-center-close,.room-v5-dialog [data-close],.rc-close').forEach(b=>paint(b,'close',b.getAttribute('aria-label')||'Kapat'));
-      room.querySelectorAll('#eris-seat-actions .esa-toolbar button').forEach(b=>{const title=b.getAttribute('aria-label')||'';const key=/Mikrofon/i.test(title)?'mic':/kilit/i.test(title)?'lock':/hediye/i.test(title)?'gift':/Profili/i.test(title)?'users':/otur|Davet/i.test(title)?'plus':/kalk/i.test(title)?'exit':/sustur/i.test(title)?'mute':'ban';paint(b,key,title)});
+      room.querySelectorAll('#eris-seat-actions .esa-toolbar button').forEach(b=>{const title=b.getAttribute('data-l10n-aria-label')||b.getAttribute('aria-label')||'';const key=b.dataset.roomActionIcon||(/Mikrofon/i.test(title)?'mic':/kilit/i.test(title)?'lock':/hediye/i.test(title)?'gift':/Profili/i.test(title)?'users':/otur|Davet/i.test(title)?'plus':/kalk/i.test(title)?'exit':/sustur/i.test(title)?'mute':'ban');paint(b,key,window.LidyaI18n?.t(title)??title);
+      if(b.hasAttribute('data-l10n-aria-label'))
+        window.LidyaI18n?.apply(b);
+      });
     }
     document.querySelectorAll('#erisMusicPanel [data-close],#erisRoomWallpaperModal [data-close],#erischatGiftPanel .egp-close').forEach(b=>paint(b,'close','Kapat'));
   }

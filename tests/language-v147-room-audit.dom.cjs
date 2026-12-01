@@ -1,0 +1,58 @@
+const {JSDOM}=require('jsdom');
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+(async()=>{
+  const dom=new JSDOM('<html><body></body></html>',{url:'https://lidya.test',runScripts:'outside-only',pretendToBeVisual:true});
+  const w=dom.window,d=w.document,calls=[];
+  const tick=()=>new Promise(r=>setTimeout(r,20));
+  const load=name=>w.eval(fs.readFileSync('frontend/'+name,'utf8'));
+  const q=s=>d.querySelector(s);
+  try{
+    w.ErisPlatform={getAccessToken:()=> 'token',async api(path){
+      calls.push(path);
+      if(path.endsWith('/fan-leaderboard'))return [{user_id:'peer',nickname:'Kullanıcı',rank:1,total_lidya:999,fan_level:5,gifts_hidden:true},{user_id:'visible',nickname:'Hediyeler',rank:2,total_lidya:123,fan_level:2}];
+      if(path.includes('/received-gifts'))return [{gift_key:'Hediye',count:2}];
+      throw Error('Unexpected path '+path);
+    }};
+    w.ErisRoom={async bans(){return [{user_id:'ban-1',nickname:'Kullanıcı'},{user_id:'ban-2',nickname:'Oda'}]},async unban(...args){calls.push(args)}};
+    w.toast=()=>{};
+    w.HTMLMediaElement.prototype.play=()=>Promise.resolve();
+    w.HTMLMediaElement.prototype.pause=()=>{};
+    load('lidya-i18n.js');load('room-fan-ranking.js');load('room-ban-live.js');load('ring-gift-stage-v1.js');
+    w.LidyaI18n.setLanguage('az');
+    const tr=k=>w.LidyaI18n.t(k);
+    w.ErisPersonalFanRanking('owner');await tick();
+    assert.equal(q('#personalFanTitle').textContent,tr('Hayran sıralaması'));
+    const rows=[...d.querySelectorAll('.personal-fan-row')];assert.equal(rows.length,2);
+    assert.equal(rows[0].querySelector('.personal-fan-nickname').textContent,'Kullanıcı');
+    assert.equal(rows[0].querySelector('.personal-fan-amount').textContent,tr('Hediyeler gizli'));
+    assert.equal(rows[0].querySelector('.personal-fan-gifts-button').disabled,true);
+    assert.equal(rows[0].querySelector('.personal-fan-level').hidden,true);
+    assert.equal(rows[1].querySelector('.personal-fan-amount').textContent,'123 Lidya');
+    const before=calls.length;w.LidyaI18n.setLanguage('tr');assert.equal(calls.length,before);
+    assert.equal(rows[0].querySelector('.personal-fan-amount').textContent,'Hediyeler gizli');
+    assert.equal(rows[0].querySelector('.personal-fan-gifts-button').disabled,true);
+    w.LidyaI18n.setLanguage('az');rows[1].querySelector('.personal-fan-gifts-button').click();await tick();
+    assert.equal(calls.at(-1),'/users/owner/received-gifts?sender_id=visible');
+    assert.equal(q('.personal-gift-card small').textContent,'Hediye');
+    q('.personal-fan-close').click();
+    console.log('PASS: Fan privacy, raw names and sender filter');
+    await w.openRoomBanManager('room-1');
+    assert.equal(q('#erischatBanStatus').textContent,w.LidyaI18n.format('{0} kullanıcı bu odaya giremiyor',[2]));
+    const ban=q('[data-user="ban-1"]');assert.equal(ban.textContent,tr('Yasağı kaldır'));
+    w.LidyaI18n.setLanguage('tr');await ban.onclick();
+    assert.deepEqual(calls.at(-1),['room-1','ban-1']);
+    assert.equal(q('#erischatBanStatus').textContent,'1 kullanıcı bu odaya giremiyor');
+    w.LidyaI18n.setLanguage('az');assert.equal(q('#erischatBanStatus').textContent,w.LidyaI18n.format('{0} kullanıcı bu odaya giremiyor',[1]));
+    console.log('PASS: Ban count and target survive language switch');
+    w.LidyaRingGiftStage.preview({gift_key:'gold-1'});
+    assert.equal(q('.lidya-ring-caption').textContent,tr('💍 Ücretsiz yüzük önizlemesi'));
+    w.LidyaI18n.setLanguage('tr');assert.equal(q('.lidya-ring-caption').textContent,'💍 Ücretsiz yüzük önizlemesi');q('.lidya-ring-cinema video').onended();
+    w.LidyaI18n.setLanguage('az');
+    w.dispatchEvent(new w.CustomEvent('erischat:room-gift',{detail:{id:'g1',gift_key:'gold-1',sender_nickname:'Odadaki herkes',target:'room'}}));
+    assert.equal(q('.lidya-ring-caption strong').textContent,'💍 Odadaki herkes → Otaqdakı hər kəs');
+    w.LidyaI18n.setLanguage('tr');assert.equal(q('.lidya-ring-caption strong').textContent,'💍 Odadaki herkes → Odadaki herkes');q('.lidya-ring-cinema video').onended();
+    console.log('PASS: Ring preview and raw sender identity');
+    console.log('=== ROOM AUDIT 9.1 AZ REGRESSION PASS ===');
+  }finally{await Promise.resolve();dom.window.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

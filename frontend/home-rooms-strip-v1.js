@@ -12,6 +12,43 @@
   let loading = false;
   let lastLoaded = 0;
   const t = (tag, klass, value) => { const e = document.createElement(tag); if (klass) e.className=klass; if (value != null) e.textContent=String(value); return e; };
+  const roomListTr=key=>
+    window.LidyaI18n?.t(key)??key;
+
+  function roomListFormat(key,args=[]){
+    return window.LidyaI18n?.format(key,args)
+      ??String(key).replace(
+        /[{]([0-9]+)[}]/g,
+        (_,i)=>{
+          const value=args[Number(i)];
+          return String(
+            (typeof value==='function'
+              ?value():value)??''
+          );
+        }
+      );
+  }
+
+  function roomListText(
+    node,key,args=[],attr='textContent'
+  ){
+    if(!node)return;
+
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(
+        node,key,args,attr
+      );
+      return;
+    }
+
+    const value=roomListFormat(key,args);
+
+    if(attr==='textContent')
+      node.textContent=value;
+    else
+      node.setAttribute(attr,value);
+  }
+
   const countOf = room => Math.max(0, Number(room.member_count ?? room.members_count ?? room.online_count ?? 0) || 0);
   const keyOf = room => String(room.id ?? room.room_id ?? room.public_id ?? '');
   const assetUrl = value => {
@@ -58,7 +95,7 @@
   const open = room => {
     const id = room.id ?? room.room_id;
     if (id == null || !window.openRoom) {
-      window.toast?.('Oda bağlantısı henüz hazır değil.');
+      window.toast?.(roomListTr('Oda bağlantısı henüz hazır değil.'));
       return;
     }
     window.ErisCurrentRoomId=id;
@@ -83,7 +120,14 @@
         item,room.owner_nobility
       );
 
-      item.setAttribute('aria-label',`${name} odasına gir, ${countOf(room)} kişi`);
+      roomListText(
+        item,'{0} odasına gir, {1} kişi',
+        [
+          ()=>room.name||room.title||roomListTr('Oda'),
+          countOf(room)
+        ],
+        'aria-label'
+      );
       const portrait=t('span','lhr-avatar');
       const paintPortrait=()=>{
         portrait.replaceChildren();
@@ -99,7 +143,10 @@
 
       const live=t('span','lhr-live-dot');live.setAttribute('aria-hidden','true');portrait.append(live);
       const title=t('span','lhr-name',name);
-      const info=t('span','lhr-count',`${countOf(room)} kişi`);
+      if(!room.name&&!room.title)
+        roomListText(title,'Oda');
+      const info=t('span','lhr-count');
+      roomListText(info,'{0} kişi',[countOf(room)]);
       item.append(portrait,title,info);
       if(follow.has(keyOf(room)) || room.is_following){item.classList.add('lhr-followed');item.append(t('span','lhr-follow-mark','★'));}
       if(room.locked || room.password_set){item.classList.add('lhr-locked');item.append(t('span','lhr-lock','🔒'));}
@@ -119,7 +166,7 @@
       fragment.append(item);
     });
     track.append(fragment);
-    status.textContent=`${items.length} canlı oda`;
+    roomListText(status,'{0} canlı oda',[items.length]);
   }
   async function load(force=false){
     if(loading || (!force && Date.now()-lastLoaded<15000))return;

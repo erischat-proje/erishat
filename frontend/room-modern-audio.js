@@ -10,7 +10,7 @@
     const seats=s.querySelector('#erisLiveSeats');
     if(seats){const rows=Math.ceil(seats.querySelectorAll('.eris-seat').length/4)||6;const value=String(rows);if(seats.style.getPropertyValue('--modern-rows')!==value)seats.style.setProperty('--modern-rows',value)}
     let resume=s.querySelector('#erisRoomAudioResume');
-    if(!resume){resume=document.createElement('button');resume.id='erisRoomAudioResume';resume.type='button';resume.textContent='🔊 Oda sesini başlat';resume.hidden=true;resume.onclick=()=>window.ErisRoomRTC?.unlockAudio?.();s.append(resume)}
+    if(!resume){resume=document.createElement('button');resume.id='erisRoomAudioResume';resume.type='button';resume.setAttribute('data-l10n','🔊 Oda sesini başlat');resume.textContent=window.LidyaI18n?.t('🔊 Oda sesini başlat')??'🔊 Oda sesini başlat';resume.hidden=true;resume.onclick=()=>window.ErisRoomRTC?.unlockAudio?.();s.append(resume)}
     const state=window.ErisRoomRTC?.state?.();
     resume.hidden=!visible||!state?.output||!state?.blocked;
   }
