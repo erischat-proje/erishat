@@ -5,6 +5,17 @@
   const rules = [0,40000,100000,200000,350000,610000,890000,1130000,1500000,2000000,2600000,3200000];
   const num = n => Number(n||0).toLocaleString('tr-TR');
   const api = p => window.ErisPlatform?.api(p) ?? Promise.reject(new Error('API bağlantısı bulunamadı'));
+  const familyHomeTr=key=>window.LidyaI18n?.t(key)??key;
+  function familyHomeText(node,key,args=[],attr='textContent'){
+    if(!node)return;
+    if(window.LidyaI18n?.bindText){window.LidyaI18n.bindText(node,key,args,attr);return;}
+    const value=familyHomeTr(key).replace(/[{]([0-9]+)[}]/g,(_,i)=>{
+      const arg=args[Number(i)];return String((typeof arg==='function'?arg():arg)??'');
+    });
+    if(attr==='textContent')node.textContent=value;
+    else node.setAttribute(attr,value);
+  }
+  const familyHomeNumber=n=>Number(n||0).toLocaleString(window.LidyaI18n?.language?.()==='az'?'az-AZ':'tr-TR');
   async function enhance(shell,f,members,role,apiClient,refreshFamily){
     const request=typeof apiClient==='function'?apiClient:api;
     if (!shell || !f || shell.dataset.familyV2==='ready') return;
@@ -17,15 +28,20 @@
     const output=shell.querySelector('[data-family-panel]');
     if(!hero||!actions||!output)return;
     const header=document.createElement('div');header.className='ef2-intro';
-    header.innerHTML='<span class="ef2-kicker">LİDYACHAT · LİDYA AİLELERİ</span><h2>Aile merkezim</h2><p>Birlikte büyü, aile seviyeni yükselt ve üyelerini yönet.</p>';
-    shell.prepend(header);
+    header.innerHTML='<span class="ef2-kicker" data-l10n="LİDYACHAT · LİDYA AİLELERİ">LİDYACHAT · LİDYA AİLELERİ</span><h2 data-l10n="Aile merkezim">Aile merkezim</h2><p data-l10n="Birlikte büyü, aile seviyeni yükselt ve üyelerini yönet.">Birlikte büyü, aile seviyeni yükselt ve üyelerini yönet.</p>';
+    shell.prepend(header);window.LidyaI18n?.apply(header);
     const stats=document.createElement('div');stats.className='ef2-stats';
-    stats.innerHTML='<div><small>AİLE SEVİYESİ</small><strong>'+num(f.level)+'/12</strong></div><div><small>ÜYELER</small><strong>'+num(f.member_count)+'/'+num(f.capacity)+'</strong></div><div><small>SIRALAMA</small><strong>#'+num(f.rank)+'</strong></div><div><small>AİLE DENEYİMİ</small><strong>'+num(f.balance)+'</strong></div>';
-    hero.after(stats);
-    const nav=document.createElement('nav');nav.className='ef2-tabs';nav.setAttribute('aria-label','Aile bölümleri');
+    stats.innerHTML='<div><small data-l10n="AİLE SEVİYESİ">AİLE SEVİYESİ</small><strong>'+num(f.level)+'/12</strong></div><div><small data-l10n="ÜYELER">ÜYELER</small><strong>'+num(f.member_count)+'/'+num(f.capacity)+'</strong></div><div><small data-l10n="SIRALAMA">SIRALAMA</small><strong>#'+num(f.rank)+'</strong></div><div><small data-l10n="AİLE DENEYİMİ">AİLE DENEYİMİ</small><strong>'+num(f.balance)+'</strong></div>';
+    hero.after(stats);window.LidyaI18n?.apply(stats);
+    const numbers=stats.querySelectorAll('strong');
+    familyHomeText(numbers[0],'{0}/12',[()=>familyHomeNumber(f.level)]);
+    familyHomeText(numbers[1],'{0}/{1}',[()=>familyHomeNumber(f.member_count),()=>familyHomeNumber(f.capacity)]);
+    familyHomeText(numbers[2],'#{0}',[()=>familyHomeNumber(f.rank)]);
+    familyHomeText(numbers[3],'{0}',[()=>familyHomeNumber(f.balance)]);
+    const nav=document.createElement('nav');nav.className='ef2-tabs';familyHomeText(nav,'Aile bölümleri',[],'aria-label');
     const sections=document.createElement('div');sections.className='ef2-sections';
     const tabs=[['home','Ana sayfa'],['members','Üyeler'],['levels','Seviyeler'],['rank','Sıralama'],['activity','Katkılar'],['manage','İşlemler']];
-    for(const [id,label] of tabs){const b=document.createElement('button');b.type='button';b.dataset.ef2Tab=id;b.textContent=label;nav.append(b);const page=document.createElement('section');page.dataset.ef2Page=id;page.hidden=true;sections.append(page)}
+    for(const [id,label] of tabs){const b=document.createElement('button');b.type='button';b.dataset.ef2Tab=id;familyHomeText(b,label);nav.append(b);const page=document.createElement('section');page.dataset.ef2Page=id;page.hidden=true;sections.append(page)}
     stats.after(nav,sections);
     const page=id=>sections.querySelector('[data-ef2-page="'+id+'"]');
     const home=page('home'),membersPage=page('members'),levels=page('levels'),ranking=page('rank'),activity=page('activity'),manage=page('manage');
@@ -55,6 +71,16 @@
     const more=feedPanel.querySelector('[data-family-more]');
     const refresh=feedPanel.querySelector('[data-family-refresh]');
     const compose=feedPanel.querySelector('[data-family-compose]');
+    familyHomeText(feedPanel.querySelector('h3'),'Aile gönderileri');
+    familyHomeText(feedPanel.querySelector('.ef4-feed-header small'),'Ailenden en yeni paylaşımlar');
+    familyHomeText(refresh,'Akışı yenile',[],'aria-label');
+    familyHomeText(compose,'+ Paylaş');
+    familyHomeText(more,'Devamını yükle');
+    function familyFeedStatus(key){
+      const status=document.createElement('span');status.dataset.familyFeedStatus='';
+      familyHomeText(status,key);
+      feedList.replaceChildren(status);
+    }
     let familyCursor=null;
     let familyLoading=false;
     const familyToken=()=>window.ErisPlatform?.getAccessToken?.()
@@ -123,7 +149,7 @@
 
       if(shell.isConnected){
         shell.replaceChildren();
-        shell.textContent='Aile bilgileri için yeniden giriş yap.';
+        familyHomeText(shell,'Aile bilgileri için yeniden giriş yap.');
       }
     }
 
@@ -151,7 +177,7 @@
       if(familyLoading)return;
       const social=window.ErisSocialFeed;
       if(!social?.renderFamilyRows){
-        feedList.textContent='Gönderi sistemi henüz hazır değil.';
+        familyFeedStatus('Gönderi sistemi henüz hazır değil.');
         return;
       }
 
@@ -165,7 +191,7 @@
         familyAutoLoad=true;
         familySeen.clear();
         social.release?.(feedList);
-        feedList.textContent='Aile gönderileri yükleniyor…';
+        familyFeedStatus('Aile gönderileri yükleniyor…');
         more.hidden=true;
       }
 
@@ -191,6 +217,7 @@
           return true;
         });
 
+        if(append&&rows.length)feedList.querySelector('[data-family-feed-status]')?.remove();
         await social.renderFamilyRows(feedList,rows,append);
         if(!familyValid()){
           social.release?.(feedList);
@@ -201,10 +228,10 @@
         familyCursor=data.next_cursor||null;
         familyLoaded=true;
         more.hidden=!data.has_more||!familyCursor;
-        more.textContent='Devamını yükle';
+        familyHomeText(more,'Devamını yükle');
 
         if(!feedList.querySelector('article')){
-          feedList.textContent='Henüz aile gönderisi bulunmuyor.';
+          familyFeedStatus('Henüz aile gönderisi bulunmuyor.');
         }
 
         more.onclick=()=>loadFamilyFeed(true);
@@ -217,10 +244,10 @@
           return;
         }
         if(!append){
-          feedList.textContent='Aile gönderileri yüklenemedi.';
+          familyFeedStatus('Aile gönderileri yüklenemedi.');
         }
         more.hidden=false;
-        more.textContent='Tekrar dene';
+        familyHomeText(more,'Tekrar dene');
         more.onclick=()=>loadFamilyFeed(append);
       }finally{
         familyLoading=false;
@@ -257,12 +284,13 @@
 
     refresh.onclick=()=>loadFamilyFeed();
     compose.onclick=()=>{
+      if(!familyValid())return;
       window.ErisSocialFeed?.compose?.(
         null,false,()=>loadFamilyFeed(),f.id
       );
     };
 
-    if(staff&&strip){const title=document.createElement('h3');title.textContent='Aile yetkilileri';membersPage.append(title,strip);staff.remove()}
+    if(staff&&strip){const title=document.createElement('h3');familyHomeText(title,'Aile yetkilileri');membersPage.append(title,strip);staff.remove()}
     const memberButton=actions.querySelector('[data-action="members"]');
     const memberPanel=document.createElement('div');
     memberPanel.className='ef2-panel ef2-member-list';
@@ -276,20 +304,43 @@
       memberPanel.append(...memberNodes);
     }
 
-    const levelTitle=document.createElement('div');levelTitle.className='ef2-panel';levelTitle.innerHTML='<h3>12 seviyelik aile yolculuğu</h3><p>Her seviyede daha fazla üye kapasitesi açılır. Deneyim eşikleri mevcut aile sistemiyle aynıdır.</p>';levels.append(levelTitle);
-    rules.forEach((required,i)=>{const level=i+1;const card=document.createElement('article');card.className='ef2-level'+(level===Number(f.level)?' current':'')+(level<Number(f.level)?' achieved':'');card.innerHTML='<span class="ef2-medal">'+level+'</span><div><b>Seviye '+level+'</b><small>'+num(required)+' aile deneyimi</small></div><span class="ef2-capacity">'+(30+i*10)+' üye</span>';levels.append(card)});
-    const rankTitle=document.createElement('div');rankTitle.className='ef2-panel';rankTitle.innerHTML='<h3>Aile sıralaması</h3><p>Gerçek aile deneyimi puanlarına göre sıralanır.</p>';ranking.append(rankTitle);
-    const rankList=document.createElement('div');rankList.className='ef2-rank-list';rankList.textContent='Sıralama yükleniyor…';ranking.append(rankList);
+    const levelTitle=document.createElement('div');levelTitle.className='ef2-panel';levelTitle.innerHTML='<h3>12 seviyelik aile yolculuğu</h3><p>Her seviyede daha fazla üye kapasitesi açılır. Deneyim eşikleri mevcut aile sistemiyle aynıdır.</p>';levels.append(levelTitle);familyHomeText(levelTitle.querySelector('h3'),'12 seviyelik aile yolculuğu');familyHomeText(levelTitle.querySelector('p'),'Her seviyede daha fazla üye kapasitesi açılır. Deneyim eşikleri mevcut aile sistemiyle aynıdır.');
+    rules.forEach((required,i)=>{const level=i+1;const card=document.createElement('article');card.className='ef2-level'+(level===Number(f.level)?' current':'')+(level<Number(f.level)?' achieved':'');card.innerHTML='<span class="ef2-medal">'+level+'</span><div><b>Seviye '+level+'</b><small>'+num(required)+' aile deneyimi</small></div><span class="ef2-capacity">'+(30+i*10)+' üye</span>';levels.append(card);familyHomeText(card.querySelector('b'),'Seviye {0}',[level]);familyHomeText(card.querySelector('small'),'{0} aile deneyimi',[()=>familyHomeNumber(required)]);familyHomeText(card.querySelector('.ef2-capacity'),'{0} üye',[30+i*10]);});
+    const rankTitle=document.createElement('div');rankTitle.className='ef2-panel';rankTitle.innerHTML='<h3>Aile sıralaması</h3><p>Gerçek aile deneyimi puanlarına göre sıralanır.</p>';ranking.append(rankTitle);familyHomeText(rankTitle.querySelector('h3'),'Aile sıralaması');familyHomeText(rankTitle.querySelector('p'),'Gerçek aile deneyimi puanlarına göre sıralanır.');
+    const rankList=document.createElement('div');rankList.className='ef2-rank-list';familyHomeText(rankList,'Sıralama yükleniyor…');ranking.append(rankList);
     let loaded=false;
-    async function loadRank(){if(loaded)return;loaded=true;try{const rows=await request('/families/discover?limit=50');rankList.replaceChildren();rows.forEach((item,index)=>{const row=document.createElement('div');row.className='ef2-rank';row.innerHTML='<strong>#'+(index+1)+'</strong><span>'+esc(item.name)+'</span><small>Sv. '+num(item.level)+' · '+num(item.balance)+' XP</small>';rankList.append(row)});if(!rows.length)rankList.textContent='Henüz aile bulunmuyor.'}catch(e){rankList.textContent='Sıralama alınamadı: '+e.message;loaded=false}}
-    const manageInfo=document.createElement('div');manageInfo.className='ef2-panel';manageInfo.innerHTML='<h3>Aile işlemleri</h3><p>'+(role==='owner'?'Kurucu olarak aileyi ve yetkileri yönetebilirsin.':role==='admin'?'Aile yetkilisi olarak davet ve başvuruları yönetebilirsin.':'Aile sohbetine katılabilir, katkı yapabilir ve üyeleri görebilirsin.')+'</p>';manage.append(manageInfo,actions);
+    async function loadRank(){
+      if(loaded||!familyValid())return;
+      loaded=true;
+      familyHomeText(rankList,'Sıralama yükleniyor…');
+      try{
+        const rows=await request('/families/discover?limit=50');
+        if(!familyValid())return;
+        membershipRaw(rankList,'');
+        rows.forEach((item,index)=>{
+          const row=document.createElement('div');row.className='ef2-rank';
+          const place=document.createElement('strong');place.textContent='#'+(index+1);
+          const name=document.createElement('span');name.textContent=String(item.name??'');
+          const detail=document.createElement('small');
+          familyHomeText(detail,'Sv. {0} · {1} XP',[()=>familyHomeNumber(item.level),()=>familyHomeNumber(item.balance)]);
+          row.append(place,name,detail);rankList.append(row);
+        });
+        if(!rows.length)familyHomeText(rankList,'Henüz aile bulunmuyor.');
+      }catch(e){
+        if(!familyValid())return;
+        loaded=false;
+        if(e?.message)familyHomeText(rankList,'Sıralama alınamadı: {0}',[String(e.message)]);
+        else familyHomeText(rankList,'Sıralama alınamadı.');
+      }
+    }
+    const manageInfo=document.createElement('div');manageInfo.className='ef2-panel';manageInfo.innerHTML='<h3>Aile işlemleri</h3><p>'+(role==='owner'?'Kurucu olarak aileyi ve yetkileri yönetebilirsin.':role==='admin'?'Aile yetkilisi olarak davet ve başvuruları yönetebilirsin.':'Aile sohbetine katılabilir, katkı yapabilir ve üyeleri görebilirsin.')+'</p>';manage.append(manageInfo,actions);familyHomeText(manageInfo.querySelector('h3'),'Aile işlemleri');familyHomeText(manageInfo.querySelector('p'),role==='owner'?'Kurucu olarak aileyi ve yetkileri yönetebilirsin.':role==='admin'?'Aile yetkilisi olarak davet ve başvuruları yönetebilirsin.':'Aile sohbetine katılabilir, katkı yapabilir ve üyeleri görebilirsin.');
     const results=document.createElement('div');results.className='ef2-results';manage.append(results);
     // The original button handlers update [data-family-panel]. Keep that exact node and its event handlers.
     manage.append(output);
     for(const button of actions.querySelectorAll('button[data-action]')){
       const name=button.dataset.action;
       const text={members:'Üyeler',chat:'Aile sohbeti',invite:'Üye davet et',applications:'Başvurular',manage:'Aileyi yönet',donate:'Aileye katkı',leave:'Aileden ayrıl',close:'Aileyi kapat'}[name];
-      if(text)button.textContent=text;
+      if(text){button.removeAttribute('data-l10n');button.textContent=text;if(name==='members')familyHomeText(button,text);}
       button.classList.add('ef2-action','ef2-'+name);
       if(name==='members')button.style.display='none';
     }
@@ -336,10 +387,10 @@
       info.className='ef4-operation-info';
 
       const title=document.createElement('strong');
-      title.textContent=label;
+      familyHomeText(title,label);
 
       const detail=document.createElement('small');
-      detail.textContent=description;
+      familyHomeText(detail,description);
       info.append(title,detail);
 
       const arrow=document.createElement('span');
@@ -396,12 +447,23 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
           await refreshFamily();
         }catch(err){
           window.toast?.(
-            'İşlem tamamlandı. Aile ekranını yeniden açın.'
+            familyHomeTr('İşlem tamamlandı. Aile ekranını yeniden açın.')
           );
         }
       }
     }
 
+    const membershipLabel=(tag,cls,key,args=[])=>{
+      const el=element(tag,cls);familyHomeText(el,key,args);return el;
+    };
+    const membershipRaw=(node,value)=>{
+      if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(node,value);
+      else node.textContent=value;
+    };
+    const membershipError=(node,error,fallback)=>{
+      if(error?.message)membershipRaw(node,error.message);
+      else familyHomeText(node,fallback);
+    };
     // FAMILY INVITATION PREMIUM V4
     let invitationBusy=false;
 
@@ -417,32 +479,30 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         const card=element('div','ef3-donate-card');
         card.setAttribute('role','dialog');
         card.setAttribute('aria-modal','true');
-        card.setAttribute('aria-label','Üye davet et');
+        familyHomeText(card,'Üye davet et',[],'aria-label');
 
         const head=element('div','ef3-donate-head');
         const close=element('button','','×');
         close.type='button';
-        close.setAttribute('aria-label','Kapat');
+        familyHomeText(close,'Kapat',[],'aria-label');
         close.onclick=()=>{
           if(!invitationBusy)mask.remove();
         };
 
-        head.append(element('h3','','Üye davet et'),close);
+        head.append(membershipLabel('h3','','Üye davet et'),close);
 
         const body=element('div','ef3-donate-body');
         const capacity=element('div','ef3-donate-wallet');
 
         capacity.append(
-          element('small','','AİLE KAPASİTESİ'),
+          membershipLabel('small','','AİLE KAPASİTESİ'),
           element('strong','',
             num(f.member_count)+' / '+num(f.capacity)),
-          element('small','',
-            num(Math.max(0,Number(f.capacity)-
-              Number(f.member_count)))+' boş üyelik')
+          membershipLabel('small','','{0} boş üyelik',[()=>familyHomeNumber(Math.max(0,Number(f.capacity)-Number(f.member_count)))])
         );
 
         const form=element('form','ef4-invite-form');
-        const label=element('label','','Kullanıcı profil ID');
+        const label=membershipLabel('label','','Kullanıcı profil ID');
         const input=element('input','ef3-donate-input');
 
         input.id='ef4-invite-user-id';
@@ -452,17 +512,17 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         input.maxLength=128;
         input.autocomplete='off';
         input.spellcheck=false;
-        input.placeholder='Profil ID giriniz';
+        familyHomeText(input,'Profil ID giriniz',[],'placeholder');
 
-        const note=element('p','ef4-invite-note',
+        const note=membershipLabel('p','ef4-invite-note',
           'Davet edilen kullanıcıya bildirim gönderilir. Davet 7 gün boyunca geçerlidir.');
 
         const status=element('p','ef4-invite-status');
         status.setAttribute('aria-live','polite');
 
         const controls=element('div','ef3-donate-controls');
-        const cancel=element('button','','İptal');
-        const submit=element('button','ef3-approve','Davet gönder');
+        const cancel=membershipLabel('button','','İptal');
+        const submit=membershipLabel('button','ef3-approve','Davet gönder');
 
         cancel.type='button';
         submit.type='submit';
@@ -471,7 +531,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
         input.oninput=()=>{
           submit.disabled=!input.value.trim()||invitationBusy;
-          status.textContent='';
+          membershipRaw(status,'');
         };
 
         form.onsubmit=async e=>{
@@ -485,8 +545,8 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
           submit.disabled=true;
           cancel.disabled=true;
           close.disabled=true;
-          submit.textContent='Gönderiliyor…';
-          status.textContent='';
+          familyHomeText(submit,'Gönderiliyor…');
+          membershipRaw(status,'');
 
           try{
             await request(
@@ -501,12 +561,12 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
             const success=element('div','ef4-invite-success');
             success.append(
               element('span','','✓'),
-              element('h3','','Davet gönderildi'),
-              element('p','',
+              membershipLabel('h3','','Davet gönderildi'),
+              membershipLabel('p','',
                 'Kullanıcının daveti kabul etmesi bekleniyor.')
             );
 
-            const done=element('button',
+            const done=membershipLabel('button',
               'ef3-donate-button','Tamam');
             done.type='button';
             done.onclick=()=>mask.remove();
@@ -514,12 +574,11 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
             body.append(success,done);
 
           }catch(err){
-            status.textContent=String(
-              err?.message||'Davet gönderilemedi.'
-            );
+            if(!mask.isConnected||!operationsValid())return;
+            membershipError(status,err,'Davet gönderilemedi.');
             input.disabled=false;
             submit.disabled=false;
-            submit.textContent='Davet gönder';
+            familyHomeText(submit,'Davet gönder');
             cancel.disabled=false;
           }finally{
             invitationBusy=false;
@@ -553,18 +612,18 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         const card=element('div','ef3-donate-card');
         card.setAttribute('role','dialog');
         card.setAttribute('aria-modal','true');
-        card.setAttribute('aria-label','Üyelik başvuruları');
+        familyHomeText(card,'Üyelik başvuruları',[],'aria-label');
 
         const head=element('div','ef3-donate-head');
         const close=element('button','','×');
         close.type='button';
-        close.setAttribute('aria-label','Kapat');
+        familyHomeText(close,'Kapat',[],'aria-label');
         close.onclick=()=>{
           if(!applicationBusy)mask.remove();
         };
 
         head.append(
-          element('h3','','Üyelik başvuruları'),close
+          membershipLabel('h3','','Üyelik başvuruları'),close
         );
 
         const body=element('div','ef3-donate-body');
@@ -580,7 +639,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
         async function loadApplications(){
           body.replaceChildren(
-            element('p','','Başvurular yükleniyor…')
+            membershipLabel('p','','Başvurular yükleniyor…')
           );
 
           try{
@@ -594,7 +653,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
             const summary=element('div','ef3-donate-wallet');
             summary.append(
-              element('small','','BEKLEYEN BAŞVURULAR'),
+              membershipLabel('small','','BEKLEYEN BAŞVURULAR'),
               element('strong','',num(rows.length))
             );
             body.append(summary);
@@ -603,8 +662,8 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
               const empty=element('div','ef4-application-empty');
               empty.append(
                 element('span','','✓'),
-                element('h3','','Bekleyen başvuru yok'),
-                element('p','','Yeni başvurular burada görünecek.')
+                membershipLabel('h3','','Bekleyen başvuru yok'),
+                membershipLabel('p','','Yeni başvurular burada görünecek.')
               );
               body.append(empty);
             }
@@ -616,24 +675,22 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
               const info=element('div','ef3-person');
 
               const name=item.nickname||'Kullanıcı';
-              info.append(element('strong','',name));
+              info.append(item.nickname?element('strong','',name):membershipLabel('strong','','Kullanıcı'));
 
               if(item.created_at){
                 const date=new Date(item.created_at);
                 if(!Number.isNaN(date.getTime())){
-                  info.append(element('small','',
-                    date.toLocaleString('tr-TR')));
+                  info.append(membershipLabel('small','','{0}',[()=>date.toLocaleString(window.LidyaI18n?.language?.()==='az'?'az-AZ':'tr-TR')]));
                 }
               }
 
               person.append(avatar,info);
 
-              const message=element('p','ef4-application-message',
-                item.message||'Başvuru mesajı yok.');
+              const message=item.message?element('p','ef4-application-message',item.message):membershipLabel('p','ef4-application-message','Başvuru mesajı yok.');
 
               const controls=element('div','ef4-application-controls');
-              const reject=element('button','ef4-reject','✕ Reddet');
-              const accept=element('button','ef3-approve','✓ Kabul et');
+              const reject=membershipLabel('button','ef4-reject','✕ Reddet');
+              const accept=membershipLabel('button','ef3-approve','✓ Kabul et');
 
               reject.type=accept.type='button';
 
@@ -645,16 +702,13 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
                 const accepting=decision==='accept';
 
                 confirmation.append(
-                  element('strong','',accepting?
-                    'Başvuruyu kabul et':'Başvuruyu reddet'),
-                  element('p','',name+(accepting?
-                    ' adlı kullanıcı aileye katılacak.':
-                    ' adlı kullanıcının başvurusu reddedilecek.'))
+                  membershipLabel('strong','',accepting?'Başvuruyu kabul et':'Başvuruyu reddet'),
+                  membershipLabel('p','',accepting?'{0} adlı kullanıcı aileye katılacak.':'{0} adlı kullanıcının başvurusu reddedilecek.',[()=>item.nickname||familyHomeTr('Kullanıcı')])
                 );
 
                 const buttons=element('div','ef3-donate-controls');
-                const cancel=element('button','','Vazgeç');
-                const approve=element('button',
+                const cancel=membershipLabel('button','','Vazgeç');
+                const approve=membershipLabel('button',
                   accepting?'ef3-approve':'ef4-reject',
                   'Onayla');
 
@@ -670,12 +724,12 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
                   if(applicationBusy||!operationsValid()||!mask.isConnected)return;
 
                   applicationBusy=true;
-                  status.textContent='';
+                  membershipRaw(status,'');
                   const locked=Array.from(card.querySelectorAll('button'))
                     .filter(b=>!b.disabled);
 
                   locked.forEach(b=>b.disabled=true);
-                  approve.textContent='İşleniyor…';
+                  familyHomeText(approve,'İşleniyor…');
 
                   try{
                     await request(
@@ -684,9 +738,8 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
                       {method:'POST'}
                     );
 
-                    status.textContent=accepting?
-                      '✓ Başvuru kabul edildi.':
-                      '✓ Başvuru reddedildi.';
+                    if(!mask.isConnected||!operationsValid())return;
+                    familyHomeText(status,accepting?'✓ Başvuru kabul edildi.':'✓ Başvuru reddedildi.');
 
                     if(accepting){
                       await refreshOperations();
@@ -695,9 +748,8 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
                     await loadApplications();
 
                   }catch(err){
-                    status.textContent=String(
-                      err?.message||'İşlem tamamlanamadı.'
-                    );
+                    if(!mask.isConnected||!operationsValid())return;
+                    membershipError(status,err,'İşlem tamamlanamadı.');
                     confirmation.remove();
                     controls.hidden=false;
                   }finally{
@@ -720,14 +772,11 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
             }
 
           }catch(err){
-            body.replaceChildren(
-              element('p','',String(
-                err?.message||'Başvurular alınamadı.'
-              ))
-            );
+            if(!mask.isConnected||!operationsValid())return;
+            const failure=element('p','');membershipError(failure,err,'Başvurular alınamadı.');body.replaceChildren(failure);
           }
 
-          const refresh=element('button',
+          const refresh=membershipLabel('button',
             'ef3-donate-button','Listeyi yenile');
           refresh.type='button';
           refresh.onclick=async()=>{
@@ -769,17 +818,17 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         const card=element('div','ef3-donate-card');
         card.setAttribute('role','dialog');
         card.setAttribute('aria-modal','true');
-        card.setAttribute('aria-label','Aile yönetimi');
+        familyHomeText(card,'Aile yönetimi',[],'aria-label');
 
         const head=element('div','ef3-donate-head');
         const close=element('button','','×');
         close.type='button';
-        close.setAttribute('aria-label','Kapat');
+        familyHomeText(close,'Kapat',[],'aria-label');
         close.onclick=()=>{
           if(!managementBusy)mask.remove();
         };
 
-        head.append(element('h3','','Aile yönetimi'),close);
+        head.append(membershipLabel('h3','','Aile yönetimi'),close);
 
         const body=element('div','ef3-donate-body');
         const status=element('p','ef4-invite-status');
@@ -797,7 +846,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
         async function loadManagement(){
           body.replaceChildren(
-            element('p','','Üyeler yükleniyor…')
+            membershipLabel('p','','Üyeler yükleniyor…')
           );
 
           try{
@@ -805,7 +854,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
             if(!valid())return;
             if(!Array.isArray(roster)){
-              throw Error('Üye listesi alınamadı.');
+              const failure=membershipLabel('p','','Üye listesi alınamadı.');body.replaceChildren(failure);return;
             }
 
             body.replaceChildren();
@@ -818,9 +867,9 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
             const summary=element('div','ef3-donate-wallet');
 
             summary.append(
-              element('small','','YÖNETİLEBİLİR ÜYELER'),
+              membershipLabel('small','','YÖNETİLEBİLİR ÜYELER'),
               element('strong','',num(manageable.length)),
-              element('small','',role==='owner'?
+              membershipLabel('small','',role==='owner'?
                 'Kurucu yönetim yetkileri':
                 'Normal üye yönetim yetkileri')
             );
@@ -828,7 +877,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
             body.append(summary);
 
             if(!manageable.length){
-              body.append(element('p','',
+              body.append(membershipLabel('p','',
                 'Yönetilecek üye bulunmuyor.'));
             }
 
@@ -844,9 +893,8 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
               const name=m.nickname||'Kullanıcı';
 
               info.append(
-                element('strong','',name),
-                element('small','',
-                  m.role==='admin'?'Aile yöneticisi':'Aile üyesi')
+                m.nickname?element('strong','',name):membershipLabel('strong','','Kullanıcı'),
+                membershipLabel('small','',m.role==='admin'?'Aile yöneticisi':'Aile üyesi')
               );
 
               if(m.public_id){
@@ -861,8 +909,8 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
                 encodeURIComponent(m.user_id);
 
               function addAction(label,description,run,critical,transfer){
-                const button=element('button',
-                  critical?'ef4-reject':'',label);
+                const nameArgs=[()=>m.nickname||familyHomeTr('Kullanıcı')];
+                const button=membershipLabel('button',critical?'ef4-reject':'',label);
                 button.type='button';
 
                 button.onclick=()=>{
@@ -872,13 +920,13 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
                   const ask=element('div','ef4-decision');
 
                   ask.append(
-                    element('strong','',label),
-                    element('p','',description)
+                    membershipLabel('strong','',label),
+                    membershipLabel('p','',description,nameArgs)
                   );
 
                   const controls=element('div','ef3-donate-controls');
-                  const cancel=element('button','','Vazgeç');
-                  const approve=element('button',
+                  const cancel=membershipLabel('button','','Vazgeç');
+                  const approve=membershipLabel('button',
                     critical?'ef4-reject':'ef3-approve','Onayla');
 
                   cancel.type=approve.type='button';
@@ -893,14 +941,14 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
                     if(managementBusy||!valid())return;
 
                     managementBusy=true;
-                    status.textContent='';
+                    membershipRaw(status,'');
 
                     const locked=Array.from(
                       card.querySelectorAll('button')
                     ).filter(b=>!b.disabled);
 
                     locked.forEach(b=>b.disabled=true);
-                    approve.textContent='İşleniyor…';
+                    familyHomeText(approve,'İşleniyor…');
 
                     try{
                       await run();
@@ -932,26 +980,23 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
                         output.replaceChildren();
                         body.replaceChildren(
-                          element('h3','','Kuruculuk devredildi'),
-                          element('p','',
-                            name+' yeni aile kurucusu oldu.'),
-                          element('p','',
+                          membershipLabel('h3','','Kuruculuk devredildi'),
+                          membershipLabel('p','','{0} yeni aile kurucusu oldu.',nameArgs),
+                          membershipLabel('p','',
                             'Yeni yetkilerinizin yüklenmesi için aile ekranını kapatıp yeniden açın.')
                         );
 
-                        window.toast?.('Kuruculuk devredildi.');
+                        window.toast?.(familyHomeTr('Kuruculuk devredildi.'));
                         await refreshOperations();
                         return;
                       }
 
-                      window.toast?.('İşlem tamamlandı.');
+                      window.toast?.(familyHomeTr('İşlem tamamlandı.'));
                       await refreshOperations();
 
                     }catch(err){
                       if(valid()){
-                        status.textContent=String(
-                          err?.message||'İşlem tamamlanamadı.'
-                        );
+                        membershipError(status,err,'İşlem tamamlanamadı.');
                         ask.remove();
                         menu.hidden=false;
                       }
@@ -977,9 +1022,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
                 addAction(
                   nextRole==='admin'?
                     'Yönetici olarak ata':'Yönetici yetkisini kaldır',
-                  name+(nextRole==='admin'?
-                    ' aile yöneticisi olacak.':
-                    ' artık normal aile üyesi olacak.'),
+                  nextRole==='admin'?'{0} aile yöneticisi olacak.':'{0} artık normal aile üyesi olacak.',
                   ()=>request(memberPath,{
                     method:'PATCH',
                     body:JSON.stringify({
@@ -992,8 +1035,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
                 addAction(
                   'Kuruculuğu devret',
-                  'Ailenin sahipliği '+name+
-                    ' adlı kullanıcıya geçecek. Siz normal üye olacaksınız. Kurucu yetkilerinizi kaybedeceksiniz.',
+                  'Ailenin sahipliği {0} adlı kullanıcıya geçecek. Siz normal üye olacaksınız. Kurucu yetkilerinizi kaybedeceksiniz.',
                   ()=>request(base+'/transfer-ownership',{
                     method:'POST',
                     body:JSON.stringify({user_id:m.user_id})
@@ -1004,7 +1046,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
               addAction(
                 'Aileden çıkar',
-                name+' aileden ve aile sohbetinden çıkarılacak.',
+                '{0} aileden ve aile sohbetinden çıkarılacak.',
                 ()=>request(memberPath,{method:'DELETE'}),
                 true,false
               );
@@ -1015,11 +1057,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
           }catch(err){
             if(valid()){
-              body.replaceChildren(
-                element('p','',String(
-                  err?.message||'Üyeler alınamadı.'
-                ))
-              );
+              const failure=element('p','');membershipError(failure,err,'Üyeler alınamadı.');body.replaceChildren(failure);
             }
           }
         }
@@ -1032,7 +1070,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
     let criticalBusy=false;
 
     function openCriticalOperation(kind){
-      if(criticalBusy||
+      if(criticalBusy||!operationsValid()||
         shell.querySelector('.ef4-critical-mask'))return;
 
       const closing=kind==='close';
@@ -1047,21 +1085,19 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
       card.setAttribute('role','dialog');
       card.setAttribute('aria-modal','true');
-      card.setAttribute('aria-label',
-        closing?'Aileyi kapat':'Aileden ayrıl');
+      familyHomeText(card,closing?'Aileyi kapat':'Aileden ayrıl',[],'aria-label');
 
       const head=element('div','ef3-donate-head');
       const close=element('button','','×');
 
       close.type='button';
-      close.setAttribute('aria-label','Kapat');
+      familyHomeText(close,'Kapat',[],'aria-label');
       close.onclick=()=>{
         if(!criticalBusy)mask.remove();
       };
 
       head.append(
-        element('h3','',
-          closing?'Aileyi kapat':'Aileden ayrıl'),
+        membershipLabel('h3','',closing?'Aileyi kapat':'Aileden ayrıl'),
         close
       );
 
@@ -1089,7 +1125,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
       async function prepare(){
         criticalBusy=true;
         close.disabled=true;
-        status.textContent='Aile bilgileri kontrol ediliyor…';
+        familyHomeText(status,'Aile bilgileri kontrol ediliyor…');
 
         try{
           const fresh=await request(base);
@@ -1100,23 +1136,21 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
           const count=Number(fresh.member_count);
 
           if(!Number.isFinite(count)||count<1){
-            throw Error('Aile üye sayısı doğrulanamadı.');
+            familyHomeText(status,'Aile üye sayısı doğrulanamadı.');return;
           }
 
           const dissolving=!closing&&owner&&count===1;
           const blocked=!closing&&owner&&count>1;
           const destructive=closing||dissolving;
 
-          status.textContent='';
+          membershipRaw(status,'');
 
           if(blocked){
             warning.append(
-              element('p','',
-                'Aileden ayrılmadan önce kuruculuğu başka bir üyeye devretmelisiniz.')
+              membershipLabel('p','','Aileden ayrılmadan önce kuruculuğu başka bir üyeye devretmelisiniz.')
             );
 
-            const done=element('button',
-              'ef3-donate-button','Anladım');
+            const done=membershipLabel('button','ef3-donate-button','Anladım');
 
             done.type='button';
             done.onclick=()=>mask.remove();
@@ -1125,7 +1159,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
           }
 
           warning.append(
-            element('p','',destructive?
+            membershipLabel('p','',destructive?
               'Aile kalıcı olarak kapatılacak. Tüm üyelikler ve aile sohbetine erişim sona erecek. Yapılan katkılar iade edilmez.':
               'Aile üyeliğiniz sona erecek ve aile sohbetine erişiminiz kaldırılacak.')
           );
@@ -1135,22 +1169,20 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
           const familyName=String(fresh.name||f.name);
 
           if(destructive){
-            form.append(element('label','',
-              'Onaylamak için aile adını yazın: '+familyName));
+            form.append(membershipLabel('label','','Onaylamak için aile adını yazın: {0}',[familyName]));
 
             input=element('input','ef3-donate-input');
             input.type='text';
             input.required=true;
             input.autocomplete='off';
-            input.placeholder='Aile adı';
-            input.setAttribute('aria-label','Aile adı');
+            familyHomeText(input,'Aile adı',[],'placeholder');
+            familyHomeText(input,'Aile adı',[],'aria-label');
             form.append(input);
           }
 
           const controls=element('div','ef3-donate-controls');
-          const cancel=element('button','','Vazgeç');
-          const submit=element('button','ef4-danger-button',
-            destructive?'Aileyi kapat':'Aileden ayrıl');
+          const cancel=membershipLabel('button','','Vazgeç');
+          const submit=membershipLabel('button','ef4-danger-button',destructive?'Aileyi kapat':'Aileden ayrıl');
 
           cancel.type='button';
           submit.type='submit';
@@ -1179,8 +1211,8 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
             if(input)input.disabled=true;
 
-            submit.textContent='İşleniyor…';
-            status.textContent='';
+            familyHomeText(submit,'İşleniyor…');
+            membershipRaw(status,'');
 
             try{
               await request(
@@ -1205,16 +1237,13 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
               success.append(
                 element('span','','✓'),
-                element('h3','',destructive?
-                  'Aile kapatıldı':'Aileden ayrıldınız'),
-                element('p','',
-                  'Aile ekranını kapatıp yeniden açabilirsiniz.')
+                membershipLabel('h3','',destructive?'Aile kapatıldı':'Aileden ayrıldınız'),
+                membershipLabel('p','','Aile ekranını kapatıp yeniden açabilirsiniz.')
               );
 
               body.append(success);
 
-              window.toast?.(destructive?
-                'Aile kapatıldı':'Aileden ayrıldınız');
+              window.toast?.(familyHomeTr(destructive?'Aile kapatıldı':'Aileden ayrıldınız'));
 
               Promise.resolve()
                 .then(()=>window.ErisChatDM?.load?.())
@@ -1224,15 +1253,12 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
             }catch(err){
               if(valid()){
-                status.textContent=String(
-                  err?.message||'İşlem doğrulanamadı. Aile durumunu kontrol edin.'
-                );
+                membershipError(status,err,'İşlem doğrulanamadı. Aile durumunu kontrol edin.');
 
                 cancel.disabled=false;
                 if(input)input.disabled=false;
 
-                submit.textContent=destructive?
-                  'Aileyi kapat':'Aileden ayrıl';
+                familyHomeText(submit,destructive?'Aileyi kapat':'Aileden ayrıl');
 
                 submit.disabled=false;
               }
@@ -1248,9 +1274,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
 
         }catch(err){
           if(valid()){
-            status.textContent=String(
-              err?.message||'Aile bilgileri alınamadı.'
-            );
+            membershipError(status,err,'Aile bilgileri alınamadı.');
           }
         }finally{
           criticalBusy=false;
@@ -1274,43 +1298,43 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
     let donationBusy=false;
 
     async function openContribution(){
-      if(donationBusy||shell.querySelector('.ef3-donate-mask'))return;
+      if(donationBusy||!operationsValid()||shell.querySelector('.ef3-donate-mask'))return;
 
       const mask=element('div','ef3-donate-mask');
       const card=element('div','ef3-donate-card');
       card.setAttribute('role','dialog');
       card.setAttribute('aria-modal','true');
-      card.setAttribute('aria-label','Aileye katkı yap');
+      familyHomeText(card,'Aileye katkı yap',[],'aria-label');
 
       const heading=element('div','ef3-donate-head');
       const close=element('button','','×');
       close.type='button';
-      close.setAttribute('aria-label','Kapat');
+      familyHomeText(close,'Kapat',[],'aria-label');
       close.onclick=()=>{
         if(!donationBusy)mask.remove();
       };
 
-      heading.append(element('h3','','Aileye katkı yap'),close);
+      heading.append(membershipLabel('h3','','Aileye katkı yap'),close);
       const body=element('div','ef3-donate-body');
-      body.append(element('p','','Bakiye yükleniyor…'));
+      body.append(membershipLabel('p','','Bakiye yükleniyor…'));
       card.append(heading,body);
       mask.append(card);
       shell.append(mask);
 
       try{
         const me=await request('/me');
-        if(!mask.isConnected)return;
+        if(!mask.isConnected||!operationsValid())return;
 
         const balance=Number(me.lidya);
         if(!Number.isSafeInteger(balance)||balance<0){
-          throw Error('Bakiye doğrulanamadı.');
+          body.replaceChildren(membershipLabel('p','','Bakiye doğrulanamadı.'));return;
         }
 
         body.replaceChildren();
 
         const wallet=element('div','ef3-donate-wallet');
         wallet.append(
-          element('small','','MEVCUT LİDYA BAKİYEN'),
+          membershipLabel('small','','MEVCUT LİDYA BAKİYEN'),
           element('strong','',num(balance)+' Lidya')
         );
 
@@ -1321,18 +1345,19 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         input.max='10000000';
         input.step='1';
         input.inputMode='numeric';
-        input.placeholder='Özel miktar';
+        familyHomeText(input,'Özel miktar',[],'placeholder');familyHomeText(input,'Özel miktar',[],'aria-label');
         input.value='1000';
 
         const details=element('div','ef3-donate-details');
         const warning=element('p','ef3-donate-warning');
         const controls=element('div','ef3-donate-controls');
-        const cancel=element('button','','İptal');
-        const approve=element('button','ef3-approve','Katkıyı onayla');
+        const cancel=membershipLabel('button','','İptal');
+        const approve=membershipLabel('button','ef3-approve','Katkıyı onayla');
 
         cancel.type=approve.type='button';
         cancel.onclick=close.onclick;
 
+        let uncertain=false;
         const validAmount=()=>{
           const amount=Number(input.value);
           return Number.isSafeInteger(amount)&&
@@ -1340,6 +1365,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         };
 
         function update(){
+          if(uncertain||donationBusy)return;
           const amount=Number(input.value);
           const valid=validAmount();
 
@@ -1350,14 +1376,12 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
             ['Kalan bakiyen',valid?num(balance-amount):'—']
           ]){
             const row=element('div');
-            row.append(element('span','',label),
+            row.append(membershipLabel('span','',label),
               element('strong','',value));
             details.append(row);
           }
 
-          warning.textContent=valid?
-            'Yapılan katkılar iade edilmez.':
-            'Geçersiz miktar veya yetersiz bakiye.';
+          familyHomeText(warning,valid?'Yapılan katkılar iade edilmez.':'Geçersiz miktar veya yetersiz bakiye.');
 
           approve.disabled=!valid||donationBusy;
           presets.querySelectorAll('button').forEach(b=>{
@@ -1380,14 +1404,14 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         input.addEventListener('input',update);
 
         approve.onclick=async()=>{
-          if(donationBusy||!validAmount())return;
+          if(donationBusy||approve.disabled||!mask.isConnected||!operationsValid()||!validAmount())return;
 
           const amount=Number(input.value);
           donationBusy=true;
           approve.disabled=cancel.disabled=close.disabled=true;
           input.disabled=true;
           presets.querySelectorAll('button').forEach(b=>b.disabled=true);
-          approve.textContent='İşleniyor…';
+          familyHomeText(approve,'İşleniyor…');
 
           try{
             const result=await request(
@@ -1395,19 +1419,21 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
               {method:'POST',body:JSON.stringify({amount})}
             );
 
+            if(!mask.isConnected||!operationsValid())return;
             if(result&&typeof result==='object'){
               Object.assign(f,result);
             }
 
             mask.remove();
-            window.toast?.('Aile katkısı tamamlandı ✓');
+            window.toast?.(familyHomeTr('Aile katkısı tamamlandı ✓'));
             contributionPage=1;
             await loadActivity(true);
 
           }catch(e){
-            warning.textContent=
-              'İşlem sonucu doğrulanamadı. Bakiyeni ve katkı geçmişini kontrol et.';
-            approve.textContent='Tekrar işlem yapmadan kontrol et';
+            if(!mask.isConnected||!operationsValid())return;
+            uncertain=true;
+            familyHomeText(warning,'İşlem sonucu doğrulanamadı. Bakiyeni ve katkı geçmişini kontrol et.');
+            familyHomeText(approve,'Tekrar işlem yapmadan kontrol et');
             approve.disabled=true;
             cancel.disabled=close.disabled=false;
           }finally{
@@ -1420,19 +1446,20 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         update();
 
       }catch(e){
-        body.replaceChildren(element('p','',
+        if(!mask.isConnected||!operationsValid())return;
+        body.replaceChildren(membershipLabel('p','',
           'Güncel bakiye alınamadı. Pencereyi kapatıp tekrar dene.'));
       }
     }
 
     async function loadActivity(force=false){
-      if(activityLoaded&&!force)return;
+      if(!familyValid()||(activityLoaded&&!force))return;
       activityLoaded=true;
       const serial=++contributionRequest;
 
       activityBody.setAttribute('aria-busy','true');
       activityBody.replaceChildren(
-        element('p','','Katkılar yükleniyor…')
+        membershipLabel('p','','Katkılar yükleniyor…')
       );
 
       try{
@@ -1442,14 +1469,14 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
           '&page='+contributionPage
         );
 
-        if(serial!==contributionRequest||!shell.isConnected)return;
+        if(serial!==contributionRequest||!familyValid())return;
         activityBody.replaceChildren();
 
         const hero=element('div','ef3-contribution-hero');
         hero.append(
-          element('small','','TOPLAM AİLE KATKISI'),
+          membershipLabel('small','','TOPLAM AİLE KATKISI'),
           element('strong','ef3-total',num(data.all_time_total)+' XP'),
-          element('span','','Aile deneyimine yapılan toplam katkı')
+          membershipLabel('span','','Aile deneyimine yapılan toplam katkı')
         );
         const progress=element('div','ef2-meter');
         const progressBar=element('i');
@@ -1459,15 +1486,12 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         progress.append(progressBar);
 
         hero.append(
-          element('small','','Aile seviyesi '+num(f.level)),
+          membershipLabel('small','','Aile seviyesi {0}',[()=>familyHomeNumber(f.level)]),
           progress,
-          element('span','',f.next_level_required?
-            'Sonraki seviyeye '+num(Math.max(0,
-              Number(f.next_level_required)-Number(f.balance||0)))+' XP kaldı':
-            'Maksimum seviye')
+          membershipLabel('span','',f.next_level_required?'Sonraki seviyeye {0} XP kaldı':'Maksimum seviye',[()=>familyHomeNumber(Math.max(0,Number(f.next_level_required)-Number(f.balance||0)))])
         );
 
-        const donateButton=element('button',
+        const donateButton=membershipLabel('button',
           'ef3-donate-button','＋ Aileye katkı yap');
         donateButton.type='button';
         donateButton.onclick=openContribution;
@@ -1484,7 +1508,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         ]){
           const cell=element('div');
           cell.append(
-            element('small','',label),
+            membershipLabel('small','',label),
             element('strong','',value)
           );
           summary.append(cell);
@@ -1492,7 +1516,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         activityBody.append(summary);
 
         const goals=element('div','ef2-panel');
-        goals.append(element('h3','','Günlük aile hedefleri'));
+        goals.append(membershipLabel('h3','','Günlük aile hedefleri'));
 
         for(const target of [1000,5000,20000]){
           const row=element('div','ef2-goal');
@@ -1506,19 +1530,19 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
             element('span','',num(Math.min(data.today_total,target))+
               ' / '+num(target)+' XP'),
             meter,
-            element('small','',data.today_total>=target?
+            membershipLabel('small','',data.today_total>=target?
               'Tamamlandı':'Devam ediyor')
           );
           goals.append(row);
         }
 
-        goals.append(element('p','',
+        goals.append(membershipLabel('p','',
           'Hedefler ilerleme göstergesidir; ayrıca Lidya ödülü dağıtılmaz.'
         ));
         activityBody.append(goals);
 
         const top=element('div','ef2-panel');
-        top.append(element('h3','','Katkı sıralaması'));
+        top.append(membershipLabel('h3','','Katkı sıralaması'));
 
         const filters=element('div','ef3-filters');
         for(const [key,label] of [
@@ -1527,7 +1551,7 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
           ['monthly','Aylık'],
           ['all','Tümü']
         ]){
-          const button=element('button',
+          const button=membershipLabel('button',
             key===contributionPeriod?'active':'',label);
           button.type='button';
           button.setAttribute('aria-pressed',
@@ -1608,22 +1632,21 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         }
 
         if(!(data.top_contributors||[]).length){
-          top.append(element('p','','Henüz katkı yapılmamış.'));
+          top.append(membershipLabel('p','','Henüz katkı yapılmamış.'));
         }
         activityBody.append(top);
 
         const recent=element('div','ef2-panel');
-        recent.append(element('h3','','Katkı geçmişi'));
+        recent.append(membershipLabel('h3','','Katkı geçmişi'));
 
         for(const item of data.recent||[]){
           const row=element('div','ef3-history-row');
           const info=element('div','ef3-person');
-          const date=item.created_at?
-            new Date(item.created_at).toLocaleString('tr-TR'):'';
+          const date=()=>item.created_at?new Date(item.created_at).toLocaleString(window.LidyaI18n?.language?.()==='az'?'az-AZ':'tr-TR'):'';
 
           info.append(
             element('strong','',item.nickname),
-            element('small','',date)
+            membershipLabel('small','','{0}',[date])
           );
           row.append(info,element('strong','ef3-amount',
             '+'+num(item.amount)+' XP'));
@@ -1631,12 +1654,12 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         }
 
         if(!(data.recent||[]).length){
-          recent.append(element('p','','Henüz kayıt yok.'));
+          recent.append(membershipLabel('p','','Henüz kayıt yok.'));
         }
 
         const pagination=element('div','ef3-pagination');
-        const prev=element('button','','‹ Önceki');
-        const next=element('button','','Sonraki ›');
+        const prev=membershipLabel('button','','‹ Önceki');
+        const next=membershipLabel('button','','Sonraki ›');
         prev.type=next.type='button';
         prev.disabled=contributionPage<=1;
         next.disabled=!data.has_more;
@@ -1656,11 +1679,11 @@ nav.querySelectorAll('button').forEach(b=>{const active=b.dataset.ef2Tab===id;b.
         activityBody.append(recent);
 
       }catch(e){
-        if(serial!==contributionRequest)return;
+        if(serial!==contributionRequest||!familyValid())return;
         activityLoaded=false;
-        activityBody.replaceChildren(element('p','',
+        activityBody.replaceChildren(membershipLabel('p','',
           'Katkı bilgileri alınamadı.'));
-        const retry=element('button','ef3-retry','Tekrar dene');
+        const retry=membershipLabel('button','ef3-retry','Tekrar dene');
         retry.type='button';
         retry.onclick=()=>loadActivity(true);
         activityBody.append(retry);
