@@ -202,6 +202,55 @@ public final class PlayBillingCatalog {
         } catch (Exception ignored) { }
     }
 
+    private void reportAvailablePrice(ProductDetails product) {
+        try {
+            JSONObject message = new JSONObject();
+            message.put("productId", product.getProductId());
+            message.put("state", "available");
+
+            if (PlayProductPolicy.isStandard(product.getProductId())) {
+                List<ProductDetails.OneTimePurchaseOfferDetails>
+                    offers = product.getOneTimePurchaseOfferDetailsList();
+
+                ProductDetails.OneTimePurchaseOfferDetails selected = null;
+
+                if (offers != null) {
+                    for (ProductDetails.OneTimePurchaseOfferDetails offer : offers) {
+                        if ("standart".equals(offer.getPurchaseOptionId())
+                            && offer.getOfferId() == null) {
+
+                            if (selected != null) {
+                                report(product.getProductId(),
+                                    "invalid_offer", "Ambiguous price");
+                                return;
+                            }
+
+                            selected = offer;
+                        }
+                    }
+                }
+
+                if (selected == null) {
+                    report(product.getProductId(),
+                        "offer_missing", "Price unavailable");
+                    return;
+                }
+
+                message.put("formattedPrice",
+                    selected.getFormattedPrice());
+
+                message.put("currency",
+                    selected.getPriceCurrencyCode());
+            }
+
+            emit("lidyachat:play-catalog", message);
+
+        } catch (Exception error) {
+            report(product.getProductId(),
+                "query_failed", "Price unavailable");
+        }
+    }
+
     private void connect(Runnable whenReady, String productId) {
         if (closed) return;
         if (billing.isReady()) { whenReady.run(); return; }
@@ -379,9 +428,7 @@ public final class PlayBillingCatalog {
 
                 if (!startCheckout) {
 
-                    report(
-                        productId, "available", "Product found"
-                    );
+                    reportAvailablePrice(products.get(0));
 
                     return;
                 }
@@ -943,9 +990,7 @@ public final class PlayBillingCatalog {
         if (selected == null)
             return null;
 
-        if (!WelcomeLaunchPolicy.matchesPlayPrice(
-            grant.currency,
-            grant.priceMicros,
+        if (!grant.matchesPrice(
             selected.getPriceCurrencyCode(),
             selected.getPriceAmountMicros()
         )) return null;

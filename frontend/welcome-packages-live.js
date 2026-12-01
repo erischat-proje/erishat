@@ -6,6 +6,18 @@
   const token=()=>window.ErisPlatform?.getAccessToken?.()||'';
   const number=n=>new Intl.NumberFormat('tr-TR').format(n);
   const price=n=>new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'}).format(n/100);
+  const packagePrice=p=>{
+    const tr=price(p.price_kurus);
+
+    if(!Number.isSafeInteger(p.azn_price_qepik)
+       ||p.azn_price_qepik<=0)return tr;
+
+    const az=new Intl.NumberFormat('az-AZ',{
+      style:'currency',currency:'AZN'
+    }).format(p.azn_price_qepik/100);
+
+    return `${tr} (TR) / ${az} (AZ)`;
+  };
   const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
   let account='', revision=0, state=null, deadline=0, lastRequest=-Infinity, pending=false, overlay=null, priorFocus=null;
 
@@ -470,7 +482,7 @@ const entryKey=String(r.preview_asset).split('/').pop().replace(/\.svg$/,'');
       item.append(demo);
     }
 item.append(preview,node('figcaption',labels[r.type]));grid.append(item)}card.append(grid);
-      const buy=node('button','Satış henüz açık değil','lwp-buy');buy.type='button';buy.disabled=true;buy.dataset.tier=p.id;buy.onclick=()=>startCheckout(p.id);card.append(node('strong',price(p.price_kurus),'lwp-price'),buy);body.append(card)}
+      const buy=node('button','Satış henüz açık değil','lwp-buy');buy.type='button';buy.disabled=true;buy.dataset.tier=p.id;buy.onclick=()=>startCheckout(p.id);card.append(node('strong',packagePrice(p),'lwp-price'),buy);body.append(card)}
     const checkoutInfo=node('p','','lwp-checkout-status');
     checkoutInfo.setAttribute('role','status');
     checkoutInfo.setAttribute('aria-live','polite');

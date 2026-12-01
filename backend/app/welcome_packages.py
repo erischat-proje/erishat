@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends
 from .welcome_cosmetics import rewards_for
+from .welcome_regional_prices import regional_catalog
 
 OFFER_DAYS = 7
 
@@ -100,6 +101,7 @@ def offer_status(user, now=None):
                 "cosmetics": list(p["cosmetics"]),
                 "purchase_limit": 1,
                 "currency": "TRY",
+                **regional_catalog(p["id"]),
             }
             for p in PACKAGES
         ] if eligible else [],

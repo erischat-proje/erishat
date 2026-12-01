@@ -7238,3 +7238,52 @@ def test_v2319_client_retry(
     assert not db.scalars(
         select(CosmeticLease)
     ).all()
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+@pytest.mark.parametrize("tier,try_price,azn_price", [
+    ("bronze", 9999, 349),
+    ("silver", 24999, 849),
+    ("gold", 49999, 1699),
+])
+def test_international_v1_prices(
+    db, monkeypatch, launch_ready,
+    checkout_customer, enabled,
+    tier, try_price, azn_price
+):
+    from backend.app.welcome_packages import offer_status
+
+    monkeypatch.setenv(
+        "LIDYACHAT_WELCOME_AZN_ENABLED",
+        str(enabled).lower()
+    )
+
+    catalog = offer_status(checkout_customer, NOW)
+
+    item = next(
+        p for p in catalog["packages"]
+        if p["id"] == tier
+    )
+
+    grant = checkout.reserve_launch(
+        db, checkout_customer.id,
+        tier, REQUEST_ID, NOW
+    )
+
+    assert item["currency"] == "TRY"
+    assert item["price_kurus"] == try_price
+
+    assert grant["currency"] == "TRY"
+    assert grant["price_micros"] == try_price * 10000
+
+    if enabled:
+        assert item["azn_price_qepik"] == azn_price
+        assert grant["azn_price_micros"] == azn_price * 10000
+    else:
+        assert "azn_price_qepik" not in item
+        assert "azn_price_micros" not in grant
+
+    assert grant["launch_allowed"] is False
+    assert grant["credited"] is False
+    assert checkout_customer.lidya == 100
+    assert checkout_customer.lidya_gem == 50

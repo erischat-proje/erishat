@@ -172,7 +172,7 @@ function inspectPlayPackage(p){
  const productId='lidya_'+String(id).padStart(3,'0');
  const c=modal('Google Play ürün kontrolü',true);
  c.kind='play-catalog-preview';
- c.body.innerHTML='<div class="pa-card"><b>'+num(p.total)+' Lidya</b><p>'+num(p.base)+' temel + '+num(p.bonus)+' bonus</p><p>'+num(p.price_try)+' TL (mevcut katalog fiyatı)</p></div><p role="status" data-play-status>Google Play ürün bilgisi kontrol ediliyor…</p><p class="pa-note">Satın alma yalnızca sunucu hesabınıza izin verirse açılır. Testte Google Play onay ekranındaki ödeme yöntemini kontrol edin.</p>';
+ c.body.innerHTML='<div class="pa-card"><b>'+num(p.total)+' Lidya</b><p>'+num(p.base)+' temel + '+num(p.bonus)+' bonus</p><p data-regional-price>Google Play fiyatı sorgulanıyor…</p></div><p role="status" data-play-status>Google Play ürün bilgisi kontrol ediliyor…</p><p class="pa-note">Satın alma yalnızca sunucu hesabınıza izin verirse açılır. Testte Google Play onay ekranındaki ödeme yöntemini kontrol edin.</p>';
  const node=c.body.querySelector('[data-play-status]');
  let timer=null;
  const finish=()=>{window.removeEventListener('lidyachat:play-catalog',onResult);if(timer!==null){clearTimeout(timer);timer=null}};
@@ -181,6 +181,14 @@ function inspectPlayPackage(p){
    finish();
    if(!live(c))return;
    const state=e.detail.state;
+   const regional=c.body.querySelector('[data-regional-price]');
+   if(regional){
+     const formatted=e.detail.formattedPrice;
+     regional.textContent=state==='available'
+       &&typeof formatted==='string'
+       &&formatted.length>0&&formatted.length<=80
+       ?formatted:'Kesin fiyat Google Play ekranında gösterilir.';
+   }
    node.textContent=state==='available'?'Ürün Google Play tarafından bulundu. Satın alma açık ise aşağıdaki Google Play butonunu kullanın.':
      state==='not_available'?'Ürün Google Play hesabınız veya bölgeniz için henüz kullanılabilir değil.':
      'Google Play ürün bilgisi okunamadı ('+String(state||'bilinmeyen hata')+').';
@@ -195,7 +203,7 @@ const adHost=document.createElement('div');
 adHost.className='pa-admob-topup';
 c.body.prepend(adHost);
 window.LidyaAdmobReward?.attachTo(adHost);
-for(const old of catalog.legacy_pending||[]){const card=document.createElement('article');card.className='pa-card';const p=document.createElement('p');p.textContent='Önceki sistemden açık ödeme kaydı: '+num(old.price_try)+' TL. Ödeme yaptıysanız DA ile görüşürken bu kaydı belirtin. Yeni bir talep açmak için eski kaydı iptal edebilirsiniz.';const b=document.createElement('button');b.type='button';b.textContent='Eski kaydı iptal et';card.append(p,b);c.body.querySelector('[data-legacy]').append(card);action(c,b,async()=>{await api('/legacy/'+old.id+'/cancel','POST',{});if(live(c))card.remove()})}for(const p of catalog.packages){const b=document.createElement('button');b.className='lp-package';b.innerHTML='<b>'+num(p.total)+' Lidya</b><small>'+num(p.base)+' temel + '+num(p.bonus)+' bonus</small><strong>'+num(p.price_try)+' TL</strong>';b.onclick=()=>typeof window.ErisChatAndroid?.queryPlayCatalog==='function'?inspectPlayPackage(p):choose(p);c.body.querySelector('.pa-packages').append(b)}}catch(e){error(c,e.message)}}
+for(const old of catalog.legacy_pending||[]){const card=document.createElement('article');card.className='pa-card';const p=document.createElement('p');p.textContent='Önceki sistemden açık ödeme kaydı: '+num(old.price_try)+' TL. Ödeme yaptıysanız DA ile görüşürken bu kaydı belirtin. Yeni bir talep açmak için eski kaydı iptal edebilirsiniz.';const b=document.createElement('button');b.type='button';b.textContent='Eski kaydı iptal et';card.append(p,b);c.body.querySelector('[data-legacy]').append(card);action(c,b,async()=>{await api('/legacy/'+old.id+'/cancel','POST',{});if(live(c))card.remove()})}for(const p of catalog.packages){const b=document.createElement('button');b.className='lp-package';b.innerHTML='<b>'+num(p.total)+' Lidya</b><small>'+num(p.base)+' temel + '+num(p.bonus)+' bonus</small><strong>'+(typeof window.ErisChatAndroid?.queryPlayCatalog==='function'?'Google Play fiyatı':num(p.price_try)+' TL')+'</strong>';b.onclick=()=>typeof window.ErisChatAndroid?.queryPlayCatalog==='function'?inspectPlayPackage(p):choose(p);c.body.querySelector('.pa-packages').append(b)}}catch(e){error(c,e.message)}}
 async function openQueue(records=false){if(records)return openRecordsIndex(false);window.ErisPurchases?.close?.();const c=modal(records?'Ödeme kayıtları':'Yükleme istekleri');c.kind='queue';c.body.innerHTML='<div data-list></div><button type="button" data-more hidden>'+ (records?'Daha eski kayıtlar':'Daha fazla istek')+'</button>';
  if(snapshot.is_da){
 
