@@ -5,46 +5,74 @@
   const sessionToken=()=>window.ErisPlatform?.getAccessToken?.()||'';
   const panel = () => document.getElementById('erisProfileHub');
   async function renderCalls(body,isCurrent) {
-    body.innerHTML='<section class="eph-call-history"><header><h3>Arama geçmişleri</h3><p>Son 100 görünür görüşmeni kişi, yön ve türüne göre bul.</p></header><input type="search" data-search aria-label="Aranan kişi" placeholder="Kişi ara"><div data-tools></div><p data-summary></p><button type="button" data-refresh>Yenile</button><button type="button" data-clear disabled>Geçmişi temizle</button><div data-clear-confirm hidden><p>Filtrelerden bağımsız olarak tüm arama geçmişin kendi listenden temizlenecek. Karşı tarafın geçmişi değişmez.</p><button type="button" data-cancel>Vazgeç</button><button type="button" data-confirm>Geçmişimi temizle</button></div><p data-call-status role="status"></p><div data-calls></div></section>';
+
+const tr=key=>window.LidyaI18n?.t(key)??key;
+const paint=(node,key,args=[],attr='textContent')=>{
+  if(window.LidyaI18n?.bindText){
+    window.LidyaI18n.bindText(node,key,args,attr);
+  }else{
+    const value=key.replace(/[{]([0-9]+)[}]/g,(_,i)=>{
+      const v=args[Number(i)];
+      return String((typeof v==='function'?v():v)??'');
+    });
+    if(attr==='textContent')node.textContent=value;
+    else node.setAttribute(attr,value);
+  }
+  return node;
+};
+const raw=(node,value)=>{
+  if(window.LidyaI18n?.rawText)
+    window.LidyaI18n.rawText(node,value);
+  else node.textContent=value;
+};
+
+    body.innerHTML='<section class="eph-call-history"><header><h3><span data-l10n="Arama geçmişleri">Arama geçmişleri</span></h3><p><span data-l10n="Son 100 görünür görüşmeni kişi, yön ve türüne göre bul.">Son 100 görünür görüşmeni kişi, yön ve türüne göre bul.</span></p></header><input type="search" data-search aria-label="Aranan kişi" data-l10n-aria-label="Aranan kişi" placeholder="Kişi ara" data-l10n-placeholder="Kişi ara"><div data-tools></div><p data-summary></p><button type="button" data-refresh><span data-l10n="Yenile">Yenile</span></button><button type="button" data-clear disabled><span data-l10n="Geçmişi temizle">Geçmişi temizle</span></button><div data-clear-confirm hidden><p><span data-l10n="Filtrelerden bağımsız olarak tüm arama geçmişin kendi listenden temizlenecek. Karşı tarafın geçmişi değişmez.">Filtrelerden bağımsız olarak tüm arama geçmişin kendi listenden temizlenecek. Karşı tarafın geçmişi değişmez.</span></p><button type="button" data-cancel><span data-l10n="Vazgeç">Vazgeç</span></button><button type="button" data-confirm><span data-l10n="Geçmişimi temizle">Geçmişimi temizle</span></button></div><p data-call-status role="status"></p><div data-calls></div></section>';
     const section=body.firstElementChild,active=()=>isCurrent()&&body.contains(section);
     const get=s=>section.querySelector(s), list=get('[data-calls]'),status=get('[data-call-status]'),clear=get('[data-clear]'),confirm=get('[data-clear-confirm]'),refresh=get('[data-refresh]');
     let rows=[],busy=false,limit=20;const filters={direction:'all',kind:'all',status:'all'};
     const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n};
     const btn=(text,fn)=>{const n=el('button',text);n.type='button';n.onclick=fn;return n};
     for(const [key,label,options] of [['direction','Arama yönü',[['all','Tüm yönler'],['incoming','Gelen'],['outgoing','Giden']]],['kind','Arama türü',[['all','Tüm türler'],['audio','Sesli'],['video','Görüntülü']]],['status','Arama sonucu',[['all','Tüm sonuçlar'],['missed','Yanıtsız'],['ended','Tamamlandı'],['reject','Reddedildi'],['unavailable','Müsait değil'],['active','Sürüyor'],['ringing','Çalıyor']]]]){
-      const select=el('select');select.setAttribute('aria-label',label);select.dataset.filter=key;select.style.cssText='max-width:100%;min-height:44px;margin:4px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel);color:var(--ui-ink)';
-      for(const [value,text] of options){const o=el('option',text);o.value=value;select.append(o)}
+      const select=el('select');paint(select,label,[],'aria-label');select.dataset.filter=key;select.style.cssText='max-width:100%;min-height:44px;margin:4px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel);color:var(--ui-ink)';
+      for(const [value,text] of options){const o=paint(el('option'),text);o.value=value;select.append(o)}
       select.onchange=()=>{filters[key]=select.value;limit=20;draw()};get('[data-tools]').append(select);
     }
     get('[data-search]').oninput=()=>{limit=20;draw()};
     function draw(){
       if(!active())return;list.replaceChildren();const q=get('[data-search]').value.trim().toLocaleLowerCase('tr-TR');
       const found=rows.filter(r=>String(r.peer_name||'Kullanıcı').toLocaleLowerCase('tr-TR').includes(q)&&(filters.direction==='all'||Boolean(r.incoming)===(filters.direction==='incoming'))&&(filters.kind==='all'||(r.kind==='video'?'video':'audio')===filters.kind)&&(filters.status==='all'||r.status===filters.status));
-      get('[data-summary]').textContent=rows.length+' kayıt · '+found.length+' eşleşme';clear.disabled=busy||!rows.length;
-      if(!found.length){const p=el('p',rows.length?'Bu filtrelerde arama bulunamadı.':'Henüz arama geçmişin yok.');p.className='eph-calls-empty';list.append(p)}
+      paint(get('[data-summary]'),'{0} kayıt · {1} eşleşme',[rows.length,found.length]);clear.disabled=busy||!rows.length;
+      if(!found.length){const p=paint(el('p'),rows.length?'Bu filtrelerde arama bulunamadı.':'Henüz arama geçmişin yok.');p.className='eph-calls-empty';list.append(p)}
       for(const row of found.slice(0,limit)){
         const card=el('article');card.className='eph-call-card';const icon=el('span',row.kind==='video'?'▣':'☎');icon.className='eph-call-icon';icon.setAttribute('aria-hidden','true');const info=el('div');
-        const name=btn(row.peer_name||'Kullanıcı',()=>{if(!active()||busy)return;window.ErisProfileHub.close();window.openUserProfile?.(row.peer_id)});name.className='eph-call-name';name.disabled=!row.peer_id||busy;
+        const name=btn(row.peer_name||'Kullanıcı',()=>{if(!active()||busy)return;window.ErisProfileHub.close();window.openUserProfile?.(row.peer_id)});if(!row.peer_name)paint(name,'Kullanıcı');name.className='eph-call-name';name.disabled=!row.peer_id||busy;
         const labels={active:'Sürüyor',ringing:'Çalıyor',reject:'Reddedildi',unavailable:'Müsait değil',missed:'Yanıtsız',ended:'Tamamlandı'};
-        const meta=el('p',(row.incoming?'Gelen':'Giden')+' · '+(row.kind==='video'?'Görüntülü':'Sesli')+' · '+(labels[row.status]||'Bilinmeyen sonuç'));
+        const meta=paint(el('p'),'{0} · {1} · {2}',[
+      ()=>tr(row.incoming?'Gelen':'Giden'),
+      ()=>tr(row.kind==='video'?'Görüntülü':'Sesli'),
+      ()=>tr(labels[row.status]||'Bilinmeyen sonuç')
+    ]);
         const duration=Number.isFinite(Number(row.duration_seconds))?Math.max(0,Math.floor(Number(row.duration_seconds))):0,date=new Date(row.created_at);
-        info.append(name,meta,el('small',(Number.isNaN(date.getTime())?'Tarih bilinmiyor':date.toLocaleString('tr-TR'))+' · '+Math.floor(duration/60)+' dk '+duration%60+' sn'));card.append(icon,info);list.append(card);
+        info.append(name,meta,paint(el('small'),'{0} · {1} dk {2} sn',[
+      ()=>Number.isNaN(date.getTime())?tr('Tarih bilinmiyor'):date.toLocaleString('tr-TR'),
+      Math.floor(duration/60),duration%60
+    ]));card.append(icon,info);list.append(card);
       }
-      if(found.length>limit)list.append(btn('Daha fazla göster',()=>{limit+=20;draw()}));
+      if(found.length>limit)list.append(paint(btn('Daha fazla göster',()=>{limit+=20;draw()}),'Daha fazla göster'));
     }
     function lock(value){busy=value;refresh.disabled=value;get('[data-confirm]').disabled=value;get('[data-cancel]').disabled=value;draw()}
     clear.onclick=()=>{if(!active()||busy)return;confirm.hidden=false;get('[data-confirm]').focus()};
     get('[data-cancel]').onclick=()=>{if(!active()||busy)return;confirm.hidden=true;clear.focus()};
     get('[data-confirm]').onclick=async()=>{
-      if(!active()||busy||confirm.hidden)return;lock(true);status.textContent='Geçmiş temizleniyor…';
-      try{await api('/calls/history',{method:'DELETE'});if(!active())return;rows=[];confirm.hidden=true;status.textContent='Arama geçmişin kendi listenden temizlendi.'}
-      catch(e){if(active())status.textContent=e.message||'Geçmiş temizlenemedi. Tekrar dene.'}
+      if(!active()||busy||confirm.hidden)return;lock(true);paint(status,'Geçmiş temizleniyor…');
+      try{await api('/calls/history',{method:'DELETE'});if(!active())return;rows=[];confirm.hidden=true;paint(status,'Arama geçmişin kendi listenden temizlendi.')}
+      catch(e){if(active())(e.message?raw(status,e.message):paint(status,'Geçmiş temizlenemedi. Tekrar dene.'))}
       finally{if(active())lock(false)}
     };
     async function load(){
-      if(!active()||busy)return;confirm.hidden=true;lock(true);status.textContent='Aramalar yükleniyor…';
-      try{const result=await api('/calls/history');if(!active())return;if(!Array.isArray(result))throw Error('Arama listesi alınamadı.');rows=result.filter(r=>r&&typeof r==='object');limit=20;status.textContent=''}
-      catch(e){if(active())status.textContent=(e.message||'Aramalar yüklenemedi.')+' Yenile düğmesiyle tekrar dene.'}
+      if(!active()||busy)return;confirm.hidden=true;lock(true);paint(status,'Aramalar yükleniyor…');
+      try{const result=await api('/calls/history');if(!active())return;if(!Array.isArray(result))throw Error('Arama listesi alınamadı.');rows=result.filter(r=>r&&typeof r==='object');limit=20;raw(status,'')}
+      catch(e){if(active())paint(status,'{0} Yenile düğmesiyle tekrar dene.',[()=>e.message||tr('Aramalar yüklenemedi.')])}
       finally{if(active())lock(false)}
     }
     refresh.onclick=load;await load();

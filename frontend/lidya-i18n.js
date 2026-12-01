@@ -4,6 +4,127 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    "Açık":"Aktiv",
+    "Kapalı":"Deaktiv",
+    "Aranan kişi":"Axtarılan şəxs",
+    "Kişi ara":"Şəxs axtar",
+    "Kullanıcı":"İstifadəçi",
+    "Kullanıcı ara":"İstifadəçi axtar",
+    "Arama yönü":"Zəng istiqaməti",
+    "Tüm yönler":"Bütün istiqamətlər",
+    "Gelen":"Gələn",
+    "Giden":"Gedən",
+    "Arama türü":"Zəng növü",
+    "Sesli":"Səsli",
+    "Görüntülü":"Video",
+    "Arama sonucu":"Zəng nəticəsi",
+    "Tüm sonuçlar":"Bütün nəticələr",
+    "Yanıtsız":"Cavabsız",
+    "Tamamlandı":"Tamamlandı",
+    "Reddedildi":"Rədd edildi",
+    "Müsait değil":"Məşğuldur",
+    "Sürüyor":"Davam edir",
+    "Çalıyor":"Zəng çalır",
+    "Bilinmeyen sonuç":"Naməlum nəticə",
+    "Tarih bilinmiyor":"Tarix məlum deyil",
+    "Son 100 görünür görüşmeni kişi, yön ve türüne göre bul.":"Son 100 görünən zəngini şəxs, istiqamət və növə görə tap.",
+    "Geçmişi temizle":"Tarixçəni təmizlə",
+    "Geçmişimi temizle":"Tarixçəmi təmizlə",
+    "Filtrelerden bağımsız olarak tüm arama geçmişin kendi listenden temizlenecek. Karşı tarafın geçmişi değişmez.":"Filtrlərdən asılı olmayaraq bütün zəng tarixçən öz siyahından silinəcək. Qarşı tərəfin tarixçəsi dəyişməyəcək.",
+    "Geçmiş temizleniyor…":"Tarixçə təmizlənir…",
+    "Arama geçmişin kendi listenden temizlendi.":"Zəng tarixçən öz siyahından təmizləndi.",
+    "Geçmiş temizlenemedi. Tekrar dene.":"Tarixçə təmizlənmədi. Yenidən cəhd et.",
+    "Aramalar yükleniyor…":"Zənglər yüklənir…",
+    "Aramalar yüklenemedi.":"Zənglər yüklənmədi.",
+    "{0} Yenile düğmesiyle tekrar dene.":"{0} Yenilə düyməsi ilə yenidən cəhd et.",
+    "{0} kayıt · {1} eşleşme":"{0} qeyd · {1} uyğun nəticə",
+    "{0} · {1} · {2}":"{0} · {1} · {2}",
+    "{0} · {1} dk {2} sn":"{0} · {1} dəq {2} san",
+    "Bu filtrelerde arama bulunamadı.":"Bu filtrlərə uyğun zəng tapılmadı.",
+    "Henüz arama geçmişin yok.":"Hələ zəng tarixçən yoxdur.",
+    "Takipler için onay iste":"İzləmə üçün təsdiq tələb et",
+    "Konumumu gizle":"Məkanımı gizlət",
+    "Hayran listemi gizle":"Pərəstişkar siyahımı gizlət",
+    "Aldığım hediyeleri gizle":"Aldığım hədiyyələri gizlət",
+    "VIP bilgilerimi gizle":"VIP məlumatlarımı gizlət",
+    "VIP rozetimi gizle":"VIP nişanımı gizlət",
+    "VIP neonumu gizle":"VIP neonumu gizlət",
+    "VIP girişimi gizle":"VIP girişimi gizlət",
+    "VIP ünvanımı gizle":"VIP titulumu gizlət",
+    "Bildirimlerimi gizle":"Bildirişlərimi gizlət",
+    "Gizlilik seçimlerin":"Məxfilik seçimlərin",
+    "Seçimler önce taslak olur. Takip onayı mevcut takipçileri veya herkese açık gönderileri gizlemez; gönderi hedef kitlesini Gönderilerim’den yönet. VIP ana seçimi dört alt seçeneği birlikte değiştirir. Bildirimleri gizlemek eski kayıtları silmez.":"Seçimlər əvvəlcə qaralama kimi saxlanılır. İzləmə təsdiqi mövcud izləyiciləri və ya hamıya açıq paylaşımları gizlətmir. Paylaşım auditoriyasını Paylaşımlarım bölməsindən idarə et. Əsas VIP seçimi dörd alt seçimi birlikdə dəyişdirir. Bildirişləri gizlətmək köhnə qeydləri silmir.",
+    "Kaydedilmemiş gizlilik değişikliklerin var. Kaydetmeden çıkılsın mı?":"Yadda saxlanılmamış məxfilik dəyişikliklərin var. Yadda saxlamadan çıxılsın?",
+    "Taslak değişti; henüz kaydedilmedi.":"Qaralama dəyişdi; hələ yadda saxlanılmayıb.",
+    "Güncel ayarların yüklendi.":"Cari parametrlərin yükləndi.",
+    "Değişiklikleri gözden geçir":"Dəyişiklikləri nəzərdən keçir",
+    "Kaydedilecek değişiklikler":"Yadda saxlanılacaq dəyişikliklər",
+    "Onayla ve kaydet":"Təsdiqlə və yadda saxla",
+    "Ayarların kaydedildi.":"Parametrlərin yadda saxlanıldı.",
+    "Güncel ayarlarla karşılaştır":"Cari parametrlərlə müqayisə et",
+    "Sunucu ve taslak":"Server və qaralama",
+    "Taslağı koru":"Qaralamanı saxla",
+    "Seçimleri taslağa aktar":"Seçimləri qaralamaya köçür",
+    "Seçimler taslağa aktarıldı; henüz kaydedilmedi.":"Seçimlər qaralamaya köçürüldü; hələ yadda saxlanılmayıb.",
+    "{0}: {1} → {2}":"{0}: {1} → {2}",
+    "{0} · Sunucu: {1} · Taslak: {2}":"{0} · Server: {1} · Qaralama: {2}",
+    "Engelleme birebir mesajları ve Keşfet görünürlüğünü sınırlar; ortak grup veya oda geçmişini silmez. Yeni birini engellemek için profilindeki Engelle düğmesini kullan.":"Bloklama şəxsi mesajları və Kəşf et bölməsində görünməni məhdudlaşdırır; ortaq qrup və ya otaq tarixçəsini silmir. Birini bloklamaq üçün profilindəki Blokla düyməsindən istifadə et.",
+    "Engellenenlerde kullanıcı adı ara":"Bloklananlarda istifadəçi adı axtar",
+    "{0} kişinin engeli kaldırılacak":"{0} şəxsin bloku ləğv ediləcək",
+    "Mevcut takip ve mesaj kısıtlama ayarların değişmez.":"Mövcud izləmə və mesaj məhdudiyyəti parametrlərin dəyişməyəcək.",
+    "Evet, engelleri kaldır":"Bəli, blokları ləğv et",
+    "{0} engel kaldırıldı.":"{0} blok ləğv edildi.",
+    "{0} seç":"{0} seç",
+    "Seç":"Seç",
+    "Engellendi":"Bloklandı",
+    "Engellendi · {0}":"Bloklandı · {0}",
+    "Engeli kaldır":"Bloku ləğv et",
+    "{0} kişi yüklendi.":"{0} şəxs yükləndi.",
+    "Bu aramada engellenen kullanıcı yok.":"Bu axtarışda bloklanan istifadəçi yoxdur.",
+    "Seçilen engelleri kaldır":"Seçilmiş blokları ləğv et",
+    "Daha fazla kullanıcı":"Daha çox istifadəçi",
+    "{0} Ara / yenile ile tekrar dene.":"{0} Axtar / yenilə ilə yenidən cəhd et.",
+    "Sahibi veya moderatörü olduğun odalar burada. Bir odaya girerek yönetim araçlarına ulaşabilirsin.":"Sahibi və ya moderatoru olduğun otaqlar buradadır. Otağa daxil olaraq idarəetmə alətlərinə çata bilərsən.",
+    "Güvenli alanını yönet. Engeli kaldırmak için ilgili kişinin kartındaki düğmeyi kullan.":"Təhlükəsiz məkanını idarə et. Bloku ləğv etmək üçün şəxsin kartındakı düymədən istifadə et.",
+    "Oda adı veya ID ara":"Otaq adı və ya ID axtar",
+    "Tümü":"Hamısı",
+    "Sahibi olduklarım":"Sahibi olduqlarım",
+    "Moderatörlük":"Moderatorluq",
+    "Oda erişimi":"Otağa giriş",
+    "Açık ve kilitli":"Açıq və kilidli",
+    "Açık odalar":"Açıq otaqlar",
+    "Kilitli odalar":"Kilidli otaqlar",
+    "Oda sırası":"Otaq sırası",
+    "Mevcut sıra":"Cari sıra",
+    "Oda adına göre":"Otaq adına görə",
+    "Kişi sayısına göre":"Şəxs sayına görə",
+    "{0} oda":"{0} otaq",
+    "{0} engellenen kullanıcı":"{0} bloklanan istifadəçi",
+    "{0} oda · {1} sahiplik · {2} moderatörlük · {3} eşleşme":"{0} otaq · {1} sahiblik · {2} moderatorluq · {3} uyğun nəticə",
+    "Bu aramada sonuç yok.":"Bu axtarışda nəticə yoxdur.",
+    "Engellenen kullanıcı yok.":"Bloklanan istifadəçi yoxdur.",
+    "Henüz sahibi veya moderatörü olduğun bir oda yok.":"Hələ sahibi və ya moderatoru olduğun otaq yoxdur.",
+    "Oda sahibi":"Otaq sahibi",
+    "Moderatör":"Moderator",
+    "Oda":"Otaq",
+    "Kilitli":"Kilidli",
+    "{0} · {1} kişi":"{0} · {1} nəfər",
+    "{0} · {1} kişi · Kilitli":"{0} · {1} nəfər · Kilidli",
+    "Odaya gir":"Otağa daxil ol",
+    "Oda açılıyor…":"Otaq açılır…",
+    "Oda sistemi hazır değil. Uygulamayı yeniden aç.":"Otaq sistemi hazır deyil. Tətbiqi yenidən aç.",
+    "Odaya girilemedi.":"Otağa daxil olmaq mümkün olmadı.",
+    "ID kopyala":"ID-ni kopyala",
+    "Oda ID’si kopyalandı.":"Otaq ID-si kopyalandı.",
+    "Oda ID: {0}":"Otaq ID: {0}",
+    "Daha fazla oda":"Daha çox otaq",
+    "Engellenenler yüklenemedi. Yenile düğmesiyle tekrar dene.":"Bloklananlar yüklənmədi. Yenilə düyməsi ilə yenidən cəhd et.",
+    "Odaların yüklenemedi. Yenile düğmesiyle tekrar dene.":"Otaqların yüklənmədi. Yenilə düyməsi ilə yenidən cəhd et.",
+    "Bağlantını kontrol et.":"Bağlantını yoxla.",
+    "Evet, engeli kaldır":"Bəli, bloku ləğv et",
+    "Engel kaldırılıyor…":"Blok ləğv edilir…",
+    "Engel kaldırıldı.":"Blok ləğv edildi.",
+    "Engel kaldırılamadı. Tekrar dene.":"Blok ləğv edilmədi. Yenidən cəhd et.",
     "Ad":"Ad",
     "Soyad":"Soyad",
     "Hakkımda":"Haqqımda",
@@ -293,6 +414,59 @@
     &&Object.prototype.hasOwnProperty.call(AZ,key)
     ?AZ[key]:key;
 
+
+  const dynamicBindings=new WeakMap();
+
+  function format(key,args=[]){
+    return t(key).replace(
+      /[{]([0-9]+)[}]/g,
+      (_,i)=>{
+        const value=args[Number(i)];
+        return String(
+          (typeof value==='function'?value():value)??''
+        );
+      }
+    );
+  }
+
+  function bindText(node,key,args=[],attr='textContent'){
+    if(!node)return;
+    let bindings=dynamicBindings.get(node);
+    if(!bindings){
+      bindings=new Map();
+      dynamicBindings.set(node,bindings);
+    }
+    bindings.set(attr,{key,args});
+    node.setAttribute('data-lidya-dynamic','1');
+    const value=format(key,args);
+    if(attr==='textContent'){
+      if(node.textContent!==value)
+        node.textContent=value;
+    }else if(node.getAttribute(attr)!==value){
+      node.setAttribute(attr,value);
+    }
+  }
+
+  function rawText(node,value){
+    if(!node)return;
+    const bindings=dynamicBindings.get(node);
+    bindings?.delete('textContent');
+    if(!bindings?.size)
+      node.removeAttribute('data-lidya-dynamic');
+    node.textContent=value;
+  }
+
+  function repaintDynamic(){
+    document.querySelectorAll(
+      '[data-lidya-dynamic]'
+    ).forEach(node=>{
+      const bindings=dynamicBindings.get(node);
+      if(!bindings)return;
+      for(const [attr,binding] of bindings)
+        bindText(node,binding.key,binding.args,attr);
+    });
+  }
+
   function render(el){
     if(el.hasAttribute('data-l10n')
        &&el.children.length===0){
@@ -334,6 +508,7 @@
 
     document.documentElement.lang=language();
     apply();
+    repaintDynamic();
 
     window.dispatchEvent(new CustomEvent(
       'lidyachat:language-change',
@@ -375,11 +550,12 @@
     if(preference==='auto'){
       document.documentElement.lang=language();
       apply();
+      repaintDynamic();
     }
   });
 
   window.LidyaI18n=Object.freeze({
-    t,apply,language,setLanguage,setText,
+    t,apply,language,setLanguage,setText,format,bindText,rawText,
     preference:()=>preference
   });
 
