@@ -89,12 +89,19 @@
   function controls(root){
     let box=root.querySelector('[data-discovery-controls]');if(box)return box;
     box=document.createElement('div');box.dataset.discoveryControls='';box.className='card';box.style.padding='12px';
-    const label=document.createElement('label');label.textContent='Göster: ';const select=document.createElement('select');select.setAttribute('aria-label','Cinsiyet tercihi');
-    for(const [value,text] of [['any','Herkes'],['female','Kadınlar'],['male','Erkekler']]){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option);}label.append(select);
-    select.onchange=async()=>{select.disabled=true;try{await platform().setDiscovery({gender_filter:select.value});await load();}catch(e){window.toast?.(e.message);}finally{select.disabled=false;}};
-    const location=document.createElement('button');location.type='button';location.textContent='Konumumu güncelle';location.className='tab';location.style.marginLeft='8px';
-    location.onclick=()=>{if(!navigator.geolocation){window.toast?.('Bu cihazda konum kullanılamıyor.');return;}location.disabled=true;navigator.geolocation.getCurrentPosition(async position=>{try{await platform().setLocation({latitude:position.coords.latitude,longitude:position.coords.longitude,city:'Yakınım'});await load();}catch(e){window.toast?.(e.message);}finally{location.disabled=false;}},()=>{location.disabled=false;window.toast?.('Yakındaki kişileri görmek için konum izni gerekli.');},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});};
+    const label=document.createElement('label');const caption=document.createElement('span');roomListText(caption,'Göster: ');label.append(caption);const select=document.createElement('select');roomListText(select,'Cinsiyet tercihi',[],'aria-label');
+    for(const [value,text] of [['any','Herkes'],['female','Kadınlar'],['male','Erkekler']]){const option=document.createElement('option');option.value=value;roomListText(option,text);select.append(option);}label.append(select);
+    select.onchange=async()=>{select.disabled=true;try{await platform().setDiscovery({gender_filter:select.value});await load();}catch(e){window.toast?.(roomListTr(e.message||'Keşfet bağlantısı kurulamadı.'));}finally{select.disabled=false;}};
+    const location=document.createElement('button');location.type='button';roomListText(location,'Konumumu güncelle');location.className='tab';location.style.marginLeft='8px';
+    location.onclick=()=>{if(!navigator.geolocation){window.toast?.(roomListTr('Bu cihazda konum kullanılamıyor.'));return;}location.disabled=true;navigator.geolocation.getCurrentPosition(async position=>{try{await platform().setLocation({latitude:position.coords.latitude,longitude:position.coords.longitude,city:'Yakınım'});await load();}catch(e){window.toast?.(roomListTr(e.message||'Keşfet bağlantısı kurulamadı.'));}finally{location.disabled=false;}},()=>{location.disabled=false;window.toast?.(roomListTr('Yakındaki kişileri görmek için konum izni gerekli.'));},{enableHighAccuracy:true,timeout:15000,maximumAge:60000});};
     const filters=document.createElement('div');filters.className='ec-directory-tools';filters.innerHTML='<input type="search" maxlength="80" aria-label="Çevrim içi kişi ara" placeholder="Çevrim içi kişi ara"><select aria-label="Mesafe filtresi"><option value="0">Tüm mesafeler</option><option value="5">5 km içinde</option><option value="25">25 km içinde</option><option value="100">100 km içinde</option></select><select aria-label="Kişi sıralaması"><option value="distance">En yakın</option><option value="name">Ada göre</option></select><small data-people-result role="status"></small>';
+    for(const node of filters.querySelectorAll('[aria-label],[placeholder],option')){
+      for(const attr of ['aria-label','placeholder']){
+        const key=node.getAttribute(attr);
+        if(key!==null)roomListText(node,key,[],attr);
+      }
+      if(node.tagName==='OPTION')roomListText(node,node.textContent);
+    }
     filters.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{if(latestSnapshot)render(latestSnapshot)}));box.append(label,location,filters);root.prepend(box);return box;
   }
   function render(data){
@@ -102,7 +109,7 @@
     renderRooms('rooms',data.rooms||[],'Şu anda çevrim içi katılımcısı olan oda yok.');renderRooms('realRooms',data.rooms||[],'Şu anda aktif oda yok.');renderRooms('followingRooms',data.following||[],'Takip ettiğin çevrim içi kişilerin bulunduğu aktif oda yok.');
     const root=document.getElementById('people');if(!root)return;const box=controls(root);if(!box.querySelector('select').disabled)box.querySelector('select').value=data.gender_filter||'any';
     let list=root.querySelector('[data-discovery-people]');if(!list){list=document.createElement('div');list.dataset.discoveryPeople='';list.className='list';Array.from(root.children).filter(x=>x!==box).forEach(x=>x.remove());root.append(list);}
-    const filters=box.querySelector('.ec-directory-tools'),text=fold(filters.querySelector('input').value),selects=filters.querySelectorAll('select'),radius=Number(selects[0].value);let people=(data.people||[]).filter(u=>(!text||fold(u.nickname).includes(text))&&(!radius||(u.distance_km!=null&&Number(u.distance_km)<=radius)));people=[...people].sort(selects[1].value==='name'?(a,b)=>a.nickname.localeCompare(b.nickname,'tr'):(a,b)=>(a.distance_km??Infinity)-(b.distance_km??Infinity));filters.querySelector('[data-people-result]').textContent=people.length+' çevrim içi kişi';
+    const filters=box.querySelector('.ec-directory-tools'),text=fold(filters.querySelector('input').value),selects=filters.querySelectorAll('select'),radius=Number(selects[0].value);let people=(data.people||[]).filter(u=>(!text||fold(u.nickname).includes(text))&&(!radius||(u.distance_km!=null&&Number(u.distance_km)<=radius)));people=[...people].sort(selects[1].value==='name'?(a,b)=>a.nickname.localeCompare(b.nickname,'tr'):(a,b)=>(a.distance_km??Infinity)-(b.distance_km??Infinity));roomListText(filters.querySelector('[data-people-result]'),'{0} çevrim içi kişi',[people.length]);
     const hash=JSON.stringify([people,data.location_required]);if(fingerprints.get(list)===hash)return;fingerprints.set(list,hash);list.replaceChildren();
     for(const user of people){const button=document.createElement('button');button.type='button';button.className='item card ec-person-card';const avatar=document.createElement('span');avatar.className='ec-person-avatar';avatar.textContent=String(user.nickname||'?').slice(0,1).toUpperCase();
 
@@ -136,13 +143,13 @@
       ?.watchKingExpiryFor?.(avatar,user.nobility,user.user_id,paintPortrait
       );
 
-    button.append(avatar);const name=document.createElement('b');name.textContent=user.nickname;window.ErisRoleBadges?.bind(name,user);const detail=document.createElement('small');detail.textContent=Number.isFinite(Number(user.distance_km))&&user.distance_km!=null?`Çevrim içi • ${Number(user.distance_km).toFixed(1)} km`:'Çevrim içi';const info=document.createElement('span');info.append(name,detail);button.append(info);button.onclick=()=>window.openUserProfile?.(user.user_id);list.append(button);}
+    button.append(avatar);const name=document.createElement('b');name.textContent=user.nickname;window.ErisRoleBadges?.bind(name,user);const detail=document.createElement('small');if(user.distance_km!=null&&Number.isFinite(Number(user.distance_km))){roomListText(detail,'Çevrim içi • {0} km',[()=>Number(user.distance_km).toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1})]);}else roomListText(detail,'Çevrim içi');const info=document.createElement('span');info.append(name,detail);button.append(info);button.onclick=()=>window.openUserProfile?.(user.user_id);list.append(button);}
     if(!list.children.length)message(list,data.location_required?'Yakındaki kişileri görmek için konum izni ver.':'Tercihine uygun çevrim içi kullanıcı yok.');
   }
   async function presence(active){await api('/discover/presence',{method:'POST',body:JSON.stringify({connection_id:key,active})});fallback=active;lastBeat=Date.now();}
   async function load(){
     if(!token())return;if(loading)return loading;const stamp=generation;
-    loading=(async()=>{try{if(socket?.readyState!==1&&!document.hidden)await presence(true);const data=await api('/discover/snapshot');if(stamp===generation&&token())render(data);}catch(e){if(stamp===generation)window.toast?.(e.message||'Keşfet bağlantısı kurulamadı.');}finally{loading=null;}})();return loading;
+    loading=(async()=>{try{if(socket?.readyState!==1&&!document.hidden)await presence(true);const data=await api('/discover/snapshot');if(stamp===generation&&token())render(data);}catch(e){if(stamp===generation)window.toast?.(roomListTr(e.message||'Keşfet bağlantısı kurulamadı.'));}finally{loading=null;}})();return loading;
   }
   function connect(){
     if(stopped||!token()||socket||document.hidden)return;

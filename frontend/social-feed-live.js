@@ -3,6 +3,31 @@
   const api = () => window.ErisPlatform;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const token = () => api()?.getAccessToken?.() || localStorage.getItem('erischat_access_token') || localStorage.getItem('token') || '';
+  const feedTr=key=>window.LidyaI18n?.t(key)??key;
+  function feedText(node,key,args=[],attr='textContent'){
+    if(!node)return;
+    if(window.LidyaI18n?.bindText){window.LidyaI18n.bindText(node,key,args,attr);return;}
+    const value=feedTr(key).replace(/[{]([0-9]+)[}]/g,(_,i)=>String((typeof args[Number(i)]==='function'?args[Number(i)]():args[Number(i)])??''));
+    if(attr==='textContent')node.textContent=value;else node.setAttribute(attr,value);
+  }
+  function feedRaw(node,value){
+    if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(node,String(value??''));
+    else node.textContent=String(value??'');
+  }
+  function feedOwnerLabel(button,key,title=key){
+    button.dataset.ownerLabel=key;
+    feedText(button,key,[],'aria-label');
+    feedText(button,title,[],'title');
+    const label=button.querySelector('span[data-owner-caption]');
+    if(label)feedText(label,key);
+  }
+  function feedState(root,key){
+    const span=document.createElement('span');feedText(span,key);root.replaceChildren(span);
+  }
+  function feedError(root,error,key){
+    if(error?.message)root.textContent=error.message;
+    else feedState(root,key);
+  }
   const objectUrls = new Set();
   let mode = 'for-you';
   let feedRevision=0, feedCursor=null, feedLoading=false, feedQuery='', feedMedia='all', feedSession='';
@@ -64,19 +89,19 @@
   function confirmDelete(kind){
     return new Promise(resolve=>{
       const modal=document.createElement('div');modal.className='ec-social-modal';
-      modal.innerHTML='<section role="alertdialog" aria-modal="true"><b>Silme onayı</b><p>Bu '+(kind==='yorum'?'yorumu ve altındaki yanıtları':'gönderiyi')+' silmek istediğine emin misin?</p><div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" data-no>Reddet</button><button type="button" class="ec-primary" data-yes>Kabul et</button></div></section>';
-      document.body.append(modal);const done=value=>{modal.remove();resolve(value)};
+      modal.innerHTML='<section role="alertdialog" aria-modal="true"><b data-l10n="Silme onayı">Silme onayı</b><p data-delete-question></p><div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" data-no data-l10n="Reddet">Reddet</button><button type="button" class="ec-primary" data-yes data-l10n="Kabul et">Kabul et</button></div></section>';
+      document.body.append(modal);window.LidyaI18n?.apply?.(modal);feedText(modal.querySelector('[data-delete-question]'),kind==='yorum'?'Bu yorumu ve altındaki yanıtları silmek istediğine emin misin?':'Bu gönderiyi silmek istediğine emin misin?');const done=value=>{modal.remove();resolve(value)};
       modal.querySelector('[data-no]').onclick=()=>done(false);modal.querySelector('[data-yes]').onclick=()=>done(true);
       modal.onclick=e=>{if(e.target===modal)done(false)};
     });
   }
   function captureSnapshot(post,card,comment){
     const canvas=document.createElement('canvas');canvas.width=640;canvas.height=460;
-    const c=canvas.getContext('2d');if(!c)throw new Error('Ekran görüntüsü oluşturulamadı.');
+    const c=canvas.getContext('2d');if(!c)throw Object.assign(new Error('Ekran görüntüsü oluşturulamadı.'),{reportKey:'Ekran görüntüsü oluşturulamadı.'});
     c.fillStyle='#100b1b';c.fillRect(0,0,640,460);
     c.fillStyle='#261835';c.fillRect(16,16,608,428);c.strokeStyle='#b996dc';c.strokeRect(16,16,608,428);
     c.fillStyle='#fff';c.font='bold 25px system-ui';c.fillText(String(post.nickname||'LidyaChat kullanıcısı').slice(0,32),38,57);
-    c.font='16px system-ui';c.fillStyle='#bcb0ca';c.fillText(formatDate(post.created_at),38,83);
+    c.font='16px system-ui';c.fillStyle='#bcb0ca';c.fillText(formatDate(post.created_at,'tr-TR'),38,83);
     const wrap=(value,x,y,maxWidth,lineHeight,maxLines)=>{
       const words=String(value||'').split(/\s+/);let line='',lines=0;
       for(const word of words){const next=(line?line+' ':'')+word;if(c.measureText(next).width>maxWidth&&line){c.fillText(line,x,y);y+=lineHeight;lines++;line=word;if(lines>=maxLines)return y}else line=next}
@@ -94,7 +119,7 @@
     try{return canvas.toDataURL('image/jpeg',.72)}catch(_){
       const fallback=document.createElement('canvas');fallback.width=640;fallback.height=460;
       const fc=fallback.getContext('2d');fc.fillStyle='#100b1b';fc.fillRect(0,0,640,460);fc.fillStyle='#fff';fc.font='bold 24px system-ui';fc.fillText(String(post.nickname||'LidyaChat kullanıcısı').slice(0,32),38,57);
-      fc.font='16px system-ui';fc.fillText(formatDate(post.created_at),38,83);fc.font='20px system-ui';
+      fc.font='16px system-ui';fc.fillText(formatDate(post.created_at,'tr-TR'),38,83);fc.font='20px system-ui';
       const lines=(value,start)=>{let line=0;for(const part of String(value||'').match(/.{1,50}/g)||[]){if(line>=4)break;fc.fillText(part,38,start+line*29);line++}};
       lines(post.caption||'Medya gönderisi',126);
       if(comment){fc.fillStyle='#a777e4';fc.fillRect(30,282,580,105);fc.fillStyle='#fff';fc.font='bold 18px system-ui';fc.fillText('Yorum · '+String(comment.nickname||'Kullanıcı').slice(0,30),42,305);fc.font='18px system-ui';lines(comment.body,335)}
@@ -127,12 +152,12 @@
       'border-top:1px solid var(--ui-line)';
 
     const title=document.createElement('b');
-    title.textContent='DA yönetim işlemleri';
+    feedText(title,'DA yönetim işlemleri');
 
     const remove=document.createElement('button');
     remove.type='button';
     remove.dataset.daRemovePost='';
-    remove.textContent='Gönderiyi doğrudan sil';
+    feedText(remove,'Gönderiyi doğrudan sil');
 
     remove.style.cssText=
       'display:block;width:100%;margin-top:10px;'+
@@ -153,7 +178,7 @@
 
       remove.disabled=true;
       submit.disabled=true;
-      error.textContent='';
+      feedRaw(error,'');
 
       try{
         if(!await confirmDelete('gönderi'))return;
@@ -173,7 +198,7 @@
         );
 
         if(result?.deleted!==true){
-          throw Error('Silme işlemi doğrulanamadı.');
+          throw Object.assign(Error('Silme işlemi doğrulanamadı.'),{reportKey:'Silme işlemi doğrulanamadı.'});
         }
 
         if(token()!==session)return;
@@ -188,12 +213,11 @@
         });
 
         modal.remove();
-        window.toast?.('Gönderi DA tarafından kaldırıldı.');
+        window.toast?.(feedTr('Gönderi DA tarafından kaldırıldı.'));
 
       }catch(err){
         if(token()===session){
-          error.textContent=
-            err.message||'Gönderi silinemedi.';
+          if(err.reportKey)feedText(error,err.reportKey);else if(err.message)feedRaw(error,err.message);else feedText(error,'Gönderi silinemedi.');
         }
       }finally{
         remove.disabled=false;
@@ -203,47 +227,62 @@
   }
 
   function reportPost(post,card,comment=null){
+    const session=token();if(!session)return;
+    const reportTitle=comment?'Yorumu bildir':'Gönderiyi bildir';
     const modal=document.createElement('div');modal.className='ec-social-modal';
     modal.innerHTML='<section role="dialog" aria-modal="true" aria-label="'+(comment?'Yorumu':'Gönderiyi')+' bildir"><header style="display:flex;justify-content:space-between;align-items:center"><b>'+(comment?'Yorumu':'Gönderiyi')+" bildir</b><button type=\"button\" data-close aria-label=\"Kapat\">×</button></header><div class=\"ec-report-preview\"></div><p style=\"font-size:12px;color:var(--ui-ink)\">Şikâyet nedenini ve ek kanıtlarını ilet.</p><textarea data-reason minlength=\"3\" maxlength=\"2000\" placeholder=\"Şikâyet nedenini yaz\"></textarea><label>Ek kanıt (en fazla 3 fotoğraf veya 1 video)<input type=\"file\" data-evidence accept=\"image/jpeg,image/png,image/webp,video/mp4,video/webm\" multiple></label><p data-error role=\"alert\" style=\"color:var(--ui-danger)\"></p><button type=\"button\" class=\"ec-primary\" data-submit>Desteğe gönder</button></section>";
     document.body.append(modal);const preview=modal.querySelector('.ec-report-preview');
+    feedText(modal.querySelector('section'),reportTitle,[],'aria-label');
+    feedText(modal.querySelector('header b'),reportTitle);
+    feedText(modal.querySelector('[data-close]'),'Kapat',[],'aria-label');
+    feedText(preview.nextElementSibling,'Şikâyet nedenini ve ek kanıtlarını ilet.');
+    const reasonInput=modal.querySelector('[data-reason]');
+    feedText(reasonInput,'Şikâyet nedenini yaz',[],'placeholder');
+    feedText(reasonInput,'Şikâyet nedenini yaz',[],'aria-label');
+    const evidence=modal.querySelector('[data-evidence]');
+    const evidenceLabel=evidence.parentElement;
+    const label=document.createElement('span');feedText(label,'Ek kanıt (en fazla 3 fotoğraf veya 1 video)');
+    evidenceLabel.replaceChildren(label,evidence);
+    feedText(modal.querySelector('[data-submit]'),'Desteğe gönder');
     if(!comment && card.closest('[data-feed]')){
       attachDAModeration(modal,post,card);
     }
 
-    let screenshot='';try{screenshot=captureSnapshot(post,card,comment)}catch(error){modal.querySelector('[data-error]').textContent=error.message}
+    let screenshot='';try{screenshot=captureSnapshot(post,card,comment)}catch(error){const note=modal.querySelector('[data-error]');if(error.reportKey)feedText(note,error.reportKey);else feedRaw(note,error.message)}
 
-    const meta=document.createElement('p');meta.textContent=formatDate(comment?.created_at||post.created_at)+' · '+(comment?.body||post.caption||'Medya gönderisi').slice(0,110);preview.append(meta);
+    const meta=document.createElement('p');feedText(meta,'{0} · {1}',[()=>formatDate(comment?.created_at||post.created_at),()=>String(comment?.body||post.caption||feedTr('Medya gönderisi')).slice(0,110)]);preview.append(meta);
     const close=()=>modal.remove();modal.querySelector('[data-close]').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};
     modal.querySelector('[data-submit]').onclick=async e=>{
-      const button=e.currentTarget,error=modal.querySelector('[data-error]');error.textContent='';
+      const button=e.currentTarget,error=modal.querySelector('[data-error]');if(button.disabled||!modal.isConnected||token()!==session)return;feedRaw(error,'');
       const reason=modal.querySelector('[data-reason]').value.trim(),files=[...modal.querySelector('[data-evidence]').files];
       const videos=files.filter(file=>file.type.startsWith('video/'));
-      if(!screenshot){error.textContent='Şikâyet kaydı hazırlanamadı. Tekrar dene.';return}
-      if(reason.length<3){error.textContent='Şikâyet nedenini yaz.';return}
-      if(files.length>3||videos.length&&(videos.length!==1||files.length!==1)||files.some(file=>!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(file.type)||file.size>(file.type.startsWith('video/')?8*1024*1024:1500000))){error.textContent='En fazla 3 fotoğraf (1,5 MB) veya 1 video (8 MB) ekle.';return}
+      if(!screenshot){feedText(error,'Şikâyet kaydı hazırlanamadı. Tekrar dene.');return}
+      if(reason.length<3){feedText(error,'Şikâyet nedenini yaz.');return}
+      if(files.length>3||videos.length&&(videos.length!==1||files.length!==1)||files.some(file=>!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(file.type)||file.size>(file.type.startsWith('video/')?8*1024*1024:1500000))){feedText(error,'En fazla 3 fotoğraf (1,5 MB) veya 1 video (8 MB) ekle.');return}
       button.disabled=true;
       try{const extra=await Promise.all(files.map(file=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})));
-        const attachments=extra;
-        await api().api('/support/tickets',{method:'POST',body:JSON.stringify({category:comment?'comment_report':'post_report',subject:(comment?'Yorum':'Gönderi')+' şikâyeti #'+(comment?.id||post.id),message:'Gönderi ID: '+post.id+(comment?'\nYorum ID: '+comment.id:'')+'\nGönderen: '+(comment?.user_id||post.user_id)+'\nTarih: '+formatDate(comment?.created_at||post.created_at)+'\nŞikâyet: '+reason,attachments,security_snapshot:screenshot,context_post_id:post.id,context_comment_id:comment?.id||null})});
-        close();window.toast?.('Şikâyetin desteğe iletildi.');
-      }catch(err){error.textContent=err.message||'Şikâyet gönderilemedi.';button.disabled=false}
+        if(token()!==session||!modal.isConnected)return;const attachments=extra;
+        await api().api('/support/tickets',{method:'POST',body:JSON.stringify({category:comment?'comment_report':'post_report',subject:(comment?'Yorum':'Gönderi')+' şikâyeti #'+(comment?.id||post.id),message:'Gönderi ID: '+post.id+(comment?'\nYorum ID: '+comment.id:'')+'\nGönderen: '+(comment?.user_id||post.user_id)+'\nTarih: '+formatDate(comment?.created_at||post.created_at,'tr-TR')+'\nŞikâyet: '+reason,attachments,security_snapshot:screenshot,context_post_id:post.id,context_comment_id:comment?.id||null})});
+        if(token()!==session||!modal.isConnected)return;close();window.toast?.(feedTr('Şikâyetin desteğe iletildi.'));
+      }catch(err){if(token()!==session||!modal.isConnected)return;if(err.message)feedRaw(error,err.message);else feedText(error,'Şikâyet gönderilemedi.');button.disabled=false}
     };
   }
 
   function cleanupUrls(){ for(const url of objectUrls) URL.revokeObjectURL(url); objectUrls.clear(); }
   function ensureExploreLayout(view,root){
-    if(!view.querySelector('.ec-explore-intro')){const intro=document.createElement('p');intro.className='ec-explore-intro';intro.textContent='Yeni insanlar. Gerçek sohbetler. Senin dünyan.';view.querySelector('.title')?.after(intro);}
+    if(!view.querySelector('.ec-explore-intro')){const intro=document.createElement('p');intro.className='ec-explore-intro';intro.textContent='Yeni insanlar. Gerçek sohbetler. Senin dünyan.';intro.dataset.l10n='Yeni insanlar. Gerçek sohbetler. Senin dünyan.';view.querySelector('.title')?.after(intro);}
     let menu=view.querySelector('.ec-explore-subnav');
-    if(!menu){menu=document.createElement('nav');menu.className='ec-explore-subnav';menu.setAttribute('aria-label','Keşfet bölümleri');menu.innerHTML='<button type="button" data-pane="feed" aria-selected="true">Akış</button><button type="button" data-pane="social" aria-selected="false">Sosyal</button>';menu.querySelectorAll('[data-pane]').forEach(button=>button.onclick=()=>setPane(view,button.dataset.pane));}
+    if(!menu){menu=document.createElement('nav');menu.className='ec-explore-subnav';menu.setAttribute('aria-label','Keşfet bölümleri');menu.setAttribute('data-l10n-aria-label','Keşfet bölümleri');menu.innerHTML='<button type="button" data-pane="feed" aria-selected="true" data-l10n="Akış">Akış</button><button type="button" data-pane="social" aria-selected="false" data-l10n="Sosyal">Sosyal</button>';menu.querySelectorAll('[data-pane]').forEach(button=>button.onclick=()=>setPane(view,button.dataset.pane));}
     const story=view.querySelector('[data-eris-stories]');
     if(story?.nextElementSibling!==menu)view.insertBefore(menu,story?.nextSibling||root);
-    const labels=[['room','Odalar'],['people','İnsanlar'],['people','Takip ettiklerim']];view.querySelectorAll('.tabs .tab').forEach((b,i)=>{if(labels[i]&&!b.dataset.polished){b.innerHTML=window.ErisSocialMedia.icon(labels[i][0])+'<span>'+labels[i][1]+'</span>';b.dataset.polished='true'}});
+    const labels=[['room','Odalar'],['people','İnsanlar'],['people','Takip ettiklerim']];view.querySelectorAll('.tabs .tab').forEach((b,i)=>{if(labels[i]&&!b.dataset.polished){b.innerHTML=window.ErisSocialMedia.icon(labels[i][0])+'<span data-l10n="'+labels[i][1]+'">'+labels[i][1]+'</span>';b.removeAttribute('data-l10n');b.dataset.polished='true'}});
     let directory=view.querySelector('[data-social-directory]');
     if(!directory){directory=document.createElement('div');directory.className='ec-social-directory';directory.dataset.socialDirectory='';directory.hidden=true;}
     for(const selector of ['.tabs','#rooms','#people','#followingRooms','#erisDiscoverySettings']){const node=view.querySelector(selector);if(node&&node.parentElement!==directory)directory.append(node)}
     if(root.nextElementSibling!==directory)view.insertBefore(directory,root.nextSibling);
     if(!menu.dataset.bound){menu.querySelectorAll('[data-pane]').forEach(button=>button.onclick=()=>setPane(view,button.dataset.pane));menu.dataset.bound='true'}
     if(!view.dataset.explorePane)view.dataset.explorePane='feed';
+    window.LidyaI18n?.apply(view);
     setPane(view,view.dataset.explorePane);
   }
   function setPane(view,pane){
@@ -262,7 +301,7 @@
     const view=document.getElementById('explore');if(!view)return null;
     let root=view.querySelector('[data-ec-social]');
     if(!root){root=document.createElement('section');root.className='ec-social';root.dataset.ecSocial='';
-      root.innerHTML='<div class="ec-social-head"><div><h2>Gönderiler</h2><small>Topluluktan paylaşımlar</small></div></div><div class="ec-social-create-wrap"><button type="button" class="ec-social-create" data-compose><span class="ec-social-avatar">'+window.ErisSocialMedia.icon('plus')+'</span><b>Bir gönderi paylaş…</b></button><button type="button" class="ec-social-photo-action" data-compose-photo aria-label="Fotoğraf paylaş">' +window.ErisSocialMedia.icon('image')+ '</button></div><div class="ec-social-modes" role="tablist" aria-label="Gönderi akışı"><button type="button" data-mode="following">Takip edilen</button><button type="button" data-mode="for-you">Senin için</button><button type="button" data-mode="recent">En son</button><button type="button" data-mode="saved">Kaydedilenler</button></div><form class="ec-feed-tools" data-feed-search role="search"><input type="search" maxlength="100" data-query aria-label="Gönderi veya kişi ara" placeholder="Gönderi veya kişi ara"><select data-media aria-label="Medya türü"><option value="all">Tüm paylaşımlar</option><option value="text">Yazılar</option><option value="image">Fotoğraflar</option><option value="video">Videolar</option></select><button type="submit">Ara</button><button type="button" data-refresh>Yenile</button><button type="button" data-preferences>Akış tercihlerim</button></form><p class="ec-feed-hint" data-feed-hint role="status"></p><div data-feed><div class="ec-social-empty">Gönderiler yükleniyor…</div></div>';
+      root.innerHTML='<div class="ec-social-head"><div><h2 data-l10n="Gönderiler">Gönderiler</h2><small data-l10n="Topluluktan paylaşımlar">Topluluktan paylaşımlar</small></div></div><div class="ec-social-create-wrap"><button type="button" class="ec-social-create" data-compose><span class="ec-social-avatar">'+window.ErisSocialMedia.icon('plus')+'</span><b data-l10n="Bir gönderi paylaş…">Bir gönderi paylaş…</b></button><button type="button" class="ec-social-photo-action" data-compose-photo aria-label="Fotoğraf paylaş" data-l10n-aria-label="Fotoğraf paylaş">' +window.ErisSocialMedia.icon('image')+ '</button></div><div class="ec-social-modes" role="tablist" aria-label="Gönderi akışı" data-l10n-aria-label="Gönderi akışı"><button type="button" data-mode="following" data-l10n="Takip edilen">Takip edilen</button><button type="button" data-mode="for-you" data-l10n="Senin için">Senin için</button><button type="button" data-mode="recent" data-l10n="En son">En son</button><button type="button" data-mode="saved" data-l10n="Kaydedilenler">Kaydedilenler</button></div><form class="ec-feed-tools" data-feed-search role="search"><input type="search" maxlength="100" data-query aria-label="Gönderi veya kişi ara" data-l10n-aria-label="Gönderi veya kişi ara" placeholder="Gönderi veya kişi ara" data-l10n-placeholder="Gönderi veya kişi ara"><select data-media aria-label="Medya türü" data-l10n-aria-label="Medya türü"><option value="all" data-l10n="Tüm paylaşımlar">Tüm paylaşımlar</option><option value="text" data-l10n="Yazılar">Yazılar</option><option value="image" data-l10n="Fotoğraflar">Fotoğraflar</option><option value="video" data-l10n="Videolar">Videolar</option></select><button type="submit" data-l10n="Ara">Ara</button><button type="button" data-refresh data-l10n="Yenile">Yenile</button><button type="button" data-preferences data-l10n="Akış tercihlerim">Akış tercihlerim</button></form><p class="ec-feed-hint" data-feed-hint role="status"></p><div data-feed><div class="ec-social-empty" data-l10n="Gönderiler yükleniyor…">Gönderiler yükleniyor…</div></div>';
       root.querySelector('[data-compose]').onclick=()=>compose();
       root.querySelector('[data-compose-photo]').onclick=()=>compose(null,true);
       root.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{mode=button.dataset.mode;loadFeed(root)});
@@ -272,24 +311,25 @@
     if(story&&story.nextElementSibling!==root)view.insertBefore(root,story.nextSibling);
     else if(!root.parentElement){const tabs=view.querySelector('.tabs');view.insertBefore(root,tabs||view.firstChild)}
     ensureExploreLayout(view,root);
+    window.LidyaI18n?.apply?.(root);
     return root;
   }
-  function formatDate(value){try{return new Intl.DateTimeFormat('tr-TR',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value))}catch(_){return ''}}
+  function formatDate(value,locale=window.LidyaI18n?.language?.()==='az'?'az-AZ':'tr-TR'){try{return new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short'}).format(new Date(value))}catch(_){return ''}}
 
   function attachPostEngagement(card,post){
     if(window.ErisExploreComments)return window.ErisExploreComments.attach(card,post,{report:row=>reportPost(post,card,row),confirmDelete});
     const id=encodeURIComponent(post.id);
     const actions=document.createElement('div');
     actions.className='ec-post-engagement';
-    actions.innerHTML='<button type="button" data-like aria-label="Gönderiyi beğen">♡ <span>0</span></button>'
-      +'<button type="button" data-comments-button aria-label="Yorumları aç">◯ <span>0</span></button>';
+    actions.innerHTML='<button type="button" data-like aria-label="Gönderiyi beğen" data-l10n-aria-label="Gönderiyi beğen">♡ <span>0</span></button>'
+      +'<button type="button" data-comments-button aria-label="Yorumları aç" data-l10n-aria-label="Yorumları aç">◯ <span>0</span></button>';
     const panel=document.createElement('section');
     panel.className='ec-post-comments';
     panel.hidden=true;
     panel.innerHTML='<div data-comment-list></div><form data-comment-form>'
       +'<label data-reply-label hidden></label>'
-      +'<div class="ec-comment-composer"><input maxlength="1000" required placeholder="Yorum yaz..." aria-label="Yorum yaz"><button type="submit">Gönder</button></div></form>';
-    card.append(actions,panel);
+      +'<div class="ec-comment-composer"><input maxlength="1000" required placeholder="Yorum yaz..." data-l10n-placeholder="Yorum yaz..." aria-label="Yorum yaz" data-l10n-aria-label="Yorum yaz"><button type="submit" data-l10n="Gönder">Gönder</button></div></form>';
+    card.append(actions,panel);window.LidyaI18n?.apply?.(actions);window.LidyaI18n?.apply?.(panel);
     const like=actions.querySelector('[data-like]');
     const commentsButton=actions.querySelector('[data-comments-button]');
     const list=panel.querySelector('[data-comment-list]');
@@ -316,7 +356,7 @@
       try{
         const data=await api().api('/posts/'+id+'/like',{method:liked?'DELETE':'POST'});
         paintCounts({...data,comment_count:Number(commentsButton.querySelector('span').textContent||0)});
-      }catch(error){window.toast?.(error.message||'Beğeni kaydedilemedi.')}
+      }catch(error){window.toast?.(error.message||feedTr('Beğeni kaydedilemedi.'))}
       finally{like.disabled=false}
     };
 
@@ -338,7 +378,7 @@
       const avatar=document.createElement('button');
       avatar.type='button';avatar.className='ec-social-profile-link ec-comment-avatar';
       avatar.dataset.userId=String(row.user_id);
-      avatar.setAttribute('aria-label',(row.nickname||'Kullanıcı')+' profilini aç');
+      feedText(avatar,'{0} profilini aç',[()=>row.nickname||feedTr('Kullanıcı')],'aria-label');
       const img=document.createElement('img');img.src=avatarFor(row);img.alt='';
       img.onerror=()=>{img.remove();avatar.textContent='👤'};
       avatar.append(img);
@@ -360,7 +400,7 @@
       const content=document.createElement('div');content.className='ec-comment-content';
       const name=document.createElement('button');
       name.type='button';name.className='ec-social-profile-link ec-comment-name';
-      name.dataset.userId=String(row.user_id);name.textContent=row.nickname||'Kullanıcı';window.ErisRoleBadges?.bind(name,row);
+      name.dataset.userId=String(row.user_id);if(row.nickname)name.textContent=row.nickname;else feedText(name,'Kullanıcı');window.ErisRoleBadges?.bind(name,row);
       const body=document.createElement('p');body.textContent=row.body||'';
       const controls=document.createElement('div');controls.className='ec-comment-controls';
       const likeComment=document.createElement('button');
@@ -376,37 +416,38 @@
           const method=likeComment.getAttribute('aria-pressed')==='true'?'DELETE':'POST';
           const updated=await api().api('/posts/'+id+'/comments/'+row.id+'/like',{method});
           paintComment(updated);
-        }catch(error){window.toast?.(error.message||'Yorum beğenilemedi.')}
+        }catch(error){window.toast?.(error.message||feedTr('Yorum beğenilemedi.'))}
         finally{likeComment.disabled=false}
       };
-      const reply=document.createElement('button');reply.type='button';reply.textContent='Yanıtla';
+      const reply=document.createElement('button');reply.type='button';feedText(reply,'Yanıtla');
       reply.onclick=()=>{
         replyTo=row.parent_id||row.id;
         replyLabel.hidden=false;
-        replyLabel.textContent=(row.nickname||'Kullanıcı')+' kullanıcısına yanıt · ';
+        const note=document.createElement('span');feedText(note,'{0} kullanıcısına yanıt',[()=>row.nickname||feedTr('Kullanıcı')]);replyLabel.replaceChildren(note,document.createTextNode(' · '));
         const cancel=document.createElement('button');
-        cancel.type='button';cancel.textContent='Vazgeç';
+        cancel.type='button';feedText(cancel,'Vazgeç');
         cancel.onclick=()=>{replyTo=null;replyLabel.hidden=true;replyLabel.replaceChildren()};
         replyLabel.append(cancel);
         input.focus();
       };
       controls.append(likeComment,reply);
-      if(row.is_pinned){const marker=document.createElement('span');marker.className='ec-pin-marker';marker.textContent='📌';marker.title='Sabit yorum';content.append(marker)}
+      if(row.is_pinned){const marker=document.createElement('span');marker.className='ec-pin-marker';marker.textContent='📌';feedText(marker,'Sabit yorum',[],'title');content.append(marker)}
       if(row.is_mine){
         const tools=document.createElement('div');tools.className='ec-hold-actions';tools.hidden=true;
-        tools.innerHTML=(post.is_mine?'<button type="button" data-pin aria-label="'+(row.is_pinned?'Sabitlemeyi kaldır':'Yorumu sabitle')+'">📌</button>':'')+(row.is_mine?'<button type="button" data-edit-comment aria-label="Yorumu düzenle">✎</button>':'')+'<button type="button" data-report aria-label="Yorumu bildir">!</button><button type="button" data-remove aria-label="Yorumu sil">−</button>';
+        tools.innerHTML=(post.is_mine?'<button type="button" data-pin aria-label="'+(row.is_pinned?'Sabitlemeyi kaldır':'Yorumu sabitle')+'">📌</button>':'')+(row.is_mine?'<button type="button" data-edit-comment aria-label="Yorumu düzenle" data-l10n-aria-label="Yorumu düzenle">✎</button>':'')+'<button type="button" data-report aria-label="Yorumu bildir" data-l10n-aria-label="Yorumu bildir">!</button><button type="button" data-remove aria-label="Yorumu sil" data-l10n-aria-label="Yorumu sil">−</button>';
+        const pin=tools.querySelector('[data-pin]');if(pin)feedText(pin,row.is_pinned?'Sabitlemeyi kaldır':'Yorumu sabitle',[],'aria-label');window.LidyaI18n?.apply?.(tools);
         const remove=tools.querySelector('[data-remove]');remove.hidden=!!row.is_pinned;
         holdActions(item,tools);
-        if(post.is_mine)tools.querySelector('[data-pin]').onclick=async()=>{try{await api().api('/posts/'+id+'/comments/'+row.id+'/pin',{method:row.is_pinned?'DELETE':'PUT'});await refreshComments()}catch(error){window.toast?.(error.message||'Yorum sabitlenemedi.')}};
-        if(row.is_mine)tools.querySelector('[data-edit-comment]').onclick=async()=>{const modal=document.createElement('div');modal.className='ec-social-modal';modal.innerHTML='<section role="dialog" aria-modal="true"><header style="display:flex;justify-content:space-between;align-items:center"><b>Yorumu düzenle</b><button type="button" data-close>×</button></header><textarea data-body maxlength="1000"></textarea><button type="button" class="ec-primary" data-save>Kaydet</button></section>';document.body.append(modal);modal.querySelector('[data-body]').value=row.body;modal.querySelector('[data-close]').onclick=()=>modal.remove();modal.querySelector('[data-save]').onclick=async()=>{const value=modal.querySelector('[data-body]').value.trim();if(!value)return;try{await api().api('/posts/'+id+'/comments/'+row.id,{method:'PATCH',body:JSON.stringify({body:value})});modal.remove();await refreshComments()}catch(error){window.toast?.(error.message||'Yorum düzenlenemedi.')}}};
+        if(post.is_mine)tools.querySelector('[data-pin]').onclick=async()=>{try{await api().api('/posts/'+id+'/comments/'+row.id+'/pin',{method:row.is_pinned?'DELETE':'PUT'});await refreshComments()}catch(error){window.toast?.(error.message||feedTr('Yorum sabitlenemedi.'))}};
+        if(row.is_mine)tools.querySelector('[data-edit-comment]').onclick=async()=>{const modal=document.createElement('div');modal.className='ec-social-modal';modal.innerHTML='<section role="dialog" aria-modal="true"><header style="display:flex;justify-content:space-between;align-items:center"><b data-l10n="Yorumu düzenle">Yorumu düzenle</b><button type="button" data-close>×</button></header><textarea data-body maxlength="1000"></textarea><button type="button" class="ec-primary" data-save data-l10n="Kaydet">Kaydet</button></section>';document.body.append(modal);window.LidyaI18n?.apply?.(modal);modal.querySelector('[data-body]').value=row.body;modal.querySelector('[data-close]').onclick=()=>modal.remove();modal.querySelector('[data-save]').onclick=async()=>{const value=modal.querySelector('[data-body]').value.trim();if(!value)return;try{await api().api('/posts/'+id+'/comments/'+row.id,{method:'PATCH',body:JSON.stringify({body:value})});modal.remove();await refreshComments()}catch(error){window.toast?.(error.message||feedTr('Yorum düzenlenemedi.'))}}};
         tools.querySelector('[data-report]').onclick=()=>reportPost(post,card,row);
-        remove.onclick=async()=>{if(!await confirmDelete('yorum'))return;remove.disabled=true;try{await api().api('/posts/'+id+'/comments/'+row.id,{method:'DELETE'});await refreshComments()}catch(error){remove.disabled=false;window.toast?.(error.message||'Yorum silinemedi.')}};
+        remove.onclick=async()=>{if(!await confirmDelete('yorum'))return;remove.disabled=true;try{await api().api('/posts/'+id+'/comments/'+row.id,{method:'DELETE'});await refreshComments()}catch(error){remove.disabled=false;window.toast?.(error.message||feedTr('Yorum silinemedi.'))}};
         item.append(tools);
       }else{
         const tools=document.createElement('div');tools.className='ec-comment-report';
-        tools.innerHTML='<button type="button" data-report aria-label="Yorumu bildir">!</button>';
+        tools.innerHTML='<button type="button" data-report aria-label="Yorumu bildir" data-l10n-aria-label="Yorumu bildir">!</button>';
         tools.querySelector('[data-report]').onclick=()=>reportPost(post,card,row);
-        item.append(tools);
+        window.LidyaI18n?.apply?.(tools);item.append(tools);
       }
       content.append(name,body,controls);
       item.append(avatar,content);
@@ -418,7 +459,7 @@
       list.replaceChildren();
       if(!rows.length){
         const empty=document.createElement('p');
-        empty.className='ec-comment-empty';empty.textContent='İlk yorumu sen yaz.';
+        empty.className='ec-comment-empty';feedText(empty,'İlk yorumu sen yaz.');
         list.append(empty);
       }else{
         const pinned=rows.find(row=>row.is_pinned);
@@ -432,7 +473,7 @@
       panel.hidden=!panel.hidden;
       if(!panel.hidden){
         try{await refreshComments()}
-        catch(error){window.toast?.(error.message||'Yorumlar yüklenemedi.')}
+        catch(error){window.toast?.(error.message||feedTr('Yorumlar yüklenemedi.'))}
       }
     };
     form.onsubmit=async event=>{
@@ -446,7 +487,7 @@
         });
         input.value='';replyTo=null;replyLabel.hidden=true;replyLabel.replaceChildren();
         await refreshComments();
-      }catch(error){window.toast?.(error.message||'Yorum gönderilemedi.')}
+      }catch(error){window.toast?.(error.message||feedTr('Yorum gönderilemedi.'))}
       finally{submit.disabled=false}
     };
   }
@@ -477,7 +518,7 @@
   async function renderPosts(container,rows,owner,append=false){
     const familyMode=container.matches('[data-family-feed]');
     if(!append){releaseMedia(container);container.replaceChildren();}
-    if(!rows.length&&!append){const empty=document.createElement('div');empty.className='ec-social-empty ec-discovery-empty';empty.innerHTML='<span class="ec-empty-art">'+window.ErisSocialMedia.icon('image')+'</span><b>'+(container.matches('[data-profile-posts]')&&!owner?'Henüz gönderi yok':'İlk anı sen paylaş')+'</b><p>'+(owner?'Henüz gönderin yok. İlk paylaşımını yap.':'Yeni paylaşımlar burada görünecek.')+'</p>';container.append(empty);return}
+    if(!rows.length&&!append){const empty=document.createElement('div');empty.className='ec-social-empty ec-discovery-empty';empty.innerHTML='<span class="ec-empty-art">'+window.ErisSocialMedia.icon('image')+'</span><b>'+(container.matches('[data-profile-posts]')&&!owner?'Henüz gönderi yok':'İlk anı sen paylaş')+'</b><p>'+(owner?'Henüz gönderin yok. İlk paylaşımını yap.':'Yeni paylaşımlar burada görünecek.')+'</p>';feedText(empty.querySelector('b'),container.matches('[data-profile-posts]')&&!owner?'Henüz gönderi yok':'İlk anı sen paylaş');feedText(empty.querySelector('p'),owner?'Henüz gönderin yok. İlk paylaşımını yap.':'Yeni paylaşımlar burada görünecek.');container.append(empty);return}
     for(const post of rows){
       const card=document.createElement('article');card.className='ec-social-post';
       const fallbackAvatar=String(post.gender||post.avatar||'').toLowerCase().includes('kad')
@@ -490,7 +531,7 @@
       card.innerHTML='<div class="ec-social-author"><button type="button" class="ec-social-profile-link ec-social-avatar" data-avatar data-user-id></button><span style="min-width:0"><button type="button" class="ec-social-profile-link" data-author-name data-user-id><b></b></button><small class="ec-social-date"></small></span>'+(owner?'<span class="ec-social-menu"><span data-post-options hidden><button type="button" data-visibility aria-label="Profilden gizle" title="Profilden gizle"></button><button type="button" data-pin aria-label="Gönderiyi sabitle" title="Gönderiyi sabitle">📌</button><button type="button" data-edit aria-label="Gönderiyi düzenle" title="Düzenle">✎</button><button type="button" data-delete aria-label="Gönderiyi sil" title="Sil">−</button></span><button type="button" data-options-toggle aria-label="Gönderi işlemlerini aç" aria-expanded="false">⋯</button></span>':(post.is_mine?'':"<button type=\"button\" data-report aria-label=\"Gönderiyi bildir\" style=\"margin-left:auto;border:0;background:transparent;color:var(--ui-ink);font-size:20px\">!</button>"))+"</div><div class=\"ec-social-caption\"></div><small data-visibility style=\"display:block;color:var(--ui-ink);font-size:10px\"></small><div data-photo></div>";
       card.querySelectorAll('[data-user-id]').forEach(el => {
         el.dataset.userId=String(post.user_id||'');
-        el.setAttribute('aria-label',(post.nickname||'Kullanıcı')+' profilini aç');
+        feedText(el,'{0} profilini aç',[()=>post.nickname||feedTr('Kullanıcı')],'aria-label');
       });
       const avatarEl=card.querySelector('[data-avatar]');
       const avatarImg=document.createElement('img');
@@ -516,19 +557,18 @@
             avatarEl.replaceChildren(image);
           }
         );
-      card.querySelector('.ec-social-author b').textContent=post.nickname||'LidyaChat kullanıcısı';window.ErisRoleBadges?.bind(card.querySelector('.ec-social-author b'),post);card.querySelector('.ec-social-date').textContent=formatDate(post.created_at)+(post.updated_at&&post.created_at!==post.updated_at?' · düzenlendi':'');card.querySelector('.ec-social-caption').textContent=post.caption||'';card.querySelector('small[data-visibility]').textContent=owner?(post.is_hidden?'Profilden gizli · yalnızca sen görebilirsin':(post.audience==='followers'?'Takipçilerim':'Herkese açık')):'';
+      if(post.nickname)card.querySelector('.ec-social-author b').textContent=post.nickname;else feedText(card.querySelector('.ec-social-author b'),'LidyaChat kullanıcısı');window.ErisRoleBadges?.bind(card.querySelector('.ec-social-author b'),post);feedText(card.querySelector('.ec-social-date'),post.updated_at&&post.created_at!==post.updated_at?'{0} · düzenlendi':'{0}',[()=>formatDate(post.created_at)]);card.querySelector('.ec-social-caption').textContent=post.caption||'';if(owner)feedText(card.querySelector('small[data-visibility]'),post.is_hidden?'Profilden gizli · yalnızca sen görebilirsin':post.audience==='followers'?'Takipçilerim':'Herkese açık');
       card.dataset.postId=String(post.id);card.dataset.authorId=post.user_id;
       if(post.media_url)hydrateMedia(card,post);
-      if(post.is_pinned){const marker=document.createElement('span');marker.className='ec-post-pin';marker.textContent='📌';marker.title='Sabit gönderi';card.append(marker)}
-      if(owner){const menu=card.querySelector('.ec-social-menu'),options=menu.querySelector('[data-post-options]'),toggle=menu.querySelector('[data-options-toggle]');toggle.onclick=()=>{const opening=options.hidden;container.querySelectorAll('[data-post-options]:not([hidden])').forEach(other=>{if(other===options)return;other.hidden=true;other.closest('.ec-social-post')?.classList.remove('ec-post-options-open');const button=other.parentElement.querySelector('[data-options-toggle]');button.textContent='⋯';button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','Gönderi işlemlerini aç')});options.hidden=!opening;card.classList.toggle('ec-post-options-open',opening);toggle.textContent=opening?'×':'⋯';toggle.setAttribute('aria-expanded',String(opening));toggle.setAttribute('aria-label',opening?'Gönderi işlemlerini kapat':'Gönderi işlemlerini aç')};
-        const hide=menu.querySelector('[data-visibility]');hide.className='ec-visibility-toggle';hide.title=post.is_hidden?'Profilden gizlemeyi kaldır':'Profilden gizle';hide.setAttribute('aria-label',hide.title);hide.setAttribute('aria-pressed',String(!!post.is_hidden));hide.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/>'+(post.is_hidden?'<path d="M3 21 21 3" stroke-width="2.4"/>':'')+'</svg>';hide.onclick=async()=>{hide.disabled=true;try{await api().updatePost(post.id,post.caption,null,false,post.audience,!post.is_hidden);window.toast?.(post.is_hidden?'Gönderi profilde gösteriliyor.':'Gönderi profilden gizlendi.');await loadMine(container)}catch(e){hide.disabled=false;window.toast?.(e.message||'Görünürlük değiştirilemedi.')}};
-        const pin=menu.querySelector('[data-pin]');pin.title=post.is_pinned?'Sabitlemeyi kaldır':'Gönderiyi sabitle';pin.setAttribute('aria-label',pin.title);pin.onclick=async()=>{pin.disabled=true;try{await api().api('/posts/'+post.id+'/pin',{method:post.is_pinned?'DELETE':'PUT'});await loadMine(container)}catch(e){pin.disabled=false;window.toast?.(e.message||'Gönderi sabitlenemedi.')}};
-        menu.querySelector('[data-edit]').onclick=()=>compose(post);menu.querySelector('[data-delete]').onclick=async()=>{if(!await confirmDelete('gönderi'))return;try{await api().deletePost(post.id);window.toast?.('Gönderi silindi.');await loadMine(container)}catch(e){window.toast?.(e.message||'Gönderi silinemedi.')}};
-      }else if(!post.is_mine){card.querySelector('[data-report]').onclick=()=>reportPost(post,card)}
+      if(post.is_pinned){const marker=document.createElement('span');marker.className='ec-post-pin';marker.textContent='📌';feedText(marker,'Sabit gönderi',[],'title');card.append(marker)}
+      if(owner){const menu=card.querySelector('.ec-social-menu'),options=menu.querySelector('[data-post-options]'),toggle=menu.querySelector('[data-options-toggle]');toggle.onclick=()=>{const opening=options.hidden;container.querySelectorAll('[data-post-options]:not([hidden])').forEach(other=>{if(other===options)return;other.hidden=true;other.closest('.ec-social-post')?.classList.remove('ec-post-options-open');const button=other.parentElement.querySelector('[data-options-toggle]');button.textContent='⋯';button.setAttribute('aria-expanded','false');feedOwnerLabel(button,'Gönderi işlemlerini aç')});options.hidden=!opening;card.classList.toggle('ec-post-options-open',opening);toggle.textContent=opening?'×':'⋯';toggle.setAttribute('aria-expanded',String(opening));feedOwnerLabel(toggle,opening?'Gönderi işlemlerini kapat':'Gönderi işlemlerini aç')};
+        const hide=menu.querySelector('[data-visibility]');hide.className='ec-visibility-toggle';feedOwnerLabel(hide,post.is_hidden?'Profilden gizlemeyi kaldır':'Profilden gizle');hide.setAttribute('aria-pressed',String(!!post.is_hidden));hide.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.7"/>'+(post.is_hidden?'<path d="M3 21 21 3" stroke-width="2.4"/>':'')+'</svg>';hide.onclick=async()=>{hide.disabled=true;try{await api().updatePost(post.id,post.caption,null,false,post.audience,!post.is_hidden);window.toast?.(feedTr(post.is_hidden?'Gönderi profilde gösteriliyor.':'Gönderi profilden gizlendi.'));await loadMine(container)}catch(e){hide.disabled=false;window.toast?.(e.message||feedTr('Görünürlük değiştirilemedi.'))}};
+        const pin=menu.querySelector('[data-pin]');feedOwnerLabel(pin,post.is_pinned?'Sabitlemeyi kaldır':'Gönderiyi sabitle');pin.onclick=async()=>{pin.disabled=true;try{await api().api('/posts/'+post.id+'/pin',{method:post.is_pinned?'DELETE':'PUT'});await loadMine(container)}catch(e){pin.disabled=false;window.toast?.(e.message||feedTr('Gönderi sabitlenemedi.'))}};
+        feedOwnerLabel(toggle,'Gönderi işlemlerini aç');feedOwnerLabel(menu.querySelector('[data-edit]'),'Gönderiyi düzenle','Düzenle');feedOwnerLabel(menu.querySelector('[data-delete]'),'Gönderiyi sil','Sil');menu.querySelector('[data-edit]').onclick=()=>compose(post);menu.querySelector('[data-delete]').onclick=async()=>{if(!await confirmDelete('gönderi'))return;try{await api().deletePost(post.id);window.toast?.(feedTr('Gönderi silindi.'));await loadMine(container)}catch(e){window.toast?.(e.message||feedTr('Gönderi silinemedi.'))}};
+      }else if(!post.is_mine){feedOwnerLabel(card.querySelector('[data-report]'),'Gönderiyi bildir');card.querySelector('[data-report]').onclick=()=>reportPost(post,card)}
       if(familyMode){
         if(post.audience==='family'){
-          card.querySelector('small[data-visibility]').textContent=
-            '🔒 Yalnızca aile üyeleri';
+          feedText(card.querySelector('small[data-visibility]'),'🔒 Yalnızca aile üyeleri');
         }
 
         if(post.is_mine){
@@ -542,12 +582,16 @@
 
           const options=menu.querySelector('[data-post-options]');
           const toggle=menu.querySelector('[data-options-toggle]');
+          feedOwnerLabel(toggle,'Gönderi işlemleri');
+          feedOwnerLabel(menu.querySelector('[data-edit]'),'Düzenle');
+          feedOwnerLabel(menu.querySelector('[data-delete]'),'Sil');
 
           toggle.onclick=()=>{
             const opening=options.hidden;
             options.hidden=!opening;
             toggle.textContent=opening?'×':'⋯';
             toggle.setAttribute('aria-expanded',String(opening));
+            feedOwnerLabel(toggle,opening?'Gönderi işlemlerini kapat':'Gönderi işlemlerini aç');
             card.classList.toggle('ec-post-options-open',opening);
           };
 
@@ -568,10 +612,10 @@
               await api().deletePost(post.id);
               releaseMedia(card);
               card.remove();
-              window.toast?.('Gönderi silindi.');
+              window.toast?.(feedTr('Gönderi silindi.'));
               await container._familyRefresh?.();
             }catch(error){
-              window.toast?.(error.message||'Gönderi silinemedi.');
+              window.toast?.(error.message||feedTr('Gönderi silinemedi.'));
             }finally{
               remove.disabled=false;
             }
@@ -594,7 +638,7 @@
   }
   function hydrateMedia(card,post){
     const session=token(),box=card.querySelector('[data-photo]');let started=false;
-    const start=async()=>{if(started)return;started=true;const pending=document.createElement('p');pending.textContent='Medya yükleniyor…';box.replaceChildren(pending);
+    const start=async()=>{if(started)return;started=true;const pending=document.createElement('p');feedText(pending,'Medya yükleniyor…');box.replaceChildren(pending);
       try{card._mediaAbort=new AbortController();const url=await imageUrl(post.media_url,card._mediaAbort.signal);if(token()!==session||!card.isConnected){URL.revokeObjectURL(url);objectUrls.delete(url);return}
         const video=post.media_kind==='video'||String(post.mime_type||'').startsWith('video/'),el=document.createElement(video?'video':'img');el.className=video?'ec-social-video':'ec-social-photo';el.dataset.objectUrl=url;
         if(video){
@@ -603,9 +647,9 @@
           el.addEventListener('contextmenu',event=>{
             event.preventDefault();
           });
-          el.playsInline=true;el.preload='metadata';el.addEventListener('play',()=>document.querySelectorAll('.ec-social-video').forEach(v=>{if(v!==el)v.pause()}))}else{el.alt='Gönderi fotoğrafı';el.loading='lazy'}el.src=url;box.replaceChildren(el);
-        el.onerror=()=>{releaseMedia(box);box.textContent='Medya açılamadı.'};
-      }catch(error){if(token()!==session||!card.isConnected)return;const retry=document.createElement('button');retry.type='button';retry.textContent='Medyayı tekrar yükle';retry.onclick=()=>{started=false;start()};box.replaceChildren(retry)}
+          el.playsInline=true;el.preload='metadata';el.addEventListener('play',()=>document.querySelectorAll('.ec-social-video').forEach(v=>{if(v!==el)v.pause()}))}else{feedText(el,'Gönderi fotoğrafı',[],'alt');el.loading='lazy'}el.src=url;box.replaceChildren(el);
+        el.onerror=()=>{releaseMedia(box);feedState(box,'Medya açılamadı.')};
+      }catch(error){if(token()!==session||!card.isConnected)return;const retry=document.createElement('button');retry.type='button';feedText(retry,'Medyayı tekrar yükle');retry.onclick=()=>{started=false;start()};box.replaceChildren(retry)}
     };
     if(window.IntersectionObserver){const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();start()}else if(!card.isConnected)observer.disconnect()},{rootMargin:'300px'});observer.observe(card);card._mediaObserver=observer;}else queueMicrotask(start);
   }
@@ -715,26 +759,26 @@ html body #explore .ec-feed-actions>button:only-child {
 
       button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+paths[kind]+'</svg><span></span>';
 
-      button.querySelector('span').textContent=text;
+      feedText(button.querySelector('span'),text);
 
       bar.append(button);
 
       button.onclick=async()=>{
-        if(button.disabled||token()!==session)return;button.disabled=true;try{await fn(button)}catch(e){if(token()===session)window.toast?.(e.message||'İşlem tamamlanamadı.')}finally{button.disabled=false}};return button}
-    let saved=!!post.saved_by_me;const save=action(saved?'Kaydedildi':'Kaydet',async button=>{await api().api('/explore/posts/'+post.id+'/saved',{method:saved?'DELETE':'PUT'});if(token()!==session)return;saved=!saved;button.querySelector('span').textContent=saved?'Kaydedildi':'Kaydet';button.setAttribute('aria-pressed',String(saved));if(mode==='saved'&&!saved&&card.closest('[data-feed]')){releaseMedia(card);card.remove()}});save.setAttribute('aria-pressed',String(saved));save.setAttribute('aria-label','Gönderiyi kaydet');
+        if(button.disabled||token()!==session)return;button.disabled=true;try{await fn(button)}catch(e){if(token()===session)window.toast?.(e.message||feedTr('İşlem tamamlanamadı.'))}finally{button.disabled=false}};return button}
+    let saved=!!post.saved_by_me;const save=action(saved?'Kaydedildi':'Kaydet',async button=>{await api().api('/explore/posts/'+post.id+'/saved',{method:saved?'DELETE':'PUT'});if(token()!==session)return;saved=!saved;feedText(button.querySelector('span'),saved?'Kaydedildi':'Kaydet');button.setAttribute('aria-pressed',String(saved));if(mode==='saved'&&!saved&&card.closest('[data-feed]')){releaseMedia(card);card.remove()}});save.setAttribute('aria-pressed',String(saved));feedText(save,'Gönderiyi kaydet',[],'aria-label');
     if(!post.is_mine){
-      action('Daha az göster',async()=>{await api().api('/explore/posts/'+post.id+'/hidden',{method:'PUT'});if(token()!==session)return;releaseMedia(card);card.remove();window.toast?.('Gönderi akışından gizlendi. Akış tercihlerinden geri alabilirsin.')});
-      action('Yazarı sessize al',async()=>{await api().api('/explore/authors/'+encodeURIComponent(post.user_id)+'/muted',{method:'PUT'});if(token()!==session)return;document.querySelectorAll('[data-ec-social] [data-author-id]').forEach(el=>{if(el.dataset.authorId===String(post.user_id)){releaseMedia(el);el.remove()}});window.toast?.('Yazar akışında sessize alındı. Takip ve mesajlar değişmedi.')});
+      action('Daha az göster',async()=>{await api().api('/explore/posts/'+post.id+'/hidden',{method:'PUT'});if(token()!==session)return;releaseMedia(card);card.remove();window.toast?.(feedTr('Gönderi akışından gizlendi. Akış tercihlerinden geri alabilirsin.'))});
+      action('Yazarı sessize al',async()=>{await api().api('/explore/authors/'+encodeURIComponent(post.user_id)+'/muted',{method:'PUT'});if(token()!==session)return;document.querySelectorAll('[data-ec-social] [data-author-id]').forEach(el=>{if(el.dataset.authorId===String(post.user_id)){releaseMedia(el);el.remove()}});window.toast?.(feedTr('Yazar akışında sessize alındı. Takip ve mesajlar değişmedi.'))});
     }
     card.append(bar);
   }
   async function preferences(){
-    const session=token(),modal=document.createElement('div');modal.className='ec-social-modal';modal.innerHTML='<section role="dialog" aria-modal="true" aria-label="Akış tercihlerim"><header><h2>Akış tercihlerim</h2><button type="button" data-close>Kapat</button></header><p>Gizleme ve sessize alma yalnızca kendi akışını etkiler. Kaydetmek özel gönderilere erişim hakkı vermez.</p><div data-rows role="status"></div><button type="button" data-next hidden>Devamını göster</button></section>';document.body.append(modal);const close=()=>modal.remove();modal.querySelector('[data-close]').onclick=close;window.ErisSocialMedia.bindDialog(modal,close);let offset=0;
+    const session=token(),modal=document.createElement('div');modal.className='ec-social-modal';modal.innerHTML='<section role="dialog" aria-modal="true" aria-label="Akış tercihlerim" data-l10n-aria-label="Akış tercihlerim"><header><h2 data-l10n="Akış tercihlerim">Akış tercihlerim</h2><button type="button" data-close data-l10n="Kapat">Kapat</button></header><p data-l10n="Gizleme ve sessize alma yalnızca kendi akışını etkiler. Kaydetmek özel gönderilere erişim hakkı vermez.">Gizleme ve sessize alma yalnızca kendi akışını etkiler. Kaydetmek özel gönderilere erişim hakkı vermez.</p><div data-rows role="status"></div><button type="button" data-next hidden data-l10n="Devamını göster">Devamını göster</button></section>';document.body.append(modal);window.LidyaI18n?.apply?.(modal);const close=()=>modal.remove();modal.querySelector('[data-close]').onclick=close;window.ErisSocialMedia.bindDialog(modal,close);let offset=0;
     const rows=modal.querySelector('[data-rows]'),next=modal.querySelector('[data-next]');
     async function load(){next.disabled=true;try{const data=await api().api('/explore/preferences?offset='+offset);if(token()!==session||!modal.isConnected)return;
-      for(const item of [...data.hidden.map(x=>({...x,type:'hidden'})),...data.muted.map(x=>({...x,type:'muted'}))]){const row=document.createElement('p'),button=document.createElement('button');row.textContent=item.type==='hidden'?'Gizlenen gönderi #'+item.post_id:(item.nickname+' · sessizde');button.type='button';button.textContent='Geri al';button.onclick=async()=>{if(token()!==session)return;button.disabled=true;try{await api().api(item.type==='hidden'?'/explore/posts/'+item.post_id+'/hidden':'/explore/authors/'+encodeURIComponent(item.user_id)+'/muted',{method:'DELETE'});if(token()!==session)return;row.remove();loadFeed()}catch(e){window.toast?.(e.message);button.disabled=false}};row.append(button);rows.append(row)}
-      if(!rows.children.length)rows.textContent='Gizlenen gönderi veya sessize alınan yazar yok.';offset=data.next_offset;next.hidden=!data.has_more;
-    }catch(e){if(token()===session){const retry=document.createElement('button');retry.textContent='Tekrar dene';retry.onclick=()=>{retry.remove();load()};rows.append(retry)}}finally{next.disabled=false}}
+      for(const item of [...data.hidden.map(x=>({...x,type:'hidden'})),...data.muted.map(x=>({...x,type:'muted'}))]){const row=document.createElement('p'),button=document.createElement('button'),label=document.createElement('span');feedText(label,item.type==='hidden'?'Gizlenen gönderi #{0}':'{0} · sessizde',[item.type==='hidden'?item.post_id:item.nickname]);row.append(label);button.type='button';feedText(button,'Geri al');button.onclick=async()=>{if(token()!==session)return;button.disabled=true;try{await api().api(item.type==='hidden'?'/explore/posts/'+item.post_id+'/hidden':'/explore/authors/'+encodeURIComponent(item.user_id)+'/muted',{method:'DELETE'});if(token()!==session)return;row.remove();loadFeed()}catch(e){window.toast?.(e.message);button.disabled=false}};row.append(button);rows.append(row)}
+      if(!rows.children.length)feedState(rows,'Gizlenen gönderi veya sessize alınan yazar yok.');offset=data.next_offset;next.hidden=!data.has_more;
+    }catch(e){if(token()===session){const retry=document.createElement('button');feedText(retry,'Tekrar dene');retry.onclick=()=>{retry.remove();load()};rows.append(retry)}}finally{next.disabled=false}}
     next.onclick=load;load();
   }
   async function loadFeed(root=mount(),append=false){
@@ -743,16 +787,16 @@ html body #explore .ec-feed-actions>button:only-child {
     const revision=append?feedRevision:++feedRevision,session=token();feedSession=session;feedLoading=true;
     if(!append){feedCursor=null;seenPosts.clear()}
     const target=root.querySelector('[data-feed]');root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.mode===mode)));
-    root.querySelector('[data-feed-hint]').textContent=mode==='for-you'?'Takip ettiklerin önce, ardından topluluktan güncel paylaşımlar.':mode==='saved'?'Yalnızca senin kaydettiğin ve erişebildiğin gönderiler.':'Güncel paylaşımlar, en yeniden eskiye.';
+    feedText(root.querySelector('[data-feed-hint]'),mode==='for-you'?'Takip ettiklerin önce, ardından topluluktan güncel paylaşımlar.':mode==='saved'?'Yalnızca senin kaydettiğin ve erişebildiğin gönderiler.':'Güncel paylaşımlar, en yeniden eskiye.');
     let footer=root.querySelector('[data-feed-more]');if(!footer){footer=document.createElement('div');footer.dataset.feedMore='';footer.className='ec-feed-footer';root.append(footer)}footer.replaceChildren();target.setAttribute('aria-busy','true');
-    if(!append){releaseMedia(target);target.innerHTML='<div class="ec-social-empty" role="status">Gönderiler yükleniyor…</div>'}
+    if(!append){releaseMedia(target);target.innerHTML='<div class="ec-social-empty" role="status" data-l10n="Gönderiler yükleniyor…">Gönderiler yükleniyor…</div>'}
     const valid=()=>revision===feedRevision&&token()===session&&root.isConnected;
     try{const params=new URLSearchParams({mode,media:feedMedia,q:feedQuery,limit:'20'});if(append&&feedCursor)params.set('cursor',feedCursor);
       const data=await api().api('/explore/feed?'+params);if(!valid())return;
       const rows=data.items.filter(p=>!seenPosts.has(p.id));rows.forEach(p=>seenPosts.add(p.id));await renderPosts(target,rows,false,append);if(!valid())return;feedCursor=data.next_cursor;
-      if(!target.querySelector('article')){target.textContent=mode==='saved'?'Henüz kaydedilmiş, erişilebilir gönderin yok.':'Bu tercihlerle gönderi bulunamadı. Filtreleri değiştirebilir veya akış tercihlerini geri alabilirsin.'}
-      const more=document.createElement('button');more.type='button';more.textContent=data.has_more?'Devamını yükle':'Akışın sonuna geldin';more.disabled=!data.has_more;more.onclick=()=>loadFeed(root,true);footer.append(more);
-    }catch(e){if(!valid())return;if(!append)target.textContent=e.message||'Akış yüklenemedi.';const retry=document.createElement('button');retry.type='button';retry.textContent='Tekrar dene';retry.onclick=()=>loadFeed(root,append);footer.append(retry)}
+      if(!target.querySelector('article')){feedState(target,mode==='saved'?'Henüz kaydedilmiş, erişilebilir gönderin yok.':'Bu tercihlerle gönderi bulunamadı. Filtreleri değiştirebilir veya akış tercihlerini geri alabilirsin.')}
+      const more=document.createElement('button');more.type='button';feedText(more,data.has_more?'Devamını yükle':'Akışın sonuna geldin');more.disabled=!data.has_more;more.onclick=()=>loadFeed(root,true);footer.append(more);
+    }catch(e){if(!valid())return;if(!append)feedError(target,e,'Akış yüklenemedi.');const retry=document.createElement('button');retry.type='button';feedText(retry,'Tekrar dene');retry.onclick=()=>loadFeed(root,append);footer.append(retry)}
     finally{if(valid()){feedLoading=false;target.setAttribute('aria-busy','false')}}
   }
   const mineRequests=new WeakMap();
@@ -760,21 +804,21 @@ html body #explore .ec-feed-actions>button:only-child {
     if(window.ErisProfileWorkspace?.hasPosts(container))return window.ErisProfileWorkspace.reloadPosts(container);
     if(!container||!api())return;
     const session=token(),request=(mineRequests.get(container)||0)+1;mineRequests.set(container,request);
-    releaseMedia(container);container.setAttribute('aria-busy','true');container.innerHTML='<div class="ec-social-empty" role="status">Gönderilerin yükleniyor…</div>';
+    releaseMedia(container);container.setAttribute('aria-busy','true');container.innerHTML='<div class="ec-social-empty" role="status" data-l10n="Gönderilerin yükleniyor…">Gönderilerin yükleniyor…</div>';
     try{
       const rows=await api().myPosts(100,0);
       if(mineRequests.get(container)!==request||!container.isConnected||token()!==session)return;
       await renderPosts(container,rows,'profile');
       if(container.closest('.eph-my-posts')){
         container.querySelectorAll('[data-post-options] button').forEach(button=>{
-          const label=document.createElement('span');label.textContent=button.getAttribute('aria-label');button.append(label);
+          const label=document.createElement('span');label.dataset.ownerCaption='';feedText(label,button.dataset.ownerLabel||button.getAttribute('aria-label'));button.append(label);
         });
       }
     }catch(e){
       if(mineRequests.get(container)!==request||!container.isConnected||token()!==session)return;
       container.replaceChildren();const state=document.createElement('div');state.className='eph-posts-error';state.setAttribute('role','status');
-      const message=document.createElement('span');message.textContent=e.message||'Gönderilerin yüklenemedi.';
-      const retry=document.createElement('button');retry.type='button';retry.textContent='Tekrar dene';retry.onclick=()=>loadMine(container);state.append(message,retry);container.append(state);
+      const message=document.createElement('span');if(e.message)message.textContent=e.message;else feedText(message,'Gönderilerin yüklenemedi.');
+      const retry=document.createElement('button');retry.type='button';feedText(retry,'Tekrar dene');retry.onclick=()=>loadMine(container);state.append(message,retry);container.append(state);
     }finally{if(mineRequests.get(container)===request)container.setAttribute('aria-busy','false')}
   }
   function compose(post=null,startWithPhoto=false,onSaved=null,familyId=null){
@@ -784,11 +828,11 @@ html body #explore .ec-feed-actions>button:only-child {
     const modal=document.createElement('div');modal.className='ec-social-modal';
     modal.classList.add('ec-compose');
     const icon=window.ErisSocialMedia.icon;
-    modal.innerHTML=`<section role="dialog" aria-modal="true" aria-label="Yeni gönderi"><header class="ec-compose-head"><div><span class="ec-compose-kicker">LİDYACHAT / PAYLAŞ</span><h2>${post?'Gönderiyi düzenle':'Bir anını paylaş'}</h2><p>Bir düşünce, bir fotoğraf ya da kısa bir video.</p></div><button type="button" data-close aria-label="Kapat">${icon('close')}</button></header><div class="ec-compose-body"><label class="ec-audience-label">Kimler görebilir?<select data-audience><option value="public">Herkes · Keşfet ve takipçiler</option><option value="followers">Yalnızca takipçilerim</option></select></label><div class="ec-caption-wrap"><textarea maxlength="2000" data-caption placeholder="Bugün aklından ne geçiyor?"></textarea><small data-count>0 / 2000</small></div><div class="ec-media-tools"><button type="button" data-gallery>${icon('image')}<span>Galeri<small>Fotoğraf veya video</small></span></button><button type="button" data-camera>${icon('camera')}<span>Kamera<small>Çek ve paylaş</small></span></button></div><button type="button" data-remove ${!post?.media_url?'hidden':''}>Medyayı kaldır</button><img data-preview alt="Seçilen medya" hidden><video data-video-preview controls playsinline hidden></video><input type="file" data-file accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" hidden><div data-status role="status">Videolar en fazla 30 saniye.</div></div><footer class="ec-compose-footer"><button type="button" data-cancel>Vazgeç</button><button type="button" class="ec-primary" data-save>${post?'Kaydet':'Paylaş'} ${icon('arrow')}</button></footer></section>`;
+    modal.innerHTML=`<section role="dialog" aria-modal="true" aria-label="Yeni gönderi" data-l10n-aria-label="Yeni gönderi"><header class="ec-compose-head"><div><span class="ec-compose-kicker" data-l10n="LİDYACHAT / PAYLAŞ">LİDYACHAT / PAYLAŞ</span><h2 data-l10n="${post?'Gönderiyi düzenle':'Bir anını paylaş'}">${post?'Gönderiyi düzenle':'Bir anını paylaş'}</h2><p data-l10n="Bir düşünce, bir fotoğraf ya da kısa bir video.">Bir düşünce, bir fotoğraf ya da kısa bir video.</p></div><button type="button" data-close aria-label="Kapat" data-l10n-aria-label="Kapat">${icon('close')}</button></header><div class="ec-compose-body"><label class="ec-audience-label"><span data-l10n="Kimler görebilir?">Kimler görebilir?</span><select data-audience><option value="public" data-l10n="Herkes · Keşfet ve takipçiler">Herkes · Keşfet ve takipçiler</option><option value="followers" data-l10n="Yalnızca takipçilerim">Yalnızca takipçilerim</option></select></label><div class="ec-caption-wrap"><textarea maxlength="2000" data-caption placeholder="Bugün aklından ne geçiyor?" data-l10n-placeholder="Bugün aklından ne geçiyor?"></textarea><small data-count>0 / 2000</small></div><div class="ec-media-tools"><button type="button" data-gallery>${icon('image')}<span><span data-l10n="Galeri">Galeri</span><small data-l10n="Fotoğraf veya video">Fotoğraf veya video</small></span></button><button type="button" data-camera>${icon('camera')}<span><span data-l10n="Kamera">Kamera</span><small data-l10n="Çek ve paylaş">Çek ve paylaş</small></span></button></div><button type="button" data-remove ${!post?.media_url?'hidden':''} data-l10n="Medyayı kaldır">Medyayı kaldır</button><img data-preview alt="Seçilen medya" hidden><video data-video-preview controls playsinline hidden></video><input type="file" data-file accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" hidden><div data-status role="status">Videolar en fazla 30 saniye.</div></div><footer class="ec-compose-footer"><button type="button" data-cancel data-l10n="Vazgeç">Vazgeç</button><button type="button" class="ec-primary" data-save><span data-l10n="${post?'Kaydet':'Paylaş'}">${post?'Kaydet':'Paylaş'}</span> ${icon('arrow')}</button></footer></section>`;
     document.body.append(modal);const caption=modal.querySelector('[data-caption]'),file=modal.querySelector('[data-file]'),preview=modal.querySelector('[data-preview]'),videoPreview=modal.querySelector('[data-video-preview]'),audience=modal.querySelector('[data-audience]'),status=modal.querySelector('[data-status]'),save=modal.querySelector('[data-save]');caption.value=post?.caption||'';if((familyId&&!post)||post?.audience==='family'){
       const option=document.createElement('option');
       option.value='family';
-      option.textContent='Yalnızca aile üyelerim';
+      feedText(option,'Yalnızca aile üyelerim');
       audience.append(option);
     }
     audience.value=post?.audience||(familyId?'family':'public');
@@ -796,23 +840,29 @@ html body #explore .ec-feed-actions>button:only-child {
       audience.replaceChildren(
         new Option('Yalnızca aile üyelerim','family',true,true)
       );
+      feedText(audience.options[0],'Yalnızca aile üyelerim');
       audience.disabled=true;
     }
-let removeImage=false,localUrl='',remoteUrl='',validating=false,selection=0,selectedFile=null,saving=false;
+    window.LidyaI18n?.apply?.(modal);
+    feedText(status,'Videolar en fazla 30 saniye.');
+    feedText(preview,'Seçilen medya',[],'alt');
+    feedText(audience,'Kimler görebilir?',[],'aria-label');
+    if(post){modal.querySelector('section').removeAttribute('data-l10n-aria-label');feedText(modal.querySelector('section'),'Gönderiyi düzenle',[],'aria-label');}
+    let removeImage=false,localUrl='',remoteUrl='',validating=false,selection=0,selectedFile=null,saving=false;
     const close=(force=false)=>{if(saving&&force!==true)return;selection++;window.ErisSocialMedia.cancel(file);videoPreview.pause();if(localUrl)URL.revokeObjectURL(localUrl);if(remoteUrl){URL.revokeObjectURL(remoteUrl);objectUrls.delete(remoteUrl)}modal.remove()};modal._disposeCompose=()=>close(true);
     modal.querySelector('[data-close]').onclick=close;modal.querySelector('[data-cancel]').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};
     const choose=camera=>window.ErisSocialMedia.choose(file,camera,modal.querySelector('[data-camera]'));modal.querySelector('[data-gallery]').onclick=()=>choose(false);modal.querySelector('[data-camera]').onclick=()=>choose(true);
-    preview.onerror=()=>{preview.hidden=true;status.textContent='Önizleme açılamadı; yeniden medya seçebilirsin.'};videoPreview.onerror=()=>{videoPreview.hidden=true;status.textContent='Video önizlemesi açılamadı.'};
-    file.onchange=async()=>{const selected=window.ErisSocialMedia.selected(file);if(!selected)return;const revision=++selection;validating=true;selectedFile=null;save.disabled=true;status.textContent='Medya kontrol ediliyor…';try{await window.ErisSocialMedia.validate(selected,80);if(revision!==selection||!modal.isConnected)return;selectedFile=selected;const isVideo=selected.type.startsWith('video/');modal.querySelector('[data-remove]').hidden=false;videoPreview.pause();if(localUrl)URL.revokeObjectURL(localUrl);localUrl=URL.createObjectURL(selected);preview.hidden=isVideo;videoPreview.hidden=!isVideo;if(isVideo){videoPreview.src=localUrl;preview.removeAttribute('src')}else{preview.src=localUrl;videoPreview.removeAttribute('src')}removeImage=false;status.textContent=selected.name}catch(error){if(revision!==selection)return;window.ErisSocialMedia.clear(file);selectedFile=null;preview.hidden=true;videoPreview.hidden=true;videoPreview.pause();status.textContent=error.message}finally{if(revision===selection){validating=false;save.disabled=false}}};
-    modal.querySelector('[data-remove]').onclick=()=>{selection++;validating=false;save.disabled=false;selectedFile=null;window.ErisSocialMedia.clear(file);videoPreview.pause();if(localUrl){URL.revokeObjectURL(localUrl);localUrl=''}preview.removeAttribute('src');preview.hidden=true;videoPreview.removeAttribute('src');videoPreview.hidden=true;removeImage=true;modal.querySelector('[data-remove]').hidden=true;status.textContent='Medya kaldırılacak.'};
-    if(post?.media_url&&String(post.mime_type||'').startsWith('video/'))status.textContent='Mevcut video korunacak. Yeni dosya seçerek değiştirebilirsin.';
-    if(post?.media_url)imageUrl(post.media_url).then(url=>{if(!modal.isConnected){URL.revokeObjectURL(url);objectUrls.delete(url);return}remoteUrl=url;const isVideo=post.media_kind==='video'||String(post.mime_type||'').startsWith('video/');if(isVideo){videoPreview.src=url;videoPreview.hidden=false;preview.hidden=true}else{preview.src=url;preview.hidden=false}}).catch(()=>{});
+    preview.onerror=()=>{preview.hidden=true;feedText(status,'Önizleme açılamadı; yeniden medya seçebilirsin.')};videoPreview.onerror=()=>{videoPreview.hidden=true;feedText(status,'Video önizlemesi açılamadı.')};
+    file.onchange=async()=>{const selected=window.ErisSocialMedia.selected(file);if(!selected)return;const revision=++selection;validating=true;selectedFile=null;save.disabled=true;feedText(status,'Medya kontrol ediliyor…');try{await window.ErisSocialMedia.validate(selected,80);if(revision!==selection||!modal.isConnected)return;selectedFile=selected;const isVideo=selected.type.startsWith('video/');modal.querySelector('[data-remove]').hidden=false;videoPreview.pause();if(localUrl)URL.revokeObjectURL(localUrl);localUrl=URL.createObjectURL(selected);preview.hidden=isVideo;videoPreview.hidden=!isVideo;if(isVideo){videoPreview.src=localUrl;preview.removeAttribute('src')}else{preview.src=localUrl;videoPreview.removeAttribute('src')}removeImage=false;feedRaw(status,selected.name)}catch(error){if(revision!==selection)return;window.ErisSocialMedia.clear(file);selectedFile=null;preview.hidden=true;videoPreview.hidden=true;videoPreview.pause();if(error?.mediaKey)feedText(status,error.mediaKey,error.mediaArgs||[]);else feedRaw(status,error.message)}finally{if(revision===selection){validating=false;save.disabled=false}}};
+    modal.querySelector('[data-remove]').onclick=()=>{selection++;validating=false;save.disabled=false;selectedFile=null;window.ErisSocialMedia.clear(file);videoPreview.pause();if(localUrl){URL.revokeObjectURL(localUrl);localUrl=''}preview.removeAttribute('src');preview.hidden=true;videoPreview.removeAttribute('src');videoPreview.hidden=true;removeImage=true;modal.querySelector('[data-remove]').hidden=true;feedText(status,'Medya kaldırılacak.')};
+    if(post?.media_url&&String(post.mime_type||'').startsWith('video/'))feedText(status,'Mevcut video korunacak. Yeni dosya seçerek değiştirebilirsin.');
+    if(post?.media_url)imageUrl(post.media_url).then(url=>{if(!modal.isConnected||selection!==0||removeImage){URL.revokeObjectURL(url);objectUrls.delete(url);return}remoteUrl=url;const isVideo=post.media_kind==='video'||String(post.mime_type||'').startsWith('video/');if(isVideo){videoPreview.src=url;videoPreview.hidden=false;preview.hidden=true}else{preview.src=url;preview.hidden=false}}).catch(()=>{});
     save.onclick=async()=>{
       if(token()!==composeSession){
         close(true);
         return;
       }
-      if(validating||saving)return;if(!caption.value.trim()&&!selectedFile&&(!post?.media_url||removeImage)){status.textContent='Bir metin yaz veya medya ekle.';return}saving=true;save.disabled=true;status.textContent='Kaydediliyor…';try{if(post)await api().updatePost(post.id,caption.value,selectedFile,removeImage,audience.value);else await api().createPost(caption.value,selectedFile,audience.value,audience.value==='family'?familyId:null);saving=false;
+      if(validating||saving)return;if(!caption.value.trim()&&!selectedFile&&(!post?.media_url||removeImage)){feedText(status,'Bir metin yaz veya medya ekle.');return}saving=true;save.disabled=true;feedText(status,'Kaydediliyor…');try{if(post)await api().updatePost(post.id,caption.value,selectedFile,removeImage,audience.value);else await api().createPost(caption.value,selectedFile,audience.value,audience.value==='family'?familyId:null);saving=false;
       if(token()!==composeSession||!modal.isConnected){
         close(true);
         return;
@@ -821,22 +871,22 @@ let removeImage=false,localUrl='',remoteUrl='',validating=false,selection=0,sele
     if(typeof onSaved==='function'){
       Promise.resolve().then(onSaved).catch(()=>{});
     }
-    window.toast?.(post?'Gönderi güncellendi.':'Gönderi paylaşıldı.');const feed=mount();if(feed)await loadFeed(feed);const mine=document.querySelector('.eph-overlay [data-posts-list]')||document.querySelector('#erisProfileHub [data-posts-list]');if(mine)await loadMine(mine)}catch(e){saving=false;status.textContent=e.message||'Gönderi kaydedilemedi.';save.disabled=false}};
+    window.toast?.(feedTr(post?'Gönderi güncellendi.':'Gönderi paylaşıldı.'));const feed=mount();if(feed)await loadFeed(feed);const mine=document.querySelector('.eph-overlay [data-posts-list]')||document.querySelector('#erisProfileHub [data-posts-list]');if(mine)await loadMine(mine)}catch(e){saving=false;if(e.message)feedRaw(status,e.message);else feedText(status,'Gönderi kaydedilemedi.');save.disabled=false}};
     caption.oninput=()=>modal.querySelector('[data-count]').textContent=caption.value.length+' / 2000';caption.oninput();
     window.ErisSocialMedia.bindDialog(modal,close);
     if(startWithPhoto)choose(false);
   }
   async function loadProfile(container,userId,isOwner=false){
     if(!container||!api()?.api)return;
-    const session=token(),request=(mineRequests.get(container)||0)+1;mineRequests.set(container,request);releaseMedia(container);container.innerHTML='<div class="ec-social-empty">Gönderiler yükleniyor…</div>';
+    const session=token(),request=(mineRequests.get(container)||0)+1;mineRequests.set(container,request);releaseMedia(container);container.innerHTML='<div class="ec-social-empty" data-l10n="Gönderiler yükleniyor…">Gönderiler yükleniyor…</div>';
     try{
       const rows=await api().api('/users/'+encodeURIComponent(userId)+'/posts?limit=50');
       if(token()!==session||!container.isConnected||mineRequests.get(container)!==request)return;await renderPosts(container,Array.isArray(rows)?rows:[],isOwner?'profile':false);
-    }catch(error){if(token()===session&&container.isConnected&&mineRequests.get(container)===request)container.textContent=error.message||'Profil gönderileri yüklenemedi.'}
+    }catch(error){if(token()===session&&container.isConnected&&mineRequests.get(container)===request)feedError(container,error,'Profil gönderileri yüklenemedi.')}
   }
   async function renderMineRows(container,rows,append=false){
     await renderPosts(container,rows,'profile',append);
-    container.querySelectorAll('[data-post-options] button').forEach(button=>{if(button.querySelector('span'))return;const label=document.createElement('span');label.textContent=button.getAttribute('aria-label');button.append(label);});
+    container.querySelectorAll('[data-post-options] button').forEach(button=>{if(button.querySelector('span'))return;const label=document.createElement('span');label.dataset.ownerCaption='';feedText(label,button.dataset.ownerLabel||button.getAttribute('aria-label'));button.append(label);});
   }
   window.ErisSocialFeed={load:()=>loadFeed(),loadMine,loadProfile,compose,renderMineRows,
     renderFamilyRows:(container,rows,append=false)=>
@@ -845,7 +895,7 @@ let removeImage=false,localUrl='',remoteUrl='',validating=false,selection=0,sele
   function boot(){if(feedSession!==token()){feedRevision++;feedLoading=false;feedCursor=null;seenPosts.clear();cleanupUrls();document.querySelectorAll('.ec-social-post').forEach(card=>{releaseMedia(card);card.remove()});document.querySelectorAll('.ec-social-modal').forEach(modal=>{
       if(modal._disposeCompose)modal._disposeCompose();
       else modal.remove();
-    });feedSession=token()}const root=mount();if(root&&document.getElementById('explore')?.classList.contains('show')){if(token())loadFeed(root);else root.querySelector('[data-feed]').textContent='Keşfet için giriş yap.'}}
+    });feedSession=token()}const root=mount();if(root&&document.getElementById('explore')?.classList.contains('show')){if(token())loadFeed(root);else feedState(root.querySelector('[data-feed]'),'Keşfet için giriş yap.')}}
   document.addEventListener('DOMContentLoaded',boot);for(const event of ['erischat:auth','erischat:auth-state','erischat:auth-ready','erischat:auth-state-changed'])window.addEventListener(event,boot);document.addEventListener('visibilitychange',()=>{if(document.hidden)document.querySelectorAll('.ec-social-video').forEach(v=>v.pause());else boot()});
   document.addEventListener('click',event=>{if(event.target.closest('nav.nav button[onclick*="explore"]'))setTimeout(boot,50)});
 })();
