@@ -57,6 +57,7 @@ class Element{
 }
 
 const ctx=vm.createContext({
+ window:{},
  wheelArtworkGeometry:Object.fromEntries(
    wheels.map(wheel=>[wheel,[]])
  ),
@@ -80,8 +81,15 @@ const ctx=vm.createContext({
  )
 });
 
+
+// V1412B: load actual production localization helpers.
+const copyStart=source.indexOf('const wheelCopy=');
+const copyEnd=source.indexOf('const node=',copyStart);
+assert(copyStart>=0&&copyEnd>copyStart);
+const copySource=source.slice(copyStart,copyEnd);
+
 vm.runInContext(
- source.slice(start,end)+
+ copySource+'\nconst originalNode=node;node=(tag,value,cls)=>{const e=originalNode(tag,undefined,cls);if(value!==undefined)wt(e,value);return e;};\n'+source.slice(start,end)+
  '\nthis.rows=paidAdminPriceRows;'+
  'this.payload=paidAdminPricePayload;'+
  'this.pid=paidAdminPublicId;'+

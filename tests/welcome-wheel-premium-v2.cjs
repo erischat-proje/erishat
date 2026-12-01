@@ -4,7 +4,14 @@ const source=fs.readFileSync('frontend/welcome-wheel-live.js','utf8');
 const start=source.indexOf('const premiumThemes='),end=source.indexOf('async function open()',start);assert(start>=0&&end>start);
 class Element{constructor(tag){this.tag=tag;this.children=[];this.attrs={};this.style={};this.parent=null;}setAttribute(k,v){this.attrs[k]=String(v);}append(e){if(e.parent)e.parent.children.splice(e.parent.children.indexOf(e),1);e.parent=this;this.children.push(e);}}
 const context=vm.createContext({document:{createElementNS:(_,tag)=>new Element(tag)},window:{matchMedia:()=>({matches:true})},setTimeout});
-vm.runInContext(source.slice(start,end)+'\nthis.makeWheel=wheel;this.themes=premiumThemes;',context);
+
+// V1412B: load actual production localization helpers.
+const copyStart=source.indexOf('const wheelCopy=');
+const copyEnd=source.indexOf('const node=',copyStart);
+assert(copyStart>=0&&copyEnd>copyStart);
+const copySource=source.slice(copyStart,copyEnd);
+
+vm.runInContext(copySource+source.slice(start,end)+'\nthis.makeWheel=wheel;this.themes=premiumThemes;',context);
 const walk=(e,p)=>[...(p(e)?[e]:[]),...e.children.flatMap(x=>walk(x,p))];
 const themeRows=[['bronze','male','bronze'],['rose','female','bronze'],['silver','male','silver'],['pearl','female','silver'],['gold','male','gold'],['queen','female','gold'],['dragon','male','gold'],['phoenix','female','gold'],['conqueror','male','gold'],['empress','female','gold']];
 const kinds={bronze:['frame','bubble'],silver:['frame','bubble','profile','entrance'],gold:['frame','bubble','profile','entrance','title']};
