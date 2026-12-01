@@ -15,7 +15,11 @@
       button.setAttribute('aria-pressed', String(button.dataset.erisThemeChoice === current));
     }
     const label = control.querySelector('[data-eris-theme-status]');
-    if (label) label.textContent = current === 'dark' ? 'Koyu tema seçili.' : 'Açık tema seçili.';
+    if (label) {
+      const key=current==='dark'?'Koyu tema seçili.':'Açık tema seçili.';
+      if(window.LidyaI18n)window.LidyaI18n.setText(label,key);
+      else label.textContent=key;
+    }
   }
 
   function apply(value, persist) {
@@ -31,7 +35,11 @@
     syncControls();
     if (!saved) {
       const label = document.querySelector('#erisThemeControl [data-eris-theme-status]');
-      if (label) label.textContent = 'Tema bu oturum için seçildi.';
+      if(label){
+      const key='Tema bu oturum için seçildi.';
+      if(window.LidyaI18n)window.LidyaI18n.setText(label,key);
+      else label.textContent=key;
+    }
     }
     window.dispatchEvent(new CustomEvent('erischat:theme', { detail: { theme: value } }));
     return true;

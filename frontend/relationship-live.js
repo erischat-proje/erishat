@@ -350,7 +350,7 @@
     }
     if(vip)area.append(vip);root.querySelectorAll('.rel-vip-title-stack').forEach(stack=>{if(!stack.children.length)stack.remove()});
   }
-  function boot(){const tabs=document.querySelector('#ephTabs');if(!tabs)return;if(!tabs.querySelector('[data-tab=relationship]')){const b=document.createElement('button');b.type='button';b.dataset.tab='relationship';b.innerHTML='<span class="eph-icon" aria-hidden="true" style="font-size:25px;line-height:24px">♥</span><span>İlişki</span>';b.onclick=()=>open();tabs.append(b)}}
+  function boot(){const tabs=document.querySelector('#ephTabs');if(!tabs)return;if(!tabs.querySelector('[data-tab=relationship]')){const b=document.createElement('button');b.type='button';b.dataset.tab='relationship';b.innerHTML='<span class="eph-icon" aria-hidden="true" style="font-size:25px;line-height:24px">♥</span><span data-l10n="İlişki">İlişki</span>';b.onclick=()=>open();tabs.append(b)}}
   window.ErisRelationship={open,decorate,showRewards,coupleGifts};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{boot();pollEvents()},{once:true});else{boot();pollEvents()}
   window.addEventListener('erischat:auth',e=>{if(e.detail?.state==='ready'){boot();pollEvents()}else if(['logged_out','login_required'].includes(e.detail?.state)){for(const s of openDialogs){s._relLayoutObserver?.disconnect();s.remove()}openDialogs.clear();document.body.classList.remove('rel-dialog-open');main=null;seenEvents.clear();popupRequests.clear()}});
