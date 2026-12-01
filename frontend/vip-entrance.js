@@ -1,6 +1,15 @@
 /* Twelve original motion scenes. Live events come only from the room socket. */
 (() => {
   'use strict';
+ // V1410_BATCH_UI: bind system labels only; never translate catalog/user values.
+ const uiTr=k=>window.LidyaI18n?.t(k)??k;
+ const uiFmt=(k,a=[])=>window.LidyaI18n?.format(k,a)??uiTr(k).replace(/[{]([0-9]+)[}]/g,(_,i)=>{const v=a[Number(i)];return String((typeof v==='function'?v():v)??'')});
+ const uiText=(n,k,a=[],attr='textContent')=>{if(!n)return;if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(n,k,a,attr);const v=uiFmt(k,a);if(attr==='textContent')n.textContent=v;else n.setAttribute(attr,v)};
+ const uiRaw=(n,v,attr='textContent')=>{if(window.LidyaI18n?.rawText)return window.LidyaI18n.rawText(n,v,attr);if(attr==='textContent')n.textContent=v;else n.setAttribute(attr,v)};
+ const uiError=(n,e,k)=>e?.message?uiRaw(n,e.message):uiText(n,k);
+ const uiApply=n=>window.LidyaI18n?.apply?.(n);
+ const uiDate=v=>()=>new Date(v).toLocaleDateString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR',{timeZone:'Europe/Istanbul'});
+
   const queue=[],seen=new Set();let active=null,epoch=0,pumping=false;
   let shopThemes={};const shopReady=fetch(new URL('shop-lydia/entrances.json?v=lydia-shop-20261011',document.currentScript.src),{signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(x=>{shopThemes=x}).catch(()=>{});
   const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -244,15 +253,15 @@
     const identity=document.createElement('div');identity.className='eris-vip-entry-identity';
     const tag=document.createElement('small');tag.textContent=(theme.level?'VIP '+theme.level+' · ':'')+theme.name;
     const name=document.createElement('strong');name.textContent=String(d.nickname||'Kullanıcı').slice(0,120);window.ErisRoleBadges?.bind(name,d.preview?window.ErisAuth?.user:d.user_id);
-    const note=document.createElement('span');note.textContent=d.preview?'Oda girişi önizlemesi':'Odaya katıldı';identity.append(tag,name,note);content.append(identity);
-    const originalNote=note.textContent;
+    const note=document.createElement('span');uiText(note,d.preview?'Oda girişi önizlemesi':'Odaya katıldı');identity.append(tag,name,note);content.append(identity);
+    const originalNote=d.preview?'Oda girişi önizlemesi':'Odaya katıldı';
     if(theme.collection){
       const details=inlineWheelDetails(d);
       const meta=document.createElement('span');meta.className='inline-meta';
       meta.textContent=details.parts.join(' · ');meta.hidden=!details.parts.length;
-      note.textContent='Odaya katıldı';
+      uiText(note,'Odaya katıldı');
       const foot=document.createElement('div');foot.className='inline-foot';foot.append(note);identity.replaceChildren(name,meta,foot);
-      if(details.title){const title=document.createElement('img');title.className='inline-title';title.alt='Özel unvan';title.src=asset(details.title);title.onerror=()=>title.remove();foot.append(title);}
+      if(details.title){const title=document.createElement('img');title.className='inline-title';uiText(title,'Özel unvan',[],'alt');title.src=asset(details.title);title.onerror=()=>title.remove();foot.append(title);}
     }
     const layout=!theme.welcomePackage&&!theme.collection&&d.shop_entry&&window.ErisLidyaPremium?.describe(d.shop_entry);
     if(layout?.avatar&&layout?.name_box){
@@ -264,7 +273,7 @@
       tag.hidden=true;note.hidden=true;name.title=name.textContent;
     }
     window.ErisVIPPrivileges?.entry(el,d);
-    if(d.preview||d.vip_benefits?.cinematic){const close=document.createElement('button');close.type='button';close.className='eris-vip-entry-dismiss';close.textContent=d.preview?'Önizlemeyi kapat ×':'Geç ×';close.onclick=finish;stage.append(close);el.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();finish()}})}
+    if(d.preview||d.vip_benefits?.cinematic){const close=document.createElement('button');close.type='button';close.className='eris-vip-entry-dismiss';uiText(close,d.preview?'Önizlemeyi kapat ×':'Geç ×');close.onclick=finish;stage.append(close);el.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();finish()}})}
     const holder={el,resolve,timer:null,loadTimer:null,raf:null,started:false};active=holder;
     function start(){if(active!==holder||holder.started)return;holder.started=true;clearTimeout(holder.loadTimer);const host=d.preview?document.body:roomHost(d);
     if(!host){finish();return}
@@ -280,7 +289,7 @@
 
       if(theme.collection){
         if(el.dataset.inlineWheel==='true'){
-          delete el.dataset.inlineWheel;note.textContent=originalNote;identity.replaceChildren(tag,name,note);artwork.src=theme.entryFrame;return;
+          delete el.dataset.inlineWheel;uiText(note,originalNote);identity.replaceChildren(tag,name,note);artwork.src=theme.entryFrame;return;
         }
         artwork.hidden=true;start();return;
       }
