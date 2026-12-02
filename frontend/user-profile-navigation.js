@@ -303,7 +303,7 @@ html body #erisUserProfileModal [data-profile-posts] .ec-empty-art svg {
 
       const toolbarTitle=document.createElement('b');
       toolbarTitle.className='lidya-profile-toolbar-title';
-      toolbarTitle.textContent='Kullanıcı profili';
+      (globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(toolbarTitle,"Kullanıcı profili",[],"textContent"):toolbarTitle.textContent="Kullanıcı profili");
       toolbar.prepend(toolbarTitle);
 
       const hero=m.querySelector('[data-profile-photo]').parentElement;
@@ -317,7 +317,7 @@ html body #erisUserProfileModal [data-profile-posts] .ec-empty-art svg {
 
       const bioLabel=document.createElement('small');
       bioLabel.className='lidya-profile-bio-label';
-      bioLabel.textContent='Hakkımda';
+      (globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(bioLabel,"Hakkımda",[],"textContent"):bioLabel.textContent="Hakkımda");
       bio.prepend(bioLabel);
 
       const age=document.createElement('small');age.dataset.profileAge='';age.style.cssText='display:block;margin-top:6px;color:var(--ui-ink)';age.textContent=Number.isInteger(u.age)?u.age+' yaş':'';age.hidden=!Number.isInteger(u.age);m.querySelector('.eris-profile-title')?.parentElement.append(age);
@@ -354,7 +354,7 @@ html body #erisUserProfileModal [data-profile-posts] .ec-empty-art svg {
       const messageButton=m.querySelector('[data-message]');
       const giftButton=m.querySelector('[data-gift]');
       if(!u.is_self&&window.ErisCurrentRoomId&&[...document.querySelectorAll('#erisLiveSeats > .eris-seat')].some(s=>s.dataset.userId===String(u.id))){
-        const interaction=document.createElement('button');interaction.type='button';interaction.textContent='Mikrofon etkileşimi';interaction.disabled=blocked||blockedByThem;
+        const interaction=document.createElement('button');interaction.type='button';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(interaction,"Mikrofon etkileşimi",[],"textContent"):interaction.textContent="Mikrofon etkileşimi");interaction.disabled=blocked||blockedByThem;
         interaction.style.cssText="flex:1;min-height:42px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-button) 27%, transparent);color:var(--ui-ink);padding:9px";
         interaction.onclick=()=>{m.remove();window.ErisRoomEmojis?.openInteraction?.(u.id)};m.querySelector('.eris-profile-actions').append(interaction);
       }
@@ -382,7 +382,7 @@ html body #erisUserProfileModal [data-profile-posts] .ec-empty-art svg {
         notice.setAttribute('role','status');notice.textContent='🔒 Bu profil gizli';
         notice.style.cssText='margin:18px 0;padding:22px 16px;border:1px solid var(--ui-gold,#cba96a);border-radius:16px;text-align:center;font-size:17px;font-weight:800;color:var(--ui-ink);background:var(--ui-raised,var(--ui-panel))';
         m.querySelector('.eris-profile-actions')?.before(notice);
-        postsSection.querySelector('[data-profile-posts]').textContent='Gönderileri görmek için takip isteği gönderin.';
+        postsSection.querySelector('[data-profile-posts]').textContent=(globalThis.window?.LidyaI18n?.t?.("Gönderileri görmek için takip isteği gönderin.")??"Gönderileri görmek için takip isteği gönderin.");
       }
       m.firstElementChild.append(postsSection);
       if(!u.banned&&!privateLocked&&window.ErisSocialFeed?.loadProfile){
@@ -432,7 +432,7 @@ html body #erisUserProfileModal [data-profile-posts] .ec-empty-art svg {
     const chat=document.getElementById('chat');
     if(!chat)return;
     chat.querySelectorAll('.chatHead .ava,.chatHead b').forEach(el=>{
-      if(id){el.dataset.userId=id;el.style.cursor='pointer';el.title='Profili aç'}
+      if(id){el.dataset.userId=id;el.style.cursor='pointer';el.title=(globalThis.window?.LidyaI18n?.t?.("Profili aç")??"Profili aç")}
       else{el.removeAttribute('data-user-id');if(el.title==='Profili aç')el.removeAttribute('title')}
     });
   }

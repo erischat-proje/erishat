@@ -43,7 +43,7 @@ function open({admin=false,publicId=''}={}){
 
   const oldText=button.textContent;
   button.disabled=true;
-  button.textContent='Dekont yükleniyor…';
+  button.textContent=(globalThis.window?.LidyaI18n?.t?.("Dekont yükleniyor…")??"Dekont yükleniyor…");
 
   try{
    const url=apiBase()+'/v1/dealers/transfers/'+
@@ -127,10 +127,10 @@ function open({admin=false,publicId=''}={}){
    }
    list.append(card);}
  }
- async function load(p){const serial=++requestId;page=p;list.replaceChildren(el('p','','İşlemler yükleniyor…'));prev.disabled=true;next.disabled=true;status.textContent='Yükleniyor…';
+ async function load(p){const serial=++requestId;page=p;list.replaceChildren(el('p','','İşlemler yükleniyor…'));prev.disabled=true;next.disabled=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Yükleniyor…")??"Yükleniyor…");
   try{const token=auth();if(!token)throw Error('Oturum açılmalı');const path=admin?'/admin/history?public_id='+encodeURIComponent(publicId)+'&page='+page:'/history?page='+page;const response=await fetch(apiBase()+'/v1/dealers'+path,{cache:'no-store',headers:{Authorization:'Bearer '+token}});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'İşlem geçmişi alınamadı');if(serial!==requestId||!mask.isConnected)return;
    totalPages=Math.max(1,Number(data.total_pages)||1);page=Math.min(page,totalPages);render(data.items||[]);counter.textContent=page+' / '+totalPages;status.textContent=number(data.total)+' işlem · Sayfada en fazla '+PAGE_SIZE+' kayıt';prev.disabled=page<=1;next.disabled=page>=totalPages;list.scrollTop=0;
-  }catch(e){if(serial!==requestId||!mask.isConnected)return;list.replaceChildren(el('p','',e.message||'İşlem geçmişi alınamadı'));status.textContent='Yüklenemedi';counter.textContent=page+' / '+totalPages;prev.disabled=page<=1;next.disabled=page>=totalPages;}}
+  }catch(e){if(serial!==requestId||!mask.isConnected)return;list.replaceChildren(el('p','',e.message||'İşlem geçmişi alınamadı'));status.textContent=(globalThis.window?.LidyaI18n?.t?.("Yüklenemedi")??"Yüklenemedi");counter.textContent=page+' / '+totalPages;prev.disabled=page<=1;next.disabled=page>=totalPages;}}
  prev.onclick=()=>{if(page>1)load(page-1);};next.onclick=()=>{if(page<totalPages)load(page+1);};close.focus();load(1);
 }
 window.LidyaDealerHistoryV10={open};

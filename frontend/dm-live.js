@@ -446,7 +446,7 @@
     const people=content.querySelector('[data-info-people]'),meta=content.querySelector('[data-info-meta]'),counts=content.querySelector('[data-info-counts]'),more=content.querySelector('[data-info-more]');
     let view='all',cursor=null,revision=0,busy=false;const valid=()=>panel.isConnected&&user===currentUserId&&chatVersion===chatRevision&&String(cid)===String(activeConversationId);
     async function load(append=false){
-      if(!valid()||append&&busy)return;busy=true;const own=++revision;if(!append){cursor=null;people.replaceChildren()}more.hidden=true;status.textContent='Mesaj bilgisi yükleniyor…';
+      if(!valid()||append&&busy)return;busy=true;const own=++revision;if(!append){cursor=null;people.replaceChildren()}more.hidden=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Mesaj bilgisi yükleniyor…")??"Mesaj bilgisi yükleniyor…");
       panel.querySelectorAll('[data-info-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.infoView===view)));
       try{const data=await api().api('/message-info/'+encodeURIComponent(cid)+'/'+Number(m.id)+'?view='+view+'&limit=30'+(append&&cursor?'&after='+cursor:''));
         if(!valid()||own!==revision)return;
@@ -1334,7 +1334,7 @@
     const poll=chat.querySelector('[data-create-poll]');if(poll){poll.hidden=!['group','family'].includes(chat.dataset.conversationType);poll.disabled=chat.dataset.groupWriteBlocked==='1'}
     if(compose&&systemChat){compose.style.display='none';}
     else if(compose){compose.style.display='';}
-    if (compose && !familyChat && !systemChat && !compose.querySelector('[data-dm-gift]')) { const button = document.createElement('button'); button.type='button'; button.dataset.dmGift=''; button.className='close'; button.innerHTML=dmIcon('gift'); button.title='Hediye gönder';button.setAttribute('aria-label','Hediye gönder'); compose.insertBefore(button,compose.firstChild); button.onclick=()=>openGiftSheet(); }
+    if (compose && !familyChat && !systemChat && !compose.querySelector('[data-dm-gift]')) { const button = document.createElement('button'); button.type='button'; button.dataset.dmGift=''; button.className='close'; button.innerHTML=dmIcon('gift'); (globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(button,"Hediye gönder",[],"title"):button.title="Hediye gönder");(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(button,"Hediye gönder",[],"aria-label"):button.setAttribute("aria-label","Hediye gönder")); compose.insertBefore(button,compose.firstChild); button.onclick=()=>openGiftSheet(); }
     if (compose && !systemChat && !compose.querySelector('[data-dm-photo]')) {const b=document.createElement('button');b.type='button';b.dataset.dmPhoto='';b.className='close';b.innerHTML=dmIcon('camera');dmPaint(b,'Fotoğraf, video veya belge gönder',[],'title');
     dmPaint(b,'Fotoğraf, video veya belge gönder',[],'aria-label');compose.insertBefore(b,compose.firstChild);b.onclick=openPhotoChooser;}
     if (compose && !systemChat && !compose.querySelector('[data-dm-voice]')) {const b=document.createElement('button');b.type='button';b.dataset.dmVoice='';b.className='close';b.innerHTML=dmIcon('mic');dmPaint(b,'Ses kaydet',[],'title');
@@ -1352,12 +1352,12 @@
     const compose=document.querySelector('#chat .compose');if(!compose)return;
     const panel=document.createElement('div');panel.id='eris-required-gift';
     panel.style.cssText='padding:14px;border:1px solid var(--ui-line);border-radius:18px;background:var(--ui-panel);color:var(--ui-ink);display:grid;gap:10px;text-align:center;margin:8px 0';
-    const title=document.createElement('b');title.textContent='Bu kişi mesaj için hediye kısıtlaması koymuştur';
+    const title=document.createElement('b');(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(title,"Bu kişi mesaj için hediye kısıtlaması koymuştur",[],"textContent"):title.textContent="Bu kişi mesaj için hediye kısıtlaması koymuştur");
     const line=document.createElement('div');line.style.cssText='display:flex;justify-content:center;align-items:center;gap:10px;flex-wrap:wrap';
     if(g?.image_url){const img=document.createElement('img');img.src=window.ErisGiftArt?.url(g.id||g.gift_key,g.image_url)||g.image_url;img.alt='';img.style.cssText='width:52px;height:52px;object-fit:contain';line.append(img)}
     const name=document.createElement('b');name.textContent=g?.name||r.gift_key;
     const price=document.createElement('span');price.textContent=Number(r.gift_price||g?.unit_price||0).toLocaleString('tr-TR')+' 🪙';line.append(name,price);
-    const btn=document.createElement('button');btn.type='button';btn.textContent='Gönder';btn.className='primary';
+    const btn=document.createElement('button');btn.type='button';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(btn,"Gönder",[],"textContent"):btn.textContent="Gönder");btn.className='primary';
     btn.onclick=async()=>{if(btn.disabled||String(activeConversationId)!==String(cid))return;btn.disabled=true;
       try{const m=await api().sendMessageGift(cid,r.gift_key,1);
         const body=document.querySelector('#chat .chatBody');if(body&&String(activeConversationId)===String(cid))appendMessageOnce(body,m,true);
@@ -1409,7 +1409,7 @@
             window.dispatchEvent(new CustomEvent('erischat:dm-gift',{detail:{...message,gift_key:g.gift_key,quantity:count,sender_name:'Sen',recipient_name:document.querySelector('#chat .chatHead b')?.textContent?.trim()||'Alıcı'}}));
             window.dispatchEvent(new Event('erischat:gift-updated'));
           }catch(e){button.disabled=false;window.toast?.(e.message||'Hediye gönderilemedi.')}finally{sendingGift=false}};
-          const cell=document.createElement('div');cell.className='gift-preview-cell';cell.append(button);const preview=document.createElement('button');preview.type='button';preview.className='gift-preview-button';preview.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';preview.setAttribute('aria-label',(g.name||g.gift_key)+' önizle');preview.title='Ücretsiz önizle';preview.onclick=()=>{
+          const cell=document.createElement('div');cell.className='gift-preview-cell';cell.append(button);const preview=document.createElement('button');preview.type='button';preview.className='gift-preview-button';preview.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';preview.setAttribute('aria-label',(g.name||g.gift_key)+' önizle');(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(preview,"Ücretsiz önizle",[],"title"):preview.title="Ücretsiz önizle");preview.onclick=()=>{
             if(/^(copper|silver|gold)-(?:[1-9]|1[0-9]|20)$/.test(String(g.gift_key))){
               window.LidyaRingGiftStage?.preview?.({gift_key:g.gift_key});
             }else{
@@ -2436,13 +2436,13 @@
     const select=content.querySelector('[data-notification-duration]'),save=content.querySelector('[data-notification-save]'),retry=content.querySelector('[data-notification-retry]'),path='/conversations/'+encodeURIComponent(id)+'/notifications';
     const valid=()=>panel.isConnected&&user===currentUserId&&authRevision===inboxAuthRevision;let busy=false;
     const render=state=>{content.querySelector('[data-current]').textContent=state.is_muted?(state.muted_until?'Şu zamana kadar sessizde: '+new Date(state.muted_until).toLocaleString('tr-TR'):'Bu sohbet süresiz sessizde.'):'Bu sohbetin bildirimleri açık.';select.value=state.is_muted?(state.muted_until?'choose':'forever'):'off';save.disabled=true};
-    const load=async()=>{if(busy)return;busy=true;select.disabled=save.disabled=true;retry.hidden=true;status.textContent='Bildirim ayarı yükleniyor…';
+    const load=async()=>{if(busy)return;busy=true;select.disabled=save.disabled=true;retry.hidden=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Bildirim ayarı yükleniyor…")??"Bildirim ayarı yükleniyor…");
       try{const state=await api().api(path);if(!valid())return;render(state);select.disabled=false;status.textContent=''}catch(e){if(valid()){status.textContent=e.message||'Bildirim ayarı yüklenemedi.';retry.hidden=false}}finally{busy=false}
     };
     retry.onclick=load;select.onchange=()=>{save.disabled=busy||select.value==='choose'};
     save.onclick=async()=>{if(!valid()||busy||select.value==='choose')return;busy=true;save.disabled=select.disabled=true;status.textContent='Kaydediliyor…';
       const value=select.value,payload={is_muted:value!=='off',...(value!=='off'&&value!=='forever'?{duration_seconds:Number(value)}:{})};
-      try{const state=await api().api(path,{method:'PUT',body:JSON.stringify(payload)});if(!valid())return;render(state);status.textContent='Bildirim ayarı kaydedildi.';loadConversations();}
+      try{const state=await api().api(path,{method:'PUT',body:JSON.stringify(payload)});if(!valid())return;render(state);status.textContent=(globalThis.window?.LidyaI18n?.t?.("Bildirim ayarı kaydedildi.")??"Bildirim ayarı kaydedildi.");loadConversations();}
       catch(e){if(valid()){status.textContent=e.message||'Bildirim ayarı kaydedilemedi.';save.disabled=false}}finally{busy=false;if(valid())select.disabled=false}
     };load();
   }
@@ -2699,7 +2699,7 @@
   }
   function renderMessageStar(row,message){
     row.querySelector('.dm-message-star')?.remove();if(!message.is_starred)return;
-    const badge=document.createElement('span');badge.className='dm-message-star';badge.textContent='★';badge.setAttribute('aria-label','Sana özel yıldızlı mesaj');badge.title='Sana özel yıldızlı mesaj';
+    const badge=document.createElement('span');badge.className='dm-message-star';badge.textContent='★';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(badge,"Sana özel yıldızlı mesaj",[],"aria-label"):badge.setAttribute("aria-label","Sana özel yıldızlı mesaj"));(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(badge,"Sana özel yıldızlı mesaj",[],"title"):badge.title="Sana özel yıldızlı mesaj");
     (row.querySelector('.dm-message-meta')||row).append(badge);
   }
   function installStarControls(){
@@ -3049,15 +3049,15 @@ if(items.length){
     content.querySelector('[data-scope-label]').hidden=!!conversationId;
     let revision=0,cursor=null,timer=null,busy=false;const valid=()=>panel.isConnected&&user===currentUserId&&authRevision===inboxAuthRevision;
     const load=async(append=false)=>{
-      if(append&&busy)return;busy=true;const own=++revision;if(!append){cursor=null;results.replaceChildren()}more.hidden=true;status.textContent='Yıldızlı mesajlar yükleniyor…';
+      if(append&&busy)return;busy=true;const own=++revision;if(!append){cursor=null;results.replaceChildren()}more.hidden=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Yıldızlı mesajlar yükleniyor…")??"Yıldızlı mesajlar yükleniyor…");
       try{const data=await api().api('/message-stars?q='+encodeURIComponent(query.value.trim())+'&kind='+kind.value+'&scope='+scope.value+'&limit=30'+(conversationId?'&conversation_id='+encodeURIComponent(conversationId):'')+(append&&cursor?'&before='+cursor:''));
         if(!valid()||own!==revision)return;
         for(const item of asList(data,['items'])){
           const m=item.message,c=item.conversation;if(!m?.id||!c?.id||results.querySelector('[data-star-id="'+Number(item.star_id)+'"]'))continue;
           const card=document.createElement('article');card.className='dm-star-card';card.dataset.starId=String(item.star_id);card.dataset.starMessageId=String(m.id);card.dataset.starConversationId=String(c.id);
-          const title=document.createElement('b');title.textContent=c.name||'Sohbet';const meta=document.createElement('small');meta.textContent=(contactName(m.sender_id,m.sender_nickname||'Kullanıcı'))+' · '+(Number.isNaN(new Date(m.created_at).getTime())?'':new Date(m.created_at).toLocaleString('tr-TR',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));const text=document.createElement('p');text.textContent=m.media_name||m.text||'Mesaj';const footer=document.createElement('footer'),open=document.createElement('button'),remove=document.createElement('button');open.type=remove.type='button';open.dataset.starGoto='';remove.dataset.starRemove='';open.textContent='Sohbette göster';remove.textContent='Yıldızı kaldır';footer.append(open,remove);card.append(title,meta,text,footer);results.append(card);
+          const title=document.createElement('b');title.textContent=c.name||'Sohbet';const meta=document.createElement('small');meta.textContent=(contactName(m.sender_id,m.sender_nickname||'Kullanıcı'))+' · '+(Number.isNaN(new Date(m.created_at).getTime())?'':new Date(m.created_at).toLocaleString('tr-TR',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}));const text=document.createElement('p');text.textContent=m.media_name||m.text||'Mesaj';const footer=document.createElement('footer'),open=document.createElement('button'),remove=document.createElement('button');open.type=remove.type='button';open.dataset.starGoto='';remove.dataset.starRemove='';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(open,"Sohbette göster",[],"textContent"):open.textContent="Sohbette göster");(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(remove,"Yıldızı kaldır",[],"textContent"):remove.textContent="Yıldızı kaldır");footer.append(open,remove);card.append(title,meta,text,footer);results.append(card);
           open.onclick=async()=>{if(!valid())return;open.disabled=true;const chatVersion=chatRevision;try{const details=api()?.conversation?await api().conversation(c.id):c;if(!valid()||chatVersion!==chatRevision)return;const info={...conversationInfo.get(String(c.id)),...c,...details};conversationInfo.set(String(c.id),info);const peer=asList(info.members,['members']).find(x=>String(x.user_id)!==String(user));panel.remove();await openRealChat(c.id,info.name||c.name||'Sohbet',c.type==='group'?'👥':c.type==='family'?'👪':'👤',c.type==='dm'?peer?.user_id:null);if(user===currentUserId&&authRevision===inboxAuthRevision&&String(activeConversationId)===String(c.id))await jumpToMessage(m.id)}catch(e){if(valid())status.textContent=e.message||'Sohbet açılamadı.'}finally{open.disabled=false}};
-          remove.onclick=async()=>{if(!valid())return;remove.disabled=true;try{await api().api('/message-stars/'+encodeURIComponent(c.id)+'/'+m.id,{method:'PUT',body:JSON.stringify({starred:false})});if(!valid())return;card.remove();if(String(activeConversationId)===String(c.id)){const body=$('chat')?.querySelector('.chatBody'),row=body?.querySelector('[data-message-id="'+Number(m.id)+'"]');if(row){appendMessageOnce(body,{...row._message,is_starred:false},row._mine);refreshSelectionBar()}}if(!results.children.length)status.textContent='Bu filtrede yıldızlı mesaj yok.'}catch(e){if(valid())status.textContent=e.message||'Yıldız kaldırılamadı.'}finally{remove.disabled=false}};
+          remove.onclick=async()=>{if(!valid())return;remove.disabled=true;try{await api().api('/message-stars/'+encodeURIComponent(c.id)+'/'+m.id,{method:'PUT',body:JSON.stringify({starred:false})});if(!valid())return;card.remove();if(String(activeConversationId)===String(c.id)){const body=$('chat')?.querySelector('.chatBody'),row=body?.querySelector('[data-message-id="'+Number(m.id)+'"]');if(row){appendMessageOnce(body,{...row._message,is_starred:false},row._mine);refreshSelectionBar()}}if(!results.children.length)status.textContent=(globalThis.window?.LidyaI18n?.t?.("Bu filtrede yıldızlı mesaj yok.")??"Bu filtrede yıldızlı mesaj yok.")}catch(e){if(valid())status.textContent=e.message||'Yıldız kaldırılamadı.'}finally{remove.disabled=false}};
         }
         cursor=data.next_before;more.hidden=!data.has_more;status.textContent=results.children.length?'':'Bu filtrede yıldızlı mesaj yok.';
       }catch(e){if(valid()&&own===revision)status.textContent=e.message||'Yıldızlı mesajlar yüklenemedi.'}finally{if(own===revision)busy=false}
@@ -3109,7 +3109,7 @@ if(items.length){
     const row=selectedMessages.size===1?[...selectedMessages][0]:null;if(!row||isSystemConversation())return;
     const panel=messageActionPanel('Mesaja tepki ver'),content=panel.querySelector('[data-content]');content.className='dm-emoji-picker';
     for(const emoji of REACTION_EMOJIS){const b=document.createElement('button');b.type='button';b.textContent=emoji;b.setAttribute('aria-label',emoji+' tepkisi');b.onclick=()=>{content.querySelectorAll('button').forEach(x=>x.disabled=true);setMessageReaction(row,emoji,b).finally(()=>content.querySelectorAll('button').forEach(x=>x.disabled=false))};content.append(b)}
-    const remove=document.createElement('button');remove.type='button';remove.textContent='Tepkimi kaldır';remove.onclick=()=>setMessageReaction(row,null,remove);content.append(remove);
+    const remove=document.createElement('button');remove.type='button';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(remove,"Tepkimi kaldır",[],"textContent"):remove.textContent="Tepkimi kaldır");remove.onclick=()=>setMessageReaction(row,null,remove);content.append(remove);
   }
   function openForwardPicker(){
     const messages=[...selectedMessages].map(row=>row._message),source=activeConversationId,revision=chatRevision,user=currentUserId;
@@ -3123,7 +3123,7 @@ if(items.length){
     const valid=()=>panel.isConnected&&revision===chatRevision&&user===currentUserId;
     const newKey=()=>window.crypto?.randomUUID?.()||('forward_'+Date.now()+'_'+Math.random().toString(36).slice(2));
     const load=async(append=false)=>{
-      const own=++requestRevision;if(!append){offset=0;targets.replaceChildren();target=null;key=null;send.disabled=true;content.querySelector('[data-chosen]').textContent=''}more.hidden=true;status.textContent='Sohbetler yükleniyor…';
+      const own=++requestRevision;if(!append){offset=0;targets.replaceChildren();target=null;key=null;send.disabled=true;content.querySelector('[data-chosen]').textContent=''}more.hidden=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Sohbetler yükleniyor…")??"Sohbetler yükleniyor…");
       try{const page=asList(await api().api('/conversations?folder='+folder.value+'&q='+encodeURIComponent(query.value.trim())+'&limit=51&offset='+offset),['conversations','items','data']);
         if(!valid()||own!==requestRevision)return;
         const names=await Promise.all(page.slice(0,50).map(c=>resolveParticipant(c)));if(!valid()||own!==requestRevision)return;
@@ -3133,7 +3133,7 @@ if(items.length){
     };
     query.oninput=()=>{requestRevision++;clearTimeout(timer);target=null;send.disabled=true;targets.replaceChildren();more.hidden=true;content.querySelector('[data-chosen]').textContent='';timer=setTimeout(()=>{if(valid())load()},250)};folder.onchange=()=>{clearTimeout(timer);load()};more.onclick=()=>load(true);
     send.onclick=async()=>{if(busy||!target||!valid())return;busy=true;const destination=target.id,requestKey=key;
-      content.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);status.textContent='İletiliyor…';
+      content.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);status.textContent=(globalThis.window?.LidyaI18n?.t?.("İletiliyor…")??"İletiliyor…");
       try{await api().api('/message-actions/'+encodeURIComponent(source)+'/forward',{method:'POST',body:JSON.stringify({message_ids:messages.map(m=>m.id),target_conversation_id:destination,request_key:requestKey})});
         if(!valid())return;panel.remove();selectionBar?.querySelector('[data-clear-selected]')?.click();loadConversations();window.toast?.('Mesajlar iletildi.');
       }catch(e){if(valid())status.textContent=e.message||'Mesajlar iletilemedi. Tekrar deneyebilirsin.'}finally{busy=false;if(valid()){content.querySelectorAll('button,input,select').forEach(b=>b.disabled=false);send.disabled=!target}}

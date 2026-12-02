@@ -12,8 +12,8 @@
   window.createRoom=async()=>{
     const input=document.getElementById('newRoomName'),status=document.getElementById('createRoomStatus');
     const name=input?.value.trim();
-    if(!name||name.length>16){if(status)status.textContent='Oda adı 1–16 karakter olmalı.';return}
-    if(status)status.textContent='Oda oluşturuluyor…';
+    if(!name||name.length>16){if(status)status.textContent=(globalThis.window?.LidyaI18n?.t?.("Oda adı 1–16 karakter olmalı.")??"Oda adı 1–16 karakter olmalı.");return}
+    if(status)status.textContent=(globalThis.window?.LidyaI18n?.t?.("Oda oluşturuluyor…")??"Oda oluşturuluyor…");
     try{
       const room=await api('/rooms',{method:'POST',body:JSON.stringify({name})});
       window.closeCreateRoom();input.value='';

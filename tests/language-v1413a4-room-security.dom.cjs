@@ -38,5 +38,5 @@ test('Legacy error copy and cache versions are safe across languages',()=>withDo
   const f=w.eval(slice(read('room-hardening.js'),'  const roomSecurityError=','  async function req(')+'\n;roomSecurityError');
   const unknown='Sunucu <raw> 000123';for(const k of ['İşlem başarısız','Oda açık değil','Oda şifresi 4 rakam olmalı.']){w.LidyaI18n.setLanguage('tr');assert.equal(f({message:k}),k);w.LidyaI18n.setLanguage('az');assert.equal(f({message:k}),w.LidyaI18n.t(k));assert.notEqual(f({message:k}),k);assert.equal(f({message:unknown}),unknown);}
   assert.equal(f(null),w.LidyaI18n.t('İşlem yapılamadı.'));
-  const html=read('erischat-main.html');for(const n of ['room-live','room-reference-ui','room-ban-live','room-hardening','lidya-i18n'])assert(new RegExp('\\./'+n+'\\.js\\?v=[^"\\s]+-v1413a4(?:-v1414final(?:-v1415deep)?)?"').test(html),n);
+  const html=read('erischat-main.html');for(const n of ['room-live','room-reference-ui','room-ban-live','room-hardening','lidya-i18n'])assert(new RegExp('\\./'+n+'\\.js\\?v=[^"\\s]+-v1413a4(?:-v1414final(?:-v1415deep(?:-v2full)?)?)?"').test(html),n);
 }));

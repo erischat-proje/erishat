@@ -16,7 +16,7 @@ async function edit(id,currentName){
  const previous=document.activeElement;document.body.append(layer);const input=layer.querySelector('input'),status=layer.querySelector('[data-status]');input.value=names[id]||'';input.placeholder=currentName||'Takma ad';input.focus();
  const valid=()=>r===revision&&t===token()&&layer.isConnected;const close=()=>{layer.remove();previous?.focus?.();};layer.querySelector('[data-close]').onclick=close;layer.querySelector('[data-remove]').disabled=!names[id];
  let busy=false;
- async function save(remove){if(busy||!valid())return;const alias=input.value.trim();if(!remove&&!alias){status.textContent='Takma ad boş olamaz.';return;}busy=true;for(const b of layer.querySelectorAll('button'))b.disabled=true;
+ async function save(remove){if(busy||!valid())return;const alias=input.value.trim();if(!remove&&!alias){status.textContent=(globalThis.window?.LidyaI18n?.t?.("Takma ad boş olamaz.")??"Takma ad boş olamaz.");return;}busy=true;for(const b of layer.querySelectorAll('button'))b.disabled=true;
  try{await window.ErisPlatform.api('/me/contact-aliases/'+encodeURIComponent(id),{method:remove?'DELETE':'PUT',...(!remove?{body:JSON.stringify({alias})}:{})});if(!valid())return;if(remove)delete names[id];else names[id]=alias;close();window.dispatchEvent(new CustomEvent('lidyachat:contact-alias',{detail:{userId:id}}));}
  catch(e){if(valid())status.textContent=e.message||'Kaydedilemedi.';}
  finally{busy=false;if(valid()){for(const b of layer.querySelectorAll('button'))b.disabled=false;layer.querySelector('[data-remove]').disabled=!names[id];}}}

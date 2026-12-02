@@ -7,6 +7,6 @@ document.addEventListener('click',event=>{
  event.preventDefault();event.stopImmediatePropagation();
  const game=window[games[card.dataset.game]];
  if(typeof game?.open==='function')game.open();
- else{let notice=document.getElementById('custom-game-notice');if(!notice){notice=document.createElement('p');notice.id='custom-game-notice';notice.setAttribute('role','status');card.after(notice);}notice.textContent='Oyun yükleniyor. Lütfen tekrar dene.';}
+ else{let notice=document.getElementById('custom-game-notice');if(!notice){notice=document.createElement('p');notice.id='custom-game-notice';notice.setAttribute('role','status');card.after(notice);}notice.textContent=(globalThis.window?.LidyaI18n?.t?.("Oyun yükleniyor. Lütfen tekrar dene.")??"Oyun yükleniyor. Lütfen tekrar dene.");}
 },true);
 })();

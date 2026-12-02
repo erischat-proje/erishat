@@ -31,10 +31,10 @@
     card.setAttribute('aria-label', 'Reklam ile Lidya kazan');
     const heading = document.createElement('h2');
     heading.className = 'lidya-ad-title';
-    heading.textContent = '🎬 Reklam İzle · 5 Lidya';
+    (globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(heading,"🎬 Reklam İzle · 5 Lidya",[],"textContent"):heading.textContent="🎬 Reklam İzle · 5 Lidya");
     const copy = document.createElement('p');
     copy.className = 'lidya-ad-copy';
-    copy.textContent = 'Günlük en fazla 5 ödül (25 Lidya). Ödül sistemi henüz aktif değil. Test reklamları Lidya kazandırmaz.';
+    copy.textContent = (globalThis.window?.LidyaI18n?.t?.("Günlük en fazla 5 ödül (25 Lidya). Ödül sistemi henüz aktif değil. Test reklamları Lidya kazandırmaz.")??"Günlük en fazla 5 ödül (25 Lidya). Ödül sistemi henüz aktif değil. Test reklamları Lidya kazandırmaz.");
     const actions = document.createElement('div');
     actions.className = 'lidya-ad-actions';
     const earn = document.createElement('button');
@@ -45,10 +45,10 @@
     status.className = 'lidya-ad-status';
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
-    status.textContent = 'Gerçek ödül dağıtımı kapalı.';
+    status.textContent = (globalThis.window?.LidyaI18n?.t?.("Gerçek ödül dağıtımı kapalı.")??"Gerçek ödül dağıtımı kapalı.");
     const daily = document.createElement('p');
     daily.className = 'lidya-ad-status';
-    daily.textContent = 'Günlük ödül hakkı kontrol ediliyor…';
+    daily.textContent = (globalThis.window?.LidyaI18n?.t?.("Günlük ödül hakkı kontrol ediliyor…")??"Günlük ödül hakkı kontrol ediliyor…");
     actions.append(earn);
     card.append(heading, copy, daily, actions, status);
     root.appendChild(card);
@@ -66,7 +66,7 @@
       previewAllowed = false;
       rewardsEnabled = false;
       dailyRemaining = 5;
-      daily.textContent = 'Günlük ödül hakkı kontrol ediliyor…';
+      daily.textContent = (globalThis.window?.LidyaI18n?.t?.("Günlük ödül hakkı kontrol ediliyor…")??"Günlük ödül hakkı kontrol ediliyor…");
       earn.disabled = true;
 
       if (!auth) {
@@ -108,7 +108,7 @@
           daily.textContent =
             'Test modu · Gerçek ödül hakkı tüketilmez';
         } else {
-          daily.textContent = 'Günlük ödüller henüz aktif değil';
+          daily.textContent = (globalThis.window?.LidyaI18n?.t?.("Günlük ödüller henüz aktif değil")??"Günlük ödüller henüz aktif değil");
         }
 
         copy.textContent = rewardsEnabled
@@ -116,7 +116,7 @@
           : 'Günlük en fazla 5 ödül (25 Lidya). Ödül sistemi henüz aktif değil. Test reklamları Lidya kazandırmaz.';
 
         if (previewAllowed) {
-          earn.textContent = 'Reklam İzle';
+          earn.textContent = (globalThis.window?.LidyaI18n?.t?.("Reklam İzle")??"Reklam İzle");
           setStatus('Yetkili test hesabi. Testte Lidya verilmez.');
         } else if (rewardsEnabled) {
           earn.textContent = dailyRemaining > 0
@@ -125,7 +125,7 @@
             ? 'Reklam ödülü sunucuda doğrulanır.'
             : 'Bugünkü 5 reklam ödülünü tamamladın.');
         } else {
-          earn.textContent = 'Reklamlar Hazırlanıyor';
+          earn.textContent = (globalThis.window?.LidyaI18n?.t?.("Reklamlar Hazırlanıyor")??"Reklamlar Hazırlanıyor");
           setStatus('Reklam odulleri henuz aktif degil.');
         }
 

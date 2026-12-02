@@ -10,7 +10,7 @@ function admin(){
  modal('Referans Kodu Yönetimi','<p>Yalnızca DA yetkilileri kod oluşturabilir.</p><div class="er-ref-actions"><button data-kind="USER">USER · 2.500</button><button data-kind="TANIDIK">TANIDIK · 12.500</button></div><button class="er-ref-action" data-custom type="button">Özel Referans Kodu Oluştur</button><button data-list type="button">Mevcut Kodlar</button><div data-codes hidden></div>',o=>{
   const box=o.querySelector('[data-codes]');
   async function load(){
-   box.hidden=false;box.textContent='Yükleniyor…';
+   box.hidden=false;box.textContent=(globalThis.window?.LidyaI18n?.t?.("Yükleniyor…")??"Yükleniyor…");
    try{
     const codes=await request('/admin/referrals');box.replaceChildren();
     if(!codes.length){box.textContent='Kod bulunmuyor.';return;}
@@ -41,8 +41,8 @@ function admin(){
      if(custom){const budget=()=>{m.querySelector('[data-budget]').textContent='Azami dağıtım: '+(Number(reward.value)*Number(count.value)).toLocaleString('tr-TR')+' Lidya';};reward.oninput=count.oninput=budget;budget();}
      m.querySelector('.er-ref-action').onclick=async()=>{
       const n=Number(count.value),amount=Number(reward?.value),code=m.querySelector('[data-code]')?.value.trim();
-      if(!Number.isInteger(n)||n<1||n>100000){result.textContent='1–100.000 arasında kullanım limiti gir.';return;}
-      if(custom&&(!code||[...code].length>256)){result.textContent='Referans kodu 1–256 karakter olmalı.';return;}
+      if(!Number.isInteger(n)||n<1||n>100000){result.textContent=(globalThis.window?.LidyaI18n?.t?.("1–100.000 arasında kullanım limiti gir.")??"1–100.000 arasında kullanım limiti gir.");return;}
+      if(custom&&(!code||[...code].length>256)){result.textContent=(globalThis.window?.LidyaI18n?.t?.("Referans kodu 1–256 karakter olmalı.")??"Referans kodu 1–256 karakter olmalı.");return;}
       if(custom&&(!Number.isInteger(amount)||amount<1||amount>1000000||amount*n>100000000)){result.textContent='Ödül 1–1.000.000; toplam bütçe en fazla 100.000.000 Lidya.';return;}
       if(!window.confirm('Kod oluşturulsun mu? Azami dağıtım: '+(n*(custom?amount:kind==='USER'?2500:12500)).toLocaleString('tr-TR')+' Lidya'))return;
       const b=m.querySelector('.er-ref-action');b.disabled=true;
