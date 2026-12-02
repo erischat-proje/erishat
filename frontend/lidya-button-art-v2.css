@@ -932,3 +932,20 @@ html body #home#home button[data-lub-art][hidden]:not(#lub-sentinel#lub-sentinel
 }
 
 /* END HOME FIT V2.2 */
+
+/* LIDYACHAT BOTTOM NAV V2.20: icon above label, no horizontal collision. */
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
+ display:flex!important; flex-direction:column!important; align-items:center!important;
+ justify-content:flex-end!important; min-width:0!important; width:100%!important;
+ min-height:56px!important;height:56px!important; padding:25px 2px 5px!important;
+ background-image:var(--lub-motif),var(--lub-current-plate,var(--lub-normal))!important;
+ background-size:20px 20px,100% 100%!important;
+ background-position:center top 4px,center!important; background-repeat:no-repeat!important;
+}
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
+ flex:0 0 auto!important; width:100%!important; max-width:100%!important;
+ min-width:0!important; font-size:clamp(9px,2.55vw,11px)!important;
+ line-height:1.14!important; text-align:center!important; white-space:normal!important;
+ word-break:normal!important; overflow-wrap:normal!important; hyphens:none!important;
+}
+/* END LIDYACHAT BOTTOM NAV V2.20 */

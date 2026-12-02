@@ -17,4 +17,5 @@ COPY frontend/collection-fit-v213.css /srv/preview/collection-fit-v213.css
 COPY frontend/submenus-fit-v214.css /srv/preview/submenus-fit-v214.css
 COPY frontend/assets/lidya-button-art-v2 /srv/preview/assets/lidya-button-art-v2
 COPY frontend/assets/lidya-games-art-v23 /srv/preview/assets/lidya-games-art-v23
+COPY frontend/assets/lidya-games-cards-v220 /srv/preview/assets/lidya-games-cards-v220
 EXPOSE 80

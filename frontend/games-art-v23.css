@@ -78,3 +78,38 @@ html body #games#games#games#games>.title[data-lg23-header]::after{content:none!
  html body #games#games#games#games .eg-launcher-grid{grid-template-columns:minmax(0,1fr)!important}
  html body #games#games#games#games .eg-launcher-grid button[data-lg23]:not([hidden]){min-height:100px!important;padding:10px 12px!important}
 }
+
+/* LIDYACHAT APPROVED GAME ART V2.20: separate text and un-stretched source motif. */
+html body #games#games#games#games {
+ --lg220-surface:url('./assets/lidya-games-cards-v220/light/surface.png');
+}
+html[data-eris-theme="dark"] body #games#games#games#games {
+ --lg220-surface:url('./assets/lidya-games-cards-v220/dark/surface.png');
+}
+html body #games#games#games#games .eg-launcher-grid button[data-lg23]:not([hidden]) {
+ min-height:108px!important; height:100%!important; padding:9px 7px!important;
+ background-image:var(--lg220-surface)!important;
+ background-size:100% 100%!important; background-position:center!important;
+ border-radius:12px!important;
+}
+html body #games#games#games#games .eg-launcher-grid button[data-lg23]>.pg-cover {
+ inset:0 3px 0 auto!important; width:48%!important; height:100%!important;
+ object-fit:contain!important; object-position:right center!important;
+ mask-image:none!important; -webkit-mask-image:none!important;
+ pointer-events:none!important;
+}
+html body #games#games#games#games .eg-launcher-grid button[data-lg23]>.lgm-copy {
+ flex:0 0 52%!important; width:52%!important; max-width:52%!important;
+ min-width:0!important; align-self:center!important;
+}
+html body #games#games#games#games button[data-lg23] .eg-lc-title {
+ font-size:clamp(12px,3.05vw,16px)!important;
+ overflow-wrap:break-word!important; word-break:normal!important;
+}
+html body #games#games#games#games button[data-lg23] .eg-lc-desc {
+ font-size:clamp(10px,2.65vw,13px)!important; overflow-wrap:break-word!important;
+}
+@media(max-width:355px){
+ html body #games#games#games#games .eg-launcher-grid button[data-lg23]:not([hidden]){min-height:98px!important;padding:10px 12px!important}
+}
+/* END LIDYACHAT APPROVED GAME ART V2.20 */
