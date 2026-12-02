@@ -4,6 +4,42 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    "Uyumsuz koleksiyon nesnesi.":"Uyğun olmayan kolleksiya elementi.",
+    "Geçersiz premium çark.":"Etibarsız premium çarx.",
+    "Geçersiz çark görseli.":"Etibarsız çarx təsviri.",
+    "Çark ödülleri doğrulanamadı.":"Çarx mükafatları təsdiqlənmədi.",
+    "Geçersiz ödül sonucu.":"Etibarsız mükafat nəticəsi.",
+    "Geçersiz görsel ödül sonucu.":"Etibarsız vizual mükafat nəticəsi.",
+    "Güvenli ödeme anahtarı oluşturulamadı.":"Təhlükəsiz ödəniş açarı yaradıla bilmədi.",
+    "Geçerli ödeme bilgisi bulunamadı.":"Etibarlı ödəniş məlumatı tapılmadı.",
+    "Ödeme hesabı doğrulanamadı.":"Ödəniş hesabı təsdiqlənmədi.",
+    "Bekleyen ödeme kaydı geçersiz.":"Gözləyən ödəniş qeydi etibarsızdır.",
+    "Ödeme kaydı hesapla uyuşmuyor.":"Ödəniş qeydi hesabla uyğun gəlmir.",
+    "Önce bekleyen ödeme kontrol edilmelidir.":"Əvvəlcə gözləyən ödəniş yoxlanılmalıdır.",
+    "Ödeme anahtarı güvenli saklanamadı.":"Ödəniş açarı təhlükəsiz saxlanıla bilmədi.",
+    "Ödeme hesabı değişti.":"Ödəniş hesabı dəyişdi.",
+    "İşlem sonucu doğrulanamadı.":"Əməliyyat nəticəsi təsdiqlənmədi.",
+    "Makbuz cevabı doğrulanamadı.":"Qəbz cavabı təsdiqlənmədi.",
+    "Ödeme makbuzu uyuşmuyor.":"Ödəniş qəbzi uyğun gəlmir.",
+    "Geçersiz makbuz sonucu.":"Etibarsız qəbz nəticəsi.",
+    "Geçersiz koleksiyon nesnesi.":"Etibarsız kolleksiya elementi.",
+    "Koleksiyon bilgileri doğrulanamadı.":"Kolleksiya məlumatları təsdiqlənmədi.",
+    "Geçersiz koleksiyon kaydı.":"Etibarsız kolleksiya qeydi.",
+    "Geçersiz ödül sahipliği.":"Etibarsız mükafat sahibliyi.",
+    "Geçersiz kalıcı ödül kaydı.":"Etibarsız daimi mükafat qeydi.",
+    "Geçersiz ödül anahtarı.":"Etibarsız mükafat açarı.",
+    "İşlem geçmişi doğrulanamadı.":"Əməliyyat tarixçəsi təsdiqlənmədi.",
+    "Geçersiz işlem geçmişi.":"Etibarsız əməliyyat tarixçəsi.",
+    "Geçersiz çark geçmişi.":"Etibarsız çarx tarixçəsi.",
+    "Başlangıç ücreti 1.000–100.000 Lidya olmalıdır.":"Başlanğıc qiyməti 1.000–100.000 Lidya olmalıdır.",
+    "Geçersiz ayar sürümü.":"Etibarsız parametr versiyası.",
+    "10 çarkın fiyatı gerekli.":"10 çarxın qiyməti tələb olunur.",
+    "10 haneli kullanıcı ID giriniz.":"10 rəqəmli istifadəçi ID-sini daxil edin.",
+    "Kullanıcı kayıtları doğrulanamadı.":"İstifadəçi qeydləri təsdiqlənmədi.",
+    "Geçersiz sahiplik kaydı.":"Etibarsız sahiblik qeydi.",
+    "Çark işlem kaydı uyuşmuyor.":"Çarx əməliyyat qeydi uyğun gəlmir.",
+    "Kullanıcı ID uyuşmuyor.":"İstifadəçi ID-si uyğun gəlmir.",
+    "{0} · {1} ödül bölmeli çark":"{0} · {1} mükafat bölməli çarx",
     // V1412D: welcome gift and onboarding system copy.
     "Hoşgeldin {0} 💚":"Xoş gəlmisən, {0} 💚",
     "Selam {0} LidyaChat'e hoşgeldin seni aramızda gördüğümüz için çok mutlu olduk. Umarım uygulamada keyifli vakit geçirirsin sana hoşgeldin hediyeleri veriyoruz uygulamada vakit geçirmen dileği ile keyifli vakitler.":"Salam, {0}! LidyaChat-ə xoş gəlmisən. Səni aramızda görməyə çox şadıq. Ümid edirik ki, tətbiqdə xoş vaxt keçirəcəksən. Sənə xoş gəldin hədiyyələri təqdim edirik. Xoş vaxt keçirməyini arzulayırıq!",
@@ -3241,6 +3277,8 @@
     return typeof wheel==='string'&&Object.hasOwn(welcomeCollectionNames,wheel)&&welcomeCollectionNames[wheel]===name?name:null;
   }
 
+  function welcomeCollectionName(wheel){return Object.hasOwn(welcomeCollectionNames,wheel)?welcomeCollectionNames[wheel]:null;}
+
   const dynamicBindings=new WeakMap();
 
   function format(key,args=[]){
@@ -3389,7 +3427,7 @@
   });
 
   window.LidyaI18n=Object.freeze({
-    t,apply,language,setLanguage,setText,format,bindText,rawText,welcomeRewardKey,welcomeCollectionKey,
+    t,apply,language,setLanguage,setText,format,bindText,rawText,welcomeRewardKey,welcomeCollectionKey,welcomeCollectionName,
     preference:()=>preference
   });
 
