@@ -208,7 +208,7 @@ async function openLidyaHistoryV2(kind,publicId){
    progress.textContent='Sayfa '+data.page+' / '+data.total_pages;
    prev.disabled=!data.has_previous;next.disabled=!data.has_next;
    body.scrollTop=0;
-  }catch(e){if(overlay.isConnected){body.replaceChildren();message(e.message,true,body);progress.textContent='Sorgu hatası';}}
+  }catch(e){if(overlay.isConnected){body.replaceChildren();message(e.message,true,body);progress.textContent=(globalThis.window?.LidyaI18n?.t?.("Sorgu hatası")??"Sorgu hatası");}}
  };
  prev.onclick=()=>load(page-1);next.onclick=()=>load(page+1);
  await load(1);
