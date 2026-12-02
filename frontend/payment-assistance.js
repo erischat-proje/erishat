@@ -19,6 +19,8 @@ function modal(title,small=false,mandatory=false){const el=document.createElemen
 const c={el,body:el.querySelector('.pa-body'),account:token(),focus:document.activeElement,urls:[],kind:'',requestId:null,refresh:null};if(!stack.length){overflow=document.body.style.overflow;document.body.style.overflow='hidden'}stack.push(c);document.body.append(el);const x=el.querySelector('.pa-close');if(x)x.onclick=()=>close(c);el.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(x&&!x.disabled)x.click()}if(e.key==='Tab'){const fs=[...el.querySelectorAll('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),select:not(:disabled),a[href]')].filter(n=>n.getClientRects().length),first=fs[0],last=fs.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}};(x||el.querySelector('section')).focus();return c}
 function error(c,msg){if(!live(c))return;let el=c.body.querySelector('.pa-error');if(!el){el=document.createElement('p');el.className='pa-error';el.setAttribute('role','alert');c.body.append(el)}el.textContent=msg}
 function action(c,button,fn){button.onclick=async()=>{if(button.disabled)return;button.disabled=true;error(c,'');try{await fn()}catch(e){error(c,e.name==='AbortError'?'Bağlantı zaman aşımına uğradı. Tekrar deneyin.':e.message)}finally{if(live(c))button.disabled=button.hasAttribute('data-review')?button.textContent==='İnceleme onayınız kayıtlı':false}}}
+const paTr=key=>window.LidyaI18n?.t?.(key)??key;
+const paFmt=(key,args=[])=>window.LidyaI18n?.format?.(key,args)??key.replace(/[{]([0-9]+)[}]/g,(_,n)=>String(args[Number(n)]??''));
 function toast(text){const el=document.createElement('aside');el.className='pa-toast';el.setAttribute('role','status');const b=document.createElement('button');b.textContent='×';b.setAttribute('aria-label','Bildirimi kapat');b.onclick=()=>el.remove();el.append(b,document.createTextNode(text));document.body.append(el);setTimeout(()=>el.remove(),9000)}
 let queueSeen=null;
 function queueStorageKey(){let hash=2166136261;for(const c of token()){hash^=c.charCodeAt(0);hash=Math.imul(hash,16777619)}return 'eris.payment-alerts.v1.'+(hash>>>0).toString(36)}
@@ -138,14 +140,14 @@ window.addEventListener('lidyachat:play-purchased',async e=>{
  try{
   const reply=await playFetch('/checkout-complete',{method:'POST',body:JSON.stringify({product_id:productId,purchase_token:purchaseToken})});
   toast(reply.already_credited?'Ödemeniz daha önce hesabınıza yüklenmiş.':'Google Play ödemeniz doğrulandı; Lidya hesabınıza yüklendi.');
-  if(reply.consumption==='retry_required')toast('Satın alma işleniyor. Uygulamayı yeniden açarak durumu güncelleyin.');
+  if(reply.consumption==='retry_required')toast(paTr("Satın alma işleniyor. Uygulamayı yeniden açarak durumu güncelleyin."));
   window.dispatchEvent(new Event('lidyachat:balance-refresh'));
- }catch(err){toast('Google Play teslimatı beklemede: '+(err.message||'Bağlantı hatası')+' Tekrar deneyin.');}
+ }catch(err){toast(paFmt('Google Play teslimatı beklemede: {0} Tekrar deneyin.',[err.message||paTr('Bağlantı hatası')]));}
  finally{playInflight.delete(key)}
 });
 window.addEventListener('lidyachat:play-payment-status',e=>{
- if(e.detail?.state==='pending')toast('Google Play ödemesi bekliyor. Tamamlanınca Lidya yüklenir.');
- if(e.detail?.state==='purchase_failed'||e.detail?.state==='launch_failed')toast('Google Play işlemi tamamlanamadı.');
+ if(e.detail?.state==='pending')toast(paTr("Google Play ödemesi bekliyor. Tamamlanınca Lidya yüklenir."));
+ if(e.detail?.state==='purchase_failed'||e.detail?.state==='launch_failed')toast(paTr("Google Play işlemi tamamlanamadı."));
 });
 async function attachPlayCheckout(modalInstance,productId){
  const bridge=window.ErisChatAndroid;
@@ -158,7 +160,7 @@ async function attachPlayCheckout(modalInstance,productId){
   const button=document.createElement('button');button.type='button';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(button,"Google Play ile satın al",[],"textContent"):button.textContent="Google Play ile satın al");
   const tip=document.createElement('p');tip.className='pa-note';tip.textContent=config.mode==='test'?'TEST MODU: Google Play onay ekranında test kartı / test satın alımı yazmıyorsa işlemi iptal edin.':'Ödeme tutarını Google Play onay ekranından kontrol edin.';
   modalInstance.body.append(tip,button);
-  button.onclick=()=>{button.disabled=true;try{bridge.startPlayPurchase(productId,config.account_hash)}catch(e){button.disabled=false;toast('Google Play açılamadı.')}};
+  button.onclick=()=>{button.disabled=true;try{bridge.startPlayPurchase(productId,config.account_hash)}catch(e){button.disabled=false;toast(paTr("Google Play açılamadı."))}};
   bridge.recoverPlayPurchases?.();
  }catch(e){/* Checkout is intentionally unavailable when disabled or misconfigured. */}
 }
@@ -261,17 +263,17 @@ async function openQueue(records=false){if(records)return openRecordsIndex(false
       btn.onclick=async()=>{
        const note=window.prompt('DA inceleme notu (en az 8 karakter)');
        if(note===null)return;
-       if(note.trim().length<8){toast('En az 8 karakter açıklama gerekli.');return}
+       if(note.trim().length<8){toast(paTr("En az 8 karakter açıklama gerekli."));return}
        btn.disabled=true;
        try{await playFetch('/refund-cases/'+entry.case_id+'/review',{method:'POST',body:JSON.stringify({status:'reviewed',note:note.trim()})});
-        btn.remove();info.textContent+=' · incelendi';toast('İnceleme kaydedildi. Bu işlem Lidya veya Asalet bakiyesini değiştirmedi.')}
-       catch(e){btn.disabled=false;toast('İnceleme kaydedilemedi: '+e.message)}
+        btn.remove();info.textContent+=' · incelendi';toast(paTr("İnceleme kaydedildi. Bu işlem Lidya veya Asalet bakiyesini değiştirmedi."))}
+       catch(e){btn.disabled=false;toast(paFmt("İnceleme kaydedilemedi: {0}",[e.message]))}
       };
       card.append(btn);
      }else if(entry.review_note){const note=document.createElement('p');note.textContent='DA notu: '+entry.review_note;card.append(note)}
      reviewArea.append(card);
     }
-   }catch(e){if(live(c))reviewArea.textContent='İade dosyaları açılamadı: '+e.message}
+   }catch(e){if(live(c))reviewArea.textContent=paFmt("İade dosyaları açılamadı: {0}",[e.message])}
    finally{reviewButton.disabled=false}
   };
 
@@ -287,13 +289,13 @@ async function openQueue(records=false){if(records)return openRecordsIndex(false
     refundStatus.replaceChildren();
     const intro=document.createElement('p');intro.textContent='İade denetimi: '+r.google_voided_count+' Google kaydı, '+r.matched_count+' eşleşen, '+r.unmatched_count+' eşleşmeyen. Bu sorgu salt okunurdur. Lidya ve Asalet puanları değiştirilmez.';
     refundStatus.append(intro);
-    if(r.truncated){const warn=document.createElement('p');warn.textContent='UYARI: Kayıt sayısı sorgu sınırına ulaştı; rapor eksik olabilir.';refundStatus.append(warn)}
+    if(r.truncated){const warn=document.createElement('p');warn.textContent=paTr("UYARI: Kayıt sayısı sorgu sınırına ulaştı; rapor eksik olabilir.");refundStatus.append(warn)}
     for(const item of (r.items||[])){
       const entry=document.createElement('p');
       entry.textContent='Makbuz #'+item.receipt_id+' · Kullanıcı '+item.user_id+' · '+item.product_id+' · '+item.lidya+' Lidya · '+(item.test_purchase?'TEST':'GERÇEK')+' · Elle inceleme gerekli';
       refundStatus.append(entry);
     }
-   }catch(e){if(live(c))refundStatus.textContent='İade denetimi başarısız: '+e.message}
+   }catch(e){if(live(c))refundStatus.textContent=paFmt("İade denetimi başarısız: {0}",[e.message])}
    finally{refundButton.disabled=false}
   };
   const b=document.createElement('button');b.type='button';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(b,"Google Play API bağlantısını kontrol et",[],"textContent"):b.textContent="Google Play API bağlantısını kontrol et");
