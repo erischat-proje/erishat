@@ -4,6 +4,7 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    "Reklam durumu kontrol ediliyor…":"Reklam vəziyyəti yoxlanılır…",
     "Reklam gizlilik tercihleri":"Reklam məxfilik seçimləri",
     "Reklam tercihlerini yönet":"Reklam seçimlərini idarə et",
     "Google reklam izinlerini ve gizlilik tercihlerini yönet.":"Google reklam icazələrini və məxfilik seçimlərini idarə et.",
