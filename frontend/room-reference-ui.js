@@ -61,7 +61,7 @@
     let p=s.querySelector('.room-v3-panel');
     if(p) return p;
     p=document.createElement('aside');p.className='room-v3-panel';p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');p.setAttribute('aria-label',window.LidyaI18n?.t("Oda bilgileri ve araçları")??"Oda bilgileri ve araçları");window.LidyaI18n?.bindText(p,"Oda bilgileri ve araçları",[],'aria-label');
-    p.innerHTML='<div class="room-v3-dialog"><div class="room-v3-eyebrow">LİDYACHAT • ODA MERKEZİ</div><div class="room-v3-head"><button type="button" class="room-v3-back" aria-label="Oda merkezine dön">‹</button><strong id="roomV3Title">Oda</strong><button class="room-v3-close" aria-label="Kapat">×</button></div><div class="room-v3-tabs" role="tablist"><button class="room-v3-tab active" data-tab="info">Oda</button><button class="room-v3-tab" data-tab="users">Kullanıcılar</button><button class="room-v3-tab" data-tab="gifts">Hediyeler</button><button class="room-v3-tab" data-tab="music">Müzik</button><button class="room-v3-tab" data-tab="staff" data-staff-tab="1">Yetkililer</button><button class="room-v3-tab" data-tab="guests" data-staff-tab="1">Misafirler</button><button class="room-v3-tab" data-tab="bans" data-staff-tab="1">Atılanlar</button><button class="room-v3-tab" data-tab="mutes" data-staff-tab="1">Chatte susturulanlar</button><button class="room-v3-tab" data-tab="moderators" data-owner-tab="1">Moderatörler</button><button class="room-v3-tab" data-tab="promote" data-owner-tab="1">Moderatör yap</button><button class="room-v3-tab" data-tab="settings" data-management-tab="1">Ayarlar</button></div><div class="room-v3-body" id="roomV3Body"></div></div>';
+    p.innerHTML='<div class="room-v3-dialog"><div class="room-v3-eyebrow">LİDYACHAT • ODA MERKEZİ</div><div class="room-v3-head"><button type="button" class="room-v3-back" aria-label="Oda merkezine dön" title="Oda merkezine dön" data-l10n-title="Oda merkezine dön">‹</button><strong id="roomV3Title">Oda</strong><button class="room-v3-close" aria-label="Kapat" title="Kapat" data-l10n-title="Kapat">×</button></div><div class="room-v3-tabs" role="tablist"><button class="room-v3-tab active" data-tab="info">Oda</button><button class="room-v3-tab" data-tab="users">Kullanıcılar</button><button class="room-v3-tab" data-tab="gifts">Hediyeler</button><button class="room-v3-tab" data-tab="music">Müzik</button><button class="room-v3-tab" data-tab="staff" data-staff-tab="1">Yetkililer</button><button class="room-v3-tab" data-tab="guests" data-staff-tab="1">Misafirler</button><button class="room-v3-tab" data-tab="bans" data-staff-tab="1">Atılanlar</button><button class="room-v3-tab" data-tab="mutes" data-staff-tab="1">Chatte susturulanlar</button><button class="room-v3-tab" data-tab="moderators" data-owner-tab="1">Moderatörler</button><button class="room-v3-tab" data-tab="promote" data-owner-tab="1">Moderatör yap</button><button class="room-v3-tab" data-tab="settings" data-management-tab="1">Ayarlar</button></div><div class="room-v3-body" id="roomV3Body"></div></div>';
     p.setAttribute(
       'data-l10n-aria-label',
       'Oda bilgileri ve araçları'
@@ -689,6 +689,17 @@
       node.textContent=roomMemberFormat(key,args);
   }
 
+  // V1413A3: only the fallback is system copy. Never bind a nickname or ID as a key.
+  function roomMemberIdentity(node,label){
+    if(label!==null&&label!==undefined&&String(label)!==''){
+      node.textContent=String(label);
+      return;
+    }
+    const fallback=document.createElement('span');
+    roomMemberText(fallback,'Kullanıcı');
+    node.append(fallback);
+  }
+
   function roomMemberEmpty(body,key){
     const note=document.createElement('div');
     roomMemberText(note,key);
@@ -1008,7 +1019,7 @@
 
   function managementRow(body,label,subtitle,buttonLabel,action,identity){
     const card=document.createElement('div');card.className='room-v3-card';
-    const title=document.createElement('b');title.textContent=label;if(identity)window.ErisRoleBadges?.bind(title,identity);
+    const title=document.createElement('b');roomMemberIdentity(title,label);if(identity)window.ErisRoleBadges?.bind(title,identity);
     const detail=document.createElement('small');roomMemberText(detail,subtitle);
     card.append(title,detail);
     if(buttonLabel){
@@ -1035,7 +1046,7 @@
     if(!rows.length){roomMemberEmpty(body,'Odada yönetilecek misafir yok.');return}
     for(const row of rows){
       const card=document.createElement('div');card.className='room-v3-card';
-      const title=document.createElement('b');title.textContent=row.nickname;window.ErisRoleBadges?.bind(title,row);
+      const title=document.createElement('b');roomMemberIdentity(title,row.nickname);window.ErisRoleBadges?.bind(title,row);
       const meta=document.createElement('small');
       roomMemberText(
         meta,
@@ -1433,6 +1444,10 @@
     roomCenterText(
       p.querySelector('[data-close]'),
       'Menüyü kapat',[],'aria-label'
+    );
+    roomCenterText(
+      p.querySelector('[data-close]'),
+      'Menüyü kapat',[],'title'
     );
 
     roomCenterText(
