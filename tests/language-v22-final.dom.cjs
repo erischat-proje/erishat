@@ -22,8 +22,8 @@ test('V22 DM choice labels preserve raw text and clear bindings on reset',()=>do
 test('V22 edited modules require exact current cache versions',()=>{
  const html=read('erischat-main.html');
  const versions={
-  'lidya-i18n.js':'language-v1412e-v1413a4-v1414final-v1415deep-v2full-v21visual-v22final',
-  'admin-workspace.js':'welcome-recovery-v2315-v1414final-v21visual-v22final',
+  'lidya-i18n.js':'language-v1412e-v1413a4-v1414final-v1415deep-v2full-v21visual-v22final-v22audit',
+  'admin-workspace.js':'welcome-recovery-v2315-v1414final-v21visual-v22final-v22audit',
   'dm-live.js':'language-v145-v2full-v22final'
  };
  for(const [name,version] of Object.entries(versions)){
