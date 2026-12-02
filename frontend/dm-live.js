@@ -1398,7 +1398,7 @@
         for(const g of gifts.filter(g=>category==='rings'
           ?isRingGift(g)
           :!isRingGift(g)&&Number(g.unit_price)>=selected[2]&&Number(g.unit_price)<=selected[3])){
-          const button=document.createElement('button');button.type='button';button.title=g.name||g.gift_key;
+          const button=document.createElement('button');button.type='button';button.title=g.name||g.gift_key;const giftNameKey=window.LidyaI18n?.giftNameKey?.(g.gift_key??g.id,g.name);if(giftNameKey)dmPaint(button,'{0}',[()=>window.LidyaI18n?.catalogText?.(giftNameKey)??giftNameKey],'title');
           const image=document.createElement('img');image.src=window.ErisGiftArt?.url(g.id||g.gift_key,g.image_url)||g.image_url;image.alt='';image.loading='lazy';image.className='dm-gift-art';
           const price=document.createElement('small');price.className='dm-gift-price';price.textContent=Number(g.unit_price).toLocaleString('tr-TR')+' Lidya';
           button.append(image,price);
@@ -1409,7 +1409,7 @@
             window.dispatchEvent(new CustomEvent('erischat:dm-gift',{detail:{...message,gift_key:g.gift_key,quantity:count,sender_name:'Sen',recipient_name:document.querySelector('#chat .chatHead b')?.textContent?.trim()||'Alıcı'}}));
             window.dispatchEvent(new Event('erischat:gift-updated'));
           }catch(e){button.disabled=false;window.toast?.(e.message||'Hediye gönderilemedi.')}finally{sendingGift=false}};
-          const cell=document.createElement('div');cell.className='gift-preview-cell';cell.append(button);const preview=document.createElement('button');preview.type='button';preview.className='gift-preview-button';preview.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';preview.setAttribute('aria-label',(g.name||g.gift_key)+' önizle');(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(preview,"Ücretsiz önizle",[],"title"):preview.title="Ücretsiz önizle");preview.onclick=()=>{
+          const cell=document.createElement('div');cell.className='gift-preview-cell';cell.append(button);const preview=document.createElement('button');preview.type='button';preview.className='gift-preview-button';preview.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';dmPaint(preview,'{0} önizle',[()=>giftNameKey?(window.LidyaI18n?.catalogText?.(giftNameKey)??giftNameKey):(g.name||g.gift_key)],'aria-label');(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(preview,"Ücretsiz önizle",[],"title"):preview.title="Ücretsiz önizle");preview.onclick=()=>{
             if(/^(copper|silver|gold)-(?:[1-9]|1[0-9]|20)$/.test(String(g.gift_key))){
               window.LidyaRingGiftStage?.preview?.({gift_key:g.gift_key});
             }else{
