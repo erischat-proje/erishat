@@ -565,10 +565,10 @@
 
     const user=window.ErisAuth?.user||{};
 
-    function element(tag,cls,value){
+    function element(tag,cls,value,system=false){
       const el=document.createElement(tag);
       if(cls)el.className=cls;
-      if(value!==undefined)el.textContent=value;
+      if(value!==undefined){if(system)vlText(el,value);else el.textContent=value;}
       return el;
     }
 
@@ -604,14 +604,14 @@
       element(
         'strong','eris-mini-name',
         String(user.nickname||'Örnek kullanıcı')
-          .slice(0,120)
+          .slice(0,120),!user.nickname
       ),
       element(
-        'span','eris-mini-id','Örnek profil'
+        'span','eris-mini-id','Örnek profil',true
       ),
       element(
         'small','',
-        'Premium koleksiyon önizlemesi'
+        'Premium koleksiyon önizlemesi',true
       )
     );
 
@@ -622,18 +622,18 @@
       return false;
 
     const close=element(
-      'button','','Önizlemeyi kapat ×'
+      'button','','Önizlemeyi kapat ×',true
     );
 
     close.type='button';
     close.onclick=()=>dialog.close();
 
     dialog.append(
-      element('h3','','Premium profil kartı'),
+      element('h3','','Premium profil kartı',true),
       card,
       element(
         'p','',
-        'Yalnızca önizleme. Görünümünüz değişmez.'
+        'Yalnızca önizleme. Görünümünüz değişmez.',true
       ),
       close
     );
@@ -681,7 +681,7 @@
       badge.dataset.collection=u.title_asset.includes('_female_')
         ?'female_gold':'male_gold';
     }
-badge.src=window.ErisChatCosmetics.assetUrl(u.title_asset);badge.alt=premiumTitle(u.title_asset)||(u.title_asset.startsWith('welcome_')?(u.title_asset.includes('_female_')?'Altın Kraliçe':'Altın İmparator'):'Görev ünvanı');badge.style.cssText='width:100px;height:30px;object-fit:contain';let area=root.querySelector('.eris-profile-badges,.eris-mini-relationship');if(!area){const anchor=root.querySelector('.eris-mini-head,.eris-profile-title,.name');if(anchor){area=document.createElement('div');area.className='eris-profile-badges';anchor.after(area);}}const premiumIdentity=root.querySelector(
+badge.src=window.ErisChatCosmetics.assetUrl(u.title_asset);vlText(badge,premiumTitle(u.title_asset)||(u.title_asset.startsWith('welcome_')?(u.title_asset.includes('_female_')?'Altın Kraliçe':'Altın İmparator'):'Görev ünvanı'),[],'alt');badge.style.cssText='width:100px;height:30px;object-fit:contain';let area=root.querySelector('.eris-profile-badges,.eris-mini-relationship');if(!area){const anchor=root.querySelector('.eris-mini-head,.eris-profile-title,.name');if(anchor){area=document.createElement('div');area.className='eris-profile-badges';anchor.after(area);}}const premiumIdentity=root.querySelector(
       '.lidya-wheel-profile > .eris-mini-identity,'+
       '.lidya-wheel-profile-surface.profile .name'
     );
