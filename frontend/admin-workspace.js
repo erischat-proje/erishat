@@ -3,7 +3,12 @@
 const base=(window.ERISCHAT_API_BASE||window.ERIS_API||localStorage.getItem('erischat.apiBase')||'https://erischat-api-production.up.railway.app/v1').replace(/\/$/,'').replace(/\/v1$/,'');
 const token=()=>localStorage.getItem('erischat.accessToken.v1')||localStorage.getItem('erischat_access_token')||'';
 const states=new WeakMap();
-const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=String(text);return n;};
+const AW_LABEL=Symbol('aw-system-label');
+const awLabel=key=>({[AW_LABEL]:key});
+const awLocale=()=>window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR';
+const awFormat=(key,args=[])=>window.LidyaI18n?.format?.(key,args)??key.replace(/[{]([0-9]+)[}]/g,(_,i)=>String((typeof args[Number(i)]==='function'?args[Number(i)]():args[Number(i)])??''));
+const awBind=(node,key,args=[])=>{if(window.LidyaI18n?.bindText)window.LidyaI18n.bindText(node,key,args);else node.textContent=awFormat(key,args);};
+const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined){if(text?.[AW_LABEL]!==undefined)awBind(n,text[AW_LABEL]);else n.textContent=String(text);}return n;};
 const normalize=s=>String(s||'').toLocaleLowerCase('tr-TR').replace(/ı/g,'i').normalize('NFKD').replace(/\p{M}/gu,'');
 const roleName=r=>r||'Kullanıcı';
 const date=v=>v?new Date(v).toLocaleString('tr-TR'):'—';
@@ -29,7 +34,7 @@ function fields(parent,specs,send,submit){
  const result=el('p','aw-result');result.setAttribute('role','status');const b=el('button','aw-button aw-primary',send);b.type='submit';f.append(b,result);parent.append(f);
  f.onsubmit=async e=>{e.preventDefault();if(b.disabled||!f.reportValidity())return;b.disabled=true;const processing=(window.LidyaI18n?.t?.('İşleniyor…')??'İşleniyor…');result.textContent=processing;try{await submit(Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])),result);if(result.isConnected&&result.textContent===processing)result.textContent='Kaydedildi.';}catch(error){if(result.isConnected){result.textContent=error.message;result.setAttribute('role','alert');}}finally{b.disabled=false;}};return {f,inputs,result};
 }
-function stage(s,title,description){s.generation++;s.body.replaceChildren();const nav=el('nav','aw-nav');button(nav,'← Yönetim menüsü',s.back);s.body.append(nav,el('h3','aw-title',title));if(description)note(s.body,description);return s.generation;}
+function stage(s,title,description){s.generation++;s.body.replaceChildren();const nav=el('nav','aw-nav');button(nav,awLabel('← Yönetim menüsü'),s.back);s.body.append(nav,el('h3','aw-title',title));if(description)note(s.body,description);return s.generation;}
 
 // id-sorgu-v2: DA-scoped directory, precise counts, and detailed account view.
 function directory(s,options={}){
@@ -42,19 +47,19 @@ function directory(s,options={}){
    for(const [name,key] of [['Toplam kullanıcı','total_users'],['Aktif hesap','active_accounts'],['Pasif hesap','inactive_accounts'],['Bugün kayıt olan','registered_today'],['Son 30 gün kayıt','registered_last_30_days'],['VIP kullanıcı','vip_accounts'],['Yetkili hesap','staff_accounts']]){
     const c=card(metrics,name);c.append(el('strong','',Number(d[key]||0).toLocaleString('tr-TR')));
    }
-   note(metrics,'Çevrimiçi kullanıcı bu istatistiklere dahil değildir; ayrı canlı bağlantı verisi gerekir.');
+   note(metrics,awLabel('Çevrimiçi kullanıcı bu istatistiklere dahil değildir; ayrı canlı bağlantı verisi gerekir.'));
   }).catch(e=>{if(alive(s)&&version===s.generation)note(metrics,'İstatistikler alınamadı: '+e.message,true);});
  }
  fields(s.body,[{name:'q',title:'Kullanıcı adı, profil ID veya sistem ID',value:options.q||'',required:false,maxLength:100},{name:'role',title:'Rol',value:options.role||(options.staff?'STAFF':''),required:false,options:{'':'Tümü',STAFF:'Tüm yetkililer',USER:'Standart kullanıcı',SA:'SA',UA:'UA',FA:'FA',DA:'DA'}},{name:'active',title:'Hesap durumu',value:options.active||'all',options:{all:'Tümü',active:'Aktif',inactive:'Pasif'}}],'Sorgula',v=>directory(s,{...v,staff:options.staff}));
  const summary=el('p','aw-notice','Sonuçlar yükleniyor…');s.body.append(summary);
  const list=el('div','aw-grid');s.body.append(list);
  const navigation=el('div','aw-actions');s.body.append(navigation);
- const more=button(navigation,'Sonraki 20 kullanıcı',async()=>{if(!after)return;params.set('after',after);const d=await request(s,'/v1/admin/workspace/users?'+params);if(!alive(s)||s.generation!==version)return;paint(d.items);after=d.next_after;more.hidden=!after;loaded+=d.items.length;summary.textContent='Eşleşen '+Number(d.total_matching||0).toLocaleString('tr-TR')+' kullanıcı · Gösterilen '+loaded;});
+ const more=button(navigation,awLabel('Sonraki 20 kullanıcı'),async()=>{if(!after)return;params.set('after',after);const d=await request(s,'/v1/admin/workspace/users?'+params);if(!alive(s)||s.generation!==version)return;paint(d.items);after=d.next_after;more.hidden=!after;loaded+=d.items.length;awBind(summary,'Eşleşen {0} kullanıcı · Gösterilen {1}',[()=>Number(d.total_matching||0).toLocaleString(awLocale()),loaded]);});
  more.hidden=true;let after=null,loaded=0;
  const params=new URLSearchParams({limit:'20',q:options.q||'',role:options.role||(options.staff?'STAFF':''),active:options.active||'all'});
- const paint=items=>{for(const p of items){const c=card(list,p.nickname),d=el('dl','aw-facts');info(d,'Profil ID',p.public_id);info(d,'Rol',roleName(p.role));info(d,'Hesap',p.is_active?'Aktif':'Pasif');info(d,'Kayıt tarihi',date(p.created_at));c.append(d);button(c,'Hesabı ayrıntılı incele',()=>profile(s,p.id,options.staff?'roles':'lookup'));}};
- request(s,'/v1/admin/workspace/users?'+params).then(d=>{if(!alive(s)||s.generation!==version)return;paint(d.items);loaded=d.items.length;summary.textContent='Eşleşen '+Number(d.total_matching||0).toLocaleString('tr-TR')+' kullanıcı · Gösterilen '+loaded;after=d.next_after;more.hidden=!after;if(!d.items.length)note(list,'Bu filtrelerde kullanıcı bulunamadı.');}).catch(e=>{if(alive(s)&&version===s.generation)summary.textContent='Sorgu hatası: '+e.message;});
- if(options.staff)button(s.body,'Rol talepleri ve kararlar',()=>roleRequests(s));
+ const paint=items=>{for(const p of items){const c=card(list,p.nickname),d=el('dl','aw-facts');info(d,awLabel('Profil ID'),p.public_id);info(d,awLabel('Rol'),roleName(p.role));info(d,awLabel('Hesap'),p.is_active?'Aktif':'Pasif');info(d,awLabel('Kayıt tarihi'),date(p.created_at));c.append(d);button(c,awLabel('Hesabı ayrıntılı incele'),()=>profile(s,p.id,options.staff?'roles':'lookup'));}};
+ request(s,'/v1/admin/workspace/users?'+params).then(d=>{if(!alive(s)||s.generation!==version)return;paint(d.items);loaded=d.items.length;awBind(summary,'Eşleşen {0} kullanıcı · Gösterilen {1}',[()=>Number(d.total_matching||0).toLocaleString(awLocale()),loaded]);after=d.next_after;more.hidden=!after;if(!d.items.length)note(list,awLabel('Bu filtrelerde kullanıcı bulunamadı.'));}).catch(e=>{if(alive(s)&&version===s.generation)awBind(summary,'Sorgu hatası: {0}',[e.message]);});
+ if(options.staff)button(s.body,awLabel('Rol talepleri ve kararlar'),()=>roleRequests(s));
 }
 async function profile(s,id,kind='lookup'){
  const version=stage(s,'Kullanıcı Hesap İncelemesi','Bu görünüm salt okunur; hassas bilgiler yalnızca DA oturumu içinde sorgulanır.');
@@ -67,16 +72,16 @@ async function profile(s,id,kind='lookup'){
  ];
  for(const [heading,entries] of sections){const c=card(s.body,heading),d=el('dl','aw-facts');for(const [k,v] of entries)info(d,k,v??'—');c.append(d);}
  const actions=el('div','aw-actions');s.body.append(actions);
- button(actions,'Profil ID kopyala',async()=>{if(!navigator.clipboard?.writeText)throw Error('Tarayıcı panoya yazmayı desteklemiyor');await navigator.clipboard.writeText(person.public_id);note(actions,'Profil ID kopyalandı.');});
- button(actions,'Lidya ve satın alım denetimi',()=>window.LidyaManagementCenter.open('finance',{target:person.public_id}));
- button(actions,'Yetkili işlem geçmişi',()=>window.LidyaManagementCenter.open('audit',{actor:person.public_id}));
- button(actions,'İlgili olay dosyaları',()=>window.LidyaManagementCenter.open('cases',{q:person.public_id}));
- button(actions,'← Kullanıcı dizinine dön',()=>directory(s,{staff:kind==='roles'}));
+ button(actions,awLabel('Profil ID kopyala'),async()=>{if(!navigator.clipboard?.writeText)throw Error('Tarayıcı panoya yazmayı desteklemiyor');await navigator.clipboard.writeText(person.public_id);note(actions,awLabel('Profil ID kopyalandı.'));});
+ button(actions,awLabel('Lidya ve satın alım denetimi'),()=>window.LidyaManagementCenter.open('finance',{target:person.public_id}));
+ button(actions,awLabel('Yetkili işlem geçmişi'),()=>window.LidyaManagementCenter.open('audit',{actor:person.public_id}));
+ button(actions,awLabel('İlgili olay dosyaları'),()=>window.LidyaManagementCenter.open('cases',{q:person.public_id}));
+ button(actions,awLabel('← Kullanıcı dizinine dön'),()=>directory(s,{staff:kind==='roles'}));
  idInsightsV3(s,person,version);
- if(person.can_request_role)button(actions,'Doğrudan yetki ver / kaldır',()=>roleForm(s,person));
+ if(person.can_request_role)button(actions,awLabel('Doğrudan yetki ver / kaldır'),()=>roleForm(s,person));
  if(kind==='deleteaccount')deleteForm(s,person);
  else if(kind==='roles'&&person.can_request_role)roleForm(s,person);
- else if(person.can_delete)button(actions,'Hesap silme ön kontrolü',()=>profile(s,person.id,'deleteaccount'));
+ else if(person.can_delete)button(actions,awLabel('Hesap silme ön kontrolü'),()=>profile(s,person.id,'deleteaccount'));
 }
 // id-sorgu-v3: read-only, DA-only additional account sections and paged records.
 function insightsPairs(parent, rows){
@@ -86,7 +91,7 @@ function insightsPairs(parent, rows){
 }
 async function idInsightsV3(s,person,version){
  const host=el('section','aw-insights-v3');s.body.append(host);
- const loading=note(host,'Sosyal, VIP, güvenlik ve mali özet sorgulanıyor…');
+ const loading=note(host,awLabel('Sosyal, VIP, güvenlik ve mali özet sorgulanıyor…'));
  try{
   const data=await request(s,'/v1/admin/workspace/users/'+encodeURIComponent(person.id)+'/insights');
   if(!alive(s)||s.generation!==version||!host.isConnected)return;
@@ -136,7 +141,7 @@ async function idInsightsV3(s,person,version){
    ['social','Sosyal etkinlik geçmişi'],['rooms','Oda etkinliği geçmişi'],
    ['gifts','Hediye geçmişi'],['moderation','Yaptırım ve denetim geçmişi']
   ])button(actions,title,()=>openIdActivityV3(s,person,key));
-  button(actions,'Oyun ve satın alım geçmişine git',()=>{
+  button(actions,awLabel('Oyun ve satın alım geçmişine git'),()=>{
    if(!window.LidyaManagementCenter?.open)throw Error('Mali denetim modülü yüklenemedi');
    return window.LidyaManagementCenter.open('finance',{target:person.public_id});
   });
@@ -180,7 +185,7 @@ async function openIdActivityV3(s,person,category){
 
 function roleForm(s,p){
  s.body.querySelector('[data-role-proposal]')?.remove();
- const c=card(s.body,'DA · Doğrudan Yetki Yönetimi');c.dataset.roleProposal='';
+ const c=card(s.body,awLabel('DA · Doğrudan Yetki Yönetimi'));c.dataset.roleProposal='';
  note(c,'Hedef: '+p.nickname+' · '+p.public_id+' · Güncel rol: '+roleName(p.role)+' — DA tek işlemle yetki verir veya kaldırır. İkinci onay ve talep oluşturma yoktur. İşlem denetime kaydedilir.');
  fields(c,[{name:'role',title:'Atanacak rol',options:{'':'Yetkiyi kaldır / Standart kullanıcı',SA:'SA · Destek',UA:'UA · Talep',FA:'FA · Karar',DA:'DA · Sistem'},required:false,value:p.role||''}],
  'Yetkiyi doğrudan uygula',async v=>{
@@ -190,7 +195,7 @@ function roleForm(s,p){
    role:selected,confirm_public_id:p.public_id,expected_snapshot:p.role_snapshot
   });
   await profile(s,p.id,'roles');
-  if(result.realtime_refresh_pending)note(s.body,'Yetki kaydedildi; kullanıcının oturumunu yenilemesi gerekebilir.');
+  if(result.realtime_refresh_pending)note(s.body,awLabel('Yetki kaydedildi; kullanıcının oturumunu yenilemesi gerekebilir.'));
   else note(s.body,'Yetki doğrudan güncellendi. Yeni rol: '+(result.role||'Standart kullanıcı'));
  });
 }
@@ -199,13 +204,13 @@ async function roleRequests(s,options={}){
  fields(s.body,[{name:'status',title:'Durum',value:options.status||'pending',options:{pending:'Karar bekliyor',executed:'Uygulandı',rejected:'Reddedildi',cancelled:'Geri çekildi',all:'Tümü'}}],'Filtrele',v=>roleRequests(s,v));
  const params=new URLSearchParams({status:options.status||'pending',limit:'20'}),data=await request(s,'/v1/admin/workspace/role-requests?'+params);if(!alive(s)||s.generation!==version)return;const list=el('div','aw-grid');s.body.append(list);
  const paint=items=>items.forEach(r=>{const c=card(list,'Yetki talebi #'+r.id+' · '+r.target_name),d=el('dl','aw-facts');for(const [k,v] of [['Profil ID',r.target_public_id],['Önceki rol',roleName(r.previous_role)],['Talep edilen',r.requested_role||'Yetki kaldırma'],['Durum',statusName(r.status)],['Talep sahibi',r.requester_public_id?(r.requester_name+' · '+r.requester_public_id):r.requester_id],['Gerekçe',r.reason],['Açılış',date(r.created_at)],['Karar veren',r.reviewer_public_id?(r.reviewer_name+' · '+r.reviewer_public_id):r.reviewer_id],['Karar gerekçesi',r.decision_note],['Karar zamanı',date(r.decided_at)]])info(d,k,v);c.append(d);
- if(r.can_decide||r.can_cancel)fields(c,[{name:'action',title:'Karar',options:r.can_decide?{'':'Karar seçin',approve:'Onayla ve uygula',reject:'Reddet'}:{cancel:'Talebi geri çek'}},{name:'note',title:'Gerekçeli karar',type:'textarea',minLength:20,maxLength:2000}],'Kararı kaydet',async v=>{const decided=await request(s,'/v1/admin/workspace/role-requests/'+r.id+'/decision','POST',v);await roleRequests(s,options);note(s.body,'Yetki talebi #'+r.id+': '+statusName(decided.status)+'.');if(decided.realtime_refresh_pending)note(s.body,'Yetki değişikliği kaydedildi. Canlı rozet/görünürlük güncellemesi gecikti; ilgili hesabın oturumunu yenileyin.');});
- });paint(data.items);if(!data.items.length)note(list,'Bu durumda yetki talebi yok. Kadrodan bir hesap seçerek gerekçeli talep açabilirsiniz.');let before=data.next_before;if(before)button(s.body,'Daha fazla talep',async()=>{if(!before)return;params.set('before',before);const d=await request(s,'/v1/admin/workspace/role-requests?'+params);if(!alive(s)||s.generation!==version)return;paint(d.items);before=d.next_before;});button(s.body,'Kadroya ve rol talebine dön',()=>directory(s,{staff:true}));
+ if(r.can_decide||r.can_cancel)fields(c,[{name:'action',title:'Karar',options:r.can_decide?{'':'Karar seçin',approve:'Onayla ve uygula',reject:'Reddet'}:{cancel:'Talebi geri çek'}},{name:'note',title:'Gerekçeli karar',type:'textarea',minLength:20,maxLength:2000}],'Kararı kaydet',async v=>{const decided=await request(s,'/v1/admin/workspace/role-requests/'+r.id+'/decision','POST',v);await roleRequests(s,options);note(s.body,'Yetki talebi #'+r.id+': '+statusName(decided.status)+'.');if(decided.realtime_refresh_pending)note(s.body,awLabel('Yetki değişikliği kaydedildi. Canlı rozet/görünürlük güncellemesi gecikti; ilgili hesabın oturumunu yenileyin.'));});
+ });paint(data.items);if(!data.items.length)note(list,awLabel('Bu durumda yetki talebi yok. Kadrodan bir hesap seçerek gerekçeli talep açabilirsiniz.'));let before=data.next_before;if(before)button(s.body,awLabel('Daha fazla talep'),async()=>{if(!before)return;params.set('before',before);const d=await request(s,'/v1/admin/workspace/role-requests?'+params);if(!alive(s)||s.generation!==version)return;paint(d.items);before=d.next_before;});button(s.body,awLabel('Kadroya ve rol talebine dön'),()=>directory(s,{staff:true}));
 }
 function deleteForm(s,p){
- const c=card(s.body,'Kalıcı hesap silme');if(!p.can_delete){note(c,'Kendi hesabınız veya yönetici hesabı bu panelden silinemez.',true);return;}
- note(c,'Bu işlem kalıcıdır. Hesapla ilişkili veriler mevcut güvenli silme kurallarına göre kaldırılır. Şema güvenli silmeye izin vermezse işlem geri alınır.');
- fields(c,[{name:'confirm',title:'Profil ID değerini aynen yazın: '+p.public_id,maxLength:64},{name:'ack',title:'Kalıcı silme onayı',options:{'':'Seçin',delete:'Kalıcı silme işlemini onaylıyorum'}}],'Hesabı kalıcı sil',async(v,result)=>{if(v.confirm!==p.public_id)throw Error('Profil ID onayı eşleşmedi.');if(v.ack!=='delete')throw Error('Kalıcı silme onayı gerekli.');await request(s,'/v1/admin/account-deletion/'+encodeURIComponent(p.id),'DELETE');c.replaceChildren();note(c,'Hesap silme işlemi tamamlandı.');button(c,'Kullanıcı dizinine dön',()=>directory(s));});
+ const c=card(s.body,awLabel('Kalıcı hesap silme'));if(!p.can_delete){note(c,awLabel('Kendi hesabınız veya yönetici hesabı bu panelden silinemez.'),true);return;}
+ note(c,awLabel('Bu işlem kalıcıdır. Hesapla ilişkili veriler mevcut güvenli silme kurallarına göre kaldırılır. Şema güvenli silmeye izin vermezse işlem geri alınır.'));
+ fields(c,[{name:'confirm',title:'Profil ID değerini aynen yazın: '+p.public_id,maxLength:64},{name:'ack',title:'Kalıcı silme onayı',options:{'':'Seçin',delete:'Kalıcı silme işlemini onaylıyorum'}}],'Hesabı kalıcı sil',async(v,result)=>{if(v.confirm!==p.public_id)throw Error('Profil ID onayı eşleşmedi.');if(v.ack!=='delete')throw Error('Kalıcı silme onayı gerekli.');await request(s,'/v1/admin/account-deletion/'+encodeURIComponent(p.id),'DELETE');c.replaceChildren();note(c,awLabel('Hesap silme işlemi tamamlandı.'));button(c,awLabel('Kullanıcı dizinine dön'),()=>directory(s));});
 }
 async function ghost(s){stage(s,'Ghost Mode','Mevcut oturum görünürlüğünü açıkça seçin.');const me=await request(s,'/v1/admin/me');if(!alive(s))return;note(s.body,'Mevcut durum: '+(me.ghost_mode?'Açık':'Kapalı'));fields(s.body,[{name:'enabled',title:'İstenen durum',value:me.ghost_mode?'false':'true',options:{true:'Aç',false:'Kapat'}}],'Durumu uygula',async v=>{const d=await request(s,'/v1/admin/ghost-mode','PATCH',{enabled:v.enabled==='true'});note(s.body,'Ghost Mode '+(d.enabled?'açıldı.':'kapatıldı.'));});}
 
@@ -218,87 +223,87 @@ async function pageList(s,params){
  const version=stage(s,params.title,params.description);if(params.intro)params.intro();
  if(params.specs.length)fields(s.body,params.specs.map(f=>({...f,value:params.options[f.name]??f.value})), 'Filtrele',v=>params.reload(v));
  const list=el('div','aw-grid');s.body.append(list);const query=new URLSearchParams(params.options);let before=null;
- const load=async append=>{if(append){if(!before)return;query.set('before',before);}const data=await request(s,params.path+'?'+query);if(!alive(s)||s.generation!==version)return;if(!append)list.replaceChildren();const items=Array.isArray(data)?data:data.items;items.forEach(row=>params.paint(list,row));if(!items.length)note(list,'Bu filtrelerde kayıt yok.');before=data.next_before||data.next;more.hidden=!before;};
- const more=button(s.body,'Daha fazla kayıt',()=>load(true));more.hidden=true;await load(false);
+ const load=async append=>{if(append){if(!before)return;query.set('before',before);}const data=await request(s,params.path+'?'+query);if(!alive(s)||s.generation!==version)return;if(!append)list.replaceChildren();const items=Array.isArray(data)?data:data.items;items.forEach(row=>params.paint(list,row));if(!items.length)note(list,awLabel('Bu filtrelerde kayıt yok.'));before=data.next_before||data.next;more.hidden=!before;};
+ const more=button(s.body,awLabel('Daha fazla kayıt'),()=>load(true));more.hidden=true;await load(false);
 }
 async function sourcePanel(s,kind,id,back){
- const version=stage(s,'Kayıt takibi · '+({support:'Destek',payment:'Ödeme',referral:'Referans',feedback:'Geri bildirim',appeal:'İtiraz',ban:'Yaptırım'})[kind]+' #'+id,'İç notlar müşteriye gönderilmez. Olay dosyasına yalnız yazdığınız özet ve kaynak kimliği aktarılır.');button(s.body,'← Kayda dön',back);
+ const version=stage(s,'Kayıt takibi · '+({support:'Destek',payment:'Ödeme',referral:'Referans',feedback:'Geri bildirim',appeal:'İtiraz',ban:'Yaptırım'})[kind]+' #'+id,'İç notlar müşteriye gönderilmez. Olay dosyasına yalnız yazdığınız özet ve kaynak kimliği aktarılır.');button(s.body,awLabel('← Kayda dön'),back);
  const data=await request(s,desk+'/sources/'+kind+'/'+id);if(!alive(s)||s.generation!==version)return;
- if(data.case_id)button(s.body,'Bağlı olay dosyasını aç',()=>window.LidyaManagementCenter.open('cases',{caseId:data.case_id}));
- const n=card(s.body,'İç inceleme notu'),key=crypto.randomUUID();fields(n,[{name:'note',title:'Not',type:'textarea',minLength:20,maxLength:2000}],'İç notu kaydet',async v=>{await request(s,desk+'/sources/'+kind+'/'+id+'/notes','POST',{...v,request_key:key});await sourcePanel(s,kind,id,back);});
- if(!data.case_id){const c=card(s.body,'Olay incelemesine aktar');fields(c,[{name:'category',title:'Dosya kategorisi',options:{other:'Diğer',fraud:'Mali inceleme',account_safety:'Hesap güvenliği',harassment:'Taciz / rahatsızlık',room_abuse:'Oda ihlali'}},{name:'summary',title:'İnceleme özeti',type:'textarea',minLength:20,maxLength:3000}],'Bağlı olay dosyası aç',async v=>{const r=await request(s,desk+'/sources/'+kind+'/'+id+'/case','POST',v);await sourcePanel(s,kind,id,back);note(s.body,'Bağlı olay dosyası #'+r.case_id+' hazır.');});}
- const list=card(s.body,'İşlem geçmişi');let before=data.next_before;
+ if(data.case_id)button(s.body,awLabel('Bağlı olay dosyasını aç'),()=>window.LidyaManagementCenter.open('cases',{caseId:data.case_id}));
+ const n=card(s.body,awLabel('İç inceleme notu')),key=crypto.randomUUID();fields(n,[{name:'note',title:'Not',type:'textarea',minLength:20,maxLength:2000}],'İç notu kaydet',async v=>{await request(s,desk+'/sources/'+kind+'/'+id+'/notes','POST',{...v,request_key:key});await sourcePanel(s,kind,id,back);});
+ if(!data.case_id){const c=card(s.body,awLabel('Olay incelemesine aktar'));fields(c,[{name:'category',title:'Dosya kategorisi',options:{other:'Diğer',fraud:'Mali inceleme',account_safety:'Hesap güvenliği',harassment:'Taciz / rahatsızlık',room_abuse:'Oda ihlali'}},{name:'summary',title:'İnceleme özeti',type:'textarea',minLength:20,maxLength:3000}],'Bağlı olay dosyası aç',async v=>{const r=await request(s,desk+'/sources/'+kind+'/'+id+'/case','POST',v);await sourcePanel(s,kind,id,back);note(s.body,'Bağlı olay dosyası #'+r.case_id+' hazır.');});}
+ const list=card(s.body,awLabel('İşlem geçmişi'));let before=data.next_before;
  const paint=rows=>rows.forEach(r=>{const c=card(list,r.actor_name+' · '+date(r.created_at));facts(c,[['İşlem',({internal_note:'İç inceleme notu',case_linked:'Olay dosyası bağı',feedback_ack:'Okuma onayı',feedback_updated:'İş takibi güncellemesi',code_created:'Kod oluşturuldu',code_cancelled:'Kod iptal edildi',code_state:'Kod aktiflik değişikliği',decision_approve:'Yaptırım onayı',decision_reject:'Yaptırım reddi',appeal_created:'İtiraz açıldı',appeal_approve:'İtiraz onayı',appeal_reject:'İtiraz reddi'})[r.action]||r.action]]);let text=r.note;try{const j=JSON.parse(text);text=[j.from&&('Önceki: '+pname(j.from)),j.to&&('Yeni: '+pname(j.to)),j.reason,j.explanation].filter(Boolean).join('\n');}catch{}c.append(el('p','aw-prose',text));});paint(data.items);
- if(before)button(list,'Önceki işlem kayıtları',async()=>{if(!before)return;const page=await request(s,desk+'/sources/'+kind+'/'+id+'?before='+before);if(!alive(s)||s.generation!==version)return;paint(page.items);before=page.next_before;});
+ if(before)button(list,awLabel('Önceki işlem kayıtları'),async()=>{if(!before)return;const page=await request(s,desk+'/sources/'+kind+'/'+id+'?before='+before);if(!alive(s)||s.generation!==version)return;paint(page.items);before=page.next_before;});
 }
 async function supportDesk(s,options={}){
  const opts={q:'',phase:'all',category:'',days:'30',...options};
- await pageList(s,{title:'Destek çalışma masası',description:'Yalnız size atanmış veya şu anda size teklif edilmiş görüşmeler. Kapalı kayıtlar da aynı görev kapsamına tabidir.',options:opts,path:desk+'/support',reload:v=>supportDesk(s,v),specs:[{name:'q',title:'Talep no / konu',required:false,maxLength:100},{name:'phase',title:'Görüşme aşaması',options:{all:'Tümü',pending:'Yeni teklif',awaiting_ready:'Müşteri onayı',active:'Canlı görüşme',closed:'Kapalı'}},{name:'category',title:'Kategori',required:false,options:{'':'Tümü',account:'Hesap',payment:'Ödeme',room:'Oda',safety:'Güvenlik',other:'Diğer'}},{name:'days',title:'Tarih',options:{7:'Son 7 gün',30:'Son 30 gün',90:'Son 90 gün',365:'Son 365 gün'}}],paint:(list,r)=>{const c=card(list,'Destek #'+r.id+' · '+r.subject);facts(c,[['Kategori',r.category],['Aşama',pname(r.phase)],['Yeni müşteri mesajı',r.unread],['Açılış',date(r.created_at)]]);button(c,r.phase==='closed'?'Görüşme geçmişini aç':'Görüşmeyi aç',()=>launch(s,'ErisSupport','openAssigned',r.id));button(c,'İç not ve olay incelemesi',()=>sourcePanel(s,'support',r.id,()=>supportDesk(s,opts)));}});
+ await pageList(s,{title:'Destek çalışma masası',description:'Yalnız size atanmış veya şu anda size teklif edilmiş görüşmeler. Kapalı kayıtlar da aynı görev kapsamına tabidir.',options:opts,path:desk+'/support',reload:v=>supportDesk(s,v),specs:[{name:'q',title:'Talep no / konu',required:false,maxLength:100},{name:'phase',title:'Görüşme aşaması',options:{all:'Tümü',pending:'Yeni teklif',awaiting_ready:'Müşteri onayı',active:'Canlı görüşme',closed:'Kapalı'}},{name:'category',title:'Kategori',required:false,options:{'':'Tümü',account:'Hesap',payment:'Ödeme',room:'Oda',safety:'Güvenlik',other:'Diğer'}},{name:'days',title:'Tarih',options:{7:'Son 7 gün',30:'Son 30 gün',90:'Son 90 gün',365:'Son 365 gün'}}],paint:(list,r)=>{const c=card(list,'Destek #'+r.id+' · '+r.subject);facts(c,[['Kategori',r.category],['Aşama',pname(r.phase)],['Yeni müşteri mesajı',r.unread],['Açılış',date(r.created_at)]]);button(c,r.phase==='closed'?'Görüşme geçmişini aç':'Görüşmeyi aç',()=>launch(s,'ErisSupport','openAssigned',r.id));button(c,awLabel('İç not ve olay incelemesi'),()=>sourcePanel(s,'support',r.id,()=>supportDesk(s,opts)));}});
 }
 async function referralDesk(s,options={}){
  const opts={q:'',state:'all',kind:'',...options};
- const created=async r=>{await referralDesk(s,{q:r.code,state:'all',kind:''});const result=card(s.body,'Kod oluşturuldu');result.append(el('p','aw-code',r.code));button(result,'Kodu kopyala',()=>navigator.clipboard.writeText(r.code));};
+ const created=async r=>{await referralDesk(s,{q:r.code,state:'all',kind:''});const result=card(s.body,awLabel('Kod oluşturuldu'));result.append(el('p','aw-code',r.code));button(result,awLabel('Kodu kopyala'),()=>navigator.clipboard.writeText(r.code));};
  await pageList(s,{title:'Referans kodu yönetimi',description:'Özel veya standart kod oluşturma, kullanım sınırı, ödül geçmişi ve gerekçeli durum yönetimi.',options:opts,path:desk+'/referrals',reload:v=>referralDesk(s,v),specs:[{name:'q',title:'Kod içinde ara',required:false},{name:'kind',title:'Kod türü',required:false,options:{'':'Tümü',USER:'USER',TANIDIK:'TANIDIK',CUSTOM:'Özel referans'}},{name:'state',title:'Durum',options:{all:'Tümü',active:'Aktif',exhausted:'Kullanım sınırı doldu',cancelled:'Pasif / iptal edildi'}}],intro:()=>{
-  const custom=card(s.body,'Özel Referans Kodu Oluştur'),key=crypto.randomUUID();
+  const custom=card(s.body,awLabel('Özel Referans Kodu Oluştur')),key=crypto.randomUUID();
   const form=fields(custom,[{name:'code',title:'Referans kodu (örn. SELÇUK58, 👑VIP)',autocomplete:'off'},{name:'reward',title:'Kişi başına Lidya ödülü',type:'number',min:1,max:1000000,step:1},{name:'max_uses',title:'En fazla kullanıcı',type:'number',min:1,max:100000,step:1,value:'1'},{name:'active',title:'Başlangıç durumu',value:'true',options:{true:'Hemen aktif et',false:'Pasif oluştur'}}],'Özel Kodu Oluştur',async v=>{
    const reward=Number(v.reward),max_uses=Number(v.max_uses),code=v.code.trim();
    if(!code||[...code].length>256)throw Error('Referans kodu 1–256 karakter olmalı.');
    if(!Number.isSafeInteger(reward)||reward<1||reward>1000000||!Number.isSafeInteger(max_uses)||max_uses<1||max_uses>100000||reward*max_uses>100000000)throw Error('Kod veya ödül bütçesi geçersiz. Toplam sınır 100.000.000 Lidya.');
-   if(!window.confirm(code+' oluşturulsun mu? Azami dağıtım: '+(reward*max_uses).toLocaleString('tr-TR')+' Lidya'))throw Error('İşlem iptal edildi.');
+   if(!window.confirm(awFormat('{0} oluşturulsun mu? Azami dağıtım: {1} Lidya',[code,(reward*max_uses).toLocaleString(awLocale())])))throw Error('İşlem iptal edildi.');
    const r=await request(s,desk+'/referrals','POST',{kind:'CUSTOM',code,reward,max_uses,active:v.active==='true',request_key:key});await created(r);
   });
-  const budget=note(custom,'Azami dağıtım: 0 Lidya');const update=()=>{budget.textContent='Azami dağıtım: '+(Number(form.inputs.reward.value)*Number(form.inputs.max_uses.value)).toLocaleString('tr-TR')+' Lidya';};form.inputs.reward.addEventListener('input',update);form.inputs.max_uses.addEventListener('input',update);update();
-  const c=card(s.body,'Standart kod oluştur'),legacyKey=crypto.randomUUID();fields(c,[{name:'kind',title:'Ödül türü',value:'USER',options:{USER:'USER · 2.500 Lidya',TANIDIK:'TANIDIK · 12.500 Lidya'}},{name:'max_uses',title:'En fazla kullanıcı',type:'number',min:1,max:100000,step:1,value:'1'}],'Kodu oluştur',async v=>{const r=await request(s,desk+'/referrals','POST',{kind:v.kind,max_uses:Number(v.max_uses),request_key:legacyKey});await created(r);});
- },paint:(list,r)=>{const c=card(list,r.code);facts(c,[['Tür',r.kind==='CUSTOM'?'Özel referans':r.kind],['Durum',r.state==='active'?'Aktif':r.state==='exhausted'?'Kullanım sınırı doldu':'Pasif / iptal edildi'],['Kişi başına ödül',r.reward==null?'Doğrulanamadı':Number(r.reward).toLocaleString('tr-TR')+' Lidya'],['Kullanım',r.uses+' / '+r.max_uses],['Kalan',Math.max(0,r.max_uses-r.uses)],['Gerçek dağıtılan ödül',r.total_awarded+' Lidya'],['Oluşturma',date(r.created_at)]]);button(c,'Kullanım ve ödül geçmişi',()=>referralUses(s,r,opts));button(c,'İç not ve kayıt geçmişi',()=>sourcePanel(s,'referral',r.id,()=>referralDesk(s,opts)));
+  const budget=note(custom,awLabel('Azami dağıtım: 0 Lidya'));const update=()=>{awBind(budget,'Azami dağıtım: {0} Lidya',[()=>(Number(form.inputs.reward.value)*Number(form.inputs.max_uses.value)).toLocaleString(awLocale())]);};form.inputs.reward.addEventListener('input',update);form.inputs.max_uses.addEventListener('input',update);update();
+  const c=card(s.body,awLabel('Standart kod oluştur')),legacyKey=crypto.randomUUID();fields(c,[{name:'kind',title:'Ödül türü',value:'USER',options:{USER:'USER · 2.500 Lidya',TANIDIK:'TANIDIK · 12.500 Lidya'}},{name:'max_uses',title:'En fazla kullanıcı',type:'number',min:1,max:100000,step:1,value:'1'}],'Kodu oluştur',async v=>{const r=await request(s,desk+'/referrals','POST',{kind:v.kind,max_uses:Number(v.max_uses),request_key:legacyKey});await created(r);});
+ },paint:(list,r)=>{const c=card(list,r.code);facts(c,[['Tür',r.kind==='CUSTOM'?'Özel referans':r.kind],['Durum',r.state==='active'?'Aktif':r.state==='exhausted'?'Kullanım sınırı doldu':'Pasif / iptal edildi'],['Kişi başına ödül',r.reward==null?'Doğrulanamadı':Number(r.reward).toLocaleString('tr-TR')+' Lidya'],['Kullanım',r.uses+' / '+r.max_uses],['Kalan',Math.max(0,r.max_uses-r.uses)],['Gerçek dağıtılan ödül',r.total_awarded+' Lidya'],['Oluşturma',date(r.created_at)]]);button(c,awLabel('Kullanım ve ödül geçmişi'),()=>referralUses(s,r,opts));button(c,awLabel('İç not ve kayıt geçmişi'),()=>sourcePanel(s,'referral',r.id,()=>referralDesk(s,opts)));
   if(r.kind==='CUSTOM'&&r.state!=='exhausted'&&(r.state==='active'||r.reward!=null)){const key=crypto.randomUUID(),d=el('details'),activate=r.state!=='active',label=activate?'Kodu aktifleştir':'Kodu pasifleştir';d.append(el('summary','',label));c.append(d);fields(d,[{name:'note',title:'İşlem gerekçesi',type:'textarea',minLength:20,maxLength:2000}],label,async v=>{await request(s,desk+'/referrals/'+r.id+'/state','POST',{...v,active:activate,request_key:key});await referralDesk(s,opts);});}
   else if(r.kind!=='CUSTOM'&&r.state==='active'){const key=crypto.randomUUID(),d=el('details');d.append(el('summary','','Kodu gerekçeyle iptal et'));c.append(d);fields(d,[{name:'note',title:'İptal gerekçesi',type:'textarea',minLength:20,maxLength:2000}],'Kodu iptal et',async v=>{await request(s,desk+'/referrals/'+r.id+'/cancel','POST',{...v,request_key:key});await referralDesk(s,opts);});}
  }});
 }
 async function referralUses(s,r,options){
- const version=stage(s,r.code+' · Kullanım geçmişi','Tutarlar yalnız gerçekleşmiş kod kullanımlarından gelir.');button(s.body,'← Kodlara dön',()=>referralDesk(s,options));const list=el('div','aw-grid');s.body.append(list);let before=null;
- const load=async()=>{const d=await request(s,desk+'/referrals/'+r.id+'/uses'+(before?'?before='+before:''));if(!alive(s)||s.generation!==version)return;d.items.forEach(x=>facts(card(list,x.name),[['Profil ID',x.public_id],['Ödül',x.amount+' Lidya'],['Tarih',date(x.created_at)]]));if(!d.items.length)note(list,'Henüz kullanım kaydı yok.');before=d.next_before;more.hidden=!before;};const more=button(s.body,'Daha eski kullanımlar',load);more.hidden=true;await load();
+ const version=stage(s,r.code+' · Kullanım geçmişi','Tutarlar yalnız gerçekleşmiş kod kullanımlarından gelir.');button(s.body,awLabel('← Kodlara dön'),()=>referralDesk(s,options));const list=el('div','aw-grid');s.body.append(list);let before=null;
+ const load=async()=>{const d=await request(s,desk+'/referrals/'+r.id+'/uses'+(before?'?before='+before:''));if(!alive(s)||s.generation!==version)return;d.items.forEach(x=>facts(card(list,x.name),[['Profil ID',x.public_id],['Ödül',x.amount+' Lidya'],['Tarih',date(x.created_at)]]));if(!d.items.length)note(list,awLabel('Henüz kullanım kaydı yok.'));before=d.next_before;more.hidden=!before;};const more=button(s.body,awLabel('Daha eski kullanımlar'),load);more.hidden=true;await load();
 }
 async function feedbackDesk(s,options={}){
  const opts={q:'',status:'all',mine:'false',...options};
- await pageList(s,{title:'Geri bildirim iş takibi',description:'Önce öneriyi mevcut okuma akışında inceleyin; ardından sorumlu, durum, iç not ve olay bağlantısını yönetin.',options:opts,path:desk+'/feedback',reload:v=>feedbackDesk(s,v),specs:[{name:'q',title:'Öneri no / kullanıcı profil ID',required:false,maxLength:100},{name:'status',title:'Takip durumu',options:{all:'Tümü',triage:'Ön değerlendirme',planned:'Planlandı',in_progress:'Çalışılıyor',completed:'Tamamlandı',declined:'Uygun bulunmadı'}},{name:'mine',title:'Görev kapsamı',options:{false:'Tüm kayıtlar',true:'Bana atananlar'}}],paint:(list,r)=>{const c=card(list,'Öneri #'+r.id);facts(c,[['Okuma',r.read?'Okundu':'Okunmadı'],['Takip',pname(r.status)],['Sorumlu',r.assignee_id||'Atanmadı'],['Tarih',date(r.created_at)]]);button(c,'Öneriyi oku',()=>launch(s,'ErisSuggestions','openReview',r.id));if(r.can_manage)button(c,'İş takibini yönet',()=>feedbackEdit(s,r,opts));else note(c,'Bu hesapla okuma onayını tamamladıktan sonra listeyi yenileyin.');}});
- button(s.body,'Okuma sonrası listeyi yenile',()=>feedbackDesk(s,opts));
+ await pageList(s,{title:'Geri bildirim iş takibi',description:'Önce öneriyi mevcut okuma akışında inceleyin; ardından sorumlu, durum, iç not ve olay bağlantısını yönetin.',options:opts,path:desk+'/feedback',reload:v=>feedbackDesk(s,v),specs:[{name:'q',title:'Öneri no / kullanıcı profil ID',required:false,maxLength:100},{name:'status',title:'Takip durumu',options:{all:'Tümü',triage:'Ön değerlendirme',planned:'Planlandı',in_progress:'Çalışılıyor',completed:'Tamamlandı',declined:'Uygun bulunmadı'}},{name:'mine',title:'Görev kapsamı',options:{false:'Tüm kayıtlar',true:'Bana atananlar'}}],paint:(list,r)=>{const c=card(list,'Öneri #'+r.id);facts(c,[['Okuma',r.read?'Okundu':'Okunmadı'],['Takip',pname(r.status)],['Sorumlu',r.assignee_id||'Atanmadı'],['Tarih',date(r.created_at)]]);button(c,awLabel('Öneriyi oku'),()=>launch(s,'ErisSuggestions','openReview',r.id));if(r.can_manage)button(c,awLabel('İş takibini yönet'),()=>feedbackEdit(s,r,opts));else note(c,awLabel('Bu hesapla okuma onayını tamamladıktan sonra listeyi yenileyin.'));}});
+ button(s.body,awLabel('Okuma sonrası listeyi yenile'),()=>feedbackDesk(s,opts));
 }
 async function feedbackEdit(s,r,options){
- const version=stage(s,'Öneri #'+r.id+' · İş takibi','Durum müşterinin öneri geçmişinde görünür. İç gerekçe ve notlar müşteriye gönderilmez.');button(s.body,'← Geri bildirimlere dön',()=>feedbackDesk(s,options));const staff=await request(s,'/v1/admin/cases/staff');if(!alive(s)||s.generation!==version)return;
- fields(s.body,[{name:'status',title:'Yeni takip durumu',value:r.status,options:{triage:'Ön değerlendirme',planned:'Planlandı',in_progress:'Çalışılıyor',completed:'Tamamlandı',declined:'Uygun bulunmadı'}},{name:'assignee_id',title:'Takip sorumlusu',required:false,value:r.assignee_id||'',options:{'':'Atanmamış',...Object.fromEntries(staff.filter(x=>x.role==='DA').map(x=>[x.id,x.name+' · '+x.public_id]))}},{name:'note',title:'İç gerekçe',type:'textarea',minLength:20,maxLength:2000}],'Takibi güncelle',async v=>{await request(s,desk+'/feedback/'+r.id+'/workflow','POST',{...v,assignee_id:v.assignee_id||null,revision:r.revision});await feedbackDesk(s,options);note(s.body,'Öneri #'+r.id+' iş takibi güncellendi.');});button(s.body,'İç not, geçmiş ve olay bağlantısı',()=>sourcePanel(s,'feedback',r.id,()=>feedbackDesk(s,options)));
+ const version=stage(s,'Öneri #'+r.id+' · İş takibi','Durum müşterinin öneri geçmişinde görünür. İç gerekçe ve notlar müşteriye gönderilmez.');button(s.body,awLabel('← Geri bildirimlere dön'),()=>feedbackDesk(s,options));const staff=await request(s,'/v1/admin/cases/staff');if(!alive(s)||s.generation!==version)return;
+ fields(s.body,[{name:'status',title:'Yeni takip durumu',value:r.status,options:{triage:'Ön değerlendirme',planned:'Planlandı',in_progress:'Çalışılıyor',completed:'Tamamlandı',declined:'Uygun bulunmadı'}},{name:'assignee_id',title:'Takip sorumlusu',required:false,value:r.assignee_id||'',options:{'':'Atanmamış',...Object.fromEntries(staff.filter(x=>x.role==='DA').map(x=>[x.id,x.name+' · '+x.public_id]))}},{name:'note',title:'İç gerekçe',type:'textarea',minLength:20,maxLength:2000}],'Takibi güncelle',async v=>{await request(s,desk+'/feedback/'+r.id+'/workflow','POST',{...v,assignee_id:v.assignee_id||null,revision:r.revision});await feedbackDesk(s,options);note(s.body,'Öneri #'+r.id+' iş takibi güncellendi.');});button(s.body,awLabel('İç not, geçmiş ve olay bağlantısı'),()=>sourcePanel(s,'feedback',r.id,()=>feedbackDesk(s,options)));
 }
 async function paymentDesk(s,options={}){
  const opts={q:'',status:'all',assignment:'all',days:'30',records:'false',...options};
  await pageList(s,{title:'Yükleme istekleri çalışma masası',description:'Kuyruk, görev ve kayıt filtreleri. Kabul, görüşme, dekont ve yükleme mevcut ödeme güvenlik akışında yapılır.',options:opts,path:'/v1/payment-assistance/admin/requests',reload:v=>paymentDesk(s,v),specs:[{name:'q',title:'Profil ID / istek ID / banka referansı',required:false,maxLength:100},{name:'records',title:'Kayıt kapsamı',options:{false:'Açık kuyruk',true:'Tüm kayıtlar'}},{name:'status',title:'Aşama',options:{all:'Tümü',pending:'Bekliyor',connecting:'Bağlantı onayı',chat:'Görüşme',rejecting:'Ret hazırlanıyor',finishing:'Sonuç hazırlanıyor',approved:'Onaylandı',rejected:'Reddedildi',cancelled:'İptal'}},{name:'assignment',title:'Görev',options:{all:'Tümü',mine:'Bana atananlar',unassigned:'Atanmamış'}},{name:'days',title:'Tarih',options:{7:'Son 7 gün',30:'Son 30 gün',90:'Son 90 gün',365:'Son 365 gün'}}],paint:(list,r)=>{const c=card(list,r.public_id+' · '+r.nickname);facts(c,[['İstek ID',r.id],['Aşama',pname(r.status)],['Paket',r.price_try+' TL · '+r.total+' Lidya'],['Yükleme',r.credited?'Tamamlandı':'Henüz yapılmadı'],['Görevli profil ID',r.agent_public_id||'Atanmamış'],['Açılış',date(r.created_at)]]);
- if(r.status==='pending'&&!r.own)button(c,'İsteği kabul et',async()=>{await request(s,'/v1/payment-assistance/requests/'+r.id+'/accept','POST',{});launch(s,'ErisPaymentAssistance','openRequest',r.id);});
- if(r.assigned_to===s.me.id||r.own)button(c,'Görüşmeye dön',()=>launch(s,'ErisPaymentAssistance','openRequest',r.id));
- if(['approved','rejected','cancelled'].includes(r.status))button(c,'Kaydı ve kanıtı incele',()=>launch(s,'ErisPaymentAssistance','openRecord',r.id));
- if(!r.assigned_to||r.assigned_to===s.me.id||['approved','rejected','cancelled'].includes(r.status))button(c,'İç not ve olay incelemesi',()=>sourcePanel(s,'payment',r.id,()=>paymentDesk(s,opts)));}});
- button(s.body,'Mevcut görev devralma ve kayıt araçları',()=>launch(s,'ErisPaymentAssistance','openQueue'));
+ if(r.status==='pending'&&!r.own)button(c,awLabel('İsteği kabul et'),async()=>{await request(s,'/v1/payment-assistance/requests/'+r.id+'/accept','POST',{});launch(s,'ErisPaymentAssistance','openRequest',r.id);});
+ if(r.assigned_to===s.me.id||r.own)button(c,awLabel('Görüşmeye dön'),()=>launch(s,'ErisPaymentAssistance','openRequest',r.id));
+ if(['approved','rejected','cancelled'].includes(r.status))button(c,awLabel('Kaydı ve kanıtı incele'),()=>launch(s,'ErisPaymentAssistance','openRecord',r.id));
+ if(!r.assigned_to||r.assigned_to===s.me.id||['approved','rejected','cancelled'].includes(r.status))button(c,awLabel('İç not ve olay incelemesi'),()=>sourcePanel(s,'payment',r.id,()=>paymentDesk(s,opts)));}});
+ button(s.body,awLabel('Mevcut görev devralma ve kayıt araçları'),()=>launch(s,'ErisPaymentAssistance','openQueue'));
 }
 async function announcementDesk(s,options={}){
  const opts={status:'draft',...options};
- await pageList(s,{title:'Duyuru yayın masası',description:'Taslağı kaydedin, kayıtlı sürümü önizleyin ve açık yayın onayı verin. Taslak kaydı kullanıcıya duyuru göndermez.',options:opts,path:desk+'/announcement-drafts',reload:v=>announcementDesk(s,v),specs:[{name:'status',title:'Taslak geçmişim',options:{draft:'Taslaklar',published:'Yayınlananlar',discarded:'Kapatılanlar',all:'Tümü'}}],intro:()=>{button(s.body,'Aktif duyuruları yönet',()=>activeAnnouncements(s));const c=card(s.body,'Yeni duyuru taslağı'),key=crypto.randomUUID();const f=fields(c,[{name:'message',title:'Duyuru metni',type:'textarea',minLength:3,maxLength:4000}],'Taslağı oluştur',async v=>draftEditor(s,await request(s,desk+'/announcement-drafts','POST',{...v,request_key:key})));const counter=note(c,'0 / 4000');f.inputs.message.oninput=()=>counter.textContent=f.inputs.message.value.length+' / 4000';},paint:(list,r)=>{const c=card(list,'Taslak #'+r.id+' · '+pname(r.status));c.append(el('p','aw-prose',r.message.slice(0,180)));facts(c,[['Sürüm',r.revision],['Güncelleme',date(r.updated_at)]]);button(c,'Taslağı ve yayın kaydını aç',()=>draftEditor(s,r));}});
+ await pageList(s,{title:'Duyuru yayın masası',description:'Taslağı kaydedin, kayıtlı sürümü önizleyin ve açık yayın onayı verin. Taslak kaydı kullanıcıya duyuru göndermez.',options:opts,path:desk+'/announcement-drafts',reload:v=>announcementDesk(s,v),specs:[{name:'status',title:'Taslak geçmişim',options:{draft:'Taslaklar',published:'Yayınlananlar',discarded:'Kapatılanlar',all:'Tümü'}}],intro:()=>{button(s.body,awLabel('Aktif duyuruları yönet'),()=>activeAnnouncements(s));const c=card(s.body,awLabel('Yeni duyuru taslağı')),key=crypto.randomUUID();const f=fields(c,[{name:'message',title:'Duyuru metni',type:'textarea',minLength:3,maxLength:4000}],'Taslağı oluştur',async v=>draftEditor(s,await request(s,desk+'/announcement-drafts','POST',{...v,request_key:key})));const counter=note(c,awLabel('0 / 4000'));f.inputs.message.oninput=()=>counter.textContent=f.inputs.message.value.length+' / 4000';},paint:(list,r)=>{const c=card(list,'Taslak #'+r.id+' · '+pname(r.status));c.append(el('p','aw-prose',r.message.slice(0,180)));facts(c,[['Sürüm',r.revision],['Güncelleme',date(r.updated_at)]]);button(c,awLabel('Taslağı ve yayın kaydını aç'),()=>draftEditor(s,r));}});
 }
 function draftEditor(s,r){
- stage(s,'Duyuru taslağı #'+r.id,'Taslak yalnız hazırlayan yetkiliye aittir. Kayıtlı sürüm üzerinde işlem yapılır.');button(s.body,'← Yayın masasına dön',()=>announcementDesk(s));facts(s.body,[['Durum',pname(r.status)],['Sürüm',r.revision],['Yayınlayan profil ID',r.author_public_id],['Yayın kaydı',r.announcement_id||'Yayınlanmadı veya yayın kaydı kaldırıldı']]);
- if(r.status==='draft'){fields(s.body,[{name:'message',title:'Duyuru metni',type:'textarea',value:r.message,minLength:3,maxLength:4000}],'Taslağı kaydet',async v=>draftEditor(s,await request(s,desk+'/announcement-drafts/'+r.id,'PUT',{...v,revision:r.revision})));button(s.body,'Kaydedilen sürümü önizle',()=>draftPreview(s,r));button(s.body,'Taslağı yayına almadan kapat',async()=>draftEditor(s,await request(s,desk+'/announcement-drafts/'+r.id+'/discard','POST',{revision:r.revision})));}
- else card(s.body,'Kayıtlı duyuru metni').append(el('p','aw-prose',r.message));
+ stage(s,'Duyuru taslağı #'+r.id,'Taslak yalnız hazırlayan yetkiliye aittir. Kayıtlı sürüm üzerinde işlem yapılır.');button(s.body,awLabel('← Yayın masasına dön'),()=>announcementDesk(s));facts(s.body,[['Durum',pname(r.status)],['Sürüm',r.revision],['Yayınlayan profil ID',r.author_public_id],['Yayın kaydı',r.announcement_id||'Yayınlanmadı veya yayın kaydı kaldırıldı']]);
+ if(r.status==='draft'){fields(s.body,[{name:'message',title:'Duyuru metni',type:'textarea',value:r.message,minLength:3,maxLength:4000}],'Taslağı kaydet',async v=>draftEditor(s,await request(s,desk+'/announcement-drafts/'+r.id,'PUT',{...v,revision:r.revision})));button(s.body,awLabel('Kaydedilen sürümü önizle'),()=>draftPreview(s,r));button(s.body,awLabel('Taslağı yayına almadan kapat'),async()=>draftEditor(s,await request(s,desk+'/announcement-drafts/'+r.id+'/discard','POST',{revision:r.revision})));}
+ else card(s.body,awLabel('Kayıtlı duyuru metni')).append(el('p','aw-prose',r.message));
 }
 function draftPreview(s,r){
- stage(s,'Duyuru önizlemesi','Aşağıdaki kayıtlı sürüm tüm kullanıcılara yayınlanacaktır. Düzenlediyseniz önce taslağı kaydedin.');button(s.body,'← Düzenlemeye dön',()=>draftEditor(s,r));const c=card(s.body,'LidyaChat Yönetim');c.append(el('p','aw-prose',r.message));note(c,'Yayınlayan yönetici ID: '+r.author_public_id);fields(s.body,[{name:'confirm',title:'Yayın onayı',options:{'':'Seçin',publish:'Bu kayıtlı metni tüm kullanıcılara yayınla'}}],'Duyuruyu yayınla',async v=>{if(v.confirm!=='publish')throw Error('Açık yayın onayı gerekli.');const data=await request(s,desk+'/announcement-drafts/'+r.id+'/publish','POST',{revision:r.revision});window.dispatchEvent(new CustomEvent('lidyachat:announcements-changed'));draftEditor(s,data);note(s.body,'Duyuru yayınlandı. Tekrarlanan yayın isteği yeni duyuru oluşturmaz.');});
+ stage(s,'Duyuru önizlemesi','Aşağıdaki kayıtlı sürüm tüm kullanıcılara yayınlanacaktır. Düzenlediyseniz önce taslağı kaydedin.');button(s.body,awLabel('← Düzenlemeye dön'),()=>draftEditor(s,r));const c=card(s.body,awLabel('LidyaChat Yönetim'));c.append(el('p','aw-prose',r.message));note(c,'Yayınlayan yönetici ID: '+r.author_public_id);fields(s.body,[{name:'confirm',title:'Yayın onayı',options:{'':'Seçin',publish:'Bu kayıtlı metni tüm kullanıcılara yayınla'}}],'Duyuruyu yayınla',async v=>{if(v.confirm!=='publish')throw Error('Açık yayın onayı gerekli.');const data=await request(s,desk+'/announcement-drafts/'+r.id+'/publish','POST',{revision:r.revision});window.dispatchEvent(new CustomEvent('lidyachat:announcements-changed'));draftEditor(s,data);note(s.body,awLabel('Duyuru yayınlandı. Tekrarlanan yayın isteği yeni duyuru oluşturmaz.'));});
 }
 async function activeAnnouncements(s){
- await pageList(s,{title:'Aktif duyurular',description:'Yayından kaldırılan duyuru kullanıcı listesinden çıkar; yönetim gerekçesi ve yayın kaydı saklanır.',options:{limit:'20'},path:'/v1/admin/announcements',reload:()=>activeAnnouncements(s),specs:[],paint:(list,r)=>{const c=card(list,'Duyuru #'+r.id);c.append(el('p','aw-prose',r.message));facts(c,[['Yayınlayan profil ID',r.admin_public_id],['Yayın zamanı',date(r.created_at)]]);const key=crypto.randomUUID();fields(c,[{name:'note',title:'Yayından kaldırma gerekçesi',type:'textarea',minLength:20,maxLength:2000}],'Duyuruyu yayından kaldır',async v=>{await request(s,desk+'/announcements/'+r.id+'/withdraw','POST',{...v,request_key:key});window.dispatchEvent(new CustomEvent('lidyachat:announcements-changed'));await activeAnnouncements(s);});}});button(s.body,'← Yayın masası',()=>announcementDesk(s));
+ await pageList(s,{title:'Aktif duyurular',description:'Yayından kaldırılan duyuru kullanıcı listesinden çıkar; yönetim gerekçesi ve yayın kaydı saklanır.',options:{limit:'20'},path:'/v1/admin/announcements',reload:()=>activeAnnouncements(s),specs:[],paint:(list,r)=>{const c=card(list,'Duyuru #'+r.id);c.append(el('p','aw-prose',r.message));facts(c,[['Yayınlayan profil ID',r.admin_public_id],['Yayın zamanı',date(r.created_at)]]);const key=crypto.randomUUID();fields(c,[{name:'note',title:'Yayından kaldırma gerekçesi',type:'textarea',minLength:20,maxLength:2000}],'Duyuruyu yayından kaldır',async v=>{await request(s,desk+'/announcements/'+r.id+'/withdraw','POST',{...v,request_key:key});window.dispatchEvent(new CustomEvent('lidyachat:announcements-changed'));await activeAnnouncements(s);});}});button(s.body,awLabel('← Yayın masası'),()=>announcementDesk(s));
 }
 async function appealDesk(s,options={}){
- const opts={q:'',status:'pending',...options};await pageList(s,{title:'İtiraz inceleme masası',description:'İlk karar, itiraz gerekçesi ve fotoğraf kanıtları birlikte değerlendirilir. İlk kararı veren yetkili itirazı sonuçlandıramaz.',options:opts,path:desk+'/appeals',reload:v=>appealDesk(s,v),specs:[{name:'q',title:'İtiraz no / hedef profil ID / gerekçe',required:false,maxLength:100},{name:'status',title:'Durum',options:{pending:'Karar bekliyor',approved:'Onaylandı',rejected:'Reddedildi',all:'Tümü'}}],paint:(list,r)=>{const c=card(list,'İtiraz #'+r.id);facts(c,[['İlk talep',r.request_id],['Tür',r.kind],['Durum',pname(r.status)],['İtiraz gerekçesi',r.reason],['Tarih',date(r.created_at)]]);button(c,'İlk karar ve kanıtı incele',()=>appealDetail(s,r.id,opts));}});
+ const opts={q:'',status:'pending',...options};await pageList(s,{title:'İtiraz inceleme masası',description:'İlk karar, itiraz gerekçesi ve fotoğraf kanıtları birlikte değerlendirilir. İlk kararı veren yetkili itirazı sonuçlandıramaz.',options:opts,path:desk+'/appeals',reload:v=>appealDesk(s,v),specs:[{name:'q',title:'İtiraz no / hedef profil ID / gerekçe',required:false,maxLength:100},{name:'status',title:'Durum',options:{pending:'Karar bekliyor',approved:'Onaylandı',rejected:'Reddedildi',all:'Tümü'}}],paint:(list,r)=>{const c=card(list,'İtiraz #'+r.id);facts(c,[['İlk talep',r.request_id],['Tür',r.kind],['Durum',pname(r.status)],['İtiraz gerekçesi',r.reason],['Tarih',date(r.created_at)]]);button(c,awLabel('İlk karar ve kanıtı incele'),()=>appealDetail(s,r.id,opts));}});
 }
 async function appealDetail(s,id,options){
- const version=stage(s,'İtiraz #'+id,'İlk gerekçe, ek kanıt ve bağımsız karar.');button(s.body,'← İtirazlara dön',()=>appealDesk(s,options));const r=await request(s,desk+'/appeals/'+id);if(!alive(s)||s.generation!==version)return;
+ const version=stage(s,'İtiraz #'+id,'İlk gerekçe, ek kanıt ve bağımsız karar.');button(s.body,awLabel('← İtirazlara dön'),()=>appealDesk(s,options));const r=await request(s,desk+'/appeals/'+id);if(!alive(s)||s.generation!==version)return;
  facts(s.body,[['İlk talep',r.request_id],['Hedef profil ID',r.target_public_id],['Oda',r.room_public_id?(r.room_name+' · '+r.room_public_id):'—'],['Yaptırım türü',r.kind],['Süre',r.days===null?'Süresiz':r.days+' gün'],['Talep sahibi profil ID',r.requester_public_id||r.requester_id],['İlk karar yetkilisi profil ID',r.first_reviewer_public_id||r.first_reviewer_id],['İlk talep gerekçesi',r.original_reason],['İlk ret kararı gerekçesi',r.first_decision_note||'Eski kayıtta gerekçe bulunmuyor'],['İtiraz gerekçesi',r.reason],['Ek açıklama',r.explanation],['Durum',pname(r.status)]]);
- const proof=card(s.body,'İtiraz fotoğrafları');for(const url of r.images){if(!/^data:image\/(png|jpeg|webp);base64,/.test(url))continue;const img=el('img','aw-proof');img.src=url;img.alt='İtiraz kanıtı';proof.append(img);}
- if(r.can_decide)fields(s.body,[{name:'action',title:'Bağımsız karar',options:{'':'Karar seçin',approve:'İtirazı onayla',reject:'İtirazı reddet'}},{name:'note',title:'Karar gerekçesi',type:'textarea',minLength:20,maxLength:2000}],'İtiraz kararını kaydet',async v=>{await request(s,'/v1/admin/ban-workflow/appeals/'+id+'/decision','POST',v);await appealDesk(s,options);note(s.body,'İtiraz #'+id+' kararı kaydedildi.');});else note(s.body,r.status==='pending'?'Bu itirazı bağımsız farklı bir yetkili sonuçlandırmalıdır.':'İtiraz sonuçlanmış.');button(s.body,'İç not ve olay bağlantısı',()=>sourcePanel(s,'appeal',id,()=>appealDetail(s,id,options)));
+ const proof=card(s.body,awLabel('İtiraz fotoğrafları'));for(const url of r.images){if(!/^data:image\/(png|jpeg|webp);base64,/.test(url))continue;const img=el('img','aw-proof');img.src=url;img.alt='İtiraz kanıtı';proof.append(img);}
+ if(r.can_decide)fields(s.body,[{name:'action',title:'Bağımsız karar',options:{'':'Karar seçin',approve:'İtirazı onayla',reject:'İtirazı reddet'}},{name:'note',title:'Karar gerekçesi',type:'textarea',minLength:20,maxLength:2000}],'İtiraz kararını kaydet',async v=>{await request(s,'/v1/admin/ban-workflow/appeals/'+id+'/decision','POST',v);await appealDesk(s,options);note(s.body,'İtiraz #'+id+' kararı kaydedildi.');});else note(s.body,r.status==='pending'?'Bu itirazı bağımsız farklı bir yetkili sonuçlandırmalıdır.':'İtiraz sonuçlanmış.');button(s.body,awLabel('İç not ve olay bağlantısı'),()=>sourcePanel(s,'appeal',id,()=>appealDetail(s,id,options)));
 }
 
 async function welcomePremium(s, options={}){
@@ -466,12 +471,12 @@ async function welcomePremium(s, options={}){
  root.append(hero);
 
  // V11 catalogue is public, read-only data, independent of payment requests.
- const preview=card(root,'Paket içerikleri ve görselleri');
+ const preview=card(root,awLabel('Paket içerikleri ve görselleri'));
  const previewDetails=el('details','lwp-admin-preview-details');
  const previewSummary=el('summary','','Bronz · Gümüş · Altın — 6 koleksiyon / 22 görsel');
  previewDetails.append(previewSummary);preview.append(previewDetails);
  if(window.LidyaWelcomeCatalogPreview)window.LidyaWelcomeCatalogPreview.render(previewDetails);
- else note(previewDetails,'Katalog yüklenemedi. Sayfayı yenileyin.',true);
+ else note(previewDetails,awLabel('Katalog yüklenemedi. Sayfayı yenileyin.'),true);
  previewDetails.open=true;
 
  const loading=note(
@@ -499,7 +504,7 @@ async function welcomePremium(s, options={}){
    if(!valid())return;
 
    loading.remove();
-    const sales=card(root,'Paket Satış Yönetimi');
+    const sales=card(root,awLabel('Paket Satış Yönetimi'));
     try{
       const cfg=await request(s,path+'/sales-settings');
       if(!valid())return;
@@ -539,7 +544,7 @@ async function welcomePremium(s, options={}){
       sales.append(save,msg);
       save.onclick=async()=>{
         if(!valid()||save.disabled)return;
-        if(!confirm('Satış ayarları kaydedilsin mi?'))return;
+        if(!confirm(awFormat('Satış ayarları kaydedilsin mi?')))return;
         save.disabled=true;
         try{
           const payload={revision:cfg.revision,mode:mode.value};
@@ -557,7 +562,7 @@ async function welcomePremium(s, options={}){
       if(!valid())return;
       sales.append(el('p','','Satış ayarları yüklenemedi.'));
     }
-    const system=card(root,'Paket Sistem Durumu');
+    const system=card(root,awLabel('Paket Sistem Durumu'));
     const flags={
       prepare:'Ödeme hazırlığı',
       launch:'Ödeme başlatma izni',
@@ -605,7 +610,7 @@ async function welcomePremium(s, options={}){
        )+' Lidya')
      );
 
-     button(tile,'Kayıtları göster',()=>{
+     button(tile,awLabel('Kayıtları göster'),()=>{
        if(valid())return welcomePremium(s,{
          ...opts,status:key,before:null
        });
@@ -617,7 +622,7 @@ async function welcomePremium(s, options={}){
    root.append(grid);
 
    note(root,
-     'Tutarlar katalog değeridir; gerçek net gelir değildir.'
+     awLabel('Tutarlar katalog değeridir; gerçek net gelir değildir.')
    );
 
    note(root,
@@ -625,7 +630,7 @@ async function welcomePremium(s, options={}){
      number(summary.prepared_intents)
    );
 
-   const filter=card(root,'Ödeme sorgula');
+   const filter=card(root,awLabel('Ödeme sorgula'));
 
    fields(filter,[
      {
@@ -652,11 +657,11 @@ async function welcomePremium(s, options={}){
 
    const actions=el('div','aw-actions');
 
-   button(actions,'Yenile',()=>{
+   button(actions,awLabel('Yenile'),()=>{
      if(valid())return welcomePremium(s,opts);
    });
 
-   button(actions,'Filtreleri temizle',()=>{
+   button(actions,awLabel('Filtreleri temizle'),()=>{
      if(valid())return welcomePremium(s);
    });
 
@@ -686,7 +691,7 @@ async function welcomePremium(s, options={}){
 
      queue.replaceChildren();
 
-     note(queue,'Kayıtlar yükleniyor…');
+     note(queue,awLabel('Kayıtlar yükleniyor…'));
 
      try{
 
@@ -729,9 +734,9 @@ async function welcomePremium(s, options={}){
            tiers[item.tier]||'Premium paket'
          );
 
-         info(entry,'Profil ID',item.public_id);
+         info(entry,awLabel('Profil ID'),item.public_id);
 
-         info(entry,'Ürün kodu',item.product_id);
+         info(entry,awLabel('Ürün kodu'),item.product_id);
 
          const evidenceLabels={
 
@@ -1095,17 +1100,17 @@ async function welcomePremium(s, options={}){
        )
      );
 
-     info(c,'Profil ID',item.public_id);
+     info(c,awLabel('Profil ID'),item.public_id);
 
-     info(c,'Koleksiyon',
+     info(c,awLabel('Koleksiyon'),
        item.collection==='male'?'Erkek':'Kadın'
      );
 
-     info(c,'Katalog fiyatı',
+     info(c,awLabel('Katalog fiyatı'),
        money(item.catalog_price_kurus)
      );
 
-     info(c,'Teslim edilen Lidya',
+     info(c,awLabel('Teslim edilen Lidya'),
        number(item.delivered_lidya)
      );
 
@@ -1117,22 +1122,22 @@ async function welcomePremium(s, options={}){
        el('summary','','Ödeme ayrıntıları')
      );
 
-     info(details,'Ürün kodu',item.product_id);
+     info(details,awLabel('Ürün kodu'),item.product_id);
 
-     info(details,'Paket içeriği',
+     info(details,awLabel('Paket içeriği'),
        number(item.package_lidya)+' Lidya'
      );
 
-     info(details,'Kozmetik süresi',
+     info(details,awLabel('Kozmetik süresi'),
        item.duration_days+' gün'
      );
 
-     info(details,'Kayıt tarihi',
+     info(details,awLabel('Kayıt tarihi'),
        date(item.created_at)
      );
 
      if(item.review_reason){
-       info(details,'İnceleme nedeni',
+       info(details,awLabel('İnceleme nedeni'),
          reasons[item.review_reason]||
          'Özel inceleme gerekli'
        );
@@ -1140,11 +1145,11 @@ async function welcomePremium(s, options={}){
 
      if(item.refund_case_id){
 
-       info(details,'İade dosyası',
+       info(details,awLabel('İade dosyası'),
          '#'+item.refund_case_id
        );
 
-       info(details,'İade incelemesi',
+       info(details,awLabel('İade incelemesi'),
          item.refund_case_status
        );
 
@@ -1193,7 +1198,7 @@ async function welcomePremium(s, options={}){
            );
 
            note(result,
-             'Güncel bakiye, iade edilen paketten kalan tutar değildir.'
+             awLabel('Güncel bakiye, iade edilen paketten kalan tutar değildir.')
            );
 
            details.append(result);
@@ -1202,7 +1207,7 @@ async function welcomePremium(s, options={}){
      }
 
 
-     button(details,'Kozmetik haklarını incele',async()=>{
+     button(details,awLabel('Kozmetik haklarını incele'),async()=>{
        if(!valid())return;
 
        let report;
@@ -1247,28 +1252,28 @@ async function welcomePremium(s, options={}){
        for(const reward of report.items){
          const tile=card(section,reward.name);
 
-         info(tile,'Durum',
+         info(tile,awLabel('Durum'),
            statusNames[reward.status]||
            'Bilinmeyen durum'
          );
 
-         info(tile,'Hak süresi',
+         info(tile,awLabel('Hak süresi'),
            reward.duration_days+' gün'
          );
 
-         info(tile,'Bitiş tarihi',
+         info(tile,awLabel('Bitiş tarihi'),
            reward.expires_at
              ?date(reward.expires_at)
              :'Teslimat kaydı yok'
          );
 
-         info(tile,'Kozmetik kodu',
+         info(tile,awLabel('Kozmetik kodu'),
            reward.asset_key
          );
        }
 
        note(section,
-         'Hak denetimi salt okunurdur. Kullanım aktivasyonu ayrı değerlendirilir.'
+         awLabel('Hak denetimi salt okunurdur. Kullanım aktivasyonu ayrı değerlendirilir.')
        );
 
        details.append(section);
@@ -1278,7 +1283,7 @@ async function welcomePremium(s, options={}){
    }
 
    if(data.has_more&&data.next_before){
-     button(root,'Sonraki 20 kayıt',()=>{
+     button(root,awLabel('Sonraki 20 kayıt'),()=>{
        if(valid())return welcomePremium(s,{
          ...opts,before:data.next_before
        });
@@ -1286,7 +1291,7 @@ async function welcomePremium(s, options={}){
    }
 
    if(opts.before){
-     button(root,'İlk sayfaya dön',()=>{
+     button(root,awLabel('İlk sayfaya dön'),()=>{
        if(valid())return welcomePremium(s,{
          ...opts,before:null
        });
@@ -1305,7 +1310,7 @@ async function welcomePremium(s, options={}){
      true
    );
 
-   button(root,'Tekrar dene',()=>{
+   button(root,awLabel('Tekrar dene'),()=>{
      if(valid())return welcomePremium(s,opts);
    });
  }
@@ -1329,18 +1334,18 @@ async function open(key,me,p){
 }
 function menu(body,me,p){
  const s={body,me,panel:p,access:token(),generation:0,back:()=>window.ErisAdmin.open()};states.set(p,s);
- const toolbar=el('section','aw-menu-tools');toolbar.setAttribute('aria-label','Yönetim araçlarını bul');const search=el('input','aw-search');search.type='search';search.placeholder=(globalThis.window?.LidyaI18n?.t?.("Araç, görev veya işlem ara…")??"Araç, görev veya işlem ara…");search.setAttribute('aria-label','Yönetim araçlarında ara');const category=el('select','aw-select');category.setAttribute('aria-label','Görev alanı');const all=el('option','','Tüm görev alanları');all.value='';category.append(all);const status=el('p','aw-result','Araç bilgileri yükleniyor…');status.setAttribute('role','status');const switches=el('div','aw-actions');let onlyFavorites=false,showDescriptions=false;const fav=button(switches,'Yalnız favoriler',()=>{onlyFavorites=!onlyFavorites;fav.setAttribute('aria-pressed',String(onlyFavorites));filter();});fav.setAttribute('aria-pressed','false');const details=button(switches,'Görev açıklamalarını göster',()=>{showDescriptions=!showDescriptions;details.setAttribute('aria-pressed',String(showDescriptions));details.textContent=showDescriptions?'Görev açıklamalarını gizle':'Görev açıklamalarını göster';filter();});details.setAttribute('aria-pressed','false');toolbar.append(search,category,switches,status);body.querySelector('.ea-profile')?.after(toolbar);
+ const toolbar=el('section','aw-menu-tools');toolbar.setAttribute('aria-label','Yönetim araçlarını bul');const search=el('input','aw-search');search.type='search';search.placeholder=(globalThis.window?.LidyaI18n?.t?.("Araç, görev veya işlem ara…")??"Araç, görev veya işlem ara…");search.setAttribute('aria-label','Yönetim araçlarında ara');const category=el('select','aw-select');category.setAttribute('aria-label','Görev alanı');const all=el('option','','Tüm görev alanları');all.value='';category.append(all);const status=el('p','aw-result','Araç bilgileri yükleniyor…');status.setAttribute('role','status');const switches=el('div','aw-actions');let onlyFavorites=false,showDescriptions=false;const fav=button(switches,awLabel('Yalnız favoriler'),()=>{onlyFavorites=!onlyFavorites;fav.setAttribute('aria-pressed',String(onlyFavorites));filter();});fav.setAttribute('aria-pressed','false');const details=button(switches,awLabel('Görev açıklamalarını göster'),()=>{showDescriptions=!showDescriptions;details.setAttribute('aria-pressed',String(showDescriptions));details.textContent=showDescriptions?'Görev açıklamalarını gizle':'Görev açıklamalarını göster';filter();});details.setAttribute('aria-pressed','false');toolbar.append(search,category,switches,status);body.querySelector('.ea-profile')?.after(toolbar);
  let cards=[],favoriteKeys=new Set();const storageKey='lidya.admin.favorites.v1.'+me.id;
  try{const saved=JSON.parse(localStorage.getItem(storageKey)||'[]');if(Array.isArray(saved))favoriteKeys=new Set(saved.filter(x=>typeof x==='string'));}catch{}
  function filter(){let visible=0;const q=normalize(search.value);for(const item of cards){const shown=(!q||normalize([item.tool.title,item.tool.description,item.tool.flow].join(' ')).includes(q))&&(!category.value||item.tool.section===category.value)&&(!onlyFavorites||favoriteKeys.has(item.tool.key));item.wrap.hidden=!shown;item.description.hidden=!showDescriptions;if(shown)visible++;}for(const grid of body.querySelectorAll('.eris-admin-grid')){const has=[...grid.children].some(e=>!e.hidden);grid.hidden=!has;const heading=grid.previousElementSibling;if(heading?.classList.contains('ea-section'))heading.hidden=!has;}status.textContent=visible+' / '+cards.length+' araç'+(!visible?' · Arama veya filtreyi değiştirin.':'');}
  search.oninput=filter;category.onchange=filter;
  const load=async()=>{const data=await request(s,'/v1/admin/workspace');if(!alive(s)||!toolbar.isConnected)return;const tools=new Map(data.tools.map(t=>[t.key,t]));
  for(const b of body.querySelectorAll('[data-a]')){const tool=tools.get(b.dataset.a);if(!tool){b.hidden=true;continue;}const wrap=el('article','aw-tool');wrap.dataset.toolKey=tool.key;b.before(wrap);wrap.append(b);b.setAttribute('aria-label',tool.title+' · '+tool.description);b.title=tool.description;
- const footer=el('div','aw-tool-footer'),star=button(footer,favoriteKeys.has(tool.key)?'★':'☆',()=>{if(favoriteKeys.has(tool.key))favoriteKeys.delete(tool.key);else favoriteKeys.add(tool.key);try{localStorage.setItem(storageKey,JSON.stringify([...favoriteKeys]));}catch{note(toolbar,'Favori tercihi bu cihazda kaydedilemedi.',true);}star.textContent=favoriteKeys.has(tool.key)?'★':'☆';star.setAttribute('aria-pressed',String(favoriteKeys.has(tool.key)));filter();});star.classList.add('aw-star');star.setAttribute('aria-label',tool.title+' favori');star.setAttribute('aria-pressed',String(favoriteKeys.has(tool.key)));
+ const footer=el('div','aw-tool-footer'),star=button(footer,favoriteKeys.has(tool.key)?'★':'☆',()=>{if(favoriteKeys.has(tool.key))favoriteKeys.delete(tool.key);else favoriteKeys.add(tool.key);try{localStorage.setItem(storageKey,JSON.stringify([...favoriteKeys]));}catch{note(toolbar,awLabel('Favori tercihi bu cihazda kaydedilemedi.'),true);}star.textContent=favoriteKeys.has(tool.key)?'★':'☆';star.setAttribute('aria-pressed',String(favoriteKeys.has(tool.key)));filter();});star.classList.add('aw-star');star.setAttribute('aria-label',tool.title+' favori');star.setAttribute('aria-pressed',String(favoriteKeys.has(tool.key)));
  const count=el('span','aw-count');count.dataset.countKey=tool.key;count.hidden=!Object.hasOwn(data.counts,tool.key);if(!count.hidden)count.textContent=String(data.counts[tool.key])+' bekleyen / açık';footer.append(count);const description=el('div','aw-tool-description');description.append(el('p','',tool.description),el('p','aw-flow',tool.flow));description.hidden=true;wrap.append(footer,description);cards.push({wrap,tool,description});}
  if(window.LidyaManagementLive){window.LidyaManagementLive.attach({element:toolbar,isAlive:()=>alive(s),load:signal=>window.LidyaManagementLive.read('/v1/admin/workspace',s.access,signal),paint:fresh=>{if(fresh.role!==me.role)throw Object.assign(Error('Yetki değişti.'),{status:403});for(const count of body.querySelectorAll('[data-count-key]')){const key=count.dataset.countKey;count.hidden=!Object.hasOwn(fresh.counts,key);if(!count.hidden)count.textContent=String(fresh.counts[key])+' bekleyen / açık';}const allowed=new Set(fresh.tools.map(t=>t.key));cards.forEach(c=>{if(!allowed.has(c.tool.key))c.wrap.remove()});},onDenied:()=>body.querySelectorAll('.eris-admin-grid').forEach(g=>g.remove())});}
  for(const value of [...new Set(data.tools.map(t=>t.section))]){const o=el('option','',value);o.value=value;category.append(o);}filter();};
- load().catch(e=>{if(!toolbar.isConnected)return;status.textContent='Araç bilgileri alınamadı: '+e.message;button(toolbar,'Bilgileri yeniden yükle',()=>{if(cards.length)return;return load();});});
+ load().catch(e=>{if(!toolbar.isConnected)return;status.textContent=awFormat('Araç bilgileri alınamadı: {0}',[e.message]);button(toolbar,awLabel('Bilgileri yeniden yükle'),()=>{if(cards.length)return;return load();});});
 }
 function error(p,text){const body=p.querySelector('#eaBody');if(!body)return;body.querySelector('.aw-launch-error')?.remove();const n=note(body,text,true);n.classList.add('aw-launch-error');n.scrollIntoView?.({block:'nearest'});}
 window.ErisAdminWorkspace={menu,open,error};
