@@ -160,7 +160,7 @@ function decorateAdminTools(root){
     const img=document.createElement('img');img.alt='';img.decoding='async';
     img.src='./role-icons/'+(key==='support-assign'?'bayi-temsilcisi-bt-v1.png':'dealer-lb-v3.svg');
     img.style.cssText='width:54px;height:54px;object-fit:contain;flex:0 0 54px';
-    const title=document.createElement('strong');title.textContent=key==='support-assign'?'Bayi Temsilcisi Ata':'Bayi / Temsilci Yetkisini Kaldır';
+    const title=document.createElement('strong');title.textContent=key==='support-assign'?'Bayi Temsilcisi Ata':'Bayi / Temsilci Yetkisini Kaldır';title.setAttribute('data-l10n',title.textContent);button.setAttribute('data-l10n-aria-label',title.textContent);window.LidyaI18n?.apply?.(title);
     button.replaceChildren(img,title);continue;
   }
   button.classList.add('ea-png-button');
@@ -421,7 +421,3 @@ window.addEventListener('erischat:auth',scheduleAdminBoot);
 window.addEventListener('online',scheduleAdminBoot);
 window.addEventListener('pageshow',scheduleAdminBoot);
 })();
-
-
-
-

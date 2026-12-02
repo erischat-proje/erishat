@@ -1555,8 +1555,8 @@
       `;document.head.appendChild(style);
     }
     const actions=document.createElement('div');actions.className='lidya-group-actions';
-    const btn=document.createElement('button');btn.type='button';btn.dataset.groupCreate='';dmPaint(btn,'✦ Grup Kur');
-    const invites=document.createElement('button');invites.type='button';invites.dataset.groupInvites='';dmPaint(invites,'✉ Davetler');invites.onclick=checkGroupInvites;
+    const btn=document.createElement('button');btn.type='button';btn.dataset.groupCreate='';dmPaint(btn,'Grup Kur');
+    const invites=document.createElement('button');invites.type='button';invites.dataset.groupInvites='';dmPaint(invites,'Davetler');invites.onclick=checkGroupInvites;
     actions.append(btn,invites);title.appendChild(actions);
     const pendingAccounts=new Set();
 
@@ -2252,7 +2252,7 @@
     if(root)installGroupCreation(root);if(!root||root.querySelector('[data-dm-search]'))return;
     const title=root.querySelector('.title');const search=document.createElement('div');search.setAttribute('data-dm-search','');search.style.cssText='margin:0 0 14px;position:relative';search.innerHTML="<input data-dm-user-search class=\"search-input\" inputmode=\"text\" autocomplete=\"off\" placeholder=\"Kullanıcı ID ara…\" style=\"width:100%;box-sizing:border-box;background:color-mix(in srgb, var(--ui-panel) 6%, transparent);border:1px solid var(--ui-line);color:var(--ui-ink);border-radius:18px;padding:13px 45px 13px 15px;outline:none\"><button data-dm-search-btn class=\"primary\" style=\"position:absolute;right:5px;top:5px;height:36px;border-radius:14px\">⌕</button><div data-dm-search-result style=\"margin-top:7px\"></div>";title?.parentNode?.insertBefore(search,title.nextSibling);
     const controls=document.createElement('div');controls.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:7px';const notify=document.createElement('button');notify.type='button';dmPaint(notify,'Sohbet bildirimlerini yönet');notify.style.cssText="width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);color:var(--ui-ink);font-size:10px";notify.onclick=()=>{if(!activeConversationId){window.toast?.(dmTr('Önce bir sohbet seçin.'));return}openNotificationSettings(activeConversationId)};
-    notify.dataset.dmNotifications='';const archive=document.createElement('button');archive.type='button';dmPaint(archive,'Arşiv');archive.style.cssText="width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);color:var(--ui-ink);font-size:10px";archive.onclick=()=>{inboxFolder='archive';selectedConversations.clear();loadConversations()};controls.append(notify,archive);search.append(controls);
+    notify.dataset.dmNotifications='';const archive=document.createElement('button');archive.type='button';archive.dataset.dmArchive='';dmPaint(archive,'Arşiv');archive.style.cssText="width:100%;min-width:0;min-height:40px;padding:8px;border:1px solid var(--ui-line);border-radius:12px;background:color-mix(in srgb, var(--ui-panel) 2%, transparent);color:var(--ui-ink);font-size:10px";archive.onclick=()=>{inboxFolder='archive';selectedConversations.clear();loadConversations()};controls.append(notify,archive);search.append(controls);
     const input=search.querySelector('[data-dm-user-search]'),out=search.querySelector('[data-dm-search-result]');let searchRevision=0;input.addEventListener('input',()=>{searchRevision++;out.replaceChildren()});const run=async()=>{const revision=++searchRevision,q=input.value.trim();if(!q){out.innerHTML='';return}if(/^\d{6}$/.test(q)){input.value='';out.replaceChildren();await enterLockedFolder(q);return}out.innerHTML="<div class=\"card\" style=\"padding:10px;font-size:9px;color:var(--ui-ink)\">Aranıyor…</div>";dmPaint(out.firstElementChild,'Aranıyor…');try{const u=await api().api('/users/'+encodeURIComponent(q));if(revision!==searchRevision)return;const publicId=/^\d{10}$/.test(String(u.public_id||''))?String(u.public_id):'gizli';out.innerHTML='<button type="button" class="item card" style="width:100%;text-align:left"><div class="ava round">👤</div><div class="grow"><b>'+escapeHtml(u.nickname||'Anonim kullanıcı')+'</b><small>ID: '+escapeHtml(publicId)+' • Profili görüntüle</small></div></button>';dmPaint(out.querySelector('small'),
       'ID: {0} • Profili görüntüle',[publicId]);
     renderAvatar(out.querySelector('.ava'),avatarValue(u.avatar_asset||u.avatar_url||u.avatar,String(u.nickname||'A').slice(0,1).toUpperCase()),String(u.nickname||'A').slice(0,1).toUpperCase());window.ErisRoleBadges?.bind(out.querySelector('b'),u);out.querySelector('button').onclick=()=>loadUserProfile(u.id||q)}catch(e){if(revision!==searchRevision)return;out.innerHTML="<div class=\"card\" style=\"padding:10px;font-size:9px;color:var(--ui-danger)\">Kullanıcı bulunamadı.</div>";dmPaint(out.firstElementChild,'Kullanıcı bulunamadı.')}};dmPaint(search.querySelector('[data-dm-search-btn]'),'Kullanıcı ara',[],'aria-label');dmPaint(input,'Kullanıcı ID veya kilitli sohbet şifresi',[],'aria-label');
@@ -2704,7 +2704,7 @@
   }
   function installStarControls(){
     const searchRoot=$('messages');if(searchRoot&&!searchRoot.querySelector('[data-open-global-search]')){const button=document.createElement('button');button.type='button';button.dataset.openGlobalSearch='';dmPaint(button,'Mesajlarda ara');button.onclick=openGlobalMessageSearch;searchRoot.querySelector('[data-inbox-controls]')?.append(button)}
-    const root=$('messages');if(root&&!root.querySelector('[data-open-stars]')){const button=document.createElement('button');button.type='button';button.dataset.openStars='';dmPaint(button,'★ Yıldızlı mesajlar');button.onclick=()=>openStarredMessages();root.querySelector('[data-inbox-controls]')?.append(button)}
+    const root=$('messages');if(root&&!root.querySelector('[data-open-stars]')){const button=document.createElement('button');button.type='button';button.dataset.openStars='';dmPaint(button,'Yıldızlı mesajlar');button.onclick=()=>openStarredMessages();root.querySelector('[data-inbox-controls]')?.append(button)}
     if(document.getElementById('dm-stars-styles'))return;
     const style=document.createElement('style');style.id='dm-stars-styles';style.textContent=`
       .dm-message-star{color:var(--ui-gold,#b98c46);font-size:12px}#chat .dm-select-tools button[data-star-selected]{width:auto;font-size:11px;padding:0 8px}
@@ -3674,5 +3674,3 @@ if(items.length){
   else loadConversations();
   window.ErisApiTransport.poll(loadConversations,20000);
 })();
-
-

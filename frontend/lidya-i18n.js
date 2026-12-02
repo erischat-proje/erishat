@@ -4,6 +4,12 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    "Bayi / Temsilci Yetkisini Kaldır":"Diler / nümayəndə səlahiyyətini ləğv et",
+    "Bayi Temsilcisi Ata":"Diler nümayəndəsi təyin et",
+    "Yıldızlı mesajlar":"Ulduzlu mesajlar",
+    "Davetler":"Dəvətlər",
+    "Grup Kur":"Qrup yarat",
+    "Referans Kodu":"Referal kodu",
     "Hesap güvenli biçimde tamamen silinemedi; hiçbir değişiklik kaydedilmedi.":"Hesab təhlükəsiz şəkildə tam silinə bilmədi; heç bir dəyişiklik yadda saxlanılmadı.",
     "Önce hesabınıza doğrulanmış e-posta ekleyin.":"Əvvəlcə hesabınıza təsdiqlənmiş e-poçt əlavə edin.",
     "Doğrulama e-postası gönderilemedi. E-posta servisinin Gmail/SMTP ayarlarını kontrol edin.":"Təsdiq e-poçtu göndərilə bilmədi. E-poçt xidmətinin Gmail/SMTP parametrlərini yoxlayın.",

@@ -747,3 +747,205 @@ html body button[data-lub-art][data-lub-kind][data-lub-format]:not(#lub-sentinel
 html body button[data-lub-art][data-lub-kind][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)[data-lub-extra="1"][data-lub-kind="generic"]>[aria-hidden="true"]:not([data-l10n]){display:none!important;}
 html body button[data-lub-art][data-lub-kind][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)[data-lub-kind="icon"]{color:transparent!important;}
 html body button[data-lub-art][data-lub-kind][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)[data-lub-kind="icon"][aria-busy="true"]{--lub-motif:url("./assets/lidya-button-art-v2/icons/loading.png");}
+
+/* LIDYACHAT HOME FIT V2.2 */
+
+html body #home#home .homeMenu {
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:stretch!important;
+  gap:10px!important;
+}
+
+html body #home#home button.homeMenuItem[data-lub-art][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel):not([hidden]){
+  display:flex!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:84px!important;
+  height:100%!important;
+  padding:8px!important;
+  border-radius:12px!important;
+  overflow:hidden!important;
+}
+
+html body #home#home button[data-lub-art][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.homeMenuCopy{
+  width:48%!important;
+  max-width:48%!important;
+  min-width:0!important;
+  flex:0 0 48%!important;
+  display:flex!important;
+  flex-direction:column!important;
+  justify-content:center!important;
+  gap:4px!important;
+  text-align:left!important;
+}
+
+html body #home#home button[data-lub-art][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel) strong{
+  font-size:clamp(11px,3.25vw,15px)!important;
+  line-height:1.25!important;
+  overflow-wrap:normal!important;
+  word-break:normal!important;
+  white-space:normal!important;
+  hyphens:none!important;
+}
+
+html body #home#home button[data-lub-art][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel) small{
+  font-size:clamp(10px,2.7vw,12px)!important;
+  line-height:1.35!important;
+  overflow-wrap:normal!important;
+  word-break:normal!important;
+  white-space:normal!important;
+}
+
+html body #home#home button[data-lub-art^="home-anon-"][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel):not([hidden]){
+  min-height:106px!important;
+}
+
+html body #home#home button[data-lub-art="home-location-voice"][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel),
+html body #home#home button[data-lub-art="home-location-video"][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
+  min-height:84px!important;
+}
+
+/* Full width menu entries */
+
+html body #home#home button:is([data-lub-art="home-admin"],[data-lub-art="home-support"]){
+  grid-column:1/-1!important;
+}
+
+html body #home#home button[data-lub-art="home-support"][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
+  background-image:var(--lub-motif),var(--lub-current-plate,var(--lub-normal))!important;
+  background-size:auto 76%,100% 100%!important;
+  background-position:right 8% center,center!important;
+}
+
+html body #home#home button:is([data-lub-art="home-admin"],[data-lub-art="home-support"])[data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.homeMenuCopy{
+  width:57%!important;
+  max-width:57%!important;
+  flex-basis:57%!important;
+}
+
+/* Compact room controls */
+
+html body #home#home .lidya-home-room-heading{
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:8px!important;
+  flex-wrap:wrap!important;
+}
+
+html body #home#home .lidya-home-room-actions{
+  display:flex!important;
+  align-items:center!important;
+  gap:6px!important;
+}
+
+html body #home#home button:is(#lidyaHomeCreateRoom,#lidyaHomeMyRoom)[data-lub-art][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel):not([hidden]){
+  display:flex!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  min-height:40px!important;
+  min-width:72px!important;
+  width:auto!important;
+  padding:7px 28px 7px 9px!important;
+  margin:0!important;
+  font-size:0!important;
+  gap:0!important;
+  border-radius:10px!important;
+  background-image:var(--lub-motif),var(--lub-current-plate,var(--lub-normal))!important;
+  background-size:19px 19px,100% 100%!important;
+  background-position:right 6px center,center!important;
+}
+
+html body #home#home button:is(#lidyaHomeCreateRoom,#lidyaHomeMyRoom)[data-lub-art][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>span[aria-hidden="true"]{
+  display:none!important;
+}
+
+html body #home#home button:is(#lidyaHomeCreateRoom,#lidyaHomeMyRoom)[data-lub-art][data-lub-kind]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>span[data-l10n]{
+  font-size:12px!important;
+  font-weight:600!important;
+  white-space:nowrap!important;
+  line-height:1.2!important;
+}
+
+/* Bottom navigation: independent compact proportions */
+
+html body .app>.nav{
+  display:grid!important;
+  grid-template-columns:repeat(5,minmax(0,1fr))!important;
+  gap:4px!important;
+}
+
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  min-width:0!important;
+  min-height:48px!important;
+  height:48px!important;
+  width:100%!important;
+  padding:4px 23px 4px 5px!important;
+  border-radius:9px!important;
+  background-image:var(--lub-motif),var(--lub-current-plate,var(--lub-normal))!important;
+  background-size:16px 19px,100% 100%!important;
+  background-position:right 4px center,center!important;
+}
+
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
+  width:100%!important;
+  max-width:100%!important;
+  min-width:0!important;
+  flex:1 1 auto!important;
+  font-size:clamp(9px,2.6vw,12px)!important;
+  font-weight:600!important;
+  line-height:1.2!important;
+  overflow-wrap:normal!important;
+  word-break:normal!important;
+  white-space:normal!important;
+  text-align:left!important;
+  hyphens:none!important;
+}
+
+html[data-eris-theme="dark"] body .app>.nav{
+  background:#071e17!important;
+}
+
+html:not([data-eris-theme="dark"]) body .app>.nav{
+  background:#faf7ef!important;
+}
+
+@media(max-width:340px){
+  html body .app>.nav button[data-lub-kind="nav"][data-lub-art][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
+    padding-right:19px!important;
+    padding-left:3px!important;
+    background-size:13px 16px,100% 100%!important;
+    background-position:right 3px center,center!important;
+  }
+}
+
+/* Preserve hidden state */
+
+html body #home#home button[data-lub-art][hidden]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
+  display:none!important;
+}
+
+/* END HOME FIT V2.2 */
+
+/* LIDYACHAT BOTTOM NAV V2.20: icon above label, no horizontal collision. */
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
+ display:flex!important; flex-direction:column!important; align-items:center!important;
+ justify-content:flex-end!important; min-width:0!important; width:100%!important;
+ min-height:56px!important;height:56px!important; padding:25px 2px 5px!important;
+ background-image:var(--lub-motif),var(--lub-current-plate,var(--lub-normal))!important;
+ background-size:20px 20px,100% 100%!important;
+ background-position:center top 4px,center!important; background-repeat:no-repeat!important;
+}
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
+ flex:0 0 auto!important; width:100%!important; max-width:100%!important;
+ min-width:0!important; font-size:clamp(9px,2.55vw,11px)!important;
+ line-height:1.14!important; text-align:center!important; white-space:normal!important;
+ word-break:normal!important; overflow-wrap:normal!important; hyphens:none!important;
+}
+/* END LIDYACHAT BOTTOM NAV V2.20 */
