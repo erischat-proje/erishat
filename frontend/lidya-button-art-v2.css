@@ -960,4 +960,24 @@ html body .app>.nav button[data-lub-kind="nav"][data-lub-art="nav-home"]:not(#lu
   white-space:nowrap!important;
 }
 
+
+/* V2.38.1 bottom nav fine alignment */
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
+  background-position:center 8px,center center!important;
+  padding:43px 2px 4px!important;
+}
+
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
+  transform:translateY(-2px)!important;
+  white-space:nowrap!important;
+}
+
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art="nav-home"]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
+  font-size:9px!important;
+  line-height:1!important;
+  letter-spacing:-.1px!important;
+  transform:translateY(-2px)!important;
+  white-space:nowrap!important;
+}
+
 /* END LIDYACHAT BOTTOM NAV V2.20 */
