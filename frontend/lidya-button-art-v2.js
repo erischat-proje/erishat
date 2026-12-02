@@ -26,6 +26,8 @@ function resolve(b){
  if(b.matches('.app>.top button.icon')&&b.getAttribute('data-l10n-aria-label')==='Oda veya kullanıcı ara')return ['home-search','icon'];
  if(b.closest('#profile #erisProfileHub .eph-tabs')){
   if(b.hasAttribute('data-payment-history'))return ['payments-history','profile'];
+  if(b.hasAttribute('data-referral-open'))return ['profile-referral','profile'];
+  if(b.dataset.tab==='nobility')return ['nobility-privileges','profile'];
   const key=b.dataset.pngProfile||b.dataset.tab||b.dataset.modernMenu||(b.dataset.accountAction==='switch'?'account':b.dataset.accountAction==='logout'?'logout':null);
   if(key)return ['profile-'+key,'profile'];
  }
@@ -62,7 +64,7 @@ function localizeKnown(b,kind){
  }
  // Home uses canonical data-l10n labels; never replace the source key.
  if(kind==='home'&&b.classList.contains('eris-admin-menu')){for(const el of b.querySelectorAll('.homeMenuCopy>strong,.homeMenuCopy>small')){const value=el.textContent.trim();if(['LidyaChat Yönetim','Güvenlik, destek ve hesap araçları'].includes(value))assign(el,value);}}
- if(kind==='home'||kind==='welcome'||kind==='nav')for(const el of b.querySelectorAll('[data-l10n]'))translateLeaf(el);
+ if(kind==='home'||kind==='welcome'||kind==='nav'||kind==='profile')for(const el of b.querySelectorAll('[data-l10n]'))translateLeaf(el);
 }
 
 /* V2.1: additional approved plates and icons. No action handlers are changed. */
@@ -79,7 +81,9 @@ function chooseDesign(key,kind){
  return list.find(id=>id.startsWith('common-')&&designs[id].format!=='icon')||
  (list.length===1?list[0]:null)||list.find(id=>designs[id].format!=='icon')||null;
 }
+const LG23_GAME_IDS=new Set(["wheel","crash","blackjack","slot","horse_race","vault","chess","dede","seker","balikci","prenses","dogparty","candy","kovboy","bastet","altin","kure","firavun","aztek","ares"]);
 function resolveExtended(b){
+ if(b.matches('#games .eg-launcher-card[data-game][data-lg23]')&&LG23_GAME_IDS.has(b.dataset.game))return null;
  const old=resolve(b);
  if(old&&pick(old[0]))return {id:old[0],kind:old[1],extra:old[1]==='generic',textNode:old[1]==='generic'?b:null};
  // Known semantic controls, including buttons created after the initial page load.
@@ -132,7 +136,7 @@ function decorate(b){
 function scan(root=document){if(root.nodeType===1){if(root.matches('button'))decorate(root);else{const parent=root.closest('button');if(parent)decorate(parent);}}for(const b of root.querySelectorAll?.('button')||[])decorate(b);}
 const pending=new Set();let scheduled=false;
 function queue(root){if(!root)return;pending.add(root);if(scheduled)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;const jobs=[...pending];pending.clear();if(jobs.includes(document))scan();else jobs.forEach(scan);});}
-function start(){scan();new MutationObserver(records=>{for(const record of records){if(record.type==='attributes'){queue(record.target.closest?.('button'));continue;}const parent=record.target.nodeType===1?record.target.closest('button'):null;if(parent)queue(parent);for(const node of record.addedNodes){if(node.nodeType===1)queue(node);}}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-l10n','data-lm-key','data-lm-nav','data-png-profile','data-tab','data-modern-menu','data-account-action','data-a','data-action','data-game','data-v5','class','data-room-png','data-l10n-aria-label','aria-label','aria-pressed','aria-selected','aria-expanded','data-lidya-dynamic']});}
+function start(){scan();new MutationObserver(records=>{for(const record of records){if(record.type==='attributes'){queue(record.target.closest?.('button'));continue;}const parent=record.target.nodeType===1?record.target.closest('button'):null;if(parent)queue(parent);for(const node of record.addedNodes){if(node.nodeType===1)queue(node);}}}).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['data-l10n','data-lm-key','data-lm-nav','data-png-profile','data-tab','data-modern-menu','data-account-action','data-referral-open','data-payment-history','data-a','data-action','data-game','data-lg23','data-v5','class','data-room-png','data-l10n-aria-label','aria-label','aria-pressed','aria-selected','aria-expanded','data-lidya-dynamic']});}
 for(const event of ['erischat:theme','lidyachat:language-change','languagechange'])window.addEventListener(event,()=>queue(document));
 window.LidyaButtonArt=Object.freeze({refresh:()=>scan(),coverage:()=>({mapped:document.querySelectorAll('button[data-lub-art]').length,total:document.querySelectorAll('button').length,unmapped:[...document.querySelectorAll('button:not([data-lub-art])')].map(b=>({id:b.id||'',key:b.getAttribute('data-l10n')||b.getAttribute('data-l10n-aria-label')||'',className:typeof b.className==='string'?b.className:''}))})});
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();

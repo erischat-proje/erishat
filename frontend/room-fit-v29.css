@@ -1,0 +1,27 @@
+/* ROOM CENTER FIT V2.9: scope only to known menu launcher cards. */
+html body #erisRoomSurface#erisRoomSurface .room-center-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;align-items:stretch!important;min-width:0!important;}
+html body #erisRoomSurface#erisRoomSurface .room-center-grid button.room-center-item[data-v5][data-lub-art][data-lub-kind="room"][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel):not([hidden]){
+ --lr29-icon:clamp(30px,10vw,46px);
+ position:relative!important;box-sizing:border-box!important;display:flex!important;
+ flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;gap:0!important;
+ width:100%!important;min-width:0!important;height:100%!important;min-height:72px!important;max-height:none!important;aspect-ratio:auto!important;
+ padding:10px calc(var(--lr29-icon) + 13px) 10px 10px!important;
+ border-radius:13px!important;
+ background-image:var(--lub-motif,none),var(--lub-current-plate,var(--lub-normal))!important;
+ background-size:var(--lr29-icon) auto,100% 100%!important;
+ background-position:right 7px center,center!important;background-repeat:no-repeat!important;
+ color:var(--lub-ink)!important;text-align:left!important;white-space:normal!important;
+ overflow-wrap:normal!important;word-break:normal!important;hyphens:none!important;
+}
+html body #erisRoomSurface#erisRoomSurface .room-center-grid button.room-center-item[data-v5][data-lub-art][data-lub-kind="room"][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>span:first-child{display:none!important;}
+html body #erisRoomSurface#erisRoomSurface .room-center-grid button.room-center-item[data-v5][data-lub-art][data-lub-kind="room"][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>b{
+ display:block!important;position:static!important;inset:auto!important;transform:none!important;
+ flex:1 1 auto!important;width:100%!important;min-width:0!important;max-width:100%!important;
+ margin:0!important;padding:0!important;font:italic 600 clamp(12px,3.3vw,15px)/1.3 Georgia,serif!important;
+ color:var(--lub-ink)!important;text-shadow:none!important;letter-spacing:0!important;
+ text-align:left!important;white-space:normal!important;overflow-wrap:normal!important;word-break:normal!important;hyphens:none!important;
+}
+html body #erisRoomSurface#erisRoomSurface .room-center-grid button.room-center-item[data-v5][data-lub-art][data-lub-kind="room"][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)[hidden]{display:none!important;}
+html body #erisRoomSurface#erisRoomSurface .room-center-grid button.room-center-item[data-v5][data-lub-art][data-lub-kind="room"][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel):focus-visible{outline:2px solid var(--lub-focus)!important;outline-offset:2px!important;}
+html body #erisRoomSurface#erisRoomSurface .room-center-grid button.room-center-item[data-v5][data-lub-art][data-lub-kind="room"][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel):is([data-v5="adminroomban"],[data-v5="bans"]):not([hidden]){border:1px solid #b96655!important;}
+@media(max-width:360px){html body #erisRoomSurface#erisRoomSurface .room-center-grid{grid-template-columns:minmax(0,1fr)!important;gap:8px!important;}html body #erisRoomSurface#erisRoomSurface .room-center-grid button.room-center-item[data-v5][data-lub-art][data-lub-kind="room"][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel):not([hidden]){min-height:64px!important;--lr29-icon:40px;}}
