@@ -937,9 +937,9 @@ html body #home#home button[data-lub-art][hidden]:not(#lub-sentinel#lub-sentinel
 html body .app>.nav button[data-lub-kind="nav"][data-lub-art][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
  display:flex!important; flex-direction:column!important; align-items:center!important;
  justify-content:flex-end!important; min-width:0!important; width:100%!important;
- min-height:60px!important;height:60px!important; padding:29px 2px 5px!important;
+ min-height:68px!important;height:68px!important; padding:39px 2px 4px!important;
  background-image:var(--lub-motif),var(--lub-current-plate,var(--lub-normal))!important;
- background-size:24px 24px,100% 100%!important;
+ background-size:34px 34px,100% 100%!important;
  background-position:center top 4px,center!important; background-repeat:no-repeat!important;
 }
 html body .app>.nav button[data-lub-kind="nav"][data-lub-art]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
@@ -948,4 +948,16 @@ html body .app>.nav button[data-lub-kind="nav"][data-lub-art]:not(#lub-sentinel#
  line-height:1.14!important; text-align:center!important; white-space:normal!important;
  word-break:normal!important; overflow-wrap:normal!important; hyphens:none!important;
 }
+
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
+  white-space:nowrap!important;
+}
+
+html body .app>.nav button[data-lub-kind="nav"][data-lub-art="nav-home"]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
+  font-size:9px!important;
+  line-height:1!important;
+  letter-spacing:-.1px!important;
+  white-space:nowrap!important;
+}
+
 /* END LIDYACHAT BOTTOM NAV V2.20 */
