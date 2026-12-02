@@ -937,9 +937,9 @@ html body #home#home button[data-lub-art][hidden]:not(#lub-sentinel#lub-sentinel
 html body .app>.nav button[data-lub-kind="nav"][data-lub-art][data-lub-format]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel){
  display:flex!important; flex-direction:column!important; align-items:center!important;
  justify-content:flex-end!important; min-width:0!important; width:100%!important;
- min-height:56px!important;height:56px!important; padding:25px 2px 5px!important;
+ min-height:60px!important;height:60px!important; padding:29px 2px 5px!important;
  background-image:var(--lub-motif),var(--lub-current-plate,var(--lub-normal))!important;
- background-size:20px 20px,100% 100%!important;
+ background-size:24px 24px,100% 100%!important;
  background-position:center top 4px,center!important; background-repeat:no-repeat!important;
 }
 html body .app>.nav button[data-lub-kind="nav"][data-lub-art]:not(#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel#lub-sentinel)>.lm-nav-label{
