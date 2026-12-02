@@ -63,7 +63,7 @@ await wait();
 
 assert.equal(
   q('[data-group-create]').textContent,
-  '✦ Qrup yarat'
+  'Qrup yarat'
 );
 
 q('[data-group-create]').click();
