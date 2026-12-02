@@ -1,4 +1,12 @@
 (() => {
+  // V1412D: bind system copy; leave server and user values raw.
+  const giftText=(el,key,args=[],attr='textContent')=>{
+    if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(el,key,args,attr);
+    const value=String(key).replace(/[{]([0-9]+)[}]/g,(_,i)=>String(args[Number(i)]??''));
+    if(attr==='textContent')el.textContent=value;else el.setAttribute(attr,value);
+  };
+  const giftRaw=(el,value)=>{if(window.LidyaI18n?.rawText)return window.LidyaI18n.rawText(el,value);el.textContent=value;};
+
   const API = () => (
     window.ERIS_API ||
     window.ERISCHAT_API ||
@@ -369,6 +377,10 @@
     `;
 
     document.body.appendChild(root);
+    const copy=new Set(["LidyaChat'e Hoş Geldin", "Seni daha iyi tanıyabilmemiz için profilini tamamlayalım.", "Adın", "Soyadın", "Doğum tarihin", "Cinsiyet", "Erkek", "Kadın", "Kullanıcı sözleşmesini oku ve onayla", "18 yaşını doldurmuş olmalısın. Devam etmek için sözleşmeyi sonuna kadar görüntüleyip onayla.", "Devam Et", "Kayıt hediyeni seç: 1 standart avatar + 1 standart çerçeve. Seçtiklerin ücretsiz ve kalıcı olarak koleksiyonuna eklenecek.", "Avatarını seç", "Çerçeveni seç", "Kullanıcı adın", "Biyografi", "Geri", "Profili Tamamla", "Kullanıcı sözleşmesi", "Metnin sonuna ulaşınca onay düğmesi açılır.", "Yeniden yükle", "Okudum, onaylıyorum"]);
+    for(const el of root.querySelectorAll('h1,h2,label,button,small,.eris-subtitle,.eris-reward-note,[data-terms-hint]')){const key=el.textContent.trim();if(copy.has(key)&&!el.children.length)giftText(el,key);}
+    const attrCopy=new Set(["Adın", "Soyadın", "Kullanıcı adın", "Kendinden biraz bahset...", "Kullanıcı sözleşmesini aç ve onayla", "Sözleşmeyi kapat", "Sözleşme metni"]);
+    for(const el of root.querySelectorAll('[placeholder],[aria-label]'))for(const attr of ['placeholder','aria-label']){const key=el.getAttribute(attr);if(attrCopy.has(key))giftText(el,key,[],attr);}
 
     let selectedGender = '';
     let selectedAvatarAsset = '';
@@ -377,21 +389,21 @@
     const termsDialog=root.querySelector('#erisTermsDialog'),termsBody=root.querySelector('.eris-terms-body');
     const termsCheck=root.querySelector('#erisTermsCheck'),nextButton=root.querySelector('#erisStep1Next'),acceptButton=root.querySelector('[data-terms-accept]');
     const termsHint=root.querySelector('[data-terms-hint]'),retryTerms=root.querySelector('[data-terms-retry]');
-    const updateConsent=()=>{termsCheck.setAttribute('aria-checked',String(!!consent));nextButton.disabled=!consent;root.querySelector('#erisReadTerms').textContent=consent?'Kullanıcı sözleşmesi onaylandı · Tekrar oku':'Kullanıcı sözleşmesini oku ve onayla';};
-    function checkEnd(){if(!agreement)return;const read=termsBody.scrollHeight>0&&termsBody.clientHeight>0&&termsBody.scrollTop+termsBody.clientHeight>=termsBody.scrollHeight-3;if(read){acceptButton.disabled=false;termsHint.textContent='Metnin sonuna ulaştın. Kabul ediyorsan onaylayabilirsin.';}}
+    const updateConsent=()=>{termsCheck.setAttribute('aria-checked',String(!!consent));nextButton.disabled=!consent;giftText(root.querySelector('#erisReadTerms'),consent?'Kullanıcı sözleşmesi onaylandı · Tekrar oku':'Kullanıcı sözleşmesini oku ve onayla');};
+    function checkEnd(){if(!agreement)return;const read=termsBody.scrollHeight>0&&termsBody.clientHeight>0&&termsBody.scrollTop+termsBody.clientHeight>=termsBody.scrollHeight-3;if(read){acceptButton.disabled=false;giftText(termsHint,'Metnin sonuna ulaştın. Kabul ediyorsan onaylayabilirsin.');}}
     function closeTerms(){if(termsDialog.close)termsDialog.close();else termsDialog.removeAttribute('open');termsCheck.focus();}
     async function openTerms(){
-      agreement=null;acceptButton.disabled=true;retryTerms.hidden=true;termsBody.replaceChildren();termsBody.textContent='Sözleşme yükleniyor…';termsHint.textContent='Metnin sonuna ulaşınca onay düğmesi açılır.';
+      agreement=null;acceptButton.disabled=true;retryTerms.hidden=true;termsBody.replaceChildren();giftText(termsBody,'Sözleşme yükleniyor…');giftText(termsHint,'Metnin sonuna ulaşınca onay düğmesi açılır.');
       if(!termsDialog.open){if(termsDialog.showModal)termsDialog.showModal();else termsDialog.setAttribute('open','');}
       try{
         const data=await request('/legal/user-agreement');if(!alive)return;
         if(!data.version||!/^[a-f0-9]{64}$/.test(data.sha256)||!Array.isArray(data.sections)||!data.sections.length)throw Error('Sözleşme yüklenemedi.');
         if(consent&&(consent.version!==data.version||consent.digest!==data.sha256)){consent=null;updateConsent();}
-        agreement=data;termsBody.replaceChildren();root.querySelector('#erisTermsTitle').textContent=data.title;
-        const info=document.createElement('p');info.textContent='Sürüm '+data.version+' · '+data.effective_date;termsBody.append(info);
+        agreement=data;giftRaw(termsBody,'');giftRaw(root.querySelector('#erisTermsTitle'),data.title);
+        const info=document.createElement('p');giftText(info,'Sürüm {0} · {1}',[data.version,data.effective_date]);termsBody.append(info);
         for(const section of data.sections){const title=document.createElement('h3');title.textContent=section.title;termsBody.append(title);for(const text of section.paragraphs){const p=document.createElement('p');p.textContent=text;termsBody.append(p);}}
         termsBody.scrollTop=0;requestAnimationFrame(checkEnd);termsBody.focus();
-      }catch(error){if(!alive)return;termsBody.textContent=error.message||'Sözleşme yüklenemedi.';retryTerms.hidden=false;}
+      }catch(error){if(!alive)return;if(error.message==='Sözleşme yüklenemedi.'||!error.message)giftText(termsBody,'Sözleşme yüklenemedi.');else giftRaw(termsBody,error.message);retryTerms.hidden=false;}
     }
     termsCheck.onclick=openTerms;root.querySelector('#erisReadTerms').onclick=openTerms;retryTerms.onclick=openTerms;
     root.querySelector('[data-terms-close]').onclick=closeTerms;termsBody.addEventListener('scroll',checkEnd,{passive:true});
@@ -418,7 +430,7 @@
         selectedGender = button.dataset.gender;
         root.querySelectorAll('[data-gender]').forEach(x => x.classList.remove('selected'));
         button.classList.add('selected');
-        error1.textContent = '';
+        giftRaw(error1,'');
       });
     });
 
@@ -430,8 +442,8 @@
       const avatarGallery = root.querySelector('#erisAvatarGallery');
       const frameGallery = root.querySelector('#erisFrameGallery');
 
-      avatarGallery.innerHTML = '<div class="eris-cosmetics-loading">Avatarlar yükleniyor...</div>';
-      frameGallery.innerHTML = '<div class="eris-cosmetics-loading">Çerçeveler yükleniyor...</div>';
+      avatarGallery.innerHTML = '<div class="eris-cosmetics-loading">Avatarlar yükleniyor...</div>';giftText(avatarGallery.firstElementChild,"Avatarlar yükleniyor...");
+      frameGallery.innerHTML = '<div class="eris-cosmetics-loading">Çerçeveler yükleniyor...</div>';giftText(frameGallery.firstElementChild,"Çerçeveler yükleniyor...");
 
       const sequence=++catalogSequence;loadingCatalog=true;
       try {
@@ -462,7 +474,7 @@
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'eris-cosmetic-item';
-          button.innerHTML = '<img alt="Avatar" loading="lazy" decoding="async">';
+          button.innerHTML = '<img alt="Avatar" loading="lazy" decoding="async">';giftText(button.querySelector('img'),"Avatar",[],'alt');
 
           const img = button.querySelector('img');
           img.src = window.ErisChatCosmetics
@@ -488,7 +500,7 @@
           const button = document.createElement('button');
           button.type = 'button';
           button.className = 'eris-cosmetic-item eris-frame-item';
-          button.innerHTML = '<img alt="Çerçeve" loading="lazy" decoding="async">';
+          button.innerHTML = '<img alt="Çerçeve" loading="lazy" decoding="async">';giftText(button.querySelector('img'),"Çerçeve",[],'alt');
 
           const img = button.querySelector('img');
           img.src = window.ErisChatCosmetics
@@ -511,18 +523,18 @@
         });
 
         if (!avatars.length) {
-          avatarGallery.innerHTML = '<div class="eris-cosmetics-loading">Avatar bulunamadı.</div>';
+          avatarGallery.innerHTML = '<div class="eris-cosmetics-loading">Avatar bulunamadı.</div>';giftText(avatarGallery.firstElementChild,"Avatar bulunamadı.");
         }
 
         if (!frames.length) {
-          frameGallery.innerHTML = '<div class="eris-cosmetics-loading">Standart çerçeve bulunamadı.</div>';
+          frameGallery.innerHTML = '<div class="eris-cosmetics-loading">Standart çerçeve bulunamadı.</div>';giftText(frameGallery.firstElementChild,"Standart çerçeve bulunamadı.");
         }
         return !!avatars.length&&!!frames.length;
       } catch (error) {
         if(!alive||sequence!==catalogSequence)return false;
         console.error('Onboarding cosmetics yüklenemedi:', error);
-        avatarGallery.innerHTML = '<div class="eris-cosmetics-loading">Avatarlar yüklenemedi.</div>';
-        frameGallery.innerHTML = '<div class="eris-cosmetics-loading">Çerçeveler yüklenemedi.</div>';
+        avatarGallery.innerHTML = '<div class="eris-cosmetics-loading">Avatarlar yüklenemedi.</div>';giftText(avatarGallery.firstElementChild,"Avatarlar yüklenemedi.");
+        frameGallery.innerHTML = '<div class="eris-cosmetics-loading">Çerçeveler yüklenemedi.</div>';giftText(frameGallery.firstElementChild,"Çerçeveler yüklenemedi.");
         return false;
       }finally{loadingCatalog=false;}
     }
@@ -533,31 +545,31 @@
       const birthDate = root.querySelector('#erisBirthDate').value;
 
       if (!firstName) {
-        error1.textContent = 'Lütfen adını yaz.';
+        giftText(error1,"Lütfen adını yaz.");
         return;
       }
 
       if (!lastName) {
-        error1.textContent = 'Lütfen soyadını yaz.';
+        giftText(error1,"Lütfen soyadını yaz.");
         return;
       }
 
       if (!birthDate) {
-        error1.textContent = 'Lütfen doğum tarihini seç.';
+        giftText(error1,"Lütfen doğum tarihini seç.");
         return;
       }
 
-      if(!isAdult(birthDate)){error1.textContent='LidyaChat yalnızca 18 yaşını doldurmuş kişiler içindir.';return;}
-      if(!consent){error1.textContent='Kullanıcı sözleşmesini okuyup onaylamalısın.';return;}
+      if(!isAdult(birthDate)){giftText(error1,"LidyaChat yalnızca 18 yaşını doldurmuş kişiler içindir.");return;}
+      if(!consent){giftText(error1,"Kullanıcı sözleşmesini okuyup onaylamalısın.");return;}
       if (!selectedGender) {
-        error1.textContent = 'Lütfen cinsiyetini seç.';
+        giftText(error1,"Lütfen cinsiyetini seç.");
         return;
       }
 
-      error1.textContent = '';
+      giftRaw(error1,'');
       if(loadingCatalog)return;nextButton.disabled=true;
       const ready=await loadOnboardingCosmetics();nextButton.disabled=!consent;
-      if(!ready){error1.textContent='Kayıt hediyeleri yüklenemedi. Tekrar deneyebilirsin.';return;}
+      if(!ready){giftText(error1,"Kayıt hediyeleri yüklenemedi. Tekrar deneyebilirsin.");return;}
       step1.classList.remove('active');
       step2.classList.add('active');
       progress1.classList.remove('active');
@@ -579,17 +591,17 @@
       const username = root.querySelector('#erisUsername').value.trim();
       const bioValue = bio.value.trim();
 
-      error2.textContent = '';
+      giftRaw(error2,'');
 
-      if(!consent||!isAdult(birthDate)||!selectedAvatarAsset||!selectedFrameAsset){error2.textContent='18 yaş şartını, sözleşme onayını ve hediye seçimlerini tamamlamalısın.';return;}
+      if(!consent||!isAdult(birthDate)||!selectedAvatarAsset||!selectedFrameAsset){giftText(error2,"18 yaş şartını, sözleşme onayını ve hediye seçimlerini tamamlamalısın.");return;}
       if (username.length < 3) {
-        error2.textContent = 'Kullanıcı adı en az 3 karakter olmalı.';
+        giftText(error2,"Kullanıcı adı en az 3 karakter olmalı.");
         return;
       }
 
       const button = root.querySelector('#erisFinish');
       button.disabled = true;
-      button.textContent = 'Kaydediliyor...';
+      giftText(button,'Kaydediliyor...');
 
       try {
         const user = await request('/onboarding', {
@@ -624,9 +636,9 @@
         root._erisCleanup();root.remove();
       } catch (error) {
         if(error.code==='terms_changed'){consent=null;updateConsent();step2.classList.remove('active');step1.classList.add('active');progress2.classList.remove('active');progress1.classList.add('active');openTerms();}
-        error2.textContent = error.message || 'Profil kaydedilemedi.';
+        if(error.message)giftRaw(error2,error.message);else giftText(error2,'Profil kaydedilemedi.');
         button.disabled = false;
-        button.textContent = 'Profili Tamamla';
+        giftText(button,'Profili Tamamla');
       }
     });
 

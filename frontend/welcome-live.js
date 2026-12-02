@@ -1,4 +1,12 @@
 (() => {
+  // V1412D: bind system copy; leave server and user values raw.
+  const giftText=(el,key,args=[],attr='textContent')=>{
+    if(window.LidyaI18n?.bindText)return window.LidyaI18n.bindText(el,key,args,attr);
+    const value=String(key).replace(/[{]([0-9]+)[}]/g,(_,i)=>String(args[Number(i)]??''));
+    if(attr==='textContent')el.textContent=value;else el.setAttribute(attr,value);
+  };
+  const giftRaw=(el,value)=>{if(window.LidyaI18n?.rawText)return window.LidyaI18n.rawText(el,value);el.textContent=value;};
+
   const API = () => (
     window.ERIS_API ||
     window.ERISCHAT_API ||
@@ -48,14 +56,9 @@
         <div class="eris-welcome-card">
           <div class="eris-welcome-logo eris-shared-brand"><img class="eris-brand-image" src="./assets/lidyachat-brand/lidya-auth-logo.png?v=welcome-v3" alt="LidyaChat" width="400" height="400" decoding="async"></div>
 
-          <div class="eris-welcome-title">Hoşgeldin ${escapeHtml(user.nickname || '')} 💚</div>
+          <div class="eris-welcome-title"></div>
 
-          <div class="eris-welcome-text">
-            Selam ${escapeHtml(user.nickname || '')} LidyaChat'e hoşgeldin seni aramızda
-            gördüğümüz için çok mutlu olduk. Umarım uygulamada keyifli vakit geçirirsin
-            sana hoşgeldin hediyeleri veriyoruz uygulamada vakit geçirmen dileği ile
-            keyifli vakitler.
-          </div>
+          <div class="eris-welcome-text"></div>
 
           <div class="eris-welcome-gifts">
             <div>💰 <b>+500 Lidya</b></div>
@@ -185,14 +188,18 @@
 
     document.head.appendChild(style);
     document.body.appendChild(root);
+    giftText(root.querySelector('.eris-welcome-title'),"Hoşgeldin {0} 💚",[String(user.nickname||'')]);
+    giftText(root.querySelector('.eris-welcome-text'),"Selam {0} LidyaChat'e hoşgeldin seni aramızda gördüğümüz için çok mutlu olduk. Umarım uygulamada keyifli vakit geçirirsin sana hoşgeldin hediyeleri veriyoruz uygulamada vakit geçirmen dileği ile keyifli vakitler.",[String(user.nickname||'')]);
+    for(const el of root.querySelectorAll('.eris-welcome-gifts b')){const key=el.textContent;if(key==='Standart avatar'||key==='Standart çerçeve')giftText(el,key);}
+    giftText(root.querySelector('#erisClaimWelcome'),'Hediyelerini Kabul Et');
 
     root.querySelector('#erisClaimWelcome').onclick = async () => {
       const button = root.querySelector('#erisClaimWelcome');
       const status = root.querySelector('#erisWelcomeStatus');
 
       button.disabled = true;
-      button.textContent = 'Hediyelerin veriliyor…';
-      status.textContent = '';
+      giftText(button,'Hediyelerin veriliyor…');
+      giftRaw(status,'');
 
       try {
         const updatedUser = await request('/welcome/claim', {
@@ -211,28 +218,18 @@
           }
         }));
 
-        status.textContent = 'Hediyelerin hesabına eklendi! 🎁';
-        button.textContent = 'Hediyeler Alındı ✓';
+        giftText(status,'Hediyelerin hesabına eklendi! 🎁');
+        giftText(button,'Hediyeler Alındı ✓');
 
         setTimeout(() => root.remove(), 900);
       } catch (error) {
         button.disabled = false;
-        button.textContent = 'Hediyelerini Kabul Et';
-        status.textContent = error.message || 'Hediyeler alınamadı.';
+        giftText(button,'Hediyelerini Kabul Et');
+        if(error.message)giftRaw(status,error.message);else giftText(status,'Hediyeler alınamadı.');
       }
     };
 
     return root;
-  }
-
-  function escapeHtml(value) {
-    return String(value ?? '').replace(/[&<>"']/g, char => ({
-      '&': '&amp;',
-      '<': '&lt;',
-      '>': '&gt;',
-      '"': '&quot;',
-      "'": '&#039;',
-    }[char]));
   }
 
   function show(user) {
