@@ -103,8 +103,8 @@
     form.onsubmit=async e=>{
       e.preventDefault(); error.textContent='';
       const files=[...form.elements.evidence.files], videos=files.filter(f=>f.type.startsWith('video/'));
-      if(files.length>3 || (videos.length && (files.length!==1 || videos.length!==1)) || files.some(f=>!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(f.type) || f.size>(f.type.startsWith('video/')?8*1024*1024:1500000))){error.textContent='En fazla 3 fotoğraf (her biri 1,5 MB) veya 1 video (8 MB) seçin.';return}
-      if(!form.elements.reason.value.trim() || form.elements.reason.value.trim().length<3){error.textContent='Şikâyet nedenini yazın.';return}
+      if(files.length>3 || (videos.length && (files.length!==1 || videos.length!==1)) || files.some(f=>!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(f.type) || f.size>(f.type.startsWith('video/')?8*1024*1024:1500000))){error.textContent=(globalThis.window?.LidyaI18n?.t?.("En fazla 3 fotoğraf (her biri 1,5 MB) veya 1 video (8 MB) seçin.")??"En fazla 3 fotoğraf (her biri 1,5 MB) veya 1 video (8 MB) seçin.");return}
+      if(!form.elements.reason.value.trim() || form.elements.reason.value.trim().length<3){error.textContent=(globalThis.window?.LidyaI18n?.t?.("Şikâyet nedenini yazın.")??"Şikâyet nedenini yazın.");return}
       const submit=form.querySelector('[type=submit]');submit.disabled=true;
       try{
         const attachments=await Promise.all(files.map(f=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('Kanıt okunamadı.'));r.readAsDataURL(f)})));

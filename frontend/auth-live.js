@@ -309,13 +309,13 @@ another.setAttribute('data-l10n','Başka hesap ile giriş yap');
     modeButtons.forEach(mode=>mode.disabled=true);
 
     try {
-      status.textContent = 'Doğrulama kodu gönderiliyor…';
+      status.textContent = (globalThis.window?.LidyaI18n?.t?.("Doğrulama kodu gönderiliyor…")??"Doğrulama kodu gönderiliyor…");
       await emailOtpLogin(email, null, purpose);
       emailCodeRequested=true;
       gate.querySelector('#authOtpBox').style.display = 'flex';
       gate.querySelector('#authOtpInput').focus();
       window.LidyaI18n.setText(button,'Kod yeniden gönder');
-      status.textContent = 'Kod e-posta adresine gönderildi. Gelen kutunu ve spam klasörünü kontrol et.';
+      status.textContent = (globalThis.window?.LidyaI18n?.t?.("Kod e-posta adresine gönderildi. Gelen kutunu ve spam klasörünü kontrol et.")??"Kod e-posta adresine gönderildi. Gelen kutunu ve spam klasörünü kontrol et.");
     } catch (e) {
       status.textContent = /cooldown/i.test(e.message||'') ? 'Yeni kod istemeden önce bir dakika bekle.' : (e.message || 'Kod gönderilemedi.');
     } finally {button.disabled=false;modeButtons.forEach(mode=>mode.disabled=false);}
@@ -328,7 +328,7 @@ another.setAttribute('data-l10n','Başka hesap ile giriş yap');
     button.disabled=true;
 
     try {
-      status.textContent = 'Kod doğrulanıyor…';
+      status.textContent = (globalThis.window?.LidyaI18n?.t?.("Kod doğrulanıyor…")??"Kod doğrulanıyor…");
       await emailOtpLogin(email, code, emailPurpose);
       closeGate();
     } catch (e) {
@@ -352,7 +352,7 @@ another.setAttribute('data-l10n','Başka hesap ile giriş yap');
     const username=gate.querySelector('#lidyaReviewName').value.trim();
     const password=gate.querySelector('#lidyaReviewPass').value;
     const button=gate.querySelector('#lidyaReviewSubmit');
-    if(username.length<3||password.length<20){status.textContent='İnceleme giriş bilgilerini gir.';return;}
+    if(username.length<3||password.length<20){status.textContent=(globalThis.window?.LidyaI18n?.t?.("İnceleme giriş bilgilerini gir.")??"İnceleme giriş bilgilerini gir.");return;}
     button.disabled=true;
     try{
       const generation=authGeneration;
@@ -405,7 +405,7 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
       // Android APK: Google girişini WebView içinde açma.
       // Native Android köprüsü hesap seçiciyi açacak.
       if (window.ErisChatAndroid?.googleSignIn) {
-        status.textContent = 'Google hesabı açılıyor…';
+        status.textContent = (globalThis.window?.LidyaI18n?.t?.("Google hesabı açılıyor…")??"Google hesabı açılıyor…");
         box.replaceChildren();
         googleBtn.hidden = true;
 
@@ -419,11 +419,11 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
           if(generation!==authGeneration)return;
           const credential = event?.detail?.credential;
           if (!credential) {
-            status.textContent = 'Google doğrulama bilgisi alınamadı.';
+            status.textContent = (globalThis.window?.LidyaI18n?.t?.("Google doğrulama bilgisi alınamadı.")??"Google doğrulama bilgisi alınamadı.");
             return;
           }
 
-          status.textContent = 'Google hesabı doğrulanıyor…';
+          status.textContent = (globalThis.window?.LidyaI18n?.t?.("Google hesabı doğrulanıyor…")??"Google hesabı doğrulanıyor…");
 
           try {
             const session = await request('/auth/google', {
@@ -482,7 +482,7 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
       const cfg = await request('/auth/google-config');
 
       if (!cfg.enabled || !cfg.client_id) {
-        status.textContent = 'Google girişi yapılandırılmamış. E-posta ile giriş yapabilirsin.';
+        status.textContent = (globalThis.window?.LidyaI18n?.t?.("Google girişi yapılandırılmamış. E-posta ile giriş yapabilirsin.")??"Google girişi yapılandırılmamış. E-posta ile giriş yapabilirsin.");
         box.replaceChildren();
         googleBtn.hidden=true;
         return;
@@ -495,9 +495,9 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
         googleId.initialize({
           client_id: cfg.client_id,
           callback: async response => {
-            if(!response?.credential){status.textContent='Google doğrulama yanıtı alınamadı.';return;}
+            if(!response?.credential){status.textContent=(globalThis.window?.LidyaI18n?.t?.("Google doğrulama yanıtı alınamadı.")??"Google doğrulama yanıtı alınamadı.");return;}
             const generation=authGeneration;
-            status.textContent = 'Google hesabı doğrulanıyor…';
+            status.textContent = (globalThis.window?.LidyaI18n?.t?.("Google hesabı doğrulanıyor…")??"Google hesabı doğrulanıyor…");
             try {
               const session = await request('/auth/google', {method:'POST',body:JSON.stringify({credential:response.credential})});
               if(generation!==authGeneration)return;
@@ -529,10 +529,10 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
       status.textContent='';
       setTimeout(()=>{
         if(!document.getElementById('erisGoogleGate')||box.querySelector('iframe'))return;
-        googleBtn.hidden=false;googleBtn.textContent='Google ile giriş penceresini aç';
+        googleBtn.hidden=false;googleBtn.textContent=(globalThis.window?.LidyaI18n?.t?.("Google ile giriş penceresini aç")??"Google ile giriş penceresini aç");
         googleBtn.onclick=()=>{
-          status.textContent='Google giriş penceresi açılıyor…';
-          try{googleId.prompt(notification=>{if(notification.isNotDisplayed?.())status.textContent='Google penceresi açılamadı. E-posta ile giriş yapabilir veya sayfayı yenileyebilirsin.';});}
+          status.textContent=(globalThis.window?.LidyaI18n?.t?.("Google giriş penceresi açılıyor…")??"Google giriş penceresi açılıyor…");
+          try{googleId.prompt(notification=>{if(notification.isNotDisplayed?.())status.textContent=(globalThis.window?.LidyaI18n?.t?.("Google penceresi açılamadı. E-posta ile giriş yapabilir veya sayfayı yenileyebilirsin.")??"Google penceresi açılamadı. E-posta ile giriş yapabilir veya sayfayı yenileyebilirsin.");});}
           catch(error){status.textContent=error.message||'Google giriş penceresi açılamadı.';}
         };
       },1800);
@@ -693,7 +693,7 @@ async function registerAnonymous() {
     dropSavedToken(token);
     // Teardown begins while the old token is still available to room/call APIs.
     const gate=addGate();
-    gate.querySelector('#erisGoogleStatus').textContent='Çıkış yapılıyor…';
+    gate.querySelector('#erisGoogleStatus').textContent=(globalThis.window?.LidyaI18n?.t?.("Çıkış yapılıyor…")??"Çıkış yapılıyor…");
     gate.querySelectorAll('button,input').forEach(el=>el.disabled=true);
     const jobs=[];
     try { jobs.push(Promise.resolve(window.closeRealRoom?.({switching:true})).catch(()=>{})); } catch (_) {}

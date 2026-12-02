@@ -21,14 +21,14 @@
     let oid='';
     async function update(){if(!oid)return;try{const d=await json('/v1/paytr/orders/'+encodeURIComponent(oid));if(!active||active.root!==root)return;const names={pending:'Ödeme sonucu bekleniyor',paid:'Ödeme onaylandı, Lidya yüklendi',failed:'Ödeme başarısız',test:'Test işlemi tamamlandı, gerçek bakiye yüklenmedi'};info.textContent=names[d.status]||('Sipariş durumu: '+d.status);if(d.status!=='pending'){clearInterval(active.poll);if(d.status==='paid')window.ErisProfile?.refresh?.()}}catch(e){info.textContent=e.message}}
     root.querySelector('[data-refresh]').onclick=update;
-    form.onsubmit=async e=>{e.preventDefault();const submit=form.querySelector('[data-submit]');submit.disabled=true;info.textContent='PayTR ödeme ekranı hazırlanıyor…';try{const v=Object.fromEntries(new FormData(form));const d=await json('/v1/paytr/checkout',{method:'POST',body:JSON.stringify({package_id:pkg.id,...v})});if(!/^https:\/\/www\.paytr\.com\/odeme\/guvenli\/[A-Za-z0-9_-]+$/.test(d.iframe_url))throw Error('Ödeme adresi geçersiz');oid=d.oid;form.style.display='none';frame.style.display='block';frame.querySelector('iframe').src=d.iframe_url;info.textContent='Ödeme ekranı açıldı. Sonuç bekleniyor…';active.poll=setInterval(update,5000)}catch(err){info.textContent=err.message;submit.disabled=false}};
+    form.onsubmit=async e=>{e.preventDefault();const submit=form.querySelector('[data-submit]');submit.disabled=true;info.textContent=(globalThis.window?.LidyaI18n?.t?.("PayTR ödeme ekranı hazırlanıyor…")??"PayTR ödeme ekranı hazırlanıyor…");try{const v=Object.fromEntries(new FormData(form));const d=await json('/v1/paytr/checkout',{method:'POST',body:JSON.stringify({package_id:pkg.id,...v})});if(!/^https:\/\/www\.paytr\.com\/odeme\/guvenli\/[A-Za-z0-9_-]+$/.test(d.iframe_url))throw Error('Ödeme adresi geçersiz');oid=d.oid;form.style.display='none';frame.style.display='block';frame.querySelector('iframe').src=d.iframe_url;info.textContent=(globalThis.window?.LidyaI18n?.t?.("Ödeme ekranı açıldı. Sonuç bekleniyor…")??"Ödeme ekranı açıldı. Sonuç bekleniyor…");active.poll=setInterval(update,5000)}catch(err){info.textContent=err.message;submit.disabled=false}};
   }
   async function catalog(){
     const data=await json('/v1/purchases/catalog');
     if(!Array.isArray(data.packages))throw Error('Paket listesi bulunamadı');
     close();
     const shell=document.createElement('div');shell.style.cssText='position:fixed;inset:0;z-index:24999;background:var(--ui-panel,#18130f);color:var(--ui-ink,#fff);padding:20px;overflow:auto;box-sizing:border-box';
-    const heading=document.createElement('h2');heading.textContent='PayTR ile Lidya yükle';
+    const heading=document.createElement('h2');(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(heading,"PayTR ile Lidya yükle",[],"textContent"):heading.textContent="PayTR ile Lidya yükle");
     const back=document.createElement('button');back.textContent='Kapat';back.onclick=()=>{shell.remove()};
     shell.append(back,heading);
     const list=document.createElement('div');list.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:700px;margin:auto';
@@ -38,7 +38,7 @@
   async function mount(){
     if(!await enabled())return;
     const shop=document.getElementById('shop');if(!shop||shop.querySelector('[data-paytr-entry]'))return;
-    const b=document.createElement('button');b.dataset.paytrEntry='';b.type='button';b.textContent='💳 PayTR ile Lidya Yükle';
+    const b=document.createElement('button');b.dataset.paytrEntry='';b.type='button';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(b,"💳 PayTR ile Lidya Yükle",[],"textContent"):b.textContent="💳 PayTR ile Lidya Yükle");
     b.style.cssText='display:block;min-height:50px;padding:12px 20px;margin:16px 0;border-radius:14px;background:var(--ui-button,#493515);color:var(--ui-ink,#fff);border:2px solid var(--ui-line,#a48139);font-weight:700';
     b.onclick=()=>catalog().catch(e=>alert(e.message));shop.insertBefore(b,shop.querySelector('#shopLiveMount'));
   }

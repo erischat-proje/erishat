@@ -193,7 +193,7 @@ else heading.textContent=labels[key];
 }overlay.querySelector('.eph-close').focus();
     if(key==='settings'){await window.ErisSettings.render(body,isCurrent);return;}
     if(key==='rooms'){await window.ErisProfileLists.rooms(body,isCurrent);return}
-    body.textContent='Yükleniyor…';
+    body.textContent=(globalThis.window?.LidyaI18n?.t?.("Yükleniyor…")??"Yükleniyor…");
     try {
       const me=await window.ErisAuth.getMe();if(!isCurrent())return;
       if(key==='calls'){await renderCalls(body,isCurrent);return;}
@@ -219,11 +219,11 @@ else heading.textContent=labels[key];
             const updated=await window.ErisProfile.update({first_name:submitted[0],last_name:submitted[1],bio:submitted[2]});
             if(!isCurrent())return;
             if(!updated)throw new Error('Profil kaydedilemedi. Tekrar dene.');
-            original=JSON.stringify(submitted);status.textContent='Değişikliklerin kaydedildi.';
+            original=JSON.stringify(submitted);status.textContent=(globalThis.window?.LidyaI18n?.t?.("Değişikliklerin kaydedildi.")??"Değişikliklerin kaydedildi.");
           }catch(error){if(isCurrent())status.textContent=error.message||'Profil kaydedilemedi.'}
           finally{saving=false;if(isCurrent())refresh()}
         };
-        if(me.management_locked){for(const el of form.querySelectorAll('input,textarea,button'))el.disabled=true;status.textContent='Yönetim kimliği sabittir: LidyaChat Yönetim, LidyaChat logosu ve yönetim çerçevesi kullanılır.';return;}
+        if(me.management_locked){for(const el of form.querySelectorAll('input,textarea,button'))el.disabled=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Yönetim kimliği sabittir: LidyaChat Yönetim, LidyaChat logosu ve yönetim çerçevesi kullanılır.")??"Yönetim kimliği sabittir: LidyaChat Yönetim, LidyaChat logosu ve yönetim çerçevesi kullanılır.");return;}
         const rename=document.createElement('form');rename.className='eph-rename-form';
         rename.innerHTML='<h3>Kullanıcı adını değiştir</h3><p>Yeni kullanıcı adın profilinde ve sohbetlerde görünür. Uygulama markasına ayrılmış adlar kullanılamaz.</p><div class="eph-rename-price">Değişiklik ücreti <b>150 Lidya</b></div><label>Yeni kullanıcı adı<input data-nickname maxlength="32" autocomplete="nickname" required></label><label class="eph-rename-consent"><input type="checkbox" data-consent required><span>Değişiklik için 150 Lidya ödemeyi onaylıyorum.</span></label><button type="submit" data-rename>Kullanıcı adını değiştir · 150 Lidya</button><div data-rename-status role="status" aria-live="polite"></div>';
         body.append(rename);const nickname=rename.querySelector('[data-nickname]'),renameButton=rename.querySelector('[data-rename]'),renameStatus=rename.querySelector('[data-rename-status]');
@@ -232,7 +232,7 @@ else heading.textContent=labels[key];
         rename.addEventListener('input',()=>{renameStatus.textContent='';refreshRename()});refreshRename();
         rename.onsubmit=async event=>{
           event.preventDefault();if(renaming||renameButton.disabled||!rename.reportValidity())return;
-          renaming=true;refreshRename();renameStatus.textContent='Kullanıcı adın değiştiriliyor…';
+          renaming=true;refreshRename();renameStatus.textContent=(globalThis.window?.LidyaI18n?.t?.("Kullanıcı adın değiştiriliyor…")??"Kullanıcı adın değiştiriliyor…");
           try{
             const updated=await api('/me/nickname',{method:'POST',body:JSON.stringify({nickname:nickname.value.trim()})});
             if(!isCurrent())return;
@@ -240,7 +240,7 @@ else heading.textContent=labels[key];
             window.ErisProfile?.refresh?.();
             if(!isCurrent())return;
             currentName=updated.nickname;nickname.value=currentName;form.querySelector('[data-name]').textContent=currentName;
-            rename.querySelector('[data-consent]').checked=false;renameStatus.textContent='Kullanıcı adın değiştirildi. Ücret: 150 Lidya.';
+            rename.querySelector('[data-consent]').checked=false;renameStatus.textContent=(globalThis.window?.LidyaI18n?.t?.("Kullanıcı adın değiştirildi. Ücret: 150 Lidya.")??"Kullanıcı adın değiştirildi. Ücret: 150 Lidya.");
           }catch(error){if(isCurrent())renameStatus.textContent=error.message||'Kullanıcı adı değiştirilemedi.'}
           finally{renaming=false;if(isCurrent())refreshRename()}
         };return;
@@ -249,7 +249,7 @@ else heading.textContent=labels[key];
         body.innerHTML='<section class="eph-my-posts"><header class="eph-posts-heading"><div><span class="eph-posts-kicker">PAYLAŞIMLARIN</span><h3>Anıların burada</h3><p>Gönderilerini düzenle, sabitle veya görünürlüğünü yönet.</p></div><button type="button" data-create>＋ Yeni gönderi</button></header><div data-posts-list class="eph-posts-list"></div></section>';
         body.querySelector('[data-create]').onclick=()=>{window.ErisProfileHub.close();window.ErisSocialFeed?.compose?.()};
         const list=body.querySelector('[data-posts-list]');
-        if(window.ErisSocialFeed?.loadMine)await window.ErisSocialFeed.loadMine(list);else list.textContent='Gönderi sistemi yüklenemedi. Uygulamayı yeniden aç.';
+        if(window.ErisSocialFeed?.loadMine)await window.ErisSocialFeed.loadMine(list);else list.textContent=(globalThis.window?.LidyaI18n?.t?.("Gönderi sistemi yüklenemedi. Uygulamayı yeniden aç.")??"Gönderi sistemi yüklenemedi. Uygulamayı yeniden aç.");
         return;
       }
       if(key==='social') {

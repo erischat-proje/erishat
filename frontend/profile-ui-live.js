@@ -11,7 +11,7 @@
     idButton.setAttribute('data-profile-public-id', '');
     idButton.setAttribute('aria-label', 'Kullanıcı ID bilgisini kopyala');
     idButton.style.cssText = "display:block;margin:8px auto 0;padding:7px 11px;border:1px solid var(--ui-line);border-radius:999px;background:color-mix(in srgb, var(--ui-button) 6%, transparent);color:var(--ui-gold);font:inherit;font-size:10px;font-weight:700;cursor:pointer";
-    idButton.textContent = 'ID: Yükleniyor…';
+    idButton.textContent = (globalThis.window?.LidyaI18n?.t?.("ID: Yükleniyor…")??"ID: Yükleniyor…");
     profile.querySelector('.name')?.appendChild(idButton);
     const controls = document.createElement('div');
     controls.setAttribute('data-erischat-profile-controls', '');
@@ -66,7 +66,7 @@ list.append(message)}};
     Promise.all([window.ErisPlatform?.getMessageRestriction?.(),window.ErisPlatform?.messageGifts?.()]).then(([state,gifts])=>{
       dmLock=state||dmLock; lockGift.replaceChildren(); (gifts||[]).forEach(g=>{const option=document.createElement('option');option.value=g.gift_key;option.textContent=`${g.gift_key} · ${Number(g.unit_price).toLocaleString('tr-TR')} Lidya`;lockGift.append(option)});
       lockGift.value=dmLock.gift_key; lockLabel.textContent=dmLock.enabled?`Açık · Her yeni kullanıcı ${dmLock.gift_key} gönderdikten sonra yazabilir.`:'Kapalı · Sana herkes mesaj gönderebilir.';lockToggle.textContent=dmLock.enabled?'Kapat':'Aç';
-    }).catch(()=>{lockLabel.textContent='Ayar yüklenemedi.'});
+    }).catch(()=>{lockLabel.textContent=(globalThis.window?.LidyaI18n?.t?.("Ayar yüklenemedi.")??"Ayar yüklenemedi.")});
     lockToggle.addEventListener('click',async()=>{try{dmLock=await window.ErisPlatform.setMessageRestriction({enabled:!dmLock.enabled,gift_key:lockGift.value});lockLabel.textContent=dmLock.enabled?`Açık · Her yeni kullanıcı ${dmLock.gift_key} gönderdikten sonra yazabilir.`:'Kapalı · Sana herkes mesaj gönderebilir.';lockToggle.textContent=dmLock.enabled?'Kapat':'Aç';toastSafe(dmLock.enabled?'Mesaj kısıtlaması açıldı.':'Mesaj kısıtlaması kapatıldı.')}catch(e){toastSafe(e.message||'Ayar kaydedilemedi.')}});
     const render = user => {
       if (!user) return;
@@ -123,8 +123,8 @@ list.append(message)}};
         if (!window.ErisAuth?.getMe) return;
         const user = await window.ErisAuth.getMe();
         render(user);
-        status.textContent = 'Profil gerçek hesap verisiyle senkronize.';
-      } catch (_) { status.textContent = 'Profil verisi alınamadı.'; }
+        status.textContent = (globalThis.window?.LidyaI18n?.t?.("Profil gerçek hesap verisiyle senkronize.")??"Profil gerçek hesap verisiyle senkronize.");
+      } catch (_) { status.textContent = (globalThis.window?.LidyaI18n?.t?.("Profil verisi alınamadı.")??"Profil verisi alınamadı."); }
     };
     saveButton.addEventListener('click', async () => {
       const nickname = (nicknameInput.value || '').trim();
@@ -154,11 +154,11 @@ list.append(message)}};
       logoutButton.disabled = true;
       try {
         await window.ErisAuth.logout();
-        status.textContent = 'Oturum kapatıldı.';
+        status.textContent = (globalThis.window?.LidyaI18n?.t?.("Oturum kapatıldı.")??"Oturum kapatıldı.");
       } catch (error) { toastSafe(error.message || 'Oturum kapatılamadı.'); }
       finally { logoutButton.disabled = false; }
     });
-    window.addEventListener('erischat:auth', event => { if (event.detail?.user) render(event.detail.user); else if (event.detail?.state === 'logged_out') status.textContent = 'Oturum kapatıldı.'; else refresh(); });
+    window.addEventListener('erischat:auth', event => { if (event.detail?.user) render(event.detail.user); else if (event.detail?.state === 'logged_out') status.textContent = (globalThis.window?.LidyaI18n?.t?.("Oturum kapatıldı.")??"Oturum kapatıldı."); else refresh(); });
     window.addEventListener('erischat:profile', event => render(event.detail));
     window.addEventListener('erischat:cosmetics-updated', event => {
       const user=event.detail?.user;

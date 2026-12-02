@@ -17,7 +17,7 @@ function open(){document.querySelector('.lbv9-mask')?.remove();const serial=++re
  header.append(title,close);panel.append(header);
  const intro=el('p','lbv9-intro','İşaretlenen hareketler inceleme gerektirir; tek başına usulsüzlük kanıtı değildir. Bu ekrandan bakiye değiştirilemez.');panel.append(intro);
  const toolbar=el('form','lbv9-toolbar'),search=el('input'),go=el('button','lbv9-primary','Sorgula'),all=el('button','','Tüm bayiler'),refresh=el('button','','Yenile');
- search.type='text';search.placeholder='Bayi profil ID (isteğe bağlı)';search.maxLength=64;search.autocomplete='off';search.setAttribute('aria-label','Bayi profil ID');go.type='submit';all.type=refresh.type='button';toolbar.append(search,go,all,refresh);panel.append(toolbar);
+ search.type='text';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(search,"Bayi profil ID (isteğe bağlı)",[],"placeholder"):search.placeholder="Bayi profil ID (isteğe bağlı)");search.maxLength=64;search.autocomplete='off';(globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(search,"Bayi profil ID",[],"aria-label"):search.setAttribute("aria-label","Bayi profil ID"));go.type='submit';all.type=refresh.type='button';toolbar.append(search,go,all,refresh);panel.append(toolbar);
  const status=el('p','lbv9-status','Rapor hazırlanıyor…'),summary=el('div','lbv9-summary'),results=el('div','lbv9-results');status.setAttribute('role','status');panel.append(status,summary,results);
  function stat(label,value){const c=el('div','lbv9-stat');c.append(el('span','',label),el('strong','',value));summary.append(c)}
  function addField(container,label,value){const line=el('div','lbv9-line');line.append(el('span','',label),el('strong','',value));container.append(line)}
@@ -30,7 +30,7 @@ function open(){document.querySelector('.lbv9-mask')?.remove();const serial=++re
    if(Array.isArray(x.review_flags)&&x.review_flags.length){const flags=el('div','lbv9-flags');for(const f of x.review_flags)flags.append(el('span','',flagLabels[f]||'İnceleme: '+f));card.append(flags)}results.append(card)
   }
  }
- async function fetchReport(){if(pending)return;pending=true;go.disabled=all.disabled=refresh.disabled=true;status.textContent='Denetim raporu yükleniyor…';summary.replaceChildren();results.replaceChildren();const current=++requestSerial;
+ async function fetchReport(){if(pending)return;pending=true;go.disabled=all.disabled=refresh.disabled=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Denetim raporu yükleniyor…")??"Denetim raporu yükleniyor…");summary.replaceChildren();results.replaceChildren();const current=++requestSerial;
   try{const id=search.value.trim();const d=await load('/admin/audit?limit=100'+(id?'&public_id='+encodeURIComponent(id):''));if(current!==requestSerial||!mask.isConnected)return;render(d);status.textContent=(d.items||[]).length+' bayi gösteriliyor · '+(d.review_count||0)+' inceleme işareti · Salt okunur';}
   catch(e){if(current===requestSerial&&mask.isConnected)status.textContent=e.message||'Rapor alınamadı'}finally{pending=false;if(mask.isConnected){go.disabled=all.disabled=refresh.disabled=false}}}
  toolbar.onsubmit=e=>{e.preventDefault();fetchReport()};all.onclick=()=>{search.value='';fetchReport()};refresh.onclick=fetchReport;
