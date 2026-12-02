@@ -90,7 +90,7 @@
         r.style.transform = 'translateX(0px)';
         r.style.filter = '';
       });
-      if (status) status.textContent = '🚦 START! Yarış başladı!';
+      if (status) status.textContent = (globalThis.window?.LidyaI18n?.t?.("🚦 START! Yarış başladı!")??"🚦 START! Yarış başladı!");
 
       return new Promise(resolve => {
         const frame = now => {

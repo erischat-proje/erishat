@@ -71,7 +71,7 @@
         if(!preview.src)return;
         const zoom=document.createElement('div');zoom.id='erisRoomWallpaperZoom';
         zoom.innerHTML='<button type="button" aria-label="Önizlemeyi kapat">×</button><img alt="Tam ekran oda duvar kâğıdı">';
-        zoom.querySelector('img').src=preview.src;zoom.querySelector('button').onclick=()=>zoom.remove();zoom.onclick=e=>{if(e.target===zoom)zoom.remove()};document.body.append(zoom);wallText(zoom.querySelector('button'),'Önizlemeyi kapat',[],'aria-label');wallText(zoom.querySelector('img'),'Tam ekran oda duvar kâğıdı',[],'alt');
+        zoom.querySelector('img').src=preview.src;zoom.querySelector('button').onclick=()=>zoom.remove();zoom.onclick=e=>{if(e.target===zoom)zoom.remove()};document.body.append(zoom);wallText(zoom.querySelector('button'),'Önizlemeyi kapat',[],'aria-label');wallText(zoom.querySelector('button'),'Önizlemeyi kapat',[],'title');wallText(zoom.querySelector('img'),'Tam ekran oda duvar kâğıdı',[],'alt');
       };
       const current=modal.querySelector('[data-current]');
       if(ownedKey)wallText(current,data.paid_until?'Seçili tema: {0} · {1} tarihine kadar':'Seçili tema: {0}',[()=>items.find(x=>x.key===ownedKey)?.name||wallTr('Oda teması'),wallDate(data.paid_until)]);else wallText(current,'LidyaChat standart duvar kâğıdı etkin.');

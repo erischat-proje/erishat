@@ -4,6 +4,10 @@
   const token=()=>localStorage.getItem('erischat.accessToken.v1')||localStorage.getItem('erischat_access_token')||'';
   const headers=()=>token()?{Authorization:'Bearer '+token(),'Content-Type':'application/json'}:{'Content-Type':'application/json'};
   const rid=()=>String(window.ErisCurrentRoomId||window.currentRoomId||'');
+  const roomSecurityError=error=>{
+    const message=error?.message||'İşlem yapılamadı.';
+    return window.LidyaI18n?.t(message)??message;
+  };
   async function req(path,opt={}){if(window.ErisPlatform?.api)return window.ErisPlatform.api(path,opt);const r=await fetch(api()+path,{...opt,headers:{...headers(),...(opt.headers||{})}});const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.detail||'İşlem başarısız');return b;}
 
   async function room(){
@@ -125,9 +129,9 @@
     window.LidyaI18n?.apply(p);
 
     p.classList.add('show');
-    body.querySelector('#erisDirectRename')?.addEventListener('click',async()=>{try{const name=body.querySelector('#erisDirectRoomName').value.trim();await req('/rooms/'+encodeURIComponent(r.id)+'/name',{method:'PATCH',body:JSON.stringify({name})});document.getElementById('erisLiveTitle').textContent=name;window.toast?.(window.LidyaI18n?.t('Oda adı güncellendi ✓')??'Oda adı güncellendi ✓');}catch(e){window.toast?.(e.message)}});
-    body.querySelector('#erisDirectLock')?.addEventListener('click',async()=>{try{if(r.locked)await req('/rooms/'+encodeURIComponent(r.id)+'/lock',{method:'DELETE'});else await req('/rooms/'+encodeURIComponent(r.id)+'/lock',{method:'POST'});window.toast?.(window.LidyaI18n?.t('Oda kilidi güncellendi ✓')??'Oda kilidi güncellendi ✓');const nr=await room();openOwnerSettings(nr);}catch(e){window.toast?.(e.message)}});
-    body.querySelector('#erisDirectChat')?.addEventListener('click',async()=>{try{await req('/rooms/'+encodeURIComponent(r.id)+'/chat',{method:'PATCH',body:JSON.stringify({enabled:r.chat_enabled===false})});window.toast?.(window.LidyaI18n?.t('Sohbet ayarı güncellendi ✓')??'Sohbet ayarı güncellendi ✓');const nr=await room();openOwnerSettings(nr);}catch(e){window.toast?.(e.message)}});
+    body.querySelector('#erisDirectRename')?.addEventListener('click',async()=>{try{const name=body.querySelector('#erisDirectRoomName').value.trim();await req('/rooms/'+encodeURIComponent(r.id)+'/name',{method:'PATCH',body:JSON.stringify({name})});document.getElementById('erisLiveTitle').textContent=name;window.toast?.(window.LidyaI18n?.t('Oda adı güncellendi ✓')??'Oda adı güncellendi ✓');}catch(e){window.toast?.(roomSecurityError(e))}});
+    body.querySelector('#erisDirectLock')?.addEventListener('click',async()=>{try{if(r.locked)await req('/rooms/'+encodeURIComponent(r.id)+'/lock',{method:'DELETE'});else await req('/rooms/'+encodeURIComponent(r.id)+'/lock',{method:'POST'});window.toast?.(window.LidyaI18n?.t('Oda kilidi güncellendi ✓')??'Oda kilidi güncellendi ✓');const nr=await room();openOwnerSettings(nr);}catch(e){window.toast?.(roomSecurityError(e))}});
+    body.querySelector('#erisDirectChat')?.addEventListener('click',async()=>{try{await req('/rooms/'+encodeURIComponent(r.id)+'/chat',{method:'PATCH',body:JSON.stringify({enabled:r.chat_enabled===false})});window.toast?.(window.LidyaI18n?.t('Sohbet ayarı güncellendi ✓')??'Sohbet ayarı güncellendi ✓');const nr=await room();openOwnerSettings(nr);}catch(e){window.toast?.(roomSecurityError(e))}});
     const directPass=body.querySelector('#erisDirectPass');
     if(directPass && (r.password_set||r.locked)){
       req('/rooms/'+encodeURIComponent(r.id)+'/password/current')

@@ -621,7 +621,7 @@
         throw new Error('Geçersiz Slot sonucu');
       }
       const status = container.querySelector('.eris-slot-status');
-      if (status) status.textContent = 'MAKARALAR DÖNÜYOR...';
+      if (status) status.textContent = (globalThis.window?.LidyaI18n?.t?.("MAKARALAR DÖNÜYOR...")??"MAKARALAR DÖNÜYOR...");
 
       const intervals = reels.map(reel => {
         reel.classList.add('spinning');

@@ -126,7 +126,7 @@ function form(panel,title,fields,buttonText,submit){
   e.preventDefault();
   if(btn.disabled)return;
   btn.disabled=true;
-  status.textContent='İşlem hazırlanıyor…';
+  status.textContent=(globalThis.window?.LidyaI18n?.t?.("İşlem hazırlanıyor…")??"İşlem hazırlanıyor…");
   try{
    const values={};
    for(const [key,input] of Object.entries(inputs)){
@@ -205,7 +205,7 @@ async function openRepresentatives(){
     const btn=elt('button','lb-primary','Mesaj Gönder');btn.type='button';
     btn.disabled=!person.online;
     btn.onclick=async()=>{
-      if(!window.ErisChatDM?.create){window.toast?.('Mesajlaşma henüz yüklenmedi.');return;}
+      if(!window.ErisChatDM?.create){window.toast?.((globalThis.window?.LidyaI18n?.t?.("Mesajlaşma henüz yüklenmedi.")??"Mesajlaşma henüz yüklenmedi."));return;}
       btn.disabled=true;
       try{
        const conversation=await window.ErisChatDM.create(person.user_id,person.nickname);
@@ -228,10 +228,10 @@ async function showMyBTReference(){
  const panel=btReferenceModal('BT Referans Kodum');
  const info=elt('p','lb-msg','Bilgiler alınıyor…');panel.append(info);
  try{
-  const ref=await btReferenceState();info.textContent='Bu 16 haneli kodu LB hesaplarına verebilirsiniz.';
+  const ref=await btReferenceState();info.textContent=(globalThis.window?.LidyaI18n?.t?.("Bu 16 haneli kodu LB hesaplarına verebilirsiniz.")??"Bu 16 haneli kodu LB hesaplarına verebilirsiniz.");
   const code=elt('div','lb-stock',ref.code);code.style.cssText='font-variant-numeric:tabular-nums;letter-spacing:.08em;overflow-wrap:anywhere';panel.append(code);
   const copy=elt('button','lb-primary','Referans kodunu kopyala');copy.type='button';
-  copy.onclick=async()=>{try{await navigator.clipboard.writeText(ref.code);copy.textContent='Kod kopyalandı';}catch{copy.textContent='Kopyalanamadı — kodu seçerek kopyalayın';}};
+  copy.onclick=async()=>{try{await navigator.clipboard.writeText(ref.code);copy.textContent=(globalThis.window?.LidyaI18n?.t?.("Kod kopyalandı")??"Kod kopyalandı");}catch{copy.textContent=(globalThis.window?.LidyaI18n?.t?.("Kopyalanamadı — kodu seçerek kopyalayın")??"Kopyalanamadı — kodu seçerek kopyalayın");}};
   panel.append(copy);
   if(ref.parent_locked)panel.append(elt('p','lb-msg','Bağlandığınız referans kalıcı olarak kilitlenmiştir.'));
  }catch(e){info.textContent=e.message||'Referans bilgisi alınamadı';}
@@ -328,7 +328,7 @@ async function showBTReceipt(id){
    '/transfers/'+encodeURIComponent(id)+'/receipt'
   );
   const r=data.receipt;
-  info.textContent='İşlem başarıyla tamamlandı';
+  info.textContent=(globalThis.window?.LidyaI18n?.t?.("İşlem başarıyla tamamlandı")??"İşlem başarıyla tamamlandı");
   const fields=[
    ['İşlem No',r.transaction_id],
    ['Gönderen ID',r.sender_public_id],
@@ -393,10 +393,10 @@ async function showBTActivation(onActivated){
  label.append(input);panel.append(label);
  const submit=elt('button','lb-primary','Kodu onayla ve sistemi aktifleştir');submit.type='button';panel.append(submit);
  submit.onclick=async()=>{
-  const code=input.value.trim();if(!/^\d{16}$/.test(code)){note.textContent='Tam 16 rakam girmeniz gerekiyor.';return;}
+  const code=input.value.trim();if(!/^\d{16}$/.test(code)){note.textContent=(globalThis.window?.LidyaI18n?.t?.("Tam 16 rakam girmeniz gerekiyor.")??"Tam 16 rakam girmeniz gerekiyor.");return;}
   if(!window.confirm('Bu referans koduyla aktivasyon KALICIDIR. Başka bir koda geçemezsiniz. Onaylıyor musunuz?'))return;
   submit.disabled=true;
-  try{await api('/reference/activate','POST',{code});note.textContent='Referans bağlantınız kalıcı olarak kaydedildi. Sisteminiz aktif.';input.disabled=true;submit.remove();onActivated?.();}
+  try{await api('/reference/activate','POST',{code});note.textContent=(globalThis.window?.LidyaI18n?.t?.("Referans bağlantınız kalıcı olarak kaydedildi. Sisteminiz aktif.")??"Referans bağlantınız kalıcı olarak kaydedildi. Sisteminiz aktif.");input.disabled=true;submit.remove();onActivated?.();}
   catch(e){note.textContent=e.message||'Aktivasyon yapılamadı';submit.disabled=false;}
  };
 }
@@ -443,7 +443,7 @@ async function mountBTReferencePanel(panel,balance){
  tools.append(codeBtn,teamBtn);
  balance.insertAdjacentElement('afterend',tools);
 }
-async function openDealer(){const panel=overlay('Temsilci Sistemi'),summary=elt('p','','Stok yükleniyor…'),balance=elt('div','lb-stock','—');panel.append(summary,balance);try{const me=await api('/me');panel.querySelector('h2').textContent=roleTitle(me.kind)+' · Stok Yönetimi';summary.textContent='Yalnızca bayi stoğu · Kişisel Lidya bakiyenden bağımsız';balance.textContent=amount(me.stock);if(me.kind==='support')mountBTReferencePanel(panel,balance).catch(console.error);if(me.kind==='dealer')mountLBReferencePanel(panel,balance).catch(console.error)}catch(e){summary.textContent=e.message;return;}form(panel,'Kullanıcıya Lidya gönder',[['recipient_public_id','Alıcının profil ID’si'],['amount','Gönderilecek Lidya','number'],['evidence','Zorunlu Dekont (JPG, PNG, WEBP, PDF)','file']], 'Stoktan aktar',async v=>{if(!await confirmDealerTransfer({kind:'transfer',publicId:v.recipient_public_id,quantity:v.amount}))throw Error('İşlem iptal edildi');const r=await api('/transfer','POST',{...v,request_key:crypto.randomUUID()});return {...r,message:'Aktarıldı · İşlem '+r.transfer_id}});const historyButton=elt('button','lb-primary','📋 İşlem geçmişi');historyButton.type='button';historyButton.onclick=()=>window.LidyaDealerHistoryV10?.open({admin:false});panel.append(historyButton);
+async function openDealer(){const panel=overlay('Temsilci Sistemi'),summary=elt('p','','Stok yükleniyor…'),balance=elt('div','lb-stock','—');panel.append(summary,balance);try{const me=await api('/me');panel.querySelector('h2').textContent=roleTitle(me.kind)+' · Stok Yönetimi';summary.textContent=(globalThis.window?.LidyaI18n?.t?.("Yalnızca bayi stoğu · Kişisel Lidya bakiyenden bağımsız")??"Yalnızca bayi stoğu · Kişisel Lidya bakiyenden bağımsız");balance.textContent=amount(me.stock);if(me.kind==='support')mountBTReferencePanel(panel,balance).catch(console.error);if(me.kind==='dealer')mountLBReferencePanel(panel,balance).catch(console.error)}catch(e){summary.textContent=e.message;return;}form(panel,'Kullanıcıya Lidya gönder',[['recipient_public_id','Alıcının profil ID’si'],['amount','Gönderilecek Lidya','number'],['evidence','Zorunlu Dekont (JPG, PNG, WEBP, PDF)','file']], 'Stoktan aktar',async v=>{if(!await confirmDealerTransfer({kind:'transfer',publicId:v.recipient_public_id,quantity:v.amount}))throw Error('İşlem iptal edildi');const r=await api('/transfer','POST',{...v,request_key:crypto.randomUUID()});return {...r,message:'Aktarıldı · İşlem '+r.transfer_id}});const historyButton=elt('button','lb-primary','📋 İşlem geçmişi');historyButton.type='button';historyButton.onclick=()=>window.LidyaDealerHistoryV10?.open({admin:false});panel.append(historyButton);
  const repsButton=elt('button','lb-primary lb-bt-open','🎧 Bayi Temsilcileri');
  repsButton.type='button';repsButton.onclick=openRepresentatives;
  panel.append(repsButton);
@@ -463,7 +463,7 @@ async function openAdminLookup(){
  const panel=overlay('Lidya Bayisi Ara');
  panel.append(elt('p','','DA yönetimi · Bayi ID sorgulama, kalan stok ve işlem geçmişi. Kişisel Lidya bakiyesi bu ekranda gösterilmez.'));
  const f=elt('form'),label=elt('label','','Bayi profil ID'),id=elt('input');
- id.required=true;id.maxLength=64;id.placeholder='Bayi profil ID';id.autocomplete='off';
+ id.required=true;id.maxLength=64;id.placeholder=(globalThis.window?.LidyaI18n?.t?.("Bayi profil ID")??"Bayi profil ID");id.autocomplete='off';
  label.append(id);const submit=elt('button','lb-primary','Bayi sorgula');submit.type='submit';
  const revokeButton=elt('button','lb-primary','Yetki Al');
  revokeButton.type='button';
@@ -483,7 +483,7 @@ async function openAdminLookup(){
 
   if(typed===null)return;
   if(typed.trim()!==target){
-   window.alert('Profil ID eşleşmiyor. İşlem iptal edildi.');
+   window.alert((globalThis.window?.LidyaI18n?.t?.("Profil ID eşleşmiyor. İşlem iptal edildi.")??"Profil ID eşleşmiyor. İşlem iptal edildi."));
    return;
   }
 
@@ -503,7 +503,7 @@ async function openAdminLookup(){
    selectedId='';
    cache.clear();
    boot();
-   status.textContent='Yetkiler başarıyla kaldırıldı.';
+   status.textContent=(globalThis.window?.LidyaI18n?.t?.("Yetkiler başarıyla kaldırıldı.")??"Yetkiler başarıyla kaldırıldı.");
    result.replaceChildren();
   }catch(e){
    status.textContent=e.message||'Yetki kaldırılamadı.';
@@ -514,10 +514,10 @@ async function openAdminLookup(){
  };
  const result=elt('section','lb-admin-result'),status=elt('p','lb-msg');status.setAttribute('role','status');panel.append(status,result);
  async function lookup(publicId){
-   submit.disabled=true;selectedId='';revokeButton.disabled=true;status.textContent='Bayi aranıyor…';result.replaceChildren();
+   submit.disabled=true;selectedId='';revokeButton.disabled=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Bayi aranıyor…")??"Bayi aranıyor…");result.replaceChildren();
    try{
      const d=await api('/admin/lookup?public_id='+encodeURIComponent(publicId));
-     status.textContent='Bayi kaydı bulundu';
+     status.textContent=(globalThis.window?.LidyaI18n?.t?.("Bayi kaydı bulundu")??"Bayi kaydı bulundu");
      selectedId=d.public_id;
      revokeButton.disabled=!d.active;
      const title=elt('h3','',d.nickname+' · '+d.public_id);
@@ -567,12 +567,12 @@ async function openAdminLookup(){
    finally{submit.disabled=false;}
  }
  f.onsubmit=e=>{e.preventDefault();if(id.value.trim())lookup(id.value.trim())};
- const auditButton=elt('button','lb-primary','♛ Bayi Denetim Merkezi');auditButton.type='button';auditButton.onclick=()=>{if(typeof window.LidyaDealerAuditV9?.open==='function')window.LidyaDealerAuditV9.open();else window.toast?.('Denetim merkezi yüklenemedi. Sayfayı yenileyin.')};panel.append(auditButton);
+ const auditButton=elt('button','lb-primary','♛ Bayi Denetim Merkezi');auditButton.type='button';auditButton.onclick=()=>{if(typeof window.LidyaDealerAuditV9?.open==='function')window.LidyaDealerAuditV9.open();else window.toast?.((globalThis.window?.LidyaI18n?.t?.("Denetim merkezi yüklenemedi. Sayfayı yenileyin.")??"Denetim merkezi yüklenemedi. Sayfayı yenileyin."))};panel.append(auditButton);
  const listButton=elt('button','','Kayıtlı bayileri listele');listButton.type='button';
  const list=elt('div','lb-admin-list');panel.append(listButton,list);
- listButton.onclick=async()=>{listButton.disabled=true;list.textContent='Liste yükleniyor…';
+ listButton.onclick=async()=>{listButton.disabled=true;list.textContent=(globalThis.window?.LidyaI18n?.t?.("Liste yükleniyor…")??"Liste yükleniyor…");
   try{const d=await api('/admin/list?limit=100');list.replaceChildren();
-   if(!d.items.length)list.textContent='Henüz bayi kaydı yok';
+   if(!d.items.length)list.textContent=(globalThis.window?.LidyaI18n?.t?.("Henüz bayi kaydı yok")??"Henüz bayi kaydı yok");
    for(const item of d.items){const b=elt('button','lb-list-item',item.public_id+' · '+(item.kind==='support'?'BT':item.kind==='dealer'?'LB':'Diğer')+' · '+item.nickname+' · '+(item.active?'Aktif':'Pasif')+' · '+amount(item.stock));b.type='button';b.onclick=()=>{id.value=item.public_id;lookup(item.public_id)};list.append(b)}
   }catch(e){list.textContent=e.message||'Liste alınamadı'}finally{listButton.disabled=false;}};
 }

@@ -29,8 +29,8 @@
                     ${ALL_GAMES.map(g => `
                         <button type="button" class="eg-launcher-card" data-game="${g.id}" style="--eg-tone:${TONES[g.id]};--eg-panel:#201b2b">
                             <div class="eg-lc-icon" aria-hidden="true">${window.LidyaGameArt.markup(g.id)}</div>
-                            <div class="eg-lc-title">${g.name}</div>
-                            <div class="eg-lc-desc">${g.desc}</div><span class="eg-lc-play" aria-hidden="true">Oyna <span>→</span></span>
+                            <div class="eg-lc-title" data-l10n="${g.name}">${g.name}</div>
+                            <div class="eg-lc-desc" data-l10n="${g.desc}">${g.desc}</div><span class="eg-lc-play" aria-hidden="true"><span data-l10n="Oyna">Oyna</span><span>→</span></span>
                         </button>
                     `).join('')}
                 </div>
@@ -50,6 +50,7 @@
                 </style>
             `;
 
+            window.LidyaI18n?.apply(containerEl);
             if (!containerEl.dataset.hasClickListener) {
                 containerEl.dataset.hasClickListener = "true";
                 containerEl.addEventListener("click", (e) => {

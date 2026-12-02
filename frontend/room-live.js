@@ -267,6 +267,12 @@
           .setAttribute('data-l10n',errText);
       }
 
+      const passwordHeading=wrap.querySelector('.erp-title');
+      passwordHeading.id='eris-room-password-heading';
+      wrap.setAttribute('role','dialog');
+      wrap.setAttribute('aria-modal','true');
+      wrap.setAttribute('aria-labelledby',passwordHeading.id);
+      wrap.querySelector('.erp-x').setAttribute('data-l10n-title','Kapat');
       window.LidyaI18n?.apply(wrap);
       const cells=[...wrap.querySelectorAll('.erp-cell')],err=wrap.querySelector('.erp-error');let done=false;
 

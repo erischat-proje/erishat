@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   let account='', generation=0, cursor=0, baseline=false, pending=null, timer, enabled=null, tickRun=0;
+  const nt=(node,key)=>{node.setAttribute("data-l10n",key);node.textContent=window.LidyaI18n?.t(key)??key;};
   const api=(path,options)=>window.ErisPlatform.api(path,options);
   const token=()=>window.ErisPlatform?.getAccessToken?.()||'';
   const style=document.createElement('style');
@@ -22,7 +23,7 @@ else{
     const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Bildirimi kapat');
 close.setAttribute('data-l10n-aria-label','Bildirimi kapat');close.onclick=()=>card.remove();
     open.onclick=()=>{if(g!==generation)return;card.remove();window.showView?.('profile');window.ErisProfileHub?.show('notifications');};
-    card.append(open,close);stack.append(card);setTimeout(()=>card.remove(),9000);
+    card.append(open,close);stack.append(card);window.LidyaI18n?.apply(card);setTimeout(()=>card.remove(),9000);
   }
   async function refresh(){
     const next=token();if(next!==account)reset(next);if(!next)return [];
@@ -47,16 +48,16 @@ close.setAttribute('data-l10n-aria-label','Bildirimi kapat');close.onclick=()=>c
     const draw=()=>{
       if(!valid()||!root.isConnected)return;
       root.replaceChildren();
-      const intro=document.createElement('p');intro.textContent='Yeni bildirimler uygulama açıkken her ekranda üstte görünür. Son 100 bildirimin burada.';
+      const intro=document.createElement('p');nt(intro,'Yeni bildirimler uygulama açıkken her ekranda üstte görünür. Son 100 bildirimin burada.');
       const tools=document.createElement('div');tools.className='en-tools';
-      for(const [key,label] of [['all','Tümü'],['unread','Okunmamış']]){const b=document.createElement('button');b.textContent=label;b.type='button';b.setAttribute('aria-pressed',String(filter===key));b.onclick=()=>{filter=key;draw()};tools.append(b)}
-      const reload=document.createElement('button');reload.type='button';reload.textContent='Yenile';reload.onclick=load;tools.append(reload);root.append(intro,tools);
+      for(const [key,label] of [['all','Tümü'],['unread','Okunmamış']]){const b=document.createElement('button');nt(b,label);b.type='button';b.setAttribute('aria-pressed',String(filter===key));b.onclick=()=>{filter=key;draw()};tools.append(b)}
+      const reload=document.createElement('button');reload.type='button';nt(reload,'Yenile');reload.onclick=load;tools.append(reload);root.append(intro,tools);
       const shown=rows.filter(r=>filter==='all'||!r.read);
-      if(!shown.length){const empty=document.createElement('p');empty.className='en-empty';empty.textContent=filter==='unread'?'Tüm bildirimler okundu.':'Henüz bildirim yok. Bildirimlerin gizli ise Gizlilik ayarlarından açabilirsin.';root.append(empty)}
-      shown.forEach(row=>{const card=document.createElement('article');card.className='en-card'+(!row.read?' unread':'');const title=document.createElement('b');title.textContent=row.title||'Bildirim';const body=document.createElement('p');body.textContent=row.body||'';const time=document.createElement('time');const date=new Date(row.created_at);time.textContent=Number.isNaN(date.getTime())?'':date.toLocaleString('tr-TR');card.append(title,body,time);
-        if(!row.read){const b=document.createElement('button');b.type='button';b.textContent='Okundu olarak işaretle';b.onclick=async()=>{if(g!==generation||token()!==account){root.textContent='Hesap değişti. Bildirimler menüsünü yeniden aç.';return}b.disabled=true;try{await api('/me/notifications/'+encodeURIComponent(row.id)+'/read',{method:'POST'});if(g!==generation||!valid())return;row.read=true;draw()}catch(e){b.disabled=false;b.textContent='Tekrar dene'}};card.append(b)}else{const status=document.createElement('small');status.textContent='Okundu';card.append(status)}root.append(card)});
+      if(!shown.length){const empty=document.createElement('p');empty.className='en-empty';nt(empty,filter==='unread'?'Tüm bildirimler okundu.':'Henüz bildirim yok. Bildirimlerin gizli ise Gizlilik ayarlarından açabilirsin.');root.append(empty)}
+      shown.forEach(row=>{const card=document.createElement('article');card.className='en-card'+(!row.read?' unread':'');const title=document.createElement('b');if(row.title)title.textContent=row.title;else nt(title,'Bildirim');const body=document.createElement('p');body.textContent=row.body||'';const time=document.createElement('time');const date=new Date(row.created_at);time.textContent=Number.isNaN(date.getTime())?'':date.toLocaleString('tr-TR');card.append(title,body,time);
+        if(!row.read){const b=document.createElement('button');b.type='button';nt(b,'Okundu olarak işaretle');b.onclick=async()=>{if(g!==generation||token()!==account){const note=document.createElement('p');nt(note,'Hesap değişti. Bildirimler menüsünü yeniden aç.');root.replaceChildren(note);return}b.disabled=true;try{await api('/me/notifications/'+encodeURIComponent(row.id)+'/read',{method:'POST'});if(g!==generation||!valid())return;row.read=true;draw()}catch(e){b.disabled=false;nt(b,'Tekrar dene')}};card.append(b)}else{const status=document.createElement('small');nt(status,'Okundu');card.append(status)}root.append(card)});
     };
-    async function load(){root.textContent='Bildirimler yükleniyor…';try{rows=await refresh();g=generation;if(valid())draw()}catch(e){if(!valid())return;root.textContent='Bildirimler yüklenemedi. ';const b=document.createElement('button');b.type='button';b.textContent='Tekrar dene';b.onclick=load;root.append(b)}}
+    async function load(){const note=document.createElement('p');nt(note,'Bildirimler yükleniyor…');root.replaceChildren(note);try{rows=await refresh();g=generation;if(valid())draw()}catch(e){if(!valid())return;nt(note,'Bildirimler yüklenemedi. ');root.replaceChildren(note);const b=document.createElement('button');b.type='button';nt(b,'Tekrar dene');b.onclick=load;root.append(b)}}
     await load();
   }
   async function tick(){const run=++tickRun;clearTimeout(timer);try{if(!document.hidden)await refresh()}catch(e){}if(run===tickRun)timer=setTimeout(tick,10000)}

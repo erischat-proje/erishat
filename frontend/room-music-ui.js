@@ -87,7 +87,7 @@
         musicText(name,'Çalan parça yok');
     }
     const toggle=panel.querySelector('[data-toggle]');
-    if(toggle)toggle.textContent=track?.is_playing?'⏸':'▶';
+    if(toggle){toggle.textContent=track?.is_playing?'⏸':'▶';musicText(toggle,track?.is_playing?'Duraklat':'Oynat',[],'aria-label');musicText(toggle,track?.is_playing?'Duraklat':'Oynat',[],'title');}
     const progress=panel.querySelector('#erisMusicProgress');
     if(progress&&!progress.matches(':active')&&audio?.duration&&Number.isFinite(audio.duration))
       progress.value=String(Math.round(audio.currentTime/audio.duration*100));
@@ -131,7 +131,7 @@
             x.is_playing?'▶ Oynuyor':'⏸ Durdu'
         );
 
-        const play=document.createElement('button');play.textContent=x.is_playing?'⏸':'▶';play.disabled=!!x.needs_reupload;play.onclick=async()=>{try{if(!x.is_playing)await ensureAudio(x);await api(path(room())+'/'+x.id+'/playback',{method:'POST',body:JSON.stringify({action:x.is_playing?'pause':'play',position_seconds:Math.floor(audio?.currentTime||x.position_seconds||0)})});await load()}catch(e){window.toast?.(musicTr(e.message))}};item.append(play);
+        const play=document.createElement('button');play.textContent=x.is_playing?'⏸':'▶';musicText(play,x.is_playing?'Duraklat':'Oynat',[],'aria-label');musicText(play,x.is_playing?'Duraklat':'Oynat',[],'title');play.disabled=!!x.needs_reupload;play.onclick=async()=>{try{if(!x.is_playing)await ensureAudio(x);await api(path(room())+'/'+x.id+'/playback',{method:'POST',body:JSON.stringify({action:x.is_playing?'pause':'play',position_seconds:Math.floor(audio?.currentTime||x.position_seconds||0)})});await load()}catch(e){window.toast?.(musicTr(e.message))}};item.append(play);
         const del=document.createElement('button');del.textContent='🗑️';musicText(del,'Müziği sil',[],'aria-label');del.onclick=async()=>{try{await api(path(room())+'/'+x.id,{method:'DELETE'});if(currentId===x.id)clearAudio();await load()}catch(e){window.toast?.(musicTr(e.message))}};item.append(del);box.append(item)}
       const active=rows.find(x=>x.is_playing);if(active){try{const player=await ensureAudio(active);const position=Number(active.position_seconds||0)+(active.started_at?Math.max(0,(Date.now()-Date.parse(active.started_at))/1000):0);if(Number.isFinite(position)&&Math.abs(player.currentTime-position)>3)player.currentTime=position;if(player.paused)await player.play()}catch(e){if(e.name!=='NotAllowedError')window.toast?.(musicTr(e.message))}}else audio?.pause();updatePlayer();
     }catch(e){const box=document.getElementById('erisMusicList');if(box)musicEmpty(

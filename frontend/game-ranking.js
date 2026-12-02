@@ -15,6 +15,7 @@ const games=[
  ['kure','Kaderin Küresi','Kaderin kazananları','slots'],['firavun','Firavun’un Sırrı','Antik hazinenin izinde','slots'],
  ['aztek','Aztek Hazinesi','Tapınağın zirvesi','slots'],['ares','Ares’in Gazabı','Zaferin gücü','slots']
 ];
+const rankText=(node,key)=>{node.setAttribute('data-l10n',key);node.textContent=window.LidyaI18n?.t(key)??key;};
 const periods={hour:'Bu saat',day:'Günlük',week:'Haftalık',month:'Aylık'};
 const format=value=>Number(value||0).toLocaleString('tr-TR');
 const searchKey=value=>String(value).toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
@@ -48,13 +49,13 @@ function open(selectedGame='wheel'){
  const account=token(),valid=()=>alive&&account===token();let alive=true,requestIndex=0,period='hour',view='games',category='all',busy=false,cached=[];
  const previous=document.activeElement,dialog=document.createElement('dialog');
  dialog.className='lgr-dialog';dialog.setAttribute('aria-labelledby','lgr-title');
- dialog.innerHTML=`<header class="lgr-header"><button type="button" class="lgr-back" data-back aria-label="Oyun seçimine dön" hidden>‹</button><div class="lgr-brand"><span class="lgr-monogram" aria-hidden="true">L</span><div><small>LİDYA OYUN SALONU</small><h2 id="lgr-title">Oyun sıralaması</h2></div></div><button type="button" class="lgr-close" data-close aria-label="Sıralamayı kapat">×</button></header>
- <main class="lgr-main"><section class="lgr-menu" aria-label="Oyun seçimi"><div class="lgr-intro"><span class="lgr-eyebrow">LİDERLERİN SAHNESİ</span><h3>Oyunun zirvesini keşfet.</h3><p>Oyununu seç, Lidya kazananlarını gör.</p></div><div class="lgr-tools"><label class="lgr-search"><span aria-hidden="true">⌕</span><input type="search" data-search aria-label="Oyun ara" placeholder="Oyun ara" autocomplete="off"></label><nav class="lgr-categories" aria-label="Oyun kategorisi"><button type="button" data-category="all" aria-pressed="true">Tümü <span>20</span></button><button type="button" data-category="classic" aria-pressed="false">Klasik</button><button type="button" data-category="slots" aria-pressed="false">Slotlar</button></nav></div><div class="lgr-game-grid"></div><p class="lgr-no-games" hidden>Bu aramada oyun bulunamadı.</p><p class="lgr-menu-note">Sıralamalar ödenmiş toplam Lidya kazancına göre hazırlanır.</p></section>
- <section class="lgr-detail" aria-label="Seçilen oyunun sıralaması" hidden><div class="lgr-selected"><img data-selected-art alt=""><div><span class="lgr-eyebrow">OYUN LİDERLERİ</span><h3 data-game-title></h3><p>Ödenmiş toplam Lidya kazancı</p></div><button type="button" data-change>Oyun değiştir</button></div><nav class="lgr-periods" aria-label="Sıralama dönemi"></nav><div class="lgr-list-heading"><span>İLK 50</span><span>Türkiye saati</span></div><div class="lgr-list" role="list" aria-live="polite" aria-busy="false"></div></section></main>
- <footer class="lgr-footer" hidden><div><span>Senin kazancın</span><small data-my-period></small></div><strong data-mine>—</strong><img data-coin alt="Lidya"></footer>`;
+ dialog.innerHTML=`<header class="lgr-header"><button type="button" class="lgr-back" data-back aria-label="Oyun seçimine dön" data-l10n-aria-label="Oyun seçimine dön" hidden>‹</button><div class="lgr-brand"><span class="lgr-monogram" aria-hidden="true">L</span><div><small data-l10n="LİDYA OYUN SALONU">LİDYA OYUN SALONU</small><h2 id="lgr-title">Oyun sıralaması</h2></div></div><button type="button" class="lgr-close" data-close aria-label="Sıralamayı kapat" data-l10n-aria-label="Sıralamayı kapat">×</button></header>
+ <main class="lgr-main"><section class="lgr-menu" aria-label="Oyun seçimi" data-l10n-aria-label="Oyun seçimi"><div class="lgr-intro"><span class="lgr-eyebrow" data-l10n="LİDERLERİN SAHNESİ">LİDERLERİN SAHNESİ</span><h3 data-l10n="Oyunun zirvesini keşfet.">Oyunun zirvesini keşfet.</h3><p data-l10n="Oyununu seç, Lidya kazananlarını gör.">Oyununu seç, Lidya kazananlarını gör.</p></div><div class="lgr-tools"><label class="lgr-search"><span aria-hidden="true">⌕</span><input type="search" data-search aria-label="Oyun ara" data-l10n-aria-label="Oyun ara" placeholder="Oyun ara" data-l10n-placeholder="Oyun ara" autocomplete="off"></label><nav class="lgr-categories" aria-label="Oyun kategorisi" data-l10n-aria-label="Oyun kategorisi"><button type="button" data-category="all" aria-pressed="true"><span data-l10n="Tümü">Tümü</span> <span>20</span></button><button type="button" data-category="classic" aria-pressed="false" data-l10n="Klasik">Klasik</button><button type="button" data-category="slots" aria-pressed="false" data-l10n="Slotlar">Slotlar</button></nav></div><div class="lgr-game-grid"></div><p class="lgr-no-games" hidden data-l10n="Bu aramada oyun bulunamadı.">Bu aramada oyun bulunamadı.</p><p class="lgr-menu-note" data-l10n="Sıralamalar ödenmiş toplam Lidya kazancına göre hazırlanır.">Sıralamalar ödenmiş toplam Lidya kazancına göre hazırlanır.</p></section>
+ <section class="lgr-detail" aria-label="Seçilen oyunun sıralaması" data-l10n-aria-label="Seçilen oyunun sıralaması" hidden><div class="lgr-selected"><img data-selected-art alt=""><div><span class="lgr-eyebrow" data-l10n="OYUN LİDERLERİ">OYUN LİDERLERİ</span><h3 data-game-title></h3><p data-l10n="Ödenmiş toplam Lidya kazancı">Ödenmiş toplam Lidya kazancı</p></div><button type="button" data-change data-l10n="Oyun değiştir">Oyun değiştir</button></div><nav class="lgr-periods" aria-label="Sıralama dönemi" data-l10n-aria-label="Sıralama dönemi"></nav><div class="lgr-list-heading"><span data-l10n="İLK 50">İLK 50</span><span data-l10n="Türkiye saati">Türkiye saati</span></div><div class="lgr-list" role="list" aria-live="polite" aria-busy="false"></div></section></main>
+ <footer class="lgr-footer" hidden><div><span data-l10n="Senin kazancın">Senin kazancın</span><small data-my-period></small></div><strong data-mine>—</strong><img data-coin alt="Lidya"></footer>`;
  const q=s=>dialog.querySelector(s),all=s=>[...dialog.querySelectorAll(s)];
  const main=q('.lgr-main'),grid=q('.lgr-game-grid');
- const tools=document.createElement('div');tools.className='lgr-tools';const player=document.createElement('input');player.type='search';player.placeholder='İlk 50 içinde oyuncu ara';player.setAttribute('aria-label',player.placeholder);player.style.cssText='box-sizing:border-box;width:100%;min-height:44px;padding:12px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel);color:var(--ui-ink);font:inherit';const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Yenile';refresh.style.cssText='min-height:44px;border:1px solid var(--ui-line);border-radius:12px;padding:10px;background:var(--ui-raised);color:var(--ui-ink)';refresh.onclick=()=>{if(valid()&&view==='detail'&&!busy)load(period)};const updated=document.createElement('p');updated.setAttribute('role','status');updated.style.cssText='font-size:12px;color:var(--ui-gold)';tools.append(player,refresh,updated);q('.lgr-list-heading').before(tools);player.oninput=()=>{if(valid()&&view==='detail'&&!busy)draw(cached)};
+ const tools=document.createElement('div');tools.className='lgr-tools';const player=document.createElement('input');player.type='search';player.placeholder=(globalThis.window?.LidyaI18n?.t?.("İlk 50 içinde oyuncu ara")??"İlk 50 içinde oyuncu ara");player.setAttribute('aria-label',player.placeholder);player.style.cssText='box-sizing:border-box;width:100%;min-height:44px;padding:12px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel);color:var(--ui-ink);font:inherit';const refresh=document.createElement('button');refresh.type='button';refresh.textContent=(globalThis.window?.LidyaI18n?.t?.("Yenile")??"Yenile");refresh.style.cssText='min-height:44px;border:1px solid var(--ui-line);border-radius:12px;padding:10px;background:var(--ui-raised);color:var(--ui-ink)';refresh.onclick=()=>{if(valid()&&view==='detail'&&!busy)load(period)};const updated=document.createElement('p');updated.setAttribute('role','status');updated.style.cssText='font-size:12px;color:var(--ui-gold)';tools.append(player,refresh,updated);q('.lgr-list-heading').before(tools);player.oninput=()=>{if(valid()&&view==='detail'&&!busy)draw(cached)};
  function close(){
   if(!alive)return;alive=false;requestIndex++;observer.disconnect();
   window.removeEventListener('erischat:theme',syncTheme);
@@ -86,9 +87,9 @@ function open(selectedGame='wheel'){
   button.setAttribute('aria-pressed',String(id===game));
   const art=document.createElement('img');art.className='lgr-card-art';art.dataset.gameArt=id;art.alt='';art.decoding='async';art.loading='lazy';art.draggable=false;
   const copy=document.createElement('span');copy.className='lgr-card-copy';
-  const title=document.createElement('strong');title.textContent=name;
-  const subtitle=document.createElement('span');subtitle.textContent=tag;
-  const action=document.createElement('span');action.className='lgr-card-action';action.textContent='Sıralamayı gör';
+  const title=document.createElement('strong');rankText(title,name);
+  const subtitle=document.createElement('span');rankText(subtitle,tag);
+  const action=document.createElement('span');action.className='lgr-card-action';action.textContent=(globalThis.window?.LidyaI18n?.t?.("Sıralamayı gör")??"Sıralamayı gör");
   const arrow=document.createElement('span');arrow.className='lgr-card-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent='›';
   copy.append(title,subtitle,action);button.append(art,copy,arrow);
   button.onclick=()=>{if(valid()){game=id;showDetail();}};grid.append(button);
@@ -96,7 +97,7 @@ function open(selectedGame='wheel'){
  function showMenu(){
   if(!valid())return;
   view='games';requestIndex++;busy=false;refresh.disabled=false;q('.lgr-menu').hidden=false;q('.lgr-detail').hidden=true;
-  q('.lgr-footer').hidden=true;q('[data-back]').hidden=true;q('#lgr-title').textContent='Oyun sıralaması';
+  q('.lgr-footer').hidden=true;q('[data-back]').hidden=true;rankText(q('#lgr-title'),'Oyun sıralaması');
   main.scrollTop=0;
   const selected=q('[data-rank-game="'+game+'"]');
   (selected&&!selected.hidden?selected:q('[data-search]')).focus({preventScroll:true});
@@ -104,7 +105,7 @@ function open(selectedGame='wheel'){
  function showDetail(){
   if(!valid())return;player.value='';
   view='detail';q('.lgr-menu').hidden=true;q('.lgr-detail').hidden=false;q('.lgr-footer').hidden=false;q('[data-back]').hidden=false;
-  const name=games.find(row=>row[0]===game)[1];q('#lgr-title').textContent=name;q('[data-game-title]').textContent=name;
+  const name=games.find(row=>row[0]===game)[1];rankText(q('#lgr-title'),name);rankText(q('[data-game-title]'),name);
   for(const button of all('[data-rank-game]'))button.setAttribute('aria-pressed',String(button.dataset.rankGame===game));
   syncTheme();main.scrollTop=0;q('[data-back]').focus({preventScroll:true});load(period);
  }
@@ -112,13 +113,13 @@ function open(selectedGame='wheel'){
   const box=document.createElement('div');box.className='lgr-empty';
   const mark=document.createElement('span');mark.className='lgr-empty-mark';mark.setAttribute('aria-hidden','true');mark.textContent=retry?'↻':'✧';
   const message=document.createElement('p');message.textContent=text;box.append(mark,message);
-  if(retry){const button=document.createElement('button');button.type='button';button.textContent='Tekrar dene';button.onclick=()=>load(period);box.append(button);}
+  if(retry){const button=document.createElement('button');button.type='button';button.textContent=(globalThis.window?.LidyaI18n?.t?.("Tekrar dene")??"Tekrar dene");button.onclick=()=>load(period);box.append(button);}
   q('.lgr-list').replaceChildren(box);
  }
  async function load(nextPeriod){
   if(!valid()||view!=='detail'||busy&&nextPeriod===period)return;if(nextPeriod!==period)player.value='';busy=true;cached=[];refresh.disabled=true;updated.textContent='';period=nextPeriod;const index=++requestIndex,currentGame=game,list=q('.lgr-list');
   for(const button of all('[data-period]'))button.setAttribute('aria-pressed',String(button.dataset.period===period));
-  q('[data-mine]').textContent='—';q('[data-my-period]').textContent=periods[period];list.setAttribute('aria-busy','true');empty('Sıralama yükleniyor…');
+  q('[data-mine]').textContent='—';rankText(q('[data-my-period]'),periods[period]);list.setAttribute('aria-busy','true');empty('Sıralama yükleniyor…');
   try{
    const data=await window.ErisPlatform.api('/games/'+currentGame+'/leaderboard?period='+period);
    if(!valid()||view!=='detail'||index!==requestIndex)return;
@@ -153,7 +154,7 @@ function open(selectedGame='wheel'){
     }
     if(avatar){const image=document.createElement('img');image.className='lgr-avatar';image.src=avatar;image.alt='';image.loading='lazy';image.onerror=()=>image.remove();portrait.append(image);}
     if(frame){const image=document.createElement('img');image.className='lgr-frame';image.src=frame;image.alt='';image.loading='lazy';image.onerror=()=>image.remove();portrait.append(image);}
-    const name=document.createElement('button');name.type='button';name.className='lgr-name';name.textContent=row.nickname||'Kullanıcı';name.title=row.nickname||'Kullanıcı';
+    const name=document.createElement('button');name.type='button';name.className='lgr-name';if(row.nickname){name.textContent=row.nickname;name.title=row.nickname;}else{rankText(name,'Kullanıcı');name.setAttribute('data-l10n-title','Kullanıcı');window.LidyaI18n?.apply(name);}
     name.disabled=!row.user_id;name.onclick=()=>{if(valid()&&row.user_id&&window.openUserProfile){close();window.openUserProfile(row.user_id);}};
     const prize=document.createElement('span');prize.className='lgr-prize';
     const amount=document.createElement('b');amount.textContent=format(row.winnings);
@@ -220,7 +221,7 @@ function open(selectedGame='wheel'){
    }
  }
  for(const [id,label] of Object.entries(periods)){
-  const button=document.createElement('button');button.type='button';button.dataset.period=id;button.textContent=label;button.setAttribute('aria-pressed',String(id===period));button.onclick=()=>load(id);q('.lgr-periods').append(button);
+  const button=document.createElement('button');button.type='button';button.dataset.period=id;rankText(button,label);button.setAttribute('aria-pressed',String(id===period));button.onclick=()=>load(id);q('.lgr-periods').append(button);
  }
  q('[data-search]').oninput=filter;
  for(const button of all('[data-category]'))button.onclick=()=>{category=button.dataset.category;for(const b of all('[data-category]'))b.setAttribute('aria-pressed',String(b===button));filter();};
