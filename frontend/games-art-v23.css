@@ -113,3 +113,42 @@ html body #games#games#games#games button[data-lg23] .eg-lc-desc {
  html body #games#games#games#games .eg-launcher-grid button[data-lg23]:not([hidden]){min-height:98px!important;padding:10px 12px!important}
 }
 /* END LIDYACHAT APPROVED GAME ART V2.20 */
+
+/* LIDYACHAT GAME LAYOUT V2.27: independent grid tracks, dynamic text. */
+html body #games#games#games#games .eg-launcher-grid button.eg-launcher-card[data-lg23]:not([hidden]) {
+ display:grid!important;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)!important;
+ grid-template-rows:auto!important;grid-auto-flow:row!important;align-items:center!important;
+ justify-items:stretch!important;align-content:center!important;justify-content:stretch!important;
+ gap:6px!important;padding:10px 8px!important;min-height:108px!important;
+ height:100%!important;max-height:none!important;overflow:hidden!important;
+}
+html body #games#games#games#games .eg-launcher-grid button.eg-launcher-card[data-lg23]>.lgm-copy {
+ grid-column:1!important;grid-row:1!important;position:static!important;inset:auto!important;
+ transform:none!important;display:flex!important;flex-direction:column!important;
+ align-items:flex-start!important;justify-content:center!important;align-self:center!important;
+ justify-self:stretch!important;width:100%!important;max-width:100%!important;min-width:0!important;
+ height:auto!important;margin:0!important;padding:0!important;box-sizing:border-box!important;
+ text-align:left!important;gap:4px!important;overflow:hidden!important;
+}
+html body #games#games#games#games .eg-launcher-grid button.eg-launcher-card[data-lg23]>.pg-cover {
+ grid-column:2!important;grid-row:1!important;position:static!important;inset:auto!important;
+ transform:none!important;display:block!important;align-self:center!important;justify-self:stretch!important;
+ width:100%!important;max-width:100%!important;min-width:0!important;height:auto!important;
+ min-height:0!important;max-height:100px!important;aspect-ratio:auto!important;
+ object-fit:contain!important;object-position:center!important;box-sizing:border-box!important;
+ margin:0!important;padding:0!important;pointer-events:none!important;
+}
+html body #games#games#games#games .eg-launcher-grid button.eg-launcher-card[data-lg23]>.lgm-copy :is(.eg-lc-title,.eg-lc-desc,.eg-lc-play) {
+ min-width:0!important;max-width:100%!important;width:100%!important;box-sizing:border-box!important;
+ position:static!important;transform:none!important;text-align:left!important;margin:0!important;padding:0!important;
+ white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;
+ text-wrap:wrap!important;overflow:visible!important;
+}
+html body #games#games#games#games .eg-launcher-grid button.eg-launcher-card[data-lg23]>.lgm-copy .eg-lc-play {
+ display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;
+ background:none!important;box-shadow:none!important;border:0!important;
+}
+html body #games#games#games#games .eg-launcher-grid button.eg-launcher-card[data-lg23]>.lgm-copy .eg-lc-play span {
+ min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;
+}
+/* END LIDYACHAT GAME LAYOUT V2.27 */
