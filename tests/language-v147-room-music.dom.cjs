@@ -259,8 +259,35 @@ const assert=require('node:assert/strict');
 
     console.log('PASS: Track title and playback preserved');
 
-    const del=q(
-      '#erisMusicList button[aria-label]'
+    const buttons=q('#erisMusicList')
+      .querySelectorAll('button');
+
+    assert.equal(buttons.length,2);
+
+    const [playControl,del]=buttons;
+
+    assert.equal(
+      playControl.getAttribute('aria-label'),
+      tr('Duraklat')
+    );
+
+    assert.equal(
+      playControl.title,
+      tr('Duraklat')
+    );
+
+    w.LidyaI18n.setLanguage('tr');
+
+    assert.equal(
+      playControl.getAttribute('aria-label'),
+      'Duraklat'
+    );
+
+    w.LidyaI18n.setLanguage('az');
+
+    assert.equal(
+      playControl.getAttribute('aria-label'),
+      tr('Duraklat')
     );
 
     assert.equal(

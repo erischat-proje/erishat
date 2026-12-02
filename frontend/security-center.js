@@ -42,7 +42,7 @@
      const ready=status.connected?.[mail];line(account,mail+' — '+(ready?'Bağlandı ✓':'Bağlanmadı'));
      account.append(button(ready?'Yeniden yetkilendir':'Google hesabını bağla',async()=>{
        const reply=await req('/google/start','POST',{mailbox:mail});
-       const link=document.createElement('a');link.href=reply.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Google ile bağlanmak için buraya dokun';link.style.cssText='display:block;margin:12px 0;color:var(--ea-gold);text-decoration:underline';
+       const link=document.createElement('a');link.href=reply.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=(globalThis.window?.LidyaI18n?.t?.("Google ile bağlanmak için buraya dokun")??"Google ile bağlanmak için buraya dokun");link.style.cssText='display:block;margin:12px 0;color:var(--ea-gold);text-decoration:underline';
        account.append(link);link.focus();
      }));
    }
@@ -82,7 +82,7 @@
    id.type='text';
    id.inputMode='numeric';
    id.maxLength=12;
-   id.placeholder='Kullanıcı ID numarası';
+   id.placeholder=(globalThis.window?.LidyaI18n?.t?.("Kullanıcı ID numarası")??"Kullanıcı ID numarası");
    id.setAttribute('aria-label','Kullanıcı ID');
    id.style.cssText='width:100%;box-sizing:border-box;margin:10px 0;padding:12px;border:1px solid var(--ea-line);border-radius:10px;background:var(--ea-panel);color:inherit';
 
@@ -178,7 +178,7 @@
      const data=new FormData();
      data.append('file',selected);
 
-     result.textContent='Animasyon doğrulanıyor…';
+     result.textContent=(globalThis.window?.LidyaI18n?.t?.("Animasyon doğrulanıyor…")??"Animasyon doğrulanıyor…");
 
      const response=await fetch(
        rootApi+'/v1/nobility/admin/animated-avatar/'+
@@ -244,12 +244,12 @@
    line(body,'Gerekçeli bir güvenlik dosyası başlat. Yalnızca doğrulanmış güvenlik oturumu boyunca hesabın DM konuşmaları incelenebilir; her erişim kaydedilir.');
    const card=group('İncelenecek kullanıcı');
    const publicId=el('input');publicId.type='text';publicId.inputMode='numeric';publicId.maxLength=32;
-   publicId.placeholder='Kullanıcı ID numarası';publicId.setAttribute('aria-label','Kullanıcı ID numarası');
+   publicId.placeholder=(globalThis.window?.LidyaI18n?.t?.("Kullanıcı ID numarası")??"Kullanıcı ID numarası");publicId.setAttribute('aria-label','Kullanıcı ID numarası');
    const category=el('select');category.setAttribute('aria-label','Güvenlik olayı türü');
    for(const [key,label] of [['','Olay türü seç'],['threat','Tehdit'],['blackmail','Şantaj'],['scam','Dolandırıcılık'],['harassment','Taciz'],['child_safety','Çocuk güvenliği'],['other_safety','Diğer ciddi güvenlik olayı']]){
      const option=el('option',label);option.value=key;category.append(option);
    }
-   const reason=el('textarea');reason.placeholder='Olay gerekçesi ve elindeki kanıtlar (en az 20 karakter)';reason.maxLength=1500;
+   const reason=el('textarea');reason.placeholder=(globalThis.window?.LidyaI18n?.t?.("Olay gerekçesi ve elindeki kanıtlar (en az 20 karakter)")??"Olay gerekçesi ve elindeki kanıtlar (en az 20 karakter)");reason.maxLength=1500;
    card.append(publicId,category,reason,button('Kullanıcının DM konuşmalarını incele',async()=>{
      if(!/^\d{6,32}$/.test(publicId.value.trim()))throw Error('Geçerli bir kullanıcı ID numarası yaz. Şikâyet numarası değil.');
      if(!category.value)throw Error('Önce olay türünü seç.');
@@ -329,8 +329,8 @@
  }
  async function cases(){reset('📋 Şikâyete bağlı soruşturmalar');const create=group('Yeni soruşturma');
    line(create,'Yalnızca mevcut şikâyette bildirilen kanıtlar incelenir; tüm özel mesajlara erişim verilmez.');
-   const id=el('input');id.type='number';id.min='1';id.placeholder='Şikâyet numarası';id.setAttribute('aria-label','Şikâyet numarası');
-   const reason=el('textarea');reason.placeholder='Soruşturma gerekçesi (en az 20 karakter)';reason.maxLength=1500;reason.setAttribute('aria-label','Gerekçe');
+   const id=el('input');id.type='number';id.min='1';id.placeholder=(globalThis.window?.LidyaI18n?.t?.("Şikâyet numarası")??"Şikâyet numarası");id.setAttribute('aria-label','Şikâyet numarası');
+   const reason=el('textarea');reason.placeholder=(globalThis.window?.LidyaI18n?.t?.("Soruşturma gerekçesi (en az 20 karakter)")??"Soruşturma gerekçesi (en az 20 karakter)");reason.maxLength=1500;reason.setAttribute('aria-label','Gerekçe');
    create.append(id,reason,button('Soruşturma oluştur',async()=>{
      await req('/cases','POST',{report_id:Number(id.value),reason:reason.value});await cases();
    }));

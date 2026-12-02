@@ -284,7 +284,7 @@
       if(data.can_manage||data.seats.some(p=>p.user_id===data.my_id)){
         await send('create',{mode,victory,stake:stake||50});
       }else{
-        visible=false;clear();window.toast?.('UNO masasını oda yönetimi veya ilk dört koltuktaki oyuncular açabilir.');return;
+        visible=false;clear();window.toast?.((globalThis.window?.LidyaI18n?.t?.("UNO masasını oda yönetimi veya ilk dört koltuktaki oyuncular açabilir.")??"UNO masasını oda yönetimi veya ilk dört koltuktaki oyuncular açabilir."));return;
       }
     }
     window.dispatchEvent(new CustomEvent('erischat:uno-active'));

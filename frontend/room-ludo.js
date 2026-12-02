@@ -104,7 +104,7 @@ root.__syncLudoSeats=syncSeats;
 root.querySelector('[data-media-gift]').onclick=()=>window.openRoomGift?.(rid);
     root.querySelector('[data-media-music]').onclick=()=>window.ErisChatMusic?.open?.();
     root.querySelector('[data-settings]').onclick=()=>{dialog();renderDialog()};
-    root.querySelector('[data-rules]').onclick=()=>{dialog();modal.querySelector('h2').textContent='Ludo kuralları';modal.querySelector('[data-body]').innerHTML=ruleText;modal.querySelector('details').open=true};
+    root.querySelector('[data-rules]').onclick=()=>{dialog();modal.querySelector('h2').textContent=(globalThis.window?.LidyaI18n?.t?.("Ludo kuralları")??"Ludo kuralları");modal.querySelector('[data-body]').innerHTML=ruleText;modal.querySelector('details').open=true};
     root.querySelector('[data-stop]').onclick=()=>stopDialog();
     root.querySelector('[data-view-close]').onclick=hideView;
     root.querySelector('.ludo-roll').onclick=()=>send('roll');
@@ -454,17 +454,17 @@ modal.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();dismissLudo();}if(e
     body.querySelectorAll('[data-mode]').forEach(b=>{b.disabled=s?.status==='finished';b.onclick=()=>{mode=b.dataset.mode;renderDialog();};});body.querySelectorAll('[data-stake]').forEach(b=>b.onclick=()=>{stake=Number(b.dataset.stake);renderDialog();});
     body.querySelector('[data-create]')?.addEventListener('click',()=>send(s?.status==='finished'?'restart':'create',{mode}));body.querySelector('[data-ready]')?.addEventListener('click',()=>send('ready',{stake:(mySeat!==1&&seat1?seat1.stake:stake)}));body.querySelector('[data-withdraw]')?.addEventListener('click',()=>send('withdraw'));body.querySelector('[data-start]')?.addEventListener('click',()=>send('start'));body.querySelector('[data-retry]')?.addEventListener('click',()=>send(null));
   }
-  function stopDialog(){if(!data?.can_manage)return;dialog();modal.dataset.stop='true';modal.querySelector('h2').textContent='Oyunu kapat';const body=modal.querySelector('[data-body]');body.innerHTML='<p>Bitmemiş oyunda tüm katılım payları oyunculara iade edilir. Oyun kapatılsın mı?</p><button class="ludo-primary">Oyunu kapat</button>';body.querySelector('button').onclick=async()=>{closeDialog();await send('close');};}
+  function stopDialog(){if(!data?.can_manage)return;dialog();modal.dataset.stop='true';modal.querySelector('h2').textContent=(globalThis.window?.LidyaI18n?.t?.("Oyunu kapat")??"Oyunu kapat");const body=modal.querySelector('[data-body]');body.innerHTML='<p>Bitmemiş oyunda tüm katılım payları oyunculara iade edilir. Oyun kapatılsın mı?</p><button class="ludo-primary">Oyunu kapat</button>';body.querySelector('button').onclick=async()=>{closeDialog();await send('close');};}
   async function open(){
     const openingRoom=rid;
     if(!rid)return;
-    if(window.ErisUnoActive||window.ErisOkey101Active){window.toast?.('Önce UNO oyununu kapatın.');return;}
+    if(window.ErisUnoActive||window.ErisOkey101Active){window.toast?.((globalThis.window?.LidyaI18n?.t?.("Önce UNO oyununu kapatın.")??"Önce UNO oyununu kapatın."));return;}
     hiddenRound=null;
     if(current()?.status==='finished'&&dismissedResults.has(resultKey(current())))menuRound=current().round_id;
     await poll();
     if(rid!==openingRoom||!data)return;
     if(!data.unlocked){
-      window.toast?.('Ludo 4. oda seviyesinde açılır.');
+      window.toast?.((globalThis.window?.LidyaI18n?.t?.("Ludo 4. oda seviyesinde açılır.")??"Ludo 4. oda seviyesinde açılır."));
       return;
     }
 
@@ -493,7 +493,7 @@ modal.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();dismissLudo();}if(e
     }
 
     if(current()?.status==='lobby'){render();return;}
-    if(!data.can_manage&&!seatMe()){clearBoard();window.toast?.('Ludo kurmak için ilk dört koltuktan birine oturun.');return;}
+    if(!data.can_manage&&!seatMe()){clearBoard();window.toast?.((globalThis.window?.LidyaI18n?.t?.("Ludo kurmak için ilk dört koltuktan birine oturun.")??"Ludo kurmak için ilk dört koltuktan birine oturun."));return;}
     await send('create',{mode});
     if(!current()||current()?.status==='closed')clearBoard();
 

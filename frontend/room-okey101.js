@@ -257,7 +257,7 @@
    if(a==='restart')return send('restart');
    if(a==='stake'){stake=+b.dataset.stake;render();return;}
    if(['start','withdraw'].includes(a))return send(a);
-   if(a==='close'){if(window.confirm('Oyunu kapatıp katılım paylarını iade etmek istiyor musunuz?'))send('close');return;}
+   if(a==='close'){if(window.confirm((globalThis.window?.LidyaI18n?.t?.("Oyunu kapatıp katılım paylarını iade etmek istiyor musunuz?")??"Oyunu kapatıp katılım paylarını iade etmek istiyor musunuz?")))send('close');return;}
    if(a==='ready')return send('ready',{stake});
    if(a==='draw-stock'||a==='draw-discard')return send('draw',{source:a==='draw-stock'?'stock':'discard'});
    if(a==='return-discard'){if(window.confirm('Soldan aldığın taş hâlâ elindeyse geri bırakılır ve kapalıdan çekilir.'+(state().penalties?' Kullanılmadan geri bırakılan taş için 101 ceza yazılır.':'')))send('return_discard');return;}
@@ -281,7 +281,7 @@
    if(a==='open'){const pairs=groups.every(g=>g.kind==='pair'),value=pairs?groups.length:groups.reduce((n,g)=>n+g.faces.reduce((a,f)=>a+f[1],0),0),limit=pairs?s.pair_threshold:s.threshold;if(!me().opened&&value<limit)return notice('Açılış yetersiz: '+value+' / '+limit+'. Tek seferde bitiyorsan Aç ve bitir seçeneğini kullan.');return send('open',{groups});}
  }
  function clock(){const s=state();host()?.querySelectorAll('[data-clock]').forEach(n=>n.textContent=s?.status==='playing'?Math.max(0,Math.ceil(s.deadline-(Date.now()/1000+offset)))+' sn':'');}
- async function open(){if(window.ErisUnoActive||host()?.classList.contains('ludo-mode')){window.toast?.('Önce açık oda oyununu kapatın.');return;}rid=String(window.ErisCurrentRoomId||window.currentRoomId||rid);hidden='';visible=true;await poll();if(!state()||state().status==='closed'){menu=false;render();}}
+ async function open(){if(window.ErisUnoActive||host()?.classList.contains('ludo-mode')){window.toast?.((globalThis.window?.LidyaI18n?.t?.("Önce açık oda oyununu kapatın.")??"Önce açık oda oyununu kapatın."));return;}rid=String(window.ErisCurrentRoomId||window.currentRoomId||rid);hidden='';visible=true;await poll();if(!state()||state().status==='closed'){menu=false;render();}}
  function leave(){cancelDrag();slots=[];retiredRounds.clear();epoch++;pending=false;polling=null;error='';connectionError='';menu=false;showScores=false;rid='';data=null;hidden='';order=[];groups=[];selected=[];retry=null;lastRound='';lastHand=0;window.ErisOkey101Active=false;rulesOpen=false;clear();}
  window.addEventListener('erischat:room-opened',e=>{const id=String(e.detail?.room?.id||window.ErisCurrentRoomId||'');if(!id)return;if(id!==rid){leave();rid=id;}poll();});
  window.addEventListener('erischat:room-closed',leave);

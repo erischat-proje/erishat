@@ -12,7 +12,7 @@
   }
   function label(tag,key,cls,args=[]){const el=text(tag,'',cls);commentText(el,key,args);return el;}
   function notice(root,key){root.replaceChildren(label('span',key));}
-  function commentError(root,error){if(error?.message)root.textContent=error.message;else notice(root,'İşlem tamamlanamadı.');}
+  function commentError(root,error){const value=error?.message;if(!value||value==='İşlem tamamlanamadı.')notice(root,'İşlem tamamlanamadı.');else if(value==='Oturum değişti.')notice(root,'Oturum değişti.');else root.textContent=value;}
   function attach(card,post,{report,confirmDelete}={}) {
     if(card.querySelector('[data-comment-center]'))return;
     const session=token(),pid=encodeURIComponent(post.id);let rootCursor=null,more=false,loading=false,revision=0,order='newest',busy=false,mode=null,backup='';

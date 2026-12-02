@@ -1,0 +1,42 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {JSDOM}=require('jsdom');
+const read=n=>fs.readFileSync('frontend/'+n,'utf8');
+function slice(source,a,b){const i=source.indexOf(a),j=source.indexOf(b,i+a.length);assert(i>=0&&j>i,a);return source.slice(i,j);}
+async function withDom(run){const dom=new JSDOM('<main id="erisRoomSurface" class="show"></main>',{url:'https://lidyachat.com',runScripts:'outside-only'});try{const w=dom.window;w.eval(read('lidya-i18n.js'));w.LidyaI18n.setLanguage('tr');await run(w);}finally{dom.window.close();}}
+test('Password dialogs localize live without modifying digits, validation or cancellation',()=>withDom(async w=>{
+  const escSource=`const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));`;
+  const active=w.eval(escSource+'\n'+slice(read('room-reference-ui.js'),'  function passwordModal(','  window.ErisRoomCenterMenu=menu;')+'\n;passwordModal');
+  const legacy=w.eval(slice(read('room-live.js'),'  function roomPasswordModal(','  window.ErisRoomPasswordModal=roomPasswordModal;')+'\n;roomPasswordModal');
+  const d=w.document;
+  for(const [open,args,key] of [[active,['Şifreyi Değiştir','0123'],'🔒 Şifreyi Değiştir'],[legacy,[],'🔒 Oda şifresi']]){
+    w.LidyaI18n.setLanguage('tr');const pending=open(...args);
+    const p=d.querySelector('#eris-room-password-modal'),cells=[...p.querySelectorAll('.erp-cell')];
+    assert.equal(p.getAttribute('role'),'dialog');
+    assert.equal(d.getElementById(p.getAttribute('aria-labelledby')).textContent,key);
+    if(args.length)assert.equal(cells.map(c=>c.value).join(''),'0123');
+    else '0123'.split('').forEach((v,i)=>cells[i].value=v);
+    w.LidyaI18n.setLanguage('az');assert.equal(p.querySelector('.erp-title').textContent,w.LidyaI18n.t(key));
+    assert.equal(p.querySelector('.erp-x').title,'Bağla');assert.equal(cells.map(c=>c.value).join(''),'0123');
+    cells[3].value='';p.querySelector('.erp-ok').click();assert(p.isConnected);assert(p.querySelector('.erp-error').textContent);
+    w.LidyaI18n.setLanguage('tr');assert.equal(p.querySelector('.erp-x').title,'Kapat');
+    cells[3].value='3';p.querySelector('.erp-ok').click();assert.equal(await pending,'0123');
+  }
+  const pending=active('wrong');const p=d.querySelector('#eris-room-password-modal');w.LidyaI18n.setLanguage('az');assert.equal(p.querySelector('.erp-error').textContent,w.LidyaI18n.t('Şifre yanlış. Tekrar dene.'));p.querySelector('.erp-x').click();assert.equal(await pending,null);
+}));
+test('Ban list loading and actions localize without changing names or IDs',()=>withDom(async w=>{
+  let resolve;const calls=[];w.ErisRoom={bans:()=>new Promise(r=>resolve=r),unban:async(...args)=>calls.push(args)};w.toast=()=>{};w.eval(read('room-ban-live.js'));
+  const pending=w.openRoomBanManager('room-01'),d=w.document,p=d.querySelector('#erischatBanPanel'),status=p.querySelector('#erischatBanStatus');
+  assert.equal(status.textContent,'Liste yükleniyor…');w.LidyaI18n.setLanguage('az');assert.equal(status.textContent,w.LidyaI18n.t('Liste yükleniyor…'));assert.equal(p.getAttribute('aria-label'),w.LidyaI18n.t('🚫 Oda’dan Atılanlar'));assert.equal(p.querySelector('#erischatBanClose').title,'Bağla');
+  resolve([{user_id:'000123',nickname:'Kullanıcı'},{user_id:'000456',nickname:'<raw> 07'}]);await pending;
+  const list=p.querySelector('#erischatBanList');assert.equal(list.querySelectorAll('b')[0].textContent,'Kullanıcı');assert.equal(list.querySelectorAll('b')[1].textContent,'<raw> 07');assert.equal(list.querySelector('raw'),null);assert.equal(calls.length,0);
+  w.LidyaI18n.setLanguage('tr');assert.equal(list.querySelector('button').textContent,'Yasağı kaldır');w.LidyaI18n.setLanguage('az');assert.equal(list.querySelector('button').textContent,w.LidyaI18n.t('Yasağı kaldır'));await list.querySelector('button').onclick();assert.deepEqual(calls,[['room-01','000123']]);assert.equal(status.textContent,w.LidyaI18n.format('{0} kullanıcı bu odaya giremiyor',[1]));
+  const reload=w.openRoomBanManager('room-01');assert.equal(status.textContent,w.LidyaI18n.t('Liste yükleniyor…'));resolve([]);await reload;assert.equal(calls.length,1);
+}));
+test('Legacy error copy and cache versions are safe across languages',()=>withDom(async w=>{
+  const f=w.eval(slice(read('room-hardening.js'),'  const roomSecurityError=','  async function req(')+'\n;roomSecurityError');
+  const unknown='Sunucu <raw> 000123';for(const k of ['İşlem başarısız','Oda açık değil','Oda şifresi 4 rakam olmalı.']){w.LidyaI18n.setLanguage('tr');assert.equal(f({message:k}),k);w.LidyaI18n.setLanguage('az');assert.equal(f({message:k}),w.LidyaI18n.t(k));assert.notEqual(f({message:k}),k);assert.equal(f({message:unknown}),unknown);}
+  assert.equal(f(null),w.LidyaI18n.t('İşlem yapılamadı.'));
+  const html=read('erischat-main.html');for(const n of ['room-live','room-reference-ui','room-ban-live','room-hardening','lidya-i18n'])assert(new RegExp('\\./'+n+'\\.js\\?v=[^"\\s]+-v1413a4"').test(html),n);
+}));

@@ -17,9 +17,13 @@
     if (panel) return panel;
     panel = document.createElement('div');
     panel.id = 'erischatBanPanel';
+    panel.setAttribute('role','dialog');
+    panel.setAttribute('aria-modal','true');
     panel.style.cssText = "position:fixed;inset:0;z-index:180;background:var(--ui-overlay);display:none;align-items:flex-end;";
     panel.innerHTML = "<div style=\"width:min(520px,100%);max-height:82vh;overflow:auto;background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:26px 26px 0 0;padding:16px;color:var(--ui-ink)\"><div style=\"display:flex;align-items:center;justify-content:space-between;gap:10px\"><div><b style=\"font-size:16px\" data-l10n=\"🚫 Oda’dan Atılanlar\">🚫 Oda’dan Atılanlar</b><div id=\"erischatBanStatus\" style=\"font-size:9px;color:var(--ui-ink);margin-top:4px\">Oda bazlı engelleme listesi</div></div><button id=\"erischatBanClose\" style=\"border:0;background:color-mix(in srgb, var(--ui-panel) 4%, transparent);color:var(--ui-ink);width:35px;height:35px;border-radius:11px\">✕</button></div><div id=\"erischatBanList\" style=\"display:grid;gap:8px;margin-top:14px\"></div></div>";
     document.body.appendChild(panel);window.LidyaI18n?.apply(panel);banText(panel.querySelector('#erischatBanStatus'),'Oda bazlı engelleme listesi');banText(panel.querySelector('#erischatBanClose'),'Kapat',[],'aria-label');
+    banText(panel.querySelector('#erischatBanClose'),'Kapat',[],'title');
+    banText(panel,'🚫 Oda’dan Atılanlar',[],'aria-label');
     panel.querySelector('#erischatBanClose').onclick = () => { panel.style.display = 'none'; };
     panel.addEventListener('click', event => { if (event.target === panel) panel.style.display = 'none'; });
     return panel;
@@ -34,6 +38,7 @@
     const list = panel.querySelector('#erischatBanList');
     const status = panel.querySelector('#erischatBanStatus');
     panel.style.display = 'flex';
+    banText(status,'Liste yükleniyor…');
     list.innerHTML = "<div style=\"padding:16px;text-align:center;color:var(--ui-ink);font-size:10px\" data-l10n=\"Liste yükleniyor…\">Liste yükleniyor…</div>";window.LidyaI18n?.apply(list);
     try {
       const data = await window.ErisRoom.bans(roomId);
