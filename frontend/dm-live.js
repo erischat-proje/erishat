@@ -66,7 +66,7 @@
   }
   const mediaUploadsInFlight = new Set();
 
-  function messageTime(value,locale='tr-TR') {
+  function messageTime(value,locale=window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR') {
     if (!value) return '';
     const date = new Date(value), now = new Date();
     if (Number.isNaN(date.getTime())) return '';
@@ -433,7 +433,7 @@
     if(!row?._mine)return;const mark=row.querySelector('.dm-checks');if(!mark)return;
     const total=Number(message.recipient_count),seen=Number(message.read_count),counted=message.recipient_count!=null&&message.read_count!=null;
     mark.textContent=message.is_read?'✓✓':counted&&seen>0?'✓ '+seen+'/'+total:'✓';
-    mark.setAttribute('aria-label',counted&&total>0?seen+' / '+total+' kişi okudu':message.is_read?'Okundu':'Gönderildi');row.dataset.read=message.is_read?'1':'0';
+    dmPaint(mark,counted&&total>0?'{0} / {1} kişi okudu':message.is_read?'Okundu':'Gönderildi',counted&&total>0?[seen,total]:[],'aria-label');row.dataset.read=message.is_read?'1':'0';
   }
   function refreshMessageInfo(){document.querySelector('[data-message-info]')?._reload?.()}
   function openMessageInfo(){
@@ -442,7 +442,7 @@
     if(!document.getElementById('dm-info-style')){const style=document.createElement('style');style.id='dm-info-style';style.textContent='[data-message-info] [data-info-counts]{padding:14px;border:1px solid var(--ui-line);border-radius:14px;font-size:18px;font-weight:750;color:var(--ui-gold)}[data-message-info] [role=group]{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}[data-message-info] [aria-pressed=true]{border-color:var(--ui-gold);background:var(--ui-button)}[data-message-info] [data-info-people]>p{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--ui-line)}[data-message-info] [data-info-people] span{white-space:nowrap;font-size:12px}[data-message-info] [data-info-more]{width:100%;margin-top:12px}';document.head.append(style)}
     const panel=messageActionPanel('Mesaj bilgisi');panel.dataset.messageInfo='';panel.dataset.messageId=String(m.id);panel.dataset.conversationId=String(cid);
     const content=panel.querySelector('[data-content]'),status=panel.querySelector('[data-status]');
-    content.innerHTML='<div data-info-meta></div><p data-info-counts></p><p>Mesaj gönderildiğinde sohbette olup hâlâ üye olan kişiler gösterilir. Okundu bilgisi, ses kaydının dinlendiği veya dosyanın indirildiği anlamına gelmez.</p><div role="group" aria-label="Okunma filtreleri"><button type="button" data-info-view="all">Tümü</button><button type="button" data-info-view="read">Okuyanlar</button><button type="button" data-info-view="unread">Henüz okumayanlar</button></div><button type="button" data-info-refresh>Yenile</button><div data-info-people></div><button type="button" data-info-more hidden>Daha fazla kişi</button>';
+    content.innerHTML='<div data-info-meta></div><p data-info-counts></p><p data-l10n="Mesaj gönderildiğinde sohbette olup hâlâ üye olan kişiler gösterilir. Okundu bilgisi, ses kaydının dinlendiği veya dosyanın indirildiği anlamına gelmez.">Mesaj gönderildiğinde sohbette olup hâlâ üye olan kişiler gösterilir. Okundu bilgisi, ses kaydının dinlendiği veya dosyanın indirildiği anlamına gelmez.</p><div role="group" aria-label="Okunma filtreleri" data-l10n-aria-label="Okunma filtreleri"><button type="button" data-info-view="all" data-l10n="Tümü">Tümü</button><button type="button" data-info-view="read" data-l10n="Okuyanlar">Okuyanlar</button><button type="button" data-info-view="unread" data-l10n="Henüz okumayanlar">Henüz okumayanlar</button></div><button type="button" data-info-refresh data-l10n="Yenile">Yenile</button><div data-info-people></div><button type="button" data-info-more hidden data-l10n="Daha fazla kişi">Daha fazla kişi</button>';
     const people=content.querySelector('[data-info-people]'),meta=content.querySelector('[data-info-meta]'),counts=content.querySelector('[data-info-counts]'),more=content.querySelector('[data-info-more]');
     let view='all',cursor=null,revision=0,busy=false;const valid=()=>panel.isConnected&&user===currentUserId&&chatVersion===chatRevision&&String(cid)===String(activeConversationId);
     async function load(append=false){
@@ -450,12 +450,12 @@
       panel.querySelectorAll('[data-info-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.infoView===view)));
       try{const data=await api().api('/message-info/'+encodeURIComponent(cid)+'/'+Number(m.id)+'?view='+view+'&limit=30'+(append&&cursor?'&after='+cursor:''));
         if(!valid()||own!==revision)return;
-        meta.replaceChildren();const text=document.createElement('p'),date=document.createElement('small');text.textContent=data.message.media_name||data.message.text||'Mesaj';date.textContent='Gönderildi: '+messageTime(data.message.created_at)+(data.message.edited_at?' · Düzenlendi: '+messageTime(data.message.edited_at):'')+(data.message.media_size?' · '+formatFileSize(data.message.media_size):'');meta.append(text,date);
-        counts.textContent=data.read_count+' / '+data.recipient_count+' kişi okudu';
-        for(const person of asList(data,['recipients'])){if([...people.children].some(x=>x.dataset.infoUser===String(person.user_id)))continue;const item=document.createElement('p');item.dataset.infoUser=String(person.user_id);const name=document.createElement('b'),state=document.createElement('span');name.textContent=person.nickname||'Kullanıcı';state.textContent=person.is_read?' · Okundu':' · Henüz okunmadı';item.append(name,state);people.append(item)}
+        meta.replaceChildren();const text=document.createElement('p'),date=document.createElement('small');if(data.message.media_name||data.message.text)dmRaw(text,data.message.media_name||data.message.text);else dmPaint(text,'Mesaj');dmPaint(date,'{0}',[()=>dmTr('Gönderildi: {0}').replace('{0}',messageTime(data.message.created_at))+(data.message.edited_at?' · '+dmTr('Düzenlendi: {0}').replace('{0}',messageTime(data.message.edited_at)):'')+(data.message.media_size?' · '+formatFileSize(data.message.media_size):'')]);meta.append(text,date);
+        dmPaint(counts,'{0} / {1} kişi okudu',[data.read_count,data.recipient_count]);
+        for(const person of asList(data,['recipients'])){if([...people.children].some(x=>x.dataset.infoUser===String(person.user_id)))continue;const item=document.createElement('p');item.dataset.infoUser=String(person.user_id);const name=document.createElement('b'),state=document.createElement('span');if(person.nickname)dmRaw(name,person.nickname);else dmPaint(name,'Kullanıcı');dmPaint(state,'{0}',[()=>' · '+dmTr(person.is_read?'Okundu':'Henüz okunmadı')]);item.append(name,state);people.append(item)}
         const body=$('chat')?.querySelector('.chatBody'),existing=body?.querySelector('[data-message-id="'+Number(m.id)+'"]');if(existing)appendMessageOnce(body,{...existing._message,is_read:data.is_read,read_count:data.read_count,recipient_count:data.recipient_count},true);
-        cursor=data.next_after;more.hidden=!data.has_more;status.textContent=people.children.length?'':'Bu filtrede kişi yok.';
-      }catch(e){if(valid()&&own===revision){people.replaceChildren();meta.replaceChildren();counts.textContent='';status.textContent=e.message||'Mesaj bilgisi yüklenemedi.'}}
+        cursor=data.next_after;more.hidden=!data.has_more;status.textContent=people.children.length?'':dmTr('Bu filtrede kişi yok.');
+      }catch(e){if(valid()&&own===revision){people.replaceChildren();meta.replaceChildren();dmRaw(counts,'');status.textContent=e.message||dmTr('Mesaj bilgisi yüklenemedi.')}}
       finally{if(own===revision)busy=false}
     }
     panel._reload=()=>load();panel.querySelectorAll('[data-info-view]').forEach(b=>b.onclick=()=>{view=b.dataset.infoView;load()});content.querySelector('[data-info-refresh]').onclick=()=>load();more.onclick=()=>load(true);load();
@@ -3115,23 +3115,23 @@ if(items.length){
     const messages=[...selectedMessages].map(row=>row._message),source=activeConversationId,revision=chatRevision,user=currentUserId;
     if(!source||!messages.length||messages.length>10||messages.some(m=>!canForwardMessage(m))||isSystemConversation())return;
     const panel=messageActionPanel('Mesaj ilet'),content=panel.querySelector('[data-content]'),status=panel.querySelector('[data-status]');
-    content.innerHTML='<p data-summary></p><label>Sohbet ara<input data-query type="search" maxlength="100" autocomplete="off"></label><label>Klasör<select data-folder><option value="inbox">Sohbetler</option><option value="archive">Arşiv</option></select></label><div data-targets></div><button type="button" data-more hidden>Daha fazla sohbet</button><p data-chosen></p><button type="button" data-send disabled>İlet</button>';
-    content.querySelector('[data-summary]').textContent=messages.length+' mesaj iletilecek. Kaynak sohbet ve gönderen bilgisi paylaşılmaz. Süreli mesajlar ve hediyeler iletilemez.';
+    content.innerHTML='<p data-summary></p><label><span data-l10n="Sohbet ara">Sohbet ara</span><input data-query type="search" maxlength="100" autocomplete="off"></label><label><span data-l10n="Klasör">Klasör</span><select data-folder><option value="inbox" data-l10n="Sohbetler">Sohbetler</option><option value="archive" data-l10n="Arşiv">Arşiv</option></select></label><div data-targets></div><button type="button" data-more data-l10n="Daha fazla sohbet" hidden>Daha fazla sohbet</button><p data-chosen></p><button type="button" data-send data-l10n="İlet" disabled>İlet</button>';
+    dmPaint(content.querySelector('[data-summary]'),'{0} mesaj iletilecek. Kaynak sohbet ve gönderen bilgisi paylaşılmaz. Süreli mesajlar ve hediyeler iletilemez.',[messages.length]);
     const query=content.querySelector('[data-query]'),folder=content.querySelector('[data-folder]'),targets=content.querySelector('[data-targets]'),send=content.querySelector('[data-send]'),more=content.querySelector('[data-more]');
     if(vaultToken){const option=document.createElement('option');option.value='locked';option.textContent='Kilitli';folder.append(option)}
     let requestRevision=0,offset=0,timer=null,target=null,key=null,busy=false;
     const valid=()=>panel.isConnected&&revision===chatRevision&&user===currentUserId;
     const newKey=()=>window.crypto?.randomUUID?.()||('forward_'+Date.now()+'_'+Math.random().toString(36).slice(2));
     const load=async(append=false)=>{
-      const own=++requestRevision;if(!append){offset=0;targets.replaceChildren();target=null;key=null;send.disabled=true;content.querySelector('[data-chosen]').textContent=''}more.hidden=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Sohbetler yükleniyor…")??"Sohbetler yükleniyor…");
+      const own=++requestRevision;if(!append){offset=0;targets.replaceChildren();target=null;key=null;send.disabled=true;dmRaw(content.querySelector('[data-chosen]'),'')}more.hidden=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Sohbetler yükleniyor…")??"Sohbetler yükleniyor…");
       try{const page=asList(await api().api('/conversations?folder='+folder.value+'&q='+encodeURIComponent(query.value.trim())+'&limit=51&offset='+offset),['conversations','items','data']);
         if(!valid()||own!==requestRevision)return;
         const names=await Promise.all(page.slice(0,50).map(c=>resolveParticipant(c)));if(!valid()||own!==requestRevision)return;
-        page.slice(0,50).forEach((c,i)=>{if(String(c.id)===String(source)||c.type==='welcome')return;const b=document.createElement('button');b.type='button';b.className='dm-forward-target';b.dataset.forwardTarget=String(c.id);b.textContent=c.type==='group'||c.type==='family'?c.name||'Sohbet':names[i]?.nickname||c.name||'Kullanıcı';b.setAttribute('aria-pressed',String(target?.id===c.id));b.onclick=()=>{target=c;key=newKey();targets.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));content.querySelector('[data-chosen]').textContent='Seçilen: '+b.textContent;send.disabled=false};targets.append(b)});
-        offset+=50;more.hidden=page.length<=50;status.textContent=targets.children.length?'':'Bu klasörde uygun sohbet bulunamadı.';
+        page.slice(0,50).forEach((c,i)=>{if(String(c.id)===String(source)||c.type==='welcome')return;const b=document.createElement('button');b.type='button';b.className='dm-forward-target';b.dataset.forwardTarget=String(c.id);b.textContent=c.type==='group'||c.type==='family'?c.name||'Sohbet':names[i]?.nickname||c.name||'Kullanıcı';b.setAttribute('aria-pressed',String(target?.id===c.id));b.onclick=()=>{target=c;key=newKey();targets.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));dmPaint(content.querySelector('[data-chosen]'),'Seçilen: {0}',[()=>b.textContent]);send.disabled=false};targets.append(b)});
+        offset+=50;more.hidden=page.length<=50;status.textContent=targets.children.length?'':dmTr('Bu klasörde uygun sohbet bulunamadı.');
       }catch(e){if(valid()&&own===requestRevision)status.textContent=e.message||'Sohbetler yüklenemedi.'}
     };
-    query.oninput=()=>{requestRevision++;clearTimeout(timer);target=null;send.disabled=true;targets.replaceChildren();more.hidden=true;content.querySelector('[data-chosen]').textContent='';timer=setTimeout(()=>{if(valid())load()},250)};folder.onchange=()=>{clearTimeout(timer);load()};more.onclick=()=>load(true);
+    query.oninput=()=>{requestRevision++;clearTimeout(timer);target=null;send.disabled=true;targets.replaceChildren();more.hidden=true;dmRaw(content.querySelector('[data-chosen]'),'');timer=setTimeout(()=>{if(valid())load()},250)};folder.onchange=()=>{clearTimeout(timer);load()};more.onclick=()=>load(true);
     send.onclick=async()=>{if(busy||!target||!valid())return;busy=true;const destination=target.id,requestKey=key;
       content.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);status.textContent=(globalThis.window?.LidyaI18n?.t?.("İletiliyor…")??"İletiliyor…");
       try{await api().api('/message-actions/'+encodeURIComponent(source)+'/forward',{method:'POST',body:JSON.stringify({message_ids:messages.map(m=>m.id),target_conversation_id:destination,request_key:requestKey})});
