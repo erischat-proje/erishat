@@ -28,6 +28,7 @@ def status_for(user_id, daily_count=0):
     )
 
     db = MagicMock()
+    db.get.return_value = None
     db.execute.return_value.scalar_one.return_value = daily_count
 
     return matches[0].endpoint(

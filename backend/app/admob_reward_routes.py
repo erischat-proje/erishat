@@ -19,7 +19,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, select
+from sqlalchemy import CheckConstraint, BigInteger, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from pydantic import BaseModel
 
@@ -96,6 +96,35 @@ class AdmobReward(Base):
     __table_args__ = (UniqueConstraint("transaction_id", "user_id", name="uq_admob_tx_user_v2"),)
 
 
+class AdmobRestrictedWallet(Base):
+    __tablename__ = "admob_restricted_wallets_v15"
+
+    user_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True
+    )
+    balance: Mapped[int] = mapped_column(
+        BigInteger,
+        default=0,
+        server_default="0",
+        nullable=False
+    )
+    __table_args__ = (
+        CheckConstraint(
+            "balance >= 0",
+            name="ck_admob_wallet_nonnegative_v15"
+        ),
+    )
+
+
+def total_lidya(db, user):
+    wallet = db.get(AdmobRestrictedWallet, user.id)
+    return int(user.lidya or 0) + (
+        int(wallet.balance) if wallet else 0
+    )
+
+
 class ClaimOut(BaseModel):
     custom_data: str
     expires_at: datetime
@@ -153,7 +182,65 @@ def verified_fields(raw_query: bytes, keys=None):
         raise HTTPException(403, "SSV imza dogrulamasi basarisiz") from exc
 
 
+class ClaimStatusIn(BaseModel):
+    custom_data: str
+
+
+def claim_status_for(db, user_id, nonce):
+    import re
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", nonce):
+        raise HTTPException(422, "Gecersiz odul kodu")
+
+    claim = db.get(
+        AdmobClaim,
+        sha256(nonce.encode()).hexdigest()
+    )
+
+    if claim is None or claim.user_id != user_id:
+        raise HTTPException(404, "Odul istegi bulunamadi")
+
+    if claim.consumed_at is not None:
+        reward = (
+            db.get(AdmobReward, claim.transaction_id)
+            if claim.transaction_id else None
+        )
+
+        if reward is not None and reward.user_id == user_id:
+            return {
+                "status": "credited",
+                "reward": int(reward.amount)
+            }
+
+        return {
+            "status": "no_credit",
+            "reward": 0
+        }
+
+    if _utc(claim.expires_at) < datetime.now(timezone.utc):
+        return {
+            "status": "expired",
+            "reward": 0
+        }
+
+    return {
+        "status": "pending",
+        "reward": 0
+    }
+
+
 def register_auth(current_user):
+    @router.post("/claim/status")
+    def get_claim_status(
+        payload: ClaimStatusIn,
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db)
+    ):
+        return claim_status_for(
+            db, user.id, payload.custom_data
+        )
+
+
     @router.get("/status")
     def reward_status(
         user: User = Depends(current_user),
@@ -177,7 +264,15 @@ def register_auth(current_user):
         daily_count = min(int(daily_count), DAILY_LIMIT)
         daily_remaining = max(0, DAILY_LIMIT - daily_count)
 
+        wallet = db.get(
+            AdmobRestrictedWallet, user.id
+        )
+
         return {
+            "ad_reward_balance": (
+                int(wallet.balance) if wallet else 0
+            ),
+            "reward_transferable": False,
             "mode": (
                 "live" if live else
                 "preview" if preview else
@@ -359,9 +454,17 @@ def ssv_callback(request: Request, db: Session = Depends(get_db)):
     claim.consumed_at = now
     claim.transaction_id = tx
     db.add(AdmobReward(transaction_id=tx, user_id=user.id, amount=REWARD_AMOUNT, rewarded_at=now))
-    db.info["lidya_operation"] = "admob_verified_reward"
-    db.info["lidya_reference_id"] = tx
-    db.info["lidya_details"] = "AdMob SSV verified +5 Lidya"
-    user.lidya = int(user.lidya) + REWARD_AMOUNT
+    # V15: Never credit the transferable wallet.
+    # The existing user row lock serializes rewards.
+    wallet = db.get(AdmobRestrictedWallet, user.id)
+
+    if wallet is None:
+        wallet = AdmobRestrictedWallet(
+            user_id=user.id,
+            balance=REWARD_AMOUNT
+        )
+        db.add(wallet)
+    else:
+        wallet.balance += REWARD_AMOUNT
     db.commit()
     return {"ok": True, "reward": REWARD_AMOUNT}

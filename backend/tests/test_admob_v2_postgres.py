@@ -56,7 +56,7 @@ def test_parallel_rewards_obey_daily_cap_and_idempotency(monkeypatch):
     try:
         Base.metadata.create_all(engine, tables=[
             User.__table__, AdminRole.__table__, ads.AdmobClaim.__table__,
-            ads.AdmobReward.__table__, LidyaLedger.__table__,
+            ads.AdmobReward.__table__, ads.AdmobRestrictedWallet.__table__, LidyaLedger.__table__,
         ])
         monkeypatch.setenv(
             "LIDYACHAT_ADMOB_PILOT_USER_IDS",
@@ -104,7 +104,8 @@ def test_parallel_rewards_obey_daily_cap_and_idempotency(monkeypatch):
         with Session(engine) as db:
             balance = db.get(User, "admob-concurrent-user").lidya
             count = db.execute(select(func.count()).select_from(ads.AdmobReward)).scalar_one()
-            assert balance == 25, balance
+            assert balance == 0, balance
+            assert db.get(ads.AdmobRestrictedWallet, "admob-concurrent-user").balance == 25
             assert count == 5, count
 
         succeeded = [requests[i] for i, item in enumerate(results) if item[0] == "ok"]
@@ -112,7 +113,8 @@ def test_parallel_rewards_obey_daily_cap_and_idempotency(monkeypatch):
         repeated = invoke(succeeded[0])
         assert repeated[0] == "ok" and repeated[1].get("duplicate") is True, repeated
         with Session(engine) as db:
-            assert db.get(User, "admob-concurrent-user").lidya == 25
+            assert db.get(User, "admob-concurrent-user").lidya == 0
+            assert db.get(ads.AdmobRestrictedWallet, "admob-concurrent-user").balance == 25
             assert db.execute(select(func.count()).select_from(ads.AdmobReward)).scalar_one() == 5
     finally:
         engine.dispose()

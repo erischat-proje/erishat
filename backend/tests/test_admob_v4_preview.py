@@ -56,7 +56,7 @@ def setup(monkeypatch):
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine, tables=[
         User.__table__, AdminRole.__table__,
-        ads.AdmobClaim.__table__, ads.AdmobReward.__table__,
+        ads.AdmobClaim.__table__, ads.AdmobReward.__table__, ads.AdmobRestrictedWallet.__table__,
         LidyaLedger.__table__,
     ])
 
@@ -88,6 +88,7 @@ def add_claim(db, nonce):
 def assert_no_credit(db):
     db.expire_all()
     assert db.get(User, "preview-user").lidya == 100
+    assert db.get(ads.AdmobRestrictedWallet, "preview-user") is None
     assert db.execute(
         select(func.count()).select_from(ads.AdmobReward)
     ).scalar_one() == 0

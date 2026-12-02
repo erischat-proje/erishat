@@ -102,7 +102,15 @@ public class MainActivity extends Activity {
         bundledContent = new BundledContent(this, ERISCHAT_HOST);
         webView = new WebView(this);
         playBillingCatalog = new PlayBillingCatalog(this, webView);
-        lidyaRewardedAds = new LidyaRewardedAds(this, webView, () -> trustedPage() && activityResumed && !isFinishing() && !isDestroyed());
+        lidyaRewardedAds = new LidyaRewardedAds(
+            this,
+            webView,
+            () -> trustedPage()
+                && !isFinishing()
+                && !isDestroyed(),
+            () -> activityResumed,
+            () -> pageGeneration
+        );
         // Keep WebView layout bounds outside status/navigation bars on edge-to-edge Android.
         FrameLayout viewport = new FrameLayout(this);
         viewport.addView(webView, new FrameLayout.LayoutParams(
@@ -247,6 +255,11 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         activityResumed = true;
+
+        if (lidyaRewardedAds != null) {
+            lidyaRewardedAds.onResume();
+        }
+
         applyScreenAwake();
         // Recheck FCM token after returning from background.
         new AndroidBridge().requestPushToken();
@@ -284,7 +297,43 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (lidyaRewardedAds != null && trustedPage() && activityResumed
                         && !isFinishing() && !isDestroyed()) {
-                    lidyaRewardedAds.showAd(customData);
+                    lidyaRewardedAds.showAd(customData, false);
+                }
+            });
+        }
+
+
+        @JavascriptInterface
+        public void showLidyaRewardedAdV15(
+            String customData,
+            boolean realAd
+        ) {
+
+            runOnUiThread(() -> {
+                if (lidyaRewardedAds != null
+                        && trustedPage()
+                        && !isFinishing()
+                        && !isDestroyed()) {
+
+                    lidyaRewardedAds.showAd(
+                        customData,
+                        realAd
+                    );
+                }
+            });
+        }
+
+
+        @JavascriptInterface
+        public void showLidyaAdPrivacyOptions() {
+            runOnUiThread(() -> {
+                if (lidyaRewardedAds != null
+                        && trustedPage()
+                        && activityResumed
+                        && !isFinishing()
+                        && !isDestroyed()) {
+
+                    lidyaRewardedAds.showPrivacyOptions();
                 }
             });
         }
