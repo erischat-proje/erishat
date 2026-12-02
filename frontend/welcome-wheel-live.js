@@ -1,7 +1,27 @@
 (()=>{'use strict';
 const api=(path,method='GET',data)=>window.ErisPlatform.api(path,{method,cache:'no-store',...(data===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
 const token=()=>window.ErisPlatform?.getAccessToken?.()||'';
-const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+// V1412B: only explicitly marked system-owned copy is localized.
+const wheelCopy=Symbol('wheelCopy');
+const W=(key,...args)=>({[wheelCopy]:true,key,args});
+const wf=v=>v?.[wheelCopy]?(window.LidyaI18n?.format?.(v.key,v.args.map(a=>()=>wf(a)))??v.key.replace(/[{]([0-9]+)[}]/g,(_,i)=>String(wf(v.args[Number(i)])??''))):v;
+function wt(el,v,attr='textContent'){
+ if(v?.[wheelCopy]){
+   if(window.LidyaI18n?.bindText)window.LidyaI18n.bindText(el,v.key,v.args.map(a=>()=>wf(a)),attr);
+   else if(attr==='textContent')el.textContent=wf(v);else el.setAttribute(attr,wf(v));
+ }else if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(el,v,attr);
+ else if(attr==='textContent')el.textContent=v;else el.setAttribute(attr,v);
+}
+// Keep nested form controls intact when language changes.
+function appendWheelControl(label,input){
+ const caption=node('span');
+ // Rebind the original label before moving the control into it.
+ const value=wheelLabelCopy.get(label);
+ if(value){wt(label,'');wt(caption,value);label.append(caption);}
+ label.append(input);
+}
+const wheelLabelCopy=new WeakMap();
+const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)wt(e,text);if(tag==='label'&&text?.[wheelCopy])wheelLabelCopy.set(e,text);if(cls)e.className=cls;return e};
 let active=null,activeAccount="";
 
 function createWheelSound(){
@@ -98,10 +118,10 @@ function createWheelSound(){
 }
 
 function wheelSoundButton(sound){
- const b=button('Ses: Kapalı',()=>{
+ const b=button(W('Ses: Kapalı'),()=>{
    const on=sound.toggle();
 
-   b.textContent=on?'Ses: Açık':'Ses: Kapalı';
+   wt(b,on?W('Ses: Açık'):W('Ses: Kapalı'));
    b.setAttribute('aria-pressed',String(on));
  });
 
@@ -128,7 +148,7 @@ function rewardCard(data,award,demo=false){
  const slot=matchingAwardSlot(data,award);
 
  card.append(node(
-   'h3',demo?'Deneme ödülü':'Kazanılan ödül'
+   'h3',demo?W('Deneme ödülü'):W('Kazanılan ödül')
  ));
 
  if(slot){
@@ -139,17 +159,15 @@ function rewardCard(data,award,demo=false){
    card.append(img);
  }
 
- card.append(node('strong',String(
-   award.name||slot?.name||'Ödül'
- )));
+ card.append(node('strong',(award.name||slot?.name)?String(award.name||slot?.name):W('Ödül')));
 
  if(demo){
    card.append(
-     node('p','Önizleme · Envantere eklenmez.'),
+     node('p',W('Önizleme · Envantere eklenmez.')),
      node('p',slot
        ?slot.permanent===true
-         ?'Kalıcı ödül önizlemesi'
-         :slot.duration_days+' gün'
+         ?W('Kalıcı ödül önizlemesi')
+         :W('{0} gün',slot.duration_days)
        :'')
    );
  }else{
@@ -158,18 +176,18 @@ function rewardCard(data,award,demo=false){
 
    if(award.permanent===true){
      card.append(node(
-       'p','Kalıcı ödül · Süresiz kullanım'
+       'p',W('Kalıcı ödül · Süresiz kullanım')
      ));
    }
 
    if(expiry&&Number.isFinite(expiry.getTime())){
      card.append(node(
-       'p','Geçerlilik: '+expiry.toLocaleString('tr-TR')
+       'p',W('Geçerlilik: {0}',expiry.toLocaleString('tr-TR'))
      ));
    }
 
    card.append(node(
-     'p','Ödülünü görünüm koleksiyonundan yönetebilirsin.'
+     'p',W('Ödülünü görünüm koleksiyonundan yönetebilirsin.')
    ));
  }
 
@@ -181,7 +199,7 @@ function removeWheelPanel(root){
  root?.remove();
 }
 
-function panel(title){removeWheelPanel(active);const account=token(),root=node('div',undefined,'lww-overlay'),body=node('section',undefined,'lww-panel'),head=node('header',undefined,'lww-head'),close=node('button','×');close.type='button';close.setAttribute('aria-label','Kapat');const prior=document.activeElement;const dismiss=()=>{removeWheelPanel(root);if(active===root)active=null;if(prior?.isConnected)prior.focus()};close.onclick=dismiss;head.append(node('h2',title),close);body.append(head);root.append(body);root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');root.setAttribute('aria-label',title);root.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();dismiss()}});document.body.append(root);active=root;activeAccount=account;
+function panel(title){removeWheelPanel(active);const account=token(),root=node('div',undefined,'lww-overlay'),body=node('section',undefined,'lww-panel'),head=node('header',undefined,'lww-head'),close=node('button','×');close.type='button';wt(close,W('Kapat'),'aria-label');const prior=document.activeElement;const dismiss=()=>{removeWheelPanel(root);if(active===root)active=null;if(prior?.isConnected)prior.focus()};close.onclick=dismiss;head.append(node('h2',title),close);body.append(head);root.append(body);root.setAttribute('role','dialog');root.setAttribute('aria-modal','true');wt(root,title,'aria-label');root.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();dismiss()}});document.body.append(root);active=root;activeAccount=account;
 root._wheelAudio=createWheelSound();
 close.focus();return {body,audio:root._wheelAudio,valid:()=>root.isConnected&&account===token()&&!!account,dismiss};}
 function button(text,fn){const b=node('button',text,'lww-btn');b.type='button';b.onclick=fn;return b}
@@ -287,7 +305,7 @@ function wheel(data){
  function shape(tag,attrs={},parent=svg){const e=document.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));parent.append(e);return e}
  const circle=(x,y,r,fill,stroke,sw,parent)=>shape('circle',{cx:x,cy:y,r,fill,...(stroke?{stroke,'stroke-width':sw}: {})},parent);
  const path=(d,fill,stroke,sw,parent,extra={})=>shape('path',{d,fill,...(stroke?{stroke,'stroke-width':sw,'stroke-linecap':'round','stroke-linejoin':'round'}:{}),...extra},parent);
- const text=(x,y,s,size,fill,parent,extra={})=>{const e=shape('text',{x,y,'text-anchor':'middle','font-family':'system-ui, sans-serif','font-size':size,'font-weight':700,fill,...extra},parent);e.textContent=s;return e};
+ const text=(x,y,s,size,fill,parent,extra={})=>{const e=shape('text',{x,y,'text-anchor':'middle','font-family':'system-ui, sans-serif','font-size':size,'font-weight':700,fill,...extra},parent);wt(e,s);return e};
  const at=(r,a)=>[C+r*Math.cos(a*Math.PI/180),Y+r*Math.sin(a*Math.PI/180)];
  const url=n=>`url(#${id}-${n})`;
  const defs=shape('defs');
@@ -310,7 +328,7 @@ function wheel(data){
    art
      ?`${art.x} ${art.y} ${art.width} ${art.height}`
      :'0 0 360 384'
- );svg.setAttribute('role','img');svg.setAttribute('aria-label',data.name+' · sekiz ödüllü çark');svg.setAttribute('data-wheel-theme',data.theme);
+ );svg.setAttribute('role','img');wt(svg,W('{0} · sekiz ödüllü çark',data.name),'aria-label');svg.setAttribute('data-wheel-theme',data.theme);
  svg.style.maxWidth='400px';svg.style.width='100%';svg.style.overflow='visible';
  // Fixed decorative frame and back plate; never rotate with prizes.
  const back=shape('g',{'data-layer':'frame'});
@@ -352,15 +370,15 @@ function wheel(data){
   const title=shape('title',{},seg);
 
   const durationLabel=s.owned===true
-    ?'Kazanıldı'
+    ?W('Kazanıldı')
     :s.permanent===true
-      ?'Kalıcı'
-      :s.duration_days+' gün';
+      ?W('Kalıcı')
+      :W('{0} gün',s.duration_days);
 
-  title.textContent=`${s.name} · ${durationLabel} · %${(Number(s.probability)*100).toFixed(2)}`;
+  wt(title,W('{0} · {1} · %{2}',s.name,durationLabel,(Number(s.probability)*100).toFixed(2)));
   circle(x,y-8,25,'#181319',t.rim[1],1,seg);
   shape('image',{x:x-22,y:y-30,width:44,height:44,href:'./'+s.preview_asset,preserveAspectRatio:'xMidYMid meet'},seg);
-  text(x,y+25,slotLabels[s.type],11,'#fff8e9',seg,{'paint-order':'stroke','stroke':'#1d1416','stroke-width':2});
+  text(x,y+25,W(slotLabels[s.type]),11,'#fff8e9',seg,{'paint-order':'stroke','stroke':'#1d1416','stroke-width':2});
   text(x,y+38,durationLabel,10,t.rim[0],seg,{'paint-order':'stroke','stroke':'#1d1416','stroke-width':2});
  }
  // Fixed central medallion, custom vector motif per collection (no emoji font dependency).
@@ -436,9 +454,9 @@ function adminPreviews(data,premium=false,p=null){
  box.setAttribute('data-wheel-preview','1');
  box.append(node('summary',premium
  ? (data.paid_preview
-     ?'10 Kalıcı Premium Çark · Önizleme'
-     :'Yeni 10 Premium Çark · Taslak Önizleme')
- : 'Mevcut Çark Önizlemeleri'));
+     ?W('10 Kalıcı Premium Çark · Önizleme')
+     :W('Yeni 10 Premium Çark · Taslak Önizleme'))
+ : W('Mevcut Çark Önizlemeleri')));
 
  const original=premium
  ? (data.premium_previews||{})
@@ -462,12 +480,12 @@ function adminPreviews(data,premium=false,p=null){
  const entries=Object.entries(catalog);
 
  if(!entries.length){
-   box.append(node('p','Önizleme bulunamadı.'));
+   box.append(node('p',W('Önizleme bulunamadı.')));
    return box;
  }
 
  const selector=node('select');
- selector.setAttribute('aria-label','Çark seçiniz');
+ wt(selector,W('Çark seçiniz'),'aria-label');
  selector.style.width='100%';
  selector.style.margin='12px 0';
 
@@ -495,11 +513,11 @@ function adminPreviews(data,premium=false,p=null){
      content.append(
        node('h3',item.name),
        artwork,
-       node('p',previewSlots.length+' ödül bölmesi'),
-       node('p','Salt okunur önizleme. Ödül verilmez.'),
+       node('p',W('{0} ödül bölmesi',previewSlots.length)),
+       node('p',W('Salt okunur önizleme. Ödül verilmez.')),
        node('h3',premium
-       ? 'Planlanan ödüller ve olasılıklar'
-       : 'Kayıtlı ödüller ve olasılıklar')
+       ? W('Planlanan ödüller ve olasılıklar')
+       : W('Kayıtlı ödüller ve olasılıklar'))
      );
 
      if(premium){
@@ -508,7 +526,7 @@ function adminPreviews(data,premium=false,p=null){
        demoResult.setAttribute('aria-live','polite');
 
        const demo=button(
-         'Deneme dönüşü · Ödül verilmez',
+         W('Deneme dönüşü · Ödül verilmez'),
          async()=>{
            if(demo.disabled||!p?.valid())return;
 
@@ -566,25 +584,21 @@ function adminPreviews(data,premium=false,p=null){
        image.loading='lazy';
 
        line.append(image,node('p',
-         (index+1)+'. '+slot.name+
-         ' · '+(slot.permanent===true
-           ?'Kalıcı'
-           :slot.duration_days+' gün')+
-         ' · %'+(slot.probability*100).toFixed(2)
+         W('{0}. {1} · {2} · %{3}',index+1,slot.name,slot.permanent===true?W('Kalıcı'):W('{0} gün',slot.duration_days),(slot.probability*100).toFixed(2))
        ));
 
        content.append(line);
 
        if(premium&&slot.type==='profile'){
          content.append(button(
-           'Profil kartını önizle',
+           W('Profil kartını önizle'),
            ()=>{
              if(!p?.valid())return;
 
              if(!window.ErisChatVIP
                ?.previewWheelProfile(slot.asset_key))
                window.toast?.(
-                 'Profil önizlemesi kullanılamıyor.'
+                 wf(W('Profil önizlemesi kullanılamıyor.'))
                );
            }
          ));
@@ -592,7 +606,7 @@ function adminPreviews(data,premium=false,p=null){
 
        if(premium&&slot.type==='entrance'){
          const preview=button(
-           'Odaya giriş efektini izle',
+           W('Odaya giriş efektini izle'),
            ()=>{
              if(!p?.valid())return;
 
@@ -601,7 +615,7 @@ function adminPreviews(data,premium=false,p=null){
 
              if(!played)
                window.toast?.(
-                 'Giriş önizlemesi kullanılamıyor.'
+                 wf(W('Giriş önizlemesi kullanılamıyor.'))
                );
            }
          );
@@ -622,13 +636,13 @@ function adminPreviews(data,premium=false,p=null){
 }
 
 async function openLegacy(){
- const p=panel('Hoş Geldin Çarkı');
- const status=node('p','Yükleniyor…');
+ const p=panel(W('Hoş Geldin Çarkı'));
+ const status=node('p',W('Yükleniyor…'));
 
  api('/welcome-wheel/paid/collections').then(data=>{
    if(p.valid()&&data.owned_count>0)
      p.body.append(button(
-       'Kalıcı koleksiyonlarım',
+       W('Kalıcı koleksiyonlarım'),
        ()=>openPaidLibrary('collections')
      ));
  }).catch(()=>{});
@@ -641,15 +655,15 @@ async function openLegacy(){
    if(!p.valid())return;
 
    if(!d.available){
-     status.textContent='Şu anda etkin bir çark yok.';
+     wt(status,W('Şu anda etkin bir çark yok.'));
      return;
    }
 
-   status.textContent=d.name+' · Haftalık koleksiyon';
+   wt(status,W('{0} · Haftalık koleksiyon',d.name));
 
    const w=wheel(d);
    const remaining=node(
-     'p','Günlük ücretsiz hak: '+d.remaining+'/1'
+     'p',W('Günlük ücretsiz hak: {0}/1',d.remaining)
    );
 
    p.body.append(
@@ -659,14 +673,13 @@ async function openLegacy(){
    const odds=node('details');
 
    odds.append(
-     node('summary','Ödüller ve olasılıklar'),
-     node('p','Dilimler görsel olarak eşit; gerçek kazanma olasılıkları aşağıdadır.')
+     node('summary',W('Ödüller ve olasılıklar')),
+     node('p',W('Dilimler görsel olarak eşit; gerçek kazanma olasılıkları aşağıdadır.'))
    );
 
    for(const slot of d.slots){
      odds.append(node(
-       'p',slot.name+' · '+slot.duration_days+
-       ' gün · %'+(slot.probability*100).toFixed(2)
+       'p',W('{0} · {1} gün · %{2}',slot.name,slot.duration_days,(slot.probability*100).toFixed(2))
      ));
    }
 
@@ -678,7 +691,7 @@ async function openLegacy(){
    result.setAttribute('aria-live','polite');
 
    if(d.last_award){
-     result.textContent='Bugünkü ödül: '+d.last_award.name;
+     wt(result,W('Bugünkü ödül: {0}',d.last_award.name));
 
      if(matchingAwardSlot(d,d.last_award))
        w.spin(d.last_award.slot,false);
@@ -688,7 +701,7 @@ async function openLegacy(){
      );
    }
 
-   const spin=button('Ücretsiz çevir',async()=>{
+   const spin=button(W('Ücretsiz çevir'),async()=>{
      if(!p.valid()||spin.disabled)return;
 
      spin.disabled=true;
@@ -710,7 +723,7 @@ async function openLegacy(){
 
        if(matchingAwardSlot(d,a)){
          if(!r.already_used){
-           result.textContent='Çark dönüyor…';
+           wt(result,W('Çark dönüyor…'));
 
            if(!window.matchMedia?.(
              '(prefers-reduced-motion: reduce)'
@@ -722,24 +735,22 @@ async function openLegacy(){
          if(!p.valid())return;
        }
 
-       remaining.textContent='Günlük ücretsiz hak: 0/1';
+       wt(remaining,W('Günlük ücretsiz hak: {0}/1',0));
 
-       result.textContent=
-         (r.already_used?'Bugünkü ödül: ':'Kazandın: ')+
-         a.name;
+       wt(result,W(r.already_used?'Bugünkü ödül: {0}':'Kazandın: {0}',a.name));
 
        reward.replaceChildren(rewardCard(d,a));
 
        if(!r.already_used)p.audio.play('win');
 
-       spin.textContent='Bugünkü hak kullanıldı';
+       wt(spin,W('Bugünkü hak kullanıldı'));
 
      }catch(e){
        p.audio.stop();
 
        if(p.valid()){
-         result.textContent=e.message;
-         spin.textContent='Yeniden açıp kontrol et';
+         wt(result,e.message);
+         wt(spin,W('Yeniden açıp kontrol et'));
        }
      }
    });
@@ -748,11 +759,11 @@ async function openLegacy(){
 
    p.body.append(
      spin,result,reward,
-     node('p','Ücretsizdir. Lidya harcanmaz; ödüller görünüm koleksiyonuna eklenir.')
+     node('p',W('Ücretsizdir. Lidya harcanmaz; ödüller görünüm koleksiyonuna eklenir.'))
    );
 
  }catch(e){
-   if(p.valid())status.textContent=e.message;
+   if(p.valid())wt(status,e.message);
  }
 }
 
@@ -977,16 +988,16 @@ function paidSummary(data){
 
  card.append(
    node('h3',data.name),
-   node('p',data.owned_count+'/5 kalıcı nesne'),
-   node('p','Bakiye: '+lidya(data.balance)),
-   node('p','Son ödeme: '+lidya(data.last_paid)),
-   node('p','Toplam harcama: '+lidya(data.total_spent)),
+   node('p',W('{0}/5 kalıcı nesne',data.owned_count)),
+   node('p',W('Bakiye: {0}',lidya(data.balance))),
+   node('p',W('Son ödeme: {0}',lidya(data.last_paid))),
+   node('p',W('Toplam harcama: {0}',lidya(data.total_spent))),
    node('strong',data.completed
-     ?'Koleksiyon tamamlandı'
-     :'Çevirme ücreti: '+lidya(data.current_price)),
+     ?W('Koleksiyon tamamlandı')
+     :W('Çevirme ücreti: {0}',lidya(data.current_price))),
    node('p',data.next_price===null
-     ?'Sonraki dönüş: Koleksiyon tamamlanır'
-     :'Sonraki dönüş: '+lidya(data.next_price))
+     ?W('Sonraki dönüş: Koleksiyon tamamlanır')
+     :W('Sonraki dönüş: {0}',lidya(data.next_price)))
  );
 
  const progress=node('progress');
@@ -994,9 +1005,7 @@ function paidSummary(data){
  progress.max=5;
  progress.value=data.owned_count;
 
- progress.setAttribute(
-   'aria-label','Koleksiyon ilerlemesi'
- );
+ wt(progress,W('Koleksiyon ilerlemesi'),'aria-label');
 
  card.append(progress);
 
@@ -1005,12 +1014,12 @@ function paidSummary(data){
 
 async function openPaid(){
  let account=null;
- const p=panel('Premium Koleksiyon Çarkı');
+ const p=panel(W('Premium Koleksiyon Çarkı'));
 
  p.body.classList.add('lww-paid-fullscreen');
  p.body.parentElement.classList.add('lww-paid-overlay');
 
- const status=node('p','Yükleniyor…');
+ const status=node('p',W('Yükleniyor…'));
  const content=node('div',undefined,'lww-paid-content');
  const message=node('p','','lww-result');
  const reward=node('div');
@@ -1058,16 +1067,14 @@ async function openPaid(){
 
    }catch(e){
      if(p.valid())
-       status.textContent=e.message;
+       wt(status,e.message);
    }finally{
      loading=false;
    }
  }
 
  function showReceipt(result){
-   message.textContent=
-     'Kazanılan kalıcı ödül: '+result.award.name+
-     ' · Ödenen: '+lidya(result.charged_lidya);
+   wt(message,W('Kazanılan kalıcı ödül: {0} · Ödenen: {1}',result.award.name,lidya(result.charged_lidya)));
 
    reward.replaceChildren(
      rewardCard(latest||{},result.award)
@@ -1085,7 +1092,7 @@ async function openPaid(){
    render(latest);
    p.audio.prime();
 
-   message.textContent='Ödeme doğrulanıyor…';
+   wt(message,W('Ödeme doğrulanıyor…'));
 
    try{
      const result=await api(
@@ -1102,7 +1109,7 @@ async function openPaid(){
      if(!p.valid())return;
 
      if(visual&&matchingAwardSlot(latest,result.award)){
-       message.textContent='Çark dönüyor…';
+       wt(message,W('Çark dönüyor…'));
 
        if(!result.already_used)
          p.audio.play('spin');
@@ -1125,9 +1132,7 @@ async function openPaid(){
      p.audio.stop();
 
      if(p.valid()){
-       message.textContent=
-         e.message+
-         ' · Yeniden ödeme yapmadan önce işlem durumunu kontrol et.';
+       wt(message,W('{0} · Yeniden ödeme yapmadan önce işlem durumunu kontrol et.',e.message));
      }
    }finally{
      entry.inFlight=false;
@@ -1179,12 +1184,10 @@ async function openPaid(){
        )){
          clearPaidPending(account,entry);
 
-         message.textContent=
-           'Eski ödeme isteğinin fiyatı veya rotasyonu değişmiş. Yeni dönüş için güncel ücreti onaylamalısın.';
+         wt(message,W('Eski ödeme isteğinin fiyatı veya rotasyonu değişmiş. Yeni dönüş için güncel ücreti onaylamalısın.'));
 
        }else{
-         message.textContent=
-           'Henüz tamamlanmış makbuz bulunamadı. Aynı işlem anahtarıyla yeniden deneyebilirsin.';
+         wt(message,W('Henüz tamamlanmış makbuz bulunamadı. Aynı işlem anahtarıyla yeniden deneyebilirsin.'));
        }
 
      }else{
@@ -1193,8 +1196,7 @@ async function openPaid(){
 
    }catch(e){
      if(p.valid())
-       message.textContent=
-         e.message+' · Bekleyen işlem korunuyor.';
+       wt(message,W('{0} · Bekleyen işlem korunuyor.',e.message));
    }finally{
      busy=false;
 
@@ -1208,9 +1210,9 @@ async function openPaid(){
    content.replaceChildren();
    visual=null;
 
-   status.textContent=data?.available
-     ?'Haftanın premium koleksiyonu'
-     :'Şu anda etkin premium çark yok.';
+   wt(status,data?.available
+     ?W('Haftanın premium koleksiyonu')
+     :W('Şu anda etkin premium çark yok.'));
 
    if(data?.available){
      content.append(paidSummary(data));
@@ -1224,7 +1226,7 @@ async function openPaid(){
      const odds=node('details');
 
      odds.append(node(
-       'summary','Ödüller ve kazanma olasılıkları'
+       'summary',W('Ödüller ve kazanma olasılıkları')
      ));
 
      const seen=new Set();
@@ -1247,18 +1249,14 @@ async function openPaid(){
 
        line.append(
          image,
-         node('p',slot.name+' · '+(
-           slot.owned
-             ?'Kazanıldı'
-             :'Kalıcı · %'+(probability*100).toFixed(2)
-         ))
+         node('p',W('{0} · {1}',slot.name,slot.owned?W('Kazanıldı'):W('Kalıcı · %{0}',(probability*100).toFixed(2))))
        );
 
        odds.append(line);
      }
 
      odds.append(node(
-       'p','Kazanılmış nesneler tekrar seçilmez. Her başarılı dönüşte ücret iki katına çıkar.'
+       'p',W('Kazanılmış nesneler tekrar seçilmez. Her başarılı dönüşte ücret iki katına çıkar.')
      ));
      odds.classList.add('lww-paid-odds');
      content.append(odds);
@@ -1273,7 +1271,7 @@ async function openPaid(){
      entry=readPaidPending(account);
    }catch(e){
      actions.append(node(
-       'p','Ödeme kaydı okunamıyor. Güvenlik nedeniyle yeni ödeme başlatılamaz.'
+       'p',W('Ödeme kaydı okunamıyor. Güvenlik nedeniyle yeni ödeme başlatılamaz.')
      ));
 
      return;
@@ -1281,12 +1279,12 @@ async function openPaid(){
 
    if(entry){
      const retry=button(
-       'Aynı işlemi yeniden dene',
+       W('Aynı işlemi yeniden dene'),
        ()=>submit(entry)
      );
 
      const check=button(
-       'Ödeme geçmişinden kontrol et',
+       W('Ödeme geçmişinden kontrol et'),
        ()=>checkHistory(entry)
      );
 
@@ -1294,16 +1292,14 @@ async function openPaid(){
      check.disabled=busy||entry.inFlight;
 
      actions.append(
-       node('p','Bekleyen işlem: '+lidya(
-         entry.request.expected_price
-       )),
+       node('p',W('Bekleyen işlem: {0}',lidya(entry.request.expected_price))),
        retry,
        check
      );
 
 
      const abandon=button(
-       'Eski isteği kontrol et ve yenile',
+       W('Eski isteği kontrol et ve yenile'),
        ()=>checkHistory(entry,true)
      );
 
@@ -1311,7 +1307,7 @@ async function openPaid(){
 
      actions.append(
        abandon,
-       button('Ekranı yenile',load)
+       button(W('Ekranı yenile'),load)
      );
 
      return;
@@ -1321,7 +1317,7 @@ async function openPaid(){
 
    if(data.completed){
      actions.append(node(
-       'p','Bu çarkın beş nesnesini de kazandın.'
+       'p',W('Bu çarkın beş nesnesini de kazandın.')
      ));
 
      return;
@@ -1330,29 +1326,28 @@ async function openPaid(){
    if(!data.can_spin){
      actions.append(node(
        'p',data.affordable===false
-         ?'Yetersiz Lidya.'
-         :'Dönüş şu anda kullanılamıyor.'
+         ?W('Yetersiz Lidya.')
+         :W('Dönüş şu anda kullanılamıyor.')
      ));
 
-     actions.append(button('Yenile',load));
+     actions.append(button(W('Yenile'),load));
 
      return;
    }
 
    const start=button(
-     lidya(data.current_price)+' · Çevir',
+     W('{0} · Çevir',lidya(data.current_price)),
      ()=>{
        if(!p.valid()||busy||paidPending.has(account))return;
 
        confirmation.replaceChildren();
 
        confirmation.append(node(
-         'p',lidya(data.current_price)+
-         ' harcanacak. Bir yeni kalıcı nesne kazanacaksın.'
+         'p',W('{0} harcanacak. Bir yeni kalıcı nesne kazanacaksın.',lidya(data.current_price))
        ));
 
        const accept=button(
-         'Ödemeyi onayla · '+lidya(data.current_price),
+         W('Ödemeyi onayla · {0}',lidya(data.current_price)),
          ()=>{
            if(!p.valid()||busy||paidPending.has(account))return;
 
@@ -1365,14 +1360,14 @@ async function openPaid(){
              submit(entry);
 
            }catch(e){
-             message.textContent=e.message;
+             wt(message,e.message);
            }
          }
        );
 
        confirmation.append(
          accept,
-         button('Vazgeç',()=>{
+         button(W('Vazgeç'),()=>{
            confirmation.replaceChildren();
            start.disabled=false;
            start.hidden=false;
@@ -1402,7 +1397,7 @@ async function openPaid(){
        await checkHistory(pending);
      }
    }catch(e){
-     message.textContent=e.message;
+     wt(message,e.message);
    }
  }
 }
@@ -1471,9 +1466,7 @@ function paidProgress(count,max){
  progress.value=count;
  progress.max=max;
 
- progress.setAttribute(
-   'aria-label','Koleksiyon ilerlemesi'
- );
+ wt(progress,W('Koleksiyon ilerlemesi'),'aria-label');
 
  return progress;
 }
@@ -1490,13 +1483,13 @@ function paidAssetCard(wheel,kind,owned){
  const image=node('img');
 
  image.src='./'+asset.image;
- image.alt=paidKinds[kind];
+ wt(image,W(paidKinds[kind]),'alt');
  image.loading='lazy';
 
  card.append(
    image,
-   node('strong',paidKinds[kind]),
-   node('p',owned?'✓ Kalıcı · Kazanıldı':'Henüz kazanılmadı')
+   node('strong',W(paidKinds[kind])),
+   node('p',owned?W('✓ Kalıcı · Kazanıldı'):W('Henüz kazanılmadı'))
  );
 
  return card;
@@ -1522,11 +1515,11 @@ function paidCollectionCard(c,activeWheel){
  info.append(
    node('h3',c.name),
    node('p',c.completed
-     ?'✓ Koleksiyon tamamlandı'
+     ?W('✓ Koleksiyon tamamlandı')
      :c.wheel===activeWheel
-       ?'Haftanın aktif çarkı'
-       :'Rotasyon bekleniyor'),
-   node('p',c.owned_count+'/5 kalıcı nesne'),
+       ?W('Haftanın aktif çarkı')
+       :W('Rotasyon bekleniyor')),
+   node('p',W('{0}/5 kalıcı nesne',c.owned_count)),
    paidProgress(c.owned_count,5)
  );
 
@@ -1534,18 +1527,18 @@ function paidCollectionCard(c,activeWheel){
 
  card.append(
    head,
-   node('p','Başlangıç ücreti: '+lidya(c.starting_price)),
-   node('p','Son ödeme: '+lidya(c.last_paid)),
-   node('p','Toplam harcama: '+lidya(c.total_spent)),
+   node('p',W('Başlangıç ücreti: {0}',lidya(c.starting_price))),
+   node('p',W('Son ödeme: {0}',lidya(c.last_paid))),
+   node('p',W('Toplam harcama: {0}',lidya(c.total_spent))),
    node('strong',c.completed
-     ?'Tüm nesneler kazanıldı'
-     :'Sonraki dönüş: '+lidya(c.current_price))
+     ?W('Tüm nesneler kazanıldı')
+     :W('Sonraki dönüş: {0}',lidya(c.current_price)))
  );
 
  const details=node('details');
 
  details.append(
-   node('summary','5 özel koleksiyon nesnesi')
+   node('summary',W('5 özel koleksiyon nesnesi'))
  );
 
  const grid=node(
@@ -1577,13 +1570,12 @@ function renderPaidCollections(parent,data,activeWheel){
  );
 
  summary.append(
-   node('h3','Koleksiyonlarım'),
-   node('strong',data.owned_count+'/25 kalıcı nesne'),
+   node('h3',W('Koleksiyonlarım')),
+   node('strong',W('{0}/25 kalıcı nesne',data.owned_count)),
    paidProgress(data.owned_count,25),
-   node('p','Tamamlanan koleksiyon: '+
-     data.completed_collections+'/5'),
-   node('p','Toplam harcama: '+lidya(data.total_spent)),
-   node('p','Kazanılan nesneler süresiz olarak hesabında kalır.')
+   node('p',W('Tamamlanan koleksiyon: {0}',data.completed_collections+'/5')),
+   node('p',W('Toplam harcama: {0}',lidya(data.total_spent))),
+   node('p',W('Kazanılan nesneler süresiz olarak hesabında kalır.'))
  );
 
  parent.replaceChildren(summary);
@@ -1629,8 +1621,8 @@ function paidHistoryCard(record){
 
  info.append(
    node('h3',award.name),
-   node('p','✓ Kalıcı ödül'),
-   node('p',record.spin_number+'. dönüş'),
+   node('p',W('✓ Kalıcı ödül')),
+   node('p',W('{0}. dönüş',record.spin_number)),
    node('strong',lidya(record.charged_lidya))
  );
 
@@ -1640,16 +1632,10 @@ function paidHistoryCard(record){
 
  card.append(
    head,
-   node('p','İşlem tarihi: '+(
-     Number.isFinite(date.getTime())
-       ?date.toLocaleString('tr-TR',{
-         timeZone:'Europe/Istanbul'
-       })
-       :'—'
-   )),
-   node('p','İşlem haftası: '+record.week_id),
-   node('p','İşlem sonrası bakiye: '+lidya(record.balance_after)),
-   node('p','İşlem numarası: '+record.transaction_id)
+   node('p',W('İşlem tarihi: {0}',Number.isFinite(date.getTime())?date.toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'}):'—')),
+   node('p',W('İşlem haftası: {0}',record.week_id)),
+   node('p',W('İşlem sonrası bakiye: {0}',lidya(record.balance_after))),
+   node('p',W('İşlem numarası: {0}',record.transaction_id))
  );
 
  return card;
@@ -1664,9 +1650,9 @@ function renderPaidHistory(parent,data,filter='all'){
  );
 
  summary.append(
-   node('h3','Çark geçmişim'),
-   node('strong','Toplam: '+lidya(data.total_spent)),
-   node('p',data.count+' başarılı dönüş')
+   node('h3',W('Çark geçmişim')),
+   node('strong',W('Toplam: {0}',lidya(data.total_spent))),
+   node('p',W('{0} başarılı dönüş',data.count))
  );
 
  parent.replaceChildren(summary);
@@ -1677,7 +1663,7 @@ function renderPaidHistory(parent,data,filter='all'){
 
  if(!records.length){
    parent.append(node(
-     'p','Bu bölümde henüz işlem bulunmuyor.'
+     'p',W('Bu bölümde henüz işlem bulunmuyor.')
    ));
 
    return;
@@ -1692,14 +1678,12 @@ function paidLibraryNavigation(active){
    'nav',undefined,'lww-library-nav'
  );
 
- nav.setAttribute(
-   'aria-label','Premium çark bölümleri'
- );
+ wt(nav,W('Premium çark bölümleri'),'aria-label');
 
  for(const [key,label,action] of [
-   ['active','Aktif Çark',()=>openPaid()],
-   ['collections','Koleksiyonlarım',()=>openPaidLibrary('collections')],
-   ['history','Geçmişim',()=>openPaidLibrary('history')]
+   ['active',W('Aktif Çark'),()=>openPaid()],
+   ['collections',W('Koleksiyonlarım'),()=>openPaidLibrary('collections')],
+   ['history',W('Geçmişim'),()=>openPaidLibrary('history')]
  ]){
    const b=button(label,action);
 
@@ -1718,11 +1702,11 @@ function paidLibraryNavigation(active){
 async function openPaidLibrary(tab='collections'){
  const p=panel(
    tab==='history'
-     ?'Çark Geçmişim'
-     :'Premium Koleksiyonlarım'
+     ?W('Çark Geçmişim')
+     :W('Premium Koleksiyonlarım')
  );
 
- const info=node('p','Yükleniyor…');
+ const info=node('p',W('Yükleniyor…'));
 
  const content=node('div');
 
@@ -1748,7 +1732,7 @@ async function openPaidLibrary(tab='collections'){
        status?.available?status.wheel:null
      );
 
-     info.textContent='';
+     wt(info,'');
 
    }else{
      const data=await api(
@@ -1762,11 +1746,9 @@ async function openPaidLibrary(tab='collections'){
 
      const filter=node('select');
 
-     filter.setAttribute(
-       'aria-label','Çarka göre geçmişi filtrele'
-     );
+     wt(filter,W('Çarka göre geçmişi filtrele'),'aria-label');
 
-     const all=node('option','Tüm çarklar');
+     const all=node('option',W('Tüm çarklar'));
      all.value='all';
 
      filter.append(all);
@@ -1806,13 +1788,13 @@ async function openPaidLibrary(tab='collections'){
 
      render();
 
-     info.textContent='';
+     wt(info,'');
    }
 
  }catch(e){
    if(p.valid()){
      content.replaceChildren();
-     info.textContent=e.message;
+     wt(info,e.message);
    }
  }
 }
@@ -1858,16 +1840,16 @@ async function open(){
 
    if(mode==='legacy')return openLegacy();
 
-   const p=panel('Premium Koleksiyon Çarkı');
+   const p=panel(W('Premium Koleksiyon Çarkı'));
 
    p.body.append(node(
-     'p','Şu anda etkin bir çark yok.'
+     'p',W('Şu anda etkin bir çark yok.')
    ));
 
  }catch(e){
    if(account!==token())return;
 
-   const p=panel('Premium Koleksiyon Çarkı');
+   const p=panel(W('Premium Koleksiyon Çarkı'));
    p.body.append(node('p',e.message));
  }
 }
@@ -1883,8 +1865,8 @@ function mount(parent){
 
    const b=button(
      mode==='paid'
-       ?'✦ Premium Koleksiyon Çarkı'
-       :'✦ Haftanın ücretsiz Hoş Geldin Çarkı',
+       ?W('✦ Premium Koleksiyon Çarkı')
+       :W('✦ Haftanın ücretsiz Hoş Geldin Çarkı'),
      open
    );
 
@@ -1979,21 +1961,14 @@ function renderPaidAdminAccount(parent,data){
  );
 
  summary.append(
-   node('h3',data.nickname||'Kullanıcı'),
+   node('h3',data.nickname||W('Kullanıcı')),
    node('p','ID: '+data.public_id),
-   node('p','Hesap: '+(
-     data.is_active?'Aktif':'Pasif'
-   )),
-   node('p','Cinsiyet: '+(
-     data.gender==='male'?'Erkek':
-     data.gender==='female'?'Kadın':'Belirtilmemiş'
-   )),
-   node('strong','Kalıcı ödül: '+data.owned_count),
-   node('p','Tamamlanan koleksiyon: '+
-     data.completed_collections),
-   node('strong','Toplam harcama: '+
-     lidya(data.total_spent)),
-   node('p','Salt okunur kayıt. Bakiye veya ödül değiştirilemez.')
+   node('p',W('Hesap: {0}',data.is_active?W('Aktif'):W('Pasif'))),
+   node('p',W('Cinsiyet: {0}',data.gender==='male'?W('Erkek'):data.gender==='female'?W('Kadın'):W('Belirtilmemiş'))),
+   node('strong',W('Kalıcı ödül: {0}',data.owned_count)),
+   node('p',W('Tamamlanan koleksiyon: {0}',data.completed_collections)),
+   node('strong',W('Toplam harcama: {0}',lidya(data.total_spent))),
+   node('p',W('Salt okunur kayıt. Bakiye veya ödül değiştirilemez.'))
  );
 
  parent.replaceChildren(summary);
@@ -2003,19 +1978,18 @@ function renderPaidAdminAccount(parent,data){
 
    if(c.compatible===false){
      card.prepend(node(
-       'p','Önceki cinsiyete ait arşivlenmiş koleksiyon'
+       'p',W('Önceki cinsiyete ait arşivlenmiş koleksiyon')
      ));
    }
 
    const history=node('details');
 
    history.append(node(
-     'summary','İşlem kayıtları ('+
-     c.transactions.length+')'
+     'summary',W('İşlem kayıtları ({0})',c.transactions.length)
    ));
 
    if(!c.transactions.length){
-     history.append(node('p','Henüz dönüş yapılmadı.'));
+     history.append(node('p',W('Henüz dönüş yapılmadı.')));
    }
 
    for(const record of c.transactions){
@@ -2039,8 +2013,8 @@ function paidAdminTools(p,legacyData){
  );
 
  section.append(
-   node('h3','Kalıcı Premium Çark Yönetimi'),
-   node('p','Fiyatlandırma ve hesap bazlı koleksiyon kayıtları')
+   node('h3',W('Kalıcı Premium Çark Yönetimi')),
+   node('p',W('Fiyatlandırma ve hesap bazlı koleksiyon kayıtları'))
  );
 
  // === Independent price administration ===
@@ -2048,7 +2022,7 @@ function paidAdminTools(p,legacyData){
  const priceBox=node('details');
 
  priceBox.append(node(
-   'summary','10 çarkın başlangıç fiyatları'
+   'summary',W('10 çarkın başlangıç fiyatları')
  ));
 
  const priceInfo=node('p','');
@@ -2057,7 +2031,7 @@ function paidAdminTools(p,legacyData){
  let priceBusy=false;
 
  const loadPrices=button(
-   'Güncel fiyatları getir',
+   W('Güncel fiyatları getir'),
    async()=>{
      if(priceBusy||!p.valid())return;
 
@@ -2066,7 +2040,7 @@ function paidAdminTools(p,legacyData){
 
      priceContent.replaceChildren();
 
-     priceInfo.textContent='Yükleniyor…';
+     wt(priceInfo,W('Yükleniyor…'));
 
      try{
        const data=await api(
@@ -2077,10 +2051,10 @@ function paidAdminTools(p,legacyData){
 
        renderPrices(data);
 
-       priceInfo.textContent='';
+       wt(priceInfo,'');
 
      }catch(e){
-       if(p.valid())priceInfo.textContent=e.message;
+       if(p.valid())wt(priceInfo,e.message);
      }finally{
        priceBusy=false;
        loadPrices.disabled=false;
@@ -2109,7 +2083,7 @@ function paidAdminTools(p,legacyData){
        'h3',data.names[wheel]||wheel
      ));
 
-     const label=node('label','Başlangıç ücreti');
+     const label=node('label',W('Başlangıç ücreti'));
 
      const input=node('input');
 
@@ -2119,13 +2093,11 @@ function paidAdminTools(p,legacyData){
      input.step='1';
      input.value=String(values[wheel]);
 
-     input.setAttribute(
-       'aria-label',wheel+' başlangıç ücreti'
-     );
+     wt(input,W('{0} başlangıç ücreti',wheel),'aria-label');
 
      inputs[wheel]=input;
 
-     label.append(input);
+     appendWheelControl(label,input);
 
      const preview=node('div');
 
@@ -2139,14 +2111,12 @@ function paidAdminTools(p,legacyData){
 
          amounts.forEach((amount,index)=>{
            preview.append(node(
-             'p',(index+1)+'. dönüş: '+lidya(amount)
+             'p',W('{0}. dönüş: {1}',index+1,lidya(amount))
            ));
          });
 
          preview.append(node(
-           'strong','Tam koleksiyon: '+lidya(
-             amounts.reduce((a,b)=>a+b,0)
-           )
+           'strong',W('Tam koleksiyon: {0}',lidya(amounts.reduce((a,b)=>a+b,0)))
          ));
 
        }catch(e){
@@ -2167,13 +2137,13 @@ function paidAdminTools(p,legacyData){
    confirm.type='checkbox';
 
    const confirmLabel=node(
-     'label','Yeni başlangıç ücretlerini onaylıyorum'
+     'label',W('Yeni başlangıç ücretlerini onaylıyorum')
    );
 
-   confirmLabel.append(confirm);
+   appendWheelControl(confirmLabel,confirm);
 
    const save=button(
-     '10 çarkın fiyatlarını kaydet',
+     W('10 çarkın fiyatlarını kaydet'),
      async()=>{
        if(!p.valid()||priceBusy||!confirm.checked)
          return;
@@ -2208,11 +2178,10 @@ function paidAdminTools(p,legacyData){
 
          renderPrices(result);
 
-         priceInfo.textContent=
-           'Fiyatlar kaydedildi. Mevcut koleksiyon ilerlemeleri korunuyor.';
+         wt(priceInfo,W('Fiyatlar kaydedildi. Mevcut koleksiyon ilerlemeleri korunuyor.'));
 
        }catch(e){
-         if(p.valid())priceInfo.textContent=e.message;
+         if(p.valid())wt(priceInfo,e.message);
        }finally{
          priceBusy=false;
          loadPrices.disabled=false;
@@ -2228,7 +2197,7 @@ function paidAdminTools(p,legacyData){
    };
 
    priceContent.append(
-     node('p','Yeni fiyatlar yalnızca ilgili çarka henüz başlamamış kullanıcıları etkiler.'),
+     node('p',W('Yeni fiyatlar yalnızca ilgili çarka henüz başlamamış kullanıcıları etkiler.')),
      confirmLabel,
      save
    );
@@ -2243,7 +2212,7 @@ function paidAdminTools(p,legacyData){
  const accountBox=node('details');
 
  accountBox.append(
-   node('summary','Kullanıcı ID sorgulaması')
+   node('summary',W('Kullanıcı ID sorgulaması'))
  );
 
  const id=node('input');
@@ -2251,11 +2220,9 @@ function paidAdminTools(p,legacyData){
  id.type='text';
  id.inputMode='numeric';
  id.maxLength=10;
- id.placeholder='10 haneli kullanıcı ID';
+ wt(id,W('10 haneli kullanıcı ID'),'placeholder');
 
- id.setAttribute(
-   'aria-label','Kullanıcı ID'
- );
+ wt(id,W('Kullanıcı ID'),'aria-label');
 
  const accountInfo=node('p','');
  const results=node('div');
@@ -2267,7 +2234,7 @@ function paidAdminTools(p,legacyData){
  let lookupBusy=false;
 
  const lookup=button(
-   'Kullanıcı kayıtlarını getir',
+   W('Kullanıcı kayıtlarını getir'),
    async()=>{
      if(lookupBusy||!p.valid())return;
 
@@ -2281,7 +2248,7 @@ function paidAdminTools(p,legacyData){
        lookupBusy=true;
        lookup.disabled=true;
 
-       accountInfo.textContent='Sorgulanıyor…';
+       wt(accountInfo,W('Sorgulanıyor…'));
 
        const data=await api(
          '/admin/welcome-wheel/paid/account?public_id='+
@@ -2297,12 +2264,12 @@ function paidAdminTools(p,legacyData){
          results,data
        );
 
-       accountInfo.textContent='';
+       wt(accountInfo,'');
 
      }catch(e){
        if(p.valid()){
          results.replaceChildren();
-         accountInfo.textContent=e.message;
+         wt(accountInfo,e.message);
        }
      }finally{
        lookupBusy=false;
@@ -2327,31 +2294,28 @@ function paidAdminTools(p,legacyData){
  return section;
 }
 
-async function admin(){const p=panel('DA · Hoş Geldin Çark Yönetimi'),info=node('p','Yükleniyor…');p.body.append(info);try{const d=await api('/admin/welcome-wheel');if(!p.valid())return;const s=d.settings;info.textContent=d.enabled?'Altyapı etkin · mevcut mod: '+s.mode+
-    ' · Premium: '+(s.premium_rewards?'Açık':'Kapalı'):'Altyapı kapalı (Railway kilidi)';function field(label,input){const l=node('label',label);l.append(input);p.body.append(l);return input}function select(opts,value){const el=node('select');for(const [v,n] of opts){const o=node('option',n);o.value=v;el.append(o)}el.value=value;return el}const mode=field('Çalışma modu',select([['off','Kapalı'],['manual','Manuel'],['auto','Otomatik']],s.mode)),anchor=node('input');anchor.type='date';anchor.value=s.anchor_monday||d.current.week_id;field('Başlangıç pazartesisi',anchor);const order=node('input');order.value=s.order.map(n=>n+1).join(',');field('Haftalık sıra (1–5)',order);const pick=g=>select([['','Kapalı'],...Object.entries(d.names).filter(([k])=>k.startsWith(g+'_'))],s['manual_'+g]||'');const m=field('Erkek çarkı',pick('male')),f=field('Kadın çarkı',pick('female'));const premiumRewards=node('input');
+async function admin(){const p=panel(W('DA · Hoş Geldin Çark Yönetimi')),info=node('p',W('Yükleniyor…'));p.body.append(info);try{const d=await api('/admin/welcome-wheel');if(!p.valid())return;const s=d.settings;wt(info,d.enabled?W('Altyapı etkin · mevcut mod: {0} · Premium: {1}',s.mode,s.premium_rewards?W('Açık'):W('Kapalı')):W('Altyapı kapalı (Railway kilidi)'));function field(label,input){const l=node('label',label);appendWheelControl(l,input);p.body.append(l);return input}function select(opts,value){const el=node('select');for(const [v,n] of opts){const o=node('option',n);o.value=v;el.append(o)}el.value=value;return el}const mode=field(W('Çalışma modu'),select([['off',W('Kapalı')],['manual',W('Manuel')],['auto',W('Otomatik')]],s.mode)),anchor=node('input');anchor.type='date';anchor.value=s.anchor_monday||d.current.week_id;field(W('Başlangıç pazartesisi'),anchor);const order=node('input');order.value=s.order.map(n=>n+1).join(',');field(W('Haftalık sıra (1–5)'),order);const pick=g=>select([['',W('Kapalı')],...Object.entries(d.names).filter(([k])=>k.startsWith(g+'_'))],s['manual_'+g]||'');const m=field(W('Erkek çarkı'),pick('male')),f=field(W('Kadın çarkı'),pick('female'));const premiumRewards=node('input');
 
 premiumRewards.type='checkbox';
 premiumRewards.checked=s.premium_rewards===true;
-premiumRewards.setAttribute(
-  'aria-label','Premium ödül sistemini etkinleştir'
-);
+wt(premiumRewards,W('Premium ödül sistemini etkinleştir'),'aria-label');
 
 field(
-  'Premium ödül sistemini etkinleştir',
+  W('Premium ödül sistemini etkinleştir'),
   premiumRewards
 );
 
 p.body.append(node(
   'p',
-  'Kapalı: Eski ödül sistemi. Açık: Her çark kendi premium koleksiyonunu dağıtır. Kazanılmış ödüller korunur.'
+  W('Kapalı: Eski ödül sistemi. Açık: Her çark kendi premium koleksiyonunu dağıtır. Kazanılmış ödüller korunur.')
 ));
 
-const weights={};const details=node('details');details.append(node('summary','10 çarkın ödül ağırlıkları'));for(const [k,n] of Object.entries(d.names)){const l=node('label',n),inp=node('input');inp.value=(s.weights[k]||d.default_weights).join(',');l.append(inp);details.append(l);weights[k]=inp}p.body.append(
+const weights={};const details=node('details');details.append(node('summary',W('10 çarkın ödül ağırlıkları')));for(const [k,n] of Object.entries(d.names)){const l=node('label',n),inp=node('input');inp.value=(s.weights[k]||d.default_weights).join(',');l.append(inp);details.append(l);weights[k]=inp}p.body.append(
       details,
       adminPreviews(d),
       adminPreviews({...d,paid_preview:true},true,p),
       paidAdminTools(p,d)
-    );const feedback=node('p','','lww-result');const save=button('Ayarları kaydet',async()=>{if(!p.valid()||save.disabled)return;save.disabled=true;try{const data={revision:d.revision,mode:mode.value,premium_rewards:premiumRewards.checked,anchor_monday:anchor.value||null,order:order.value.split(',').map(x=>Number(x.trim())-1),manual_male:m.value||null,manual_female:f.value||null,weights:Object.fromEntries(Object.entries(weights).map(([k,v])=>[k,v.value.split(',').map(x=>Number(x.trim()))]))};await api('/admin/welcome-wheel','PUT',data);if(p.valid())feedback.textContent='Kaydedildi. Yeni ayarları görmek için paneli yeniden aç.'}catch(e){if(p.valid()){feedback.textContent=e.message;save.disabled=false}}});p.body.append(save,feedback,node('h3','Son ödüller'));for(const a of d.recent)p.body.append(node('p',a.local_day+' · '+a.public_id+' · '+a.name));}catch(e){if(p.valid())info.textContent=e.message}}
+    );const feedback=node('p','','lww-result');const save=button(W('Ayarları kaydet'),async()=>{if(!p.valid()||save.disabled)return;save.disabled=true;try{const data={revision:d.revision,mode:mode.value,premium_rewards:premiumRewards.checked,anchor_monday:anchor.value||null,order:order.value.split(',').map(x=>Number(x.trim())-1),manual_male:m.value||null,manual_female:f.value||null,weights:Object.fromEntries(Object.entries(weights).map(([k,v])=>[k,v.value.split(',').map(x=>Number(x.trim()))]))};await api('/admin/welcome-wheel','PUT',data);if(p.valid())wt(feedback,W('Kaydedildi. Yeni ayarları görmek için paneli yeniden aç.'));}catch(e){if(p.valid()){wt(feedback,e.message);save.disabled=false}}});p.body.append(save,feedback,node('h3',W('Son ödüller')));for(const a of d.recent)p.body.append(node('p',a.local_day+' · '+a.public_id+' · '+a.name));}catch(e){if(p.valid())wt(info,e.message);}}
 const style=node('style');style.textContent=`.lww-overlay{position:fixed;inset:0;z-index:2147483500;background:rgba(22,15,10,.75);display:grid;place-items:center;padding:12px;box-sizing:border-box}.lww-panel{box-sizing:border-box;width:min(100%,480px);max-height:94dvh;overflow:auto;padding:18px;border-radius:20px;background:var(--ui-raised,#f7efdd);color:var(--ui-ink,#392719);border:1px solid #bd9452;box-shadow:0 10px 45px #0006}.lww-panel svg{display:block;width:min(100%,400px);margin:0 auto}.lww-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.lww-panel h2{font-size:18px;margin:0}.lww-head button,.lww-btn{border:1px solid #ac8245;border-radius:12px;background:#815529;color:#fff8e8;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer}.lww-btn{width:100%;margin:8px 0}.lww-btn:disabled{opacity:.5;cursor:default}.lww-panel p,.lww-panel label{font-size:14px;line-height:1.5}.lww-panel label{display:grid;gap:5px;margin:12px 0}.lww-panel input,.lww-panel select{background:var(--ui-raised,#fff8e8);color:inherit;border:1px solid #b58c56;border-radius:9px;padding:8px;font:inherit;min-width:0}.lww-result{font-weight:700}
 
 

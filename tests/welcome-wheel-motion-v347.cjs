@@ -49,8 +49,15 @@ const context=vm.createContext({
  setTimeout
 });
 
+
+// V1412B: load actual production localization helpers.
+const copyStart=source.indexOf('const wheelCopy=');
+const copyEnd=source.indexOf('const node=',copyStart);
+assert(copyStart>=0&&copyEnd>copyStart);
+const copySource=source.slice(copyStart,copyEnd);
+
 vm.runInContext(
- source.slice(start,end)+
+ copySource+source.slice(start,end)+
  '\nthis.make=wheel;this.geometry=wheelArtworkGeometry;',
  context
 );

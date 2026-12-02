@@ -148,7 +148,7 @@ test('Renderer rotates toward mapped visual reward',()=>{
 
 test('DA uses actual visual segment count',()=>{
   assert(source.includes(
-    "previewSlots.length+' ödül bölmesi'"
+    "W('{0} ödül bölmesi',previewSlots.length)"
   ));
 
   assert(source.includes(
