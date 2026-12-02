@@ -53,6 +53,10 @@
   const amount=x=>Number(x||0).toLocaleString('tr-TR');
   const key=g=>String(g.gift_key||g.id||g.name);
   const gift=()=>state.gifts.find(g=>key(g)===state.gift);
+  const displayGiftName=g=>{
+    const i=window.LidyaI18n,name=g?.name??'',k=i?.giftNameKey?.(g?.gift_key??g?.id,name);
+    return k?(i.catalogText(k)):name;
+  };
   const price=g=>Number(g?.price??g?.unit_price??0);
   const root=()=>document.getElementById('erischatGiftPanel');
   const isRing=g=>/^(copper|silver|gold)-(?:[1-9]|1[0-9]|20)$/.test(key(g));
@@ -70,7 +74,7 @@
         : state.category==='rings'
         ? ring
         : !ring&&price(g)>=cat[2]&&price(g)<=cat[3];
-      return categoryMatch&&String(g.name||'').toLocaleLowerCase('tr-TR').includes(query);
+      return categoryMatch&&[g.name,displayGiftName(g)].some(name=>String(name||'').toLocaleLowerCase('tr-TR').includes(query));
     });giftText(
       panel.querySelector('[data-category-title]'),
       cat[1]
@@ -95,9 +99,12 @@
 
       if(!item)continue;
 
+      giftText(card.querySelector('.egp-name'),'{0}',[()=>displayGiftName(item)]);
+      giftText(card.querySelector('img'),'{0}',[()=>displayGiftName(item)],'alt');
+
       giftText(
         select,'{0} seç',
-        [item.name],'aria-label'
+        [()=>displayGiftName(item)],'aria-label'
       );
 
       giftText(
@@ -109,7 +116,7 @@
 
       giftText(
         preview,'{0} ücretsiz önizle',
-        [item.name],'aria-label'
+        [()=>displayGiftName(item)],'aria-label'
       );
     }
 
@@ -150,7 +157,7 @@
     giftText(
       panel.querySelector('[data-selected]'),
       g?'{0} × {1}':'Bir hediye seç',
-      g?[g.name,state.quantity]:[]
+      g?[()=>displayGiftName(g),state.quantity]:[]
     );
 
     giftText(
@@ -240,6 +247,7 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
     );root().querySelector('[data-gift-sound]').setAttribute('aria-pressed',String(enabled));refresh();}
   window.openRoomGift=id=>setRoom(id||window.ErisCurrentRoomId||window.currentRoomId,true);
   window.ErisRoomGiftUI={close};window.addEventListener('erischat:room-ws',e=>{if(e.detail?.state==='open')setRoom(e.detail.roomId);if(e.detail?.state==='closed'&&String(e.detail.roomId)===state.roomId)setRoom(null)});window.addEventListener('erischat:room-closed',()=>setRoom(null));
+  window.addEventListener('lidyachat:language-change',()=>{if(root()?.classList.contains('show')){renderCards();renderSummary();}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root()?.classList.contains('show')&&!document.querySelector('.eris-gift-cinema'))close()});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureUi,{once:true});else ensureUi();
 })();

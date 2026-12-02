@@ -4358,9 +4358,18 @@
   function giftNameKey(id,name){
     if(typeof name!=='string'||(typeof id!=='string'&&typeof id!=='number'))return null;
     const k=String(id);
+    const ring=/^(copper|silver|gold)-([1-9]|1[0-9]|20)$/.exec(k);
+    if(ring){
+      const metal={copper:'Bakır',silver:'Gümüş',gold:'Altın'}[ring[1]];
+      return name===metal+' Yüzük '+ring[2]?name:null;
+    }
     return /^[1-9][0-9]*$/.test(k)&&Object.hasOwn(CATALOG_GIFT_PAIRS,k)&&CATALOG_GIFT_PAIRS[k].includes(name)?name:null;
   }
   function catalogText(key){
+    if(language()==='az'&&typeof key==='string'){
+      const ring=/^(Bakır|Gümüş|Altın) Yüzük ([1-9]|1[0-9]|20)$/.exec(key);
+      if(ring)return {Bakır:'Mis',Gümüş:'Gümüş',Altın:'Qızıl'}[ring[1]]+' Üzük '+ring[2];
+    }
     return language()==='az'&&Object.hasOwn(CATALOG_AZ,key)?CATALOG_AZ[key]:t(key);
   }
 

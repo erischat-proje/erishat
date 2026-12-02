@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs');
 const {JSDOM}=require('jsdom');
 const read=p=>fs.readFileSync(p,'utf8');
-const versions={"lidya-i18n.js":"language-v1412e-v1413a4-v1414final-v1415deep-v2full-v21visual-v22final-v22audit-v22complete-catalogfinal","appearance-tasks.js":"tasks-center-20261024-v21visual-catalogfinal","appearance-inventory.js":"language-v1412e-v21visual-catalogfinal","shop-expansion-live.js":"language-v1412e-v21visual-catalogfinal","dm-live.js":"language-v145-v2full-v22final-v22complete-catalogfinal","gift-live.js":"knight-banner-v1193-catalogfinal"};
+const versions={"lidya-i18n.js":"language-v1412e-v1413a4-v1414final-v1415deep-v2full-v21visual-v22final-v22audit-v22complete-catalogfinal-visualfinal","appearance-tasks.js":"tasks-center-20261024-v21visual-catalogfinal","appearance-inventory.js":"language-v1412e-v21visual-catalogfinal","shop-expansion-live.js":"language-v1412e-v21visual-catalogfinal","dm-live.js":"language-v145-v2full-v22final-v22complete-catalogfinal","gift-live.js":"knight-banner-v1193-catalogfinal"};
 function dom(fn){const d=new JSDOM('<body><p id="n"></p></body>',{url:'https://lidya.test/',runScripts:'outside-only'});try{d.window.eval(read('frontend/lidya-i18n.js'));return fn(d.window)}finally{d.window.close()}}
 test('Catalog final: exact pair matching distinguishes legacy and current products',()=>dom(w=>{
  const i=w.LidyaI18n,asset='shop-expansion/avatar-female-01.png';
@@ -18,7 +18,7 @@ test('Catalog final: exact pair matching distinguishes legacy and current produc
  assert.equal(i.catalogText(b),'Orbit · Buz · Qadın');
  i.setLanguage('tr');assert.equal(n.textContent,a);
 }));
-test('Catalog final: 200 gifts use stable keys; mismatched or ring names remain raw',()=>dom(w=>{
+test('Catalog final: 200 gifts use stable keys; mismatched gift and ring names remain raw',()=>dom(w=>{
  const i=w.LidyaI18n,rows=JSON.parse(read('backend/app/gift_catalog.json'));
  assert.equal(rows.length,200);i.setLanguage('az');
  for(const r of rows){assert.equal(i.giftNameKey(r.gift_key,r.name),r.name);assert.equal(typeof i.catalogText(r.name),'string');assert(i.catalogText(r.name).length);}
