@@ -4,6 +4,78 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    "Hesap güvenli biçimde tamamen silinemedi; hiçbir değişiklik kaydedilmedi.":"Hesab təhlükəsiz şəkildə tam silinə bilmədi; heç bir dəyişiklik yadda saxlanılmadı.",
+    "Önce hesabınıza doğrulanmış e-posta ekleyin.":"Əvvəlcə hesabınıza təsdiqlənmiş e-poçt əlavə edin.",
+    "Doğrulama e-postası gönderilemedi. E-posta servisinin Gmail/SMTP ayarlarını kontrol edin.":"Təsdiq e-poçtu göndərilə bilmədi. E-poçt xidmətinin Gmail/SMTP parametrlərini yoxlayın.",
+    "Doğrulanmış e-posta bulunamadı.":"Təsdiqlənmiş e-poçt tapılmadı.",
+    "Kod geçersiz veya süresi dolmuş.":"Kod etibarsızdır və ya müddəti bitib.",
+    "Kullanıcı bulunamadı":"İstifadəçi tapılmadı",
+    "Yönetici kendi hesabını bu panelden silemez.":"İdarəçi öz hesabını bu paneldən silə bilməz.",
+    "Yetkili yönetici hesabı bu panelden silinemez.":"Səlahiyyətli idarəçi hesabı bu paneldən silinə bilməz.",
+    "Yönetim yetkisi gerekli":"İdarəetmə səlahiyyəti tələb olunur",
+    "İstek anahtarı başka işlemde kullanılmış":"Sorğu açarı başqa əməliyyatda istifadə edilib",
+    "İstek anahtarı zaten kullanılmış.":"Sorğu açarı artıq istifadə edilib.",
+    "Kullanım limiti doldu.":"İstifadə limiti dolub.",
+    "Konuşma bulunamadı.":"Söhbət tapılmadı.",
+    "Bu konuşmaya erişiminiz yok.":"Bu söhbətə giriş icazəniz yoxdur.",
+    "Yanıtlanan mesaj silindi.":"Cavab verilən mesaj silinib.",
+    "Tek bir geçmiş imleci kullanın.":"Yalnız bir tarixçə göstəricisi istifadə edin.",
+    "Arama metni en az 2 karakter olmalı.":"Axtarış mətni ən azı 2 simvol olmalıdır.",
+    "Sistem mesajları düzenlenemez.":"Sistem mesajları redaktə edilə bilməz.",
+    "Engelli sohbet mesajları düzenlenemez.":"Bloklanmış söhbətin mesajları redaktə edilə bilməz.",
+    "Mesaj isteğiniz kabul edilmeden düzenleme yapılamaz.":"Mesaj sorğunuz qəbul edilmədən redaktə etmək olmaz.",
+    "Anket sorusu ve seçenekleri sonradan düzenlenemez.":"Sorğunun sualı və seçimləri sonradan redaktə edilə bilməz.",
+    "Yalnızca kendi mesajınızı düzenleyebilirsiniz.":"Yalnız öz mesajınızı redaktə edə bilərsiniz.",
+    "Yalnızca normal fotoğraf, video ve belge açıklamaları düzenlenebilir.":"Yalnız adi foto, video və sənəd açıqlamaları redaktə edilə bilər.",
+    "Dosya artık görüntülenemiyor.":"Fayl artıq göstərilə bilmir.",
+    "Yalnızca metin mesajları düzenlenebilir.":"Yalnız mətn mesajları redaktə edilə bilər.",
+    "Düzenleme süresi doldu. İlk 15 dakika içinde düzenleyebilirsiniz.":"Redaktə müddəti bitib. İlk 15 dəqiqə ərzində redaktə edə bilərsiniz.",
+    "Mesaj başka bir oturumda değişti. Sohbeti yenileyin.":"Mesaj başqa sessiyada dəyişib. Söhbəti yeniləyin.",
+    "Hesap aktif değil":"Hesab aktiv deyil",
+    "Bu işlem yalnızca DA yetkililerine açıktır.":"Bu əməliyyat yalnız DA səlahiyyətliləri üçün açıqdır.",
+    "Ödeme isteği bulunamadı.":"Ödəniş sorğusu tapılmadı.",
+    "Bu görüşme size atanmamış.":"Bu görüş sizə təyin edilməyib.",
+    "İstek başka bir DA yetkilisinde.":"Sorğu başqa DA səlahiyyətlisindədir.",
+    "Bu istek veya işlem başka bir oturumda tamamlandı. Kaydı yenileyin.":"Bu sorğu və ya əməliyyat başqa sessiyada tamamlanıb. Qeydi yeniləyin.",
+    "İstek veya ödeme referansı zaten kullanılmış. Kaydı yenileyin.":"Sorğu və ya ödəniş istinadı artıq istifadə edilib. Qeydi yeniləyin.",
+    "Önce üstlendiğiniz ödeme görüşmesini tamamlayın veya kuyruğa bırakın.":"Əvvəlcə üzərinizə götürdüyünüz ödəniş görüşünü tamamlayın və ya növbəyə qaytarın.",
+    "Kendi ödeme isteğinizi üstlenemezsiniz.":"Öz ödəniş sorğunuzu üzərinizə götürə bilməzsiniz.",
+    "Eski ödeme kaydı size ait değil.":"Köhnə ödəniş qeydi sizə aid deyil.",
+    "Bu eski ödeme kaydı kapanmış.":"Bu köhnə ödəniş qeydi bağlanıb.",
+    "İstek anahtarı başka paket için kullanılmış.":"Sorğu açarı başqa paket üçün istifadə edilib.",
+    "Mevcut ödeme isteğinizi mesaj kutunuzdan takip edin.":"Mövcud ödəniş sorğunuzu mesaj qutunuzdan izləyin.",
+    "Önce eski ödeme kaydınızı iptal edin. Önceden yaptığınız ödeme için DA ile iletişime geçin.":"Əvvəlcə köhnə ödəniş qeydinizi ləğv edin. Əvvəl etdiyiniz ödəniş üçün DA ilə əlaqə saxlayın.",
+    "Kayıt size ait değil.":"Qeyd sizə aid deyil.",
+    "Bu ödeme kaydı size ait değil.":"Bu ödəniş qeydi sizə aid deyil.",
+    "Bu istek başka bir DA tarafından üstlenildi veya kapandı.":"Bu sorğunu başqa DA üzərinə götürüb və ya sorğu bağlanıb.",
+    "Başka bir görüşme veya yetkili bu işlemi üstlendi.":"Başqa görüş və ya səlahiyyətli bu əməliyyatı üzərinə götürüb.",
+    "Ayarlar başka bir yerde değişti. Taslağın korunuyor; yenileyip karşılaştır.":"Parametrlər başqa yerdə dəyişib. Qaralaman qorunur; yenilə və müqayisə et.",
+    "Önce ana VIP seçimini kapat.":"Əvvəlcə əsas VIP seçimini söndür.",
+    "Ayarlar değişti; işlem uygulanmadı.":"Parametrlər dəyişib; əməliyyat tətbiq edilmədi.",
+    "Bildirim ayarı değişti; işlem uygulanmadı.":"Bildiriş parametri dəyişib; əməliyyat tətbiq edilmədi.",
+    "Engeller değişti; işlem uygulanmadı.":"Bloklar dəyişib; əməliyyat tətbiq edilmədi.",
+    "Google ID token alınamadı.":"Google ID tokeni əldə edilmədi.",
+    "Google giriş sonucu alınamadı (resultCode: {0}).":"Google giriş nəticəsi əldə edilmədi (resultCode: {0}).",
+    "Google giriş hatası ({0})":"Google giriş xətası ({0})",
+    "Google giriş penceresi açılamadı.":"Google giriş pəncərəsi açıla bilmədi.",
+    "Google ile tekrar dene":"Google ilə yenidən cəhd et",
+    "Google girişi tamamlanamadı.":"Google girişi tamamlanmadı.",
+    "Kod doğrulanamadı.":"Kod təsdiqlənə bilmədi.",
+    "İnceleme girişi başarısız.":"Yoxlama girişi uğursuz oldu.",
+    "Google giriş arayüzü yüklenemedi.":"Google giriş interfeysi yüklənmədi.",
+    "Google girişi hazırlanamadı.":"Google girişi hazırlana bilmədi.",
+    "Giriş sistemi kullanılamıyor.":"Giriş sistemi istifadə edilə bilmir.",
+    "Bildirim ayarı yüklenemedi.":"Bildiriş parametri yüklənmədi.",
+    "Bildirim ayarı kaydedilemedi.":"Bildiriş parametri yadda saxlanılmadı.",
+    "Yıldızlı mesajlar yüklenemedi.":"Ulduzlu mesajlar yüklənmədi.",
+    "Tepki kaydedilemedi.":"Reaksiya yadda saxlanılmadı.",
+    "Hediyeler yüklenemedi.":"Hədiyyələr yüklənmədi.",
+    "Ayar kaydedilemedi. Yenile ve tekrar dene.":"Parametr yadda saxlanılmadı. Yenilə və yenidən cəhd et.",
+    "Bağlantı zaman aşımına uğradı. Tekrar deneyin.":"Bağlantının vaxtı bitdi. Yenidən cəhd edin.",
+    "Ayarlar kaydedilemedi":"Parametrlər yadda saxlanılmadı",
+    "İstek iptal edildi.":"Sorğu ləğv edildi.",
+    "Ağ bağlantısı kurulamadı. İnternet bağlantınızı kontrol edin.":"Şəbəkə bağlantısı qurulmadı. İnternet bağlantınızı yoxlayın.",
+    "Bu özellik için sunucu güncellemesi gerekli.":"Bu funksiya üçün server yeniləməsi tələb olunur.",
     "İstatistikler alınamadı: {0}":"Statistika əldə edilmədi: {0}",
     "Ayrıntılı sorgu yüklenemedi: {0}":"Ətraflı sorğu yüklənmədi: {0}",
     "Yetki doğrudan güncellendi. Yeni rol: {0}":"Səlahiyyət birbaşa yeniləndi. Yeni rol: {0}",
@@ -4162,9 +4234,28 @@
     root.querySelectorAll?.(selector).forEach(render);
   }
 
+  // The native shell stores only a validated device language preference.
+  function syncNativeLanguage(){
+    try{window.ErisChatAndroid?.setLidyaLanguagePreference?.(preference);}catch(_){}
+  }
+
+  // Use exclusively at error-display sites. Never change Error.message/detail,
+  // HTTP status, identifiers, request payloads or user-generated content.
+  function displayError(message,fallback=''){
+    const value=typeof message==='string'&&message?message:fallback;
+    if(typeof value!=='string')return '';
+    if(language()!=='az')return value;
+    const result=/^Google giriş sonucu alınamadı \(resultCode: (-?[0-9]+)\)\.$/.exec(value);
+    if(result)return format('Google giriş sonucu alınamadı (resultCode: {0}).',[result[1]]);
+    const code=/^Google giriş hatası \((-?[0-9]+)\)$/.exec(value);
+    if(code)return format('Google giriş hatası ({0})',[code[1]]);
+    return t(value);
+  }
+
   function setLanguage(next){
     if(!valid(next))return false;
     preference=next;
+    syncNativeLanguage();
 
     try{
       localStorage.setItem(STORAGE,next);
@@ -4197,6 +4288,7 @@
   });
 
   function start(){
+    syncNativeLanguage();
     apply();
 
     new MutationObserver(records=>{
@@ -4248,7 +4340,7 @@
 
   window.LidyaI18n=Object.freeze({
     shopTitleKey,titleArtUrl,
-    t,apply,language,setLanguage,setText,format,bindText,rawText,welcomeRewardKey,welcomeCollectionKey,welcomeCollectionName,
+    t,apply,language,setLanguage,setText,format,bindText,rawText,welcomeRewardKey,welcomeCollectionKey,welcomeCollectionName,displayError,
     preference:()=>preference
   });
 
