@@ -12,6 +12,14 @@ function wt(el,v,attr='textContent'){
  }else if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(el,v,attr);
  else if(attr==='textContent')el.textContent=v;else el.setAttribute(attr,v);
 }
+function rewardCopy(asset,name){
+ const key=window.LidyaI18n?.welcomeRewardKey?.(asset,name);
+ return key?W(key):name;
+}
+function collectionCopy(wheel,name){
+ const key=window.LidyaI18n?.welcomeCollectionKey?.(wheel,name);
+ return key?W(key):name;
+}
 // Keep nested form controls intact when language changes.
 function appendWheelControl(label,input){
  const caption=node('span');
@@ -154,12 +162,12 @@ function rewardCard(data,award,demo=false){
  if(slot){
    const img=node('img');
    img.src='./'+slot.preview_asset;
-   img.alt=slot.name;
+   wt(img,rewardCopy(slot.asset_key,slot.name),'alt');
    img.loading='lazy';
    card.append(img);
  }
 
- card.append(node('strong',(award.name||slot?.name)?String(award.name||slot?.name):W('Ödül')));
+ card.append(node('strong',(award.name||slot?.name)?rewardCopy(award.asset_key||slot?.asset_key,award.name||slot?.name):W('Ödül')));
 
  if(demo){
    card.append(
@@ -328,7 +336,7 @@ function wheel(data){
    art
      ?`${art.x} ${art.y} ${art.width} ${art.height}`
      :'0 0 360 384'
- );svg.setAttribute('role','img');wt(svg,W('{0} · sekiz ödüllü çark',data.name),'aria-label');svg.setAttribute('data-wheel-theme',data.theme);
+ );svg.setAttribute('role','img');wt(svg,W('{0} · sekiz ödüllü çark',collectionCopy(data.wheel,data.name)),'aria-label');svg.setAttribute('data-wheel-theme',data.theme);
  svg.style.maxWidth='400px';svg.style.width='100%';svg.style.overflow='visible';
  // Fixed decorative frame and back plate; never rotate with prizes.
  const back=shape('g',{'data-layer':'frame'});
@@ -375,7 +383,7 @@ function wheel(data){
       ?W('Kalıcı')
       :W('{0} gün',s.duration_days);
 
-  wt(title,W('{0} · {1} · %{2}',s.name,durationLabel,(Number(s.probability)*100).toFixed(2)));
+  wt(title,W('{0} · {1} · %{2}',rewardCopy(s.asset_key,s.name),durationLabel,(Number(s.probability)*100).toFixed(2)));
   circle(x,y-8,25,'#181319',t.rim[1],1,seg);
   shape('image',{x:x-22,y:y-30,width:44,height:44,href:'./'+s.preview_asset,preserveAspectRatio:'xMidYMid meet'},seg);
   text(x,y+25,W(slotLabels[s.type]),11,'#fff8e9',seg,{'paint-order':'stroke','stroke':'#1d1416','stroke-width':2});
@@ -490,7 +498,7 @@ function adminPreviews(data,premium=false,p=null){
  selector.style.margin='12px 0';
 
  for(const [key,item] of entries){
-   const option=node('option',item.name);
+   const option=node('option',collectionCopy(item.wheel,item.name));
    option.value=key;
    selector.append(option);
  }
@@ -511,7 +519,7 @@ function adminPreviews(data,premium=false,p=null){
      const artwork=visual.svg;
      const previewSlots=visual.visualSlots;
      content.append(
-       node('h3',item.name),
+       node('h3',collectionCopy(item.wheel,item.name)),
        artwork,
        node('p',W('{0} ödül bölmesi',previewSlots.length)),
        node('p',W('Salt okunur önizleme. Ödül verilmez.')),
@@ -578,13 +586,13 @@ function adminPreviews(data,premium=false,p=null){
 
        const image=node('img');
        image.src='./'+slot.preview_asset;
-       image.alt=slot.name;
+       wt(image,rewardCopy(slot.asset_key,slot.name),'alt');
        image.width=52;
        image.height=52;
        image.loading='lazy';
 
        line.append(image,node('p',
-         W('{0}. {1} · {2} · %{3}',index+1,slot.name,slot.permanent===true?W('Kalıcı'):W('{0} gün',slot.duration_days),(slot.probability*100).toFixed(2))
+         W('{0}. {1} · {2} · %{3}',index+1,rewardCopy(slot.asset_key,slot.name),slot.permanent===true?W('Kalıcı'):W('{0} gün',slot.duration_days),(slot.probability*100).toFixed(2))
        ));
 
        content.append(line);
@@ -659,7 +667,7 @@ async function openLegacy(){
      return;
    }
 
-   wt(status,W('{0} · Haftalık koleksiyon',d.name));
+   wt(status,W('{0} · Haftalık koleksiyon',collectionCopy(d.wheel,d.name)));
 
    const w=wheel(d);
    const remaining=node(
@@ -679,7 +687,7 @@ async function openLegacy(){
 
    for(const slot of d.slots){
      odds.append(node(
-       'p',W('{0} · {1} gün · %{2}',slot.name,slot.duration_days,(slot.probability*100).toFixed(2))
+       'p',W('{0} · {1} gün · %{2}',rewardCopy(slot.asset_key,slot.name),slot.duration_days,(slot.probability*100).toFixed(2))
      ));
    }
 
@@ -691,7 +699,7 @@ async function openLegacy(){
    result.setAttribute('aria-live','polite');
 
    if(d.last_award){
-     wt(result,W('Bugünkü ödül: {0}',d.last_award.name));
+     wt(result,W('Bugünkü ödül: {0}',rewardCopy(d.last_award.asset_key,d.last_award.name)));
 
      if(matchingAwardSlot(d,d.last_award))
        w.spin(d.last_award.slot,false);
@@ -737,7 +745,7 @@ async function openLegacy(){
 
        wt(remaining,W('Günlük ücretsiz hak: {0}/1',0));
 
-       wt(result,W(r.already_used?'Bugünkü ödül: {0}':'Kazandın: {0}',a.name));
+       wt(result,W(r.already_used?'Bugünkü ödül: {0}':'Kazandın: {0}',rewardCopy(a.asset_key,a.name)));
 
        reward.replaceChildren(rewardCard(d,a));
 
@@ -987,7 +995,7 @@ function paidSummary(data){
  const card=node('section',undefined,'lww-paid-summary');
 
  card.append(
-   node('h3',data.name),
+   node('h3',collectionCopy(data.wheel,data.name)),
    node('p',W('{0}/5 kalıcı nesne',data.owned_count)),
    node('p',W('Bakiye: {0}',lidya(data.balance))),
    node('p',W('Son ödeme: {0}',lidya(data.last_paid))),
@@ -1074,7 +1082,7 @@ async function openPaid(){
  }
 
  function showReceipt(result){
-   wt(message,W('Kazanılan kalıcı ödül: {0} · Ödenen: {1}',result.award.name,lidya(result.charged_lidya)));
+   wt(message,W('Kazanılan kalıcı ödül: {0} · Ödenen: {1}',rewardCopy(result.award.asset_key,result.award.name),lidya(result.charged_lidya)));
 
    reward.replaceChildren(
      rewardCard(latest||{},result.award)
@@ -1244,12 +1252,12 @@ async function openPaid(){
 
        const image=node('img');
        image.src='./'+slot.preview_asset;
-       image.alt=slot.name;
+       wt(image,rewardCopy(slot.asset_key,slot.name),'alt');
        image.loading='lazy';
 
        line.append(
          image,
-         node('p',W('{0} · {1}',slot.name,slot.owned?W('Kazanıldı'):W('Kalıcı · %{0}',(probability*100).toFixed(2))))
+         node('p',W('{0} · {1}',rewardCopy(slot.asset_key,slot.name),slot.owned?W('Kazanıldı'):W('Kalıcı · %{0}',(probability*100).toFixed(2))))
        );
 
        odds.append(line);
@@ -1507,13 +1515,13 @@ function paidCollectionCard(c,activeWheel){
  const image=node('img');
 
  image.src='./welcome-wheel-v3/wheels/'+c.wheel+'.webp';
- image.alt=c.name;
+ wt(image,collectionCopy(c.wheel,c.name),'alt');
  image.loading='lazy';
 
  const info=node('div');
 
  info.append(
-   node('h3',c.name),
+   node('h3',collectionCopy(c.wheel,c.name)),
    node('p',c.completed
      ?W('✓ Koleksiyon tamamlandı')
      :c.wheel===activeWheel
@@ -1614,13 +1622,13 @@ function paidHistoryCard(record){
  const image=node('img');
 
  image.src='./'+asset.image;
- image.alt=award.name;
+ wt(image,rewardCopy(award.asset_key,award.name),'alt');
  image.loading='lazy';
 
  const info=node('div');
 
  info.append(
-   node('h3',award.name),
+   node('h3',rewardCopy(award.asset_key,award.name)),
    node('p',W('✓ Kalıcı ödül')),
    node('p',W('{0}. dönüş',record.spin_number)),
    node('strong',lidya(record.charged_lidya))
