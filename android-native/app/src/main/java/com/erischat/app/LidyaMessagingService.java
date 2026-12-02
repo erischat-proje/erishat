@@ -62,7 +62,7 @@ public class LidyaMessagingService extends FirebaseMessagingService {
 
         NotificationChannel channel = new NotificationChannel(
             CHANNEL_ID,
-            "LidyaChat Bildirimleri",
+            LidyaNativeLanguage.text(this, "LidyaChat Bildirimleri", "LidyaChat Bildirişləri"),
             NotificationManager.IMPORTANCE_DEFAULT
         );
         manager.createNotificationChannel(channel);
@@ -83,7 +83,7 @@ public class LidyaMessagingService extends FirebaseMessagingService {
             new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
                 .setContentTitle("LidyaChat")
-                .setContentText("Yeni bir bildirimin var")
+                .setContentText(LidyaNativeLanguage.text(this, "Yeni bir bildirimin var", "Yeni bildirişin var"))
                 .setContentIntent(pending)
                 .setAutoCancel(true)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)

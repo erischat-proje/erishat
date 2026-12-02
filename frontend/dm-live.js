@@ -455,7 +455,7 @@
         for(const person of asList(data,['recipients'])){if([...people.children].some(x=>x.dataset.infoUser===String(person.user_id)))continue;const item=document.createElement('p');item.dataset.infoUser=String(person.user_id);const name=document.createElement('b'),state=document.createElement('span');if(person.nickname)dmRaw(name,person.nickname);else dmPaint(name,'Kullanıcı');dmPaint(state,'{0}',[()=>' · '+dmTr(person.is_read?'Okundu':'Henüz okunmadı')]);item.append(name,state);people.append(item)}
         const body=$('chat')?.querySelector('.chatBody'),existing=body?.querySelector('[data-message-id="'+Number(m.id)+'"]');if(existing)appendMessageOnce(body,{...existing._message,is_read:data.is_read,read_count:data.read_count,recipient_count:data.recipient_count},true);
         cursor=data.next_after;more.hidden=!data.has_more;status.textContent=people.children.length?'':dmTr('Bu filtrede kişi yok.');
-      }catch(e){if(valid()&&own===revision){people.replaceChildren();meta.replaceChildren();dmRaw(counts,'');status.textContent=e.message||dmTr('Mesaj bilgisi yüklenemedi.')}}
+      }catch(e){if(valid()&&own===revision){people.replaceChildren();meta.replaceChildren();dmRaw(counts,'');status.textContent=(window.LidyaI18n?.displayError?.(e.message,'Mesaj bilgisi yüklenemedi.')??(e.message||'Mesaj bilgisi yüklenemedi.'))}}
       finally{if(own===revision)busy=false}
     }
     panel._reload=()=>load();panel.querySelectorAll('[data-info-view]').forEach(b=>b.onclick=()=>{view=b.dataset.infoView;load()});content.querySelector('[data-info-refresh]').onclick=()=>load();more.onclick=()=>load(true);load();
@@ -1420,7 +1420,7 @@
       }
       draw();
     }
-    catch(e){modal.querySelector('.dm-gift-grid').textContent=e.message||'Hediyeler yüklenemedi.';}
+    catch(e){modal.querySelector('.dm-gift-grid').textContent=(window.LidyaI18n?.displayError?.(e.message,'Hediyeler yüklenemedi.')??(e.message||'Hediyeler yüklenemedi.'));}
   }
 
   async function loadUserProfile(userId){
@@ -2437,13 +2437,13 @@
     const valid=()=>panel.isConnected&&user===currentUserId&&authRevision===inboxAuthRevision;let busy=false;
     const render=state=>{content.querySelector('[data-current]').textContent=state.is_muted?(state.muted_until?'Şu zamana kadar sessizde: '+new Date(state.muted_until).toLocaleString('tr-TR'):'Bu sohbet süresiz sessizde.'):'Bu sohbetin bildirimleri açık.';select.value=state.is_muted?(state.muted_until?'choose':'forever'):'off';save.disabled=true};
     const load=async()=>{if(busy)return;busy=true;select.disabled=save.disabled=true;retry.hidden=true;status.textContent=(globalThis.window?.LidyaI18n?.t?.("Bildirim ayarı yükleniyor…")??"Bildirim ayarı yükleniyor…");
-      try{const state=await api().api(path);if(!valid())return;render(state);select.disabled=false;status.textContent=''}catch(e){if(valid()){status.textContent=e.message||'Bildirim ayarı yüklenemedi.';retry.hidden=false}}finally{busy=false}
+      try{const state=await api().api(path);if(!valid())return;render(state);select.disabled=false;status.textContent=''}catch(e){if(valid()){status.textContent=(window.LidyaI18n?.displayError?.(e.message,'Bildirim ayarı yüklenemedi.')??(e.message||'Bildirim ayarı yüklenemedi.'));retry.hidden=false}}finally{busy=false}
     };
     retry.onclick=load;select.onchange=()=>{save.disabled=busy||select.value==='choose'};
     save.onclick=async()=>{if(!valid()||busy||select.value==='choose')return;busy=true;save.disabled=select.disabled=true;status.textContent='Kaydediliyor…';
       const value=select.value,payload={is_muted:value!=='off',...(value!=='off'&&value!=='forever'?{duration_seconds:Number(value)}:{})};
       try{const state=await api().api(path,{method:'PUT',body:JSON.stringify(payload)});if(!valid())return;render(state);status.textContent=(globalThis.window?.LidyaI18n?.t?.("Bildirim ayarı kaydedildi.")??"Bildirim ayarı kaydedildi.");loadConversations();}
-      catch(e){if(valid()){status.textContent=e.message||'Bildirim ayarı kaydedilemedi.';save.disabled=false}}finally{busy=false;if(valid())select.disabled=false}
+      catch(e){if(valid()){status.textContent=(window.LidyaI18n?.displayError?.(e.message,'Bildirim ayarı kaydedilemedi.')??(e.message||'Bildirim ayarı kaydedilemedi.'));save.disabled=false}}finally{busy=false;if(valid())select.disabled=false}
     };load();
   }
   function ensurePollStyles(){
@@ -3060,7 +3060,7 @@ if(items.length){
           remove.onclick=async()=>{if(!valid())return;remove.disabled=true;try{await api().api('/message-stars/'+encodeURIComponent(c.id)+'/'+m.id,{method:'PUT',body:JSON.stringify({starred:false})});if(!valid())return;card.remove();if(String(activeConversationId)===String(c.id)){const body=$('chat')?.querySelector('.chatBody'),row=body?.querySelector('[data-message-id="'+Number(m.id)+'"]');if(row){appendMessageOnce(body,{...row._message,is_starred:false},row._mine);refreshSelectionBar()}}if(!results.children.length)status.textContent=(globalThis.window?.LidyaI18n?.t?.("Bu filtrede yıldızlı mesaj yok.")??"Bu filtrede yıldızlı mesaj yok.")}catch(e){if(valid())status.textContent=e.message||'Yıldız kaldırılamadı.'}finally{remove.disabled=false}};
         }
         cursor=data.next_before;more.hidden=!data.has_more;status.textContent=results.children.length?'':'Bu filtrede yıldızlı mesaj yok.';
-      }catch(e){if(valid()&&own===revision)status.textContent=e.message||'Yıldızlı mesajlar yüklenemedi.'}finally{if(own===revision)busy=false}
+      }catch(e){if(valid()&&own===revision)status.textContent=(window.LidyaI18n?.displayError?.(e.message,'Yıldızlı mesajlar yüklenemedi.')??(e.message||'Yıldızlı mesajlar yüklenemedi.'))}finally{if(own===revision)busy=false}
     };
     query.oninput=()=>{revision++;busy=false;clearTimeout(timer);results.replaceChildren();more.hidden=true;timer=setTimeout(()=>{if(valid())load()},250)};kind.onchange=scope.onchange=()=>{clearTimeout(timer);load()};more.onclick=()=>load(true);content.querySelector('[data-star-refresh]').onclick=()=>load();load();
   }
@@ -3103,7 +3103,7 @@ if(items.length){
       const body=$('chat')?.querySelector('.chatBody'),current=body?.querySelector('[data-message-id="'+Number(m.id)+'"]');
       if(current)appendMessageOnce(body,{...current._message,...data},current._mine);
       if(panel&&panel===document.querySelector('[data-message-action-panel]')){panel.remove();selectionBar?.querySelector('[data-clear-selected]')?.click()}
-    }catch(e){if(revision===chatRevision&&user===currentUserId){const status=document.querySelector('[data-message-action-panel] [data-status]');if(status)status.textContent=e.message||'Tepki kaydedilemedi.';else window.toast?.(e.message||'Tepki kaydedilemedi.')}}finally{reactionJobs.delete(job);if(button)button.disabled=false}
+    }catch(e){if(revision===chatRevision&&user===currentUserId){const status=document.querySelector('[data-message-action-panel] [data-status]');if(status)status.textContent=(window.LidyaI18n?.displayError?.(e.message,'Tepki kaydedilemedi.')??(e.message||'Tepki kaydedilemedi.'));else window.toast?.((window.LidyaI18n?.displayError?.(e.message,'Tepki kaydedilemedi.')??(e.message||'Tepki kaydedilemedi.')))}}finally{reactionJobs.delete(job);if(button)button.disabled=false}
   }
   function openReactionPicker(){
     const row=selectedMessages.size===1?[...selectedMessages][0]:null;if(!row||isSystemConversation())return;
@@ -3129,14 +3129,14 @@ if(items.length){
         const names=await Promise.all(page.slice(0,50).map(c=>resolveParticipant(c)));if(!valid()||own!==requestRevision)return;
         page.slice(0,50).forEach((c,i)=>{if(String(c.id)===String(source)||c.type==='welcome')return;const b=document.createElement('button');b.type='button';b.className='dm-forward-target';b.dataset.forwardTarget=String(c.id);b.textContent=c.type==='group'||c.type==='family'?c.name||'Sohbet':names[i]?.nickname||c.name||'Kullanıcı';b.setAttribute('aria-pressed',String(target?.id===c.id));b.onclick=()=>{target=c;key=newKey();targets.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));dmPaint(content.querySelector('[data-chosen]'),'Seçilen: {0}',[()=>b.textContent]);send.disabled=false};targets.append(b)});
         offset+=50;more.hidden=page.length<=50;status.textContent=targets.children.length?'':dmTr('Bu klasörde uygun sohbet bulunamadı.');
-      }catch(e){if(valid()&&own===requestRevision)status.textContent=e.message||'Sohbetler yüklenemedi.'}
+      }catch(e){if(valid()&&own===requestRevision)status.textContent=(window.LidyaI18n?.displayError?.(e.message,'Sohbetler yüklenemedi.')??(e.message||'Sohbetler yüklenemedi.'))}
     };
     query.oninput=()=>{requestRevision++;clearTimeout(timer);target=null;send.disabled=true;targets.replaceChildren();more.hidden=true;dmRaw(content.querySelector('[data-chosen]'),'');timer=setTimeout(()=>{if(valid())load()},250)};folder.onchange=()=>{clearTimeout(timer);load()};more.onclick=()=>load(true);
     send.onclick=async()=>{if(busy||!target||!valid())return;busy=true;const destination=target.id,requestKey=key;
       content.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);status.textContent=(globalThis.window?.LidyaI18n?.t?.("İletiliyor…")??"İletiliyor…");
       try{await api().api('/message-actions/'+encodeURIComponent(source)+'/forward',{method:'POST',body:JSON.stringify({message_ids:messages.map(m=>m.id),target_conversation_id:destination,request_key:requestKey})});
         if(!valid())return;panel.remove();selectionBar?.querySelector('[data-clear-selected]')?.click();loadConversations();window.toast?.('Mesajlar iletildi.');
-      }catch(e){if(valid())status.textContent=e.message||'Mesajlar iletilemedi. Tekrar deneyebilirsin.'}finally{busy=false;if(valid()){content.querySelectorAll('button,input,select').forEach(b=>b.disabled=false);send.disabled=!target}}
+      }catch(e){if(valid())status.textContent=(window.LidyaI18n?.displayError?.(e.message,'Mesajlar iletilemedi. Tekrar deneyebilirsin.')??(e.message||'Mesajlar iletilemedi. Tekrar deneyebilirsin.'))}finally{busy=false;if(valid()){content.querySelectorAll('button,input,select').forEach(b=>b.disabled=false);send.disabled=!target}}
     };load();
   }
   function canEditCaption(row){

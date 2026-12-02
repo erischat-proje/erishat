@@ -22,7 +22,7 @@ async function request(s,path,method='GET',body){
  const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:response.status===422?'Form alanlarını kontrol edin.':'İşlem tamamlanamadı ('+response.status+').');return data;
 }
 function note(parent,text,error=false){const p=el('p',error?'aw-notice aw-error':'aw-notice',text);p.setAttribute('role',error?'alert':'status');parent.append(p);return p;}
-function button(parent,title,run,cls=''){const b=el('button','aw-button '+cls,title);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await run();}catch(e){if(parent.isConnected)note(parent,e.message,true);}finally{b.disabled=false;}};parent.append(b);return b;}
+function button(parent,title,run,cls=''){const b=el('button','aw-button '+cls,title);b.type='button';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await run();}catch(e){if(parent.isConnected)note(parent,(window.LidyaI18n?.displayError?.(e.message)??e.message),true);}finally{b.disabled=false;}};parent.append(b);return b;}
 function info(parent,key,value){const line=el('div','aw-pair');line.append(el('dt','',key),el('dd','',value??'—'));parent.append(line);}
 function card(parent,title){const c=el('article','aw-card');if(title)c.append(el('h4','',title));parent.append(c);return c;}
 function fields(parent,specs,send,submit){
@@ -32,7 +32,7 @@ function fields(parent,specs,send,submit){
  if(spec.maxLength)i.maxLength=spec.maxLength;if(spec.minLength)i.minLength=spec.minLength;if(spec.pattern)i.pattern=spec.pattern;if(spec.autocomplete)i.autocomplete=spec.autocomplete;
  inputs[spec.name]=i;label.append(caption,i);f.append(label);}
  const result=el('p','aw-result');result.setAttribute('role','status');const b=el('button','aw-button aw-primary',send);b.type='submit';f.append(b,result);parent.append(f);
- f.onsubmit=async e=>{e.preventDefault();if(b.disabled||!f.reportValidity())return;b.disabled=true;const processing=(window.LidyaI18n?.t?.('İşleniyor…')??'İşleniyor…');result.textContent=processing;try{await submit(Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])),result);if(result.isConnected&&result.textContent===processing)result.textContent='Kaydedildi.';}catch(error){if(result.isConnected){result.textContent=error.message;result.setAttribute('role','alert');}}finally{b.disabled=false;}};return {f,inputs,result};
+ f.onsubmit=async e=>{e.preventDefault();if(b.disabled||!f.reportValidity())return;b.disabled=true;const processing=(window.LidyaI18n?.t?.('İşleniyor…')??'İşleniyor…');result.textContent=processing;try{await submit(Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])),result);if(result.isConnected&&result.textContent===processing)result.textContent='Kaydedildi.';}catch(error){if(result.isConnected){result.textContent=(window.LidyaI18n?.displayError?.(error.message)??error.message);result.setAttribute('role','alert');}}finally{b.disabled=false;}};return {f,inputs,result};
 }
 function stage(s,title,description){s.generation++;s.body.replaceChildren();const nav=el('nav','aw-nav');button(nav,awLabel('← Yönetim menüsü'),s.back);s.body.append(nav,el('h3','aw-title',title));if(description)note(s.body,description);return s.generation;}
 
@@ -177,7 +177,7 @@ async function openIdActivityV3(s,person,category){
    }
    status.textContent='Sayfa '+data.page+' / '+data.total_pages;
    prev.disabled=!data.has_previous;next.disabled=!data.has_next;body.scrollTop=0;
-  }catch(e){if(overlay.isConnected){body.replaceChildren();note(body,e.message,true);status.textContent=(globalThis.window?.LidyaI18n?.t?.("Sorgu hatası")??"Sorgu hatası");}}
+  }catch(e){if(overlay.isConnected){body.replaceChildren();note(body,(window.LidyaI18n?.displayError?.(e.message)??e.message),true);status.textContent=(globalThis.window?.LidyaI18n?.t?.("Sorgu hatası")??"Sorgu hatası");}}
  }
  prev.onclick=()=>load(page-1);next.onclick=()=>load(page+1);
  await load(1);
@@ -553,7 +553,7 @@ async function welcomePremium(s, options={}){
           await request(s,path+'/sales-settings','PUT',payload);
           if(valid())await welcomePremium(s,opts);
         }catch(e){
-          if(valid())msg.textContent=e.message||'Ayarlar kaydedilemedi';
+          if(valid())msg.textContent=(window.LidyaI18n?.displayError?.(e.message,'Ayarlar kaydedilemedi')??(e.message||'Ayarlar kaydedilemedi'));
         }finally{
           if(valid())save.disabled=!cfg.control_enabled;
         }

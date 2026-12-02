@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
                 } catch (RuntimeException | IOException error) {
                     cancelMedia();
                     android.widget.Toast.makeText(MainActivity.this,
-                            "Kamera veya galeri açılamadı.", android.widget.Toast.LENGTH_LONG).show();
+                            LidyaNativeLanguage.text(MainActivity.this, "Kamera veya galeri açılamadı.", "Kamera və ya qalereya açıla bilmədi."), android.widget.Toast.LENGTH_LONG).show();
                 }
                 return true;
             }
@@ -260,6 +260,17 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
+
+        /** Only a trusted LidyaChat page may set a local language preference. */
+        @JavascriptInterface
+        public void setLidyaLanguagePreference(String preference) {
+            if (!LidyaNativeLanguage.valid(preference)) return;
+            runOnUiThread(() -> {
+                if (!trustedPage() || isFinishing() || isDestroyed()) return;
+                LidyaNativeLanguage.set(MainActivity.this, preference);
+            });
+        }
+
 
         /** TEST ADS ONLY. No client event ever creates Lidya credits. */
         @JavascriptInterface
@@ -756,7 +767,7 @@ public class MainActivity extends Activity {
                 catch (RuntimeException error) { cancelMedia(); }
             } else {
                 cancelMedia();
-                android.widget.Toast.makeText(this, "Kamera izni verilmedi.", android.widget.Toast.LENGTH_LONG).show();
+                android.widget.Toast.makeText(this, LidyaNativeLanguage.text(this, "Kamera izni verilmedi.", "Kamera icazəsi verilmədi."), android.widget.Toast.LENGTH_LONG).show();
             }
             return;
         }
@@ -924,9 +935,9 @@ public class MainActivity extends Activity {
         if (isFinishing() || isDestroyed()) return;
         new android.app.AlertDialog.Builder(this)
             .setTitle("LidyaChat")
-            .setMessage("Uygulamadan çıkmak istiyor musunuz?")
-            .setNegativeButton("Vazgeç", (dialog, which) -> dialog.dismiss())
-            .setPositiveButton("Çıkış", (dialog, which) -> finish())
+            .setMessage(LidyaNativeLanguage.text(this, "Uygulamadan çıkmak istiyor musunuz?", "Tətbiqdən çıxmaq istəyirsiniz?"))
+            .setNegativeButton(LidyaNativeLanguage.text(this, "Vazgeç", "İmtina et"), (dialog, which) -> dialog.dismiss())
+            .setPositiveButton(LidyaNativeLanguage.text(this, "Çıkış", "Çıxış"), (dialog, which) -> finish())
             .show();
     }
 }

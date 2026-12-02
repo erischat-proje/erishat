@@ -332,7 +332,7 @@ another.setAttribute('data-l10n','Başka hesap ile giriş yap');
       await emailOtpLogin(email, code, emailPurpose);
       closeGate();
     } catch (e) {
-      status.textContent = e.message || 'Kod doğrulanamadı.';
+      status.textContent = (window.LidyaI18n?.displayError?.(e.message,'Kod doğrulanamadı.')??(e.message||'Kod doğrulanamadı.'));
     } finally {button.disabled=false;}
   };
   gate.querySelector('#authOtpInput').addEventListener('input',event=>{event.target.value=event.target.value.replace(/\D/g,'').slice(0,6)});
@@ -367,7 +367,7 @@ another.setAttribute('data-l10n','Başka hesap ile giriş yap');
       closeGate();
       continueAfterAuth(session.user);
       connectGeneralWs();
-    }catch(e){status.textContent=e.message||'İnceleme girişi başarısız.';}
+    }catch(e){status.textContent=(window.LidyaI18n?.displayError?.(e.message,'İnceleme girişi başarısız.')??(e.message||'İnceleme girişi başarısız.'));}
     finally{button.disabled=false;gate.querySelector('#lidyaReviewPass').value='';}
   };
 
@@ -449,7 +449,7 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
 
           } catch (e) {
             status.textContent =
-              e.message || 'Google girişi tamamlanamadı.';
+              (window.LidyaI18n?.displayError?.(e.message,'Google girişi tamamlanamadı.')??(e.message||'Google girişi tamamlanamadı.'));
           }
         };
 
@@ -457,9 +457,9 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
           cleanupNative();
           if(generation!==authGeneration)return;
           status.textContent =
-            event?.detail?.message || 'Google giriş penceresi açılamadı.';
+            (window.LidyaI18n?.displayError?.(event?.detail?.message,'Google giriş penceresi açılamadı.')??(event?.detail?.message||'Google giriş penceresi açılamadı.'));
           googleBtn.hidden = false;
-          googleBtn.textContent = 'Google ile tekrar dene';
+          googleBtn.textContent = (window.LidyaI18n?.t?.('Google ile tekrar dene')??'Google ile tekrar dene');
           googleBtn.onclick = () => googleRegister();
         };
 
@@ -510,7 +510,7 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
               continueAfterAuth(session.user);
               setTimeout(closeGate,250);
               connectGeneralWs();
-            } catch (e) {status.textContent = e.message || 'Google girişi tamamlanamadı.';}
+            } catch (e) {status.textContent = (window.LidyaI18n?.displayError?.(e.message,'Google girişi tamamlanamadı.')??(e.message||'Google girişi tamamlanamadı.'));}
           },
           auto_select: false,
           cancel_on_tap_outside: false
@@ -533,11 +533,11 @@ function closeGate() { initializedGoogleClientId=''; document.getElementById('er
         googleBtn.onclick=()=>{
           status.textContent=(globalThis.window?.LidyaI18n?.t?.("Google giriş penceresi açılıyor…")??"Google giriş penceresi açılıyor…");
           try{googleId.prompt(notification=>{if(notification.isNotDisplayed?.())status.textContent=(globalThis.window?.LidyaI18n?.t?.("Google penceresi açılamadı. E-posta ile giriş yapabilir veya sayfayı yenileyebilirsin.")??"Google penceresi açılamadı. E-posta ile giriş yapabilir veya sayfayı yenileyebilirsin.");});}
-          catch(error){status.textContent=error.message||'Google giriş penceresi açılamadı.';}
+          catch(error){status.textContent=(window.LidyaI18n?.displayError?.(error.message,'Google giriş penceresi açılamadı.')??(error.message||'Google giriş penceresi açılamadı.'));}
         };
       },1800);
     } catch (e) {
-      status.textContent = e.message || 'Google giriş arayüzü yüklenemedi.';
+      status.textContent = (window.LidyaI18n?.displayError?.(e.message,'Google giriş arayüzü yüklenemedi.')??(e.message||'Google giriş arayüzü yüklenemedi.'));
       box.replaceChildren();googleBtn.hidden=false;googleBtn.textContent='Google ile tekrar dene';
       googleBtn.onclick=()=>googleRegister();
     } finally {googlePending=false;}
@@ -883,12 +883,12 @@ async function registerAnonymous() {
         emit('erischat:auth',{state:'login_required'});
         if(!rememberedAccounts().length)googleRegister().catch(error=>{
           const status=document.getElementById('erisGoogleStatus');
-          if(status)status.textContent=error.message||'Google girişi hazırlanamadı.';
+          if(status)status.textContent=(window.LidyaI18n?.displayError?.(error.message,'Google girişi hazırlanamadı.')??(error.message||'Google girişi hazırlanamadı.'));
         });
       }
     } catch (error) {
       console.warn('[LidyaChat] auth unavailable', error);
-      addGate().querySelector('#erisGoogleStatus').textContent = error.message || 'Giriş sistemi kullanılamıyor.';
+      addGate().querySelector('#erisGoogleStatus').textContent = (window.LidyaI18n?.displayError?.(error.message,'Giriş sistemi kullanılamıyor.')??(error.message||'Giriş sistemi kullanılamıyor.'));
       emit('erischat:auth',{state:'error',error:error.message});
     }
   }, {once:true});
