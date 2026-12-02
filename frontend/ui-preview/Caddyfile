@@ -1,0 +1,16 @@
+{
+ auto_https off
+}
+:80 {
+ root * /srv/preview
+ header {
+  Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+  X-Content-Type-Options "nosniff"
+  Referrer-Policy "no-referrer"
+  X-Robots-Tag "noindex, nofollow"
+  Cache-Control "no-store"
+ }
+ @notread not method GET HEAD
+ respond @notread 405
+ file_server
+}
