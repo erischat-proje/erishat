@@ -172,7 +172,7 @@ async function openIdActivityV3(s,person,category){
    }
    status.textContent='Sayfa '+data.page+' / '+data.total_pages;
    prev.disabled=!data.has_previous;next.disabled=!data.has_next;body.scrollTop=0;
-  }catch(e){if(overlay.isConnected){body.replaceChildren();note(body,e.message,true);status.textContent='Sorgu hatası';}}
+  }catch(e){if(overlay.isConnected){body.replaceChildren();note(body,e.message,true);status.textContent=(globalThis.window?.LidyaI18n?.t?.("Sorgu hatası")??"Sorgu hatası");}}
  }
  prev.onclick=()=>load(page-1);next.onclick=()=>load(page+1);
  await load(1);
@@ -953,7 +953,7 @@ async function welcomePremium(s, options={}){
          const orderId=values.order_id.trim();
 
          if(!/^GPA[.][0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{5}$/.test(orderId)){
-           result.textContent='Geçersiz sipariş numarası.';
+           result.textContent=(globalThis.window?.LidyaI18n?.t?.("Geçersiz sipariş numarası.")??"Geçersiz sipariş numarası.");
            return;
          }
 
@@ -966,7 +966,7 @@ async function welcomePremium(s, options={}){
            :'Google Play ödemesi doğrulanacak. Eksik paket varsa teslim edilebilir. Onaylıyor musunuz?';
 
          if(!window.confirm(confirmation)){
-           result.textContent='İşlem iptal edildi.';
+           result.textContent=(globalThis.window?.LidyaI18n?.t?.("İşlem iptal edildi.")??"İşlem iptal edildi.");
            return;
          }
 
@@ -997,18 +997,18 @@ async function welcomePremium(s, options={}){
               data.credited===true){
 
              result.textContent=
-               'Ödeme doğrulandı ve paket teslim edildi.';
+               (globalThis.window?.LidyaI18n?.t?.("Ödeme doğrulandı ve paket teslim edildi.")??"Ödeme doğrulandı ve paket teslim edildi.");
 
            }else if(data.status==='delivered'&&
                     data.already_credited===true){
 
              result.textContent=
-               'Bu paket daha önce teslim edilmiş.';
+               (globalThis.window?.LidyaI18n?.t?.("Bu paket daha önce teslim edilmiş.")??"Bu paket daha önce teslim edilmiş.");
 
            }else if(data.status==='google_pending'){
 
              result.textContent=
-               'Google Play ödemesi bekliyor.';
+               (globalThis.window?.LidyaI18n?.t?.("Google Play ödemesi bekliyor.")??"Google Play ödemesi bekliyor.");
 
            }else if(data.status==='google_cancelled'){
 
@@ -1020,14 +1020,14 @@ async function welcomePremium(s, options={}){
            }else{
 
              result.textContent=
-               'Ödeme inceleme gerektiriyor.';
+               (globalThis.window?.LidyaI18n?.t?.("Ödeme inceleme gerektiriyor.")??"Ödeme inceleme gerektiriyor.");
            }
 
          }catch(_){
 
            if(valid()&&result.isConnected)
              result.textContent=
-               'Kurtarma tamamlanamadı. Ödeme kayıtlarını kontrol edin.';
+               (globalThis.window?.LidyaI18n?.t?.("Kurtarma tamamlanamadı. Ödeme kayıtlarını kontrol edin.")??"Kurtarma tamamlanamadı. Ödeme kayıtlarını kontrol edin.");
          }
        }
      );
@@ -1329,7 +1329,7 @@ async function open(key,me,p){
 }
 function menu(body,me,p){
  const s={body,me,panel:p,access:token(),generation:0,back:()=>window.ErisAdmin.open()};states.set(p,s);
- const toolbar=el('section','aw-menu-tools');toolbar.setAttribute('aria-label','Yönetim araçlarını bul');const search=el('input','aw-search');search.type='search';search.placeholder='Araç, görev veya işlem ara…';search.setAttribute('aria-label','Yönetim araçlarında ara');const category=el('select','aw-select');category.setAttribute('aria-label','Görev alanı');const all=el('option','','Tüm görev alanları');all.value='';category.append(all);const status=el('p','aw-result','Araç bilgileri yükleniyor…');status.setAttribute('role','status');const switches=el('div','aw-actions');let onlyFavorites=false,showDescriptions=false;const fav=button(switches,'Yalnız favoriler',()=>{onlyFavorites=!onlyFavorites;fav.setAttribute('aria-pressed',String(onlyFavorites));filter();});fav.setAttribute('aria-pressed','false');const details=button(switches,'Görev açıklamalarını göster',()=>{showDescriptions=!showDescriptions;details.setAttribute('aria-pressed',String(showDescriptions));details.textContent=showDescriptions?'Görev açıklamalarını gizle':'Görev açıklamalarını göster';filter();});details.setAttribute('aria-pressed','false');toolbar.append(search,category,switches,status);body.querySelector('.ea-profile')?.after(toolbar);
+ const toolbar=el('section','aw-menu-tools');toolbar.setAttribute('aria-label','Yönetim araçlarını bul');const search=el('input','aw-search');search.type='search';search.placeholder=(globalThis.window?.LidyaI18n?.t?.("Araç, görev veya işlem ara…")??"Araç, görev veya işlem ara…");search.setAttribute('aria-label','Yönetim araçlarında ara');const category=el('select','aw-select');category.setAttribute('aria-label','Görev alanı');const all=el('option','','Tüm görev alanları');all.value='';category.append(all);const status=el('p','aw-result','Araç bilgileri yükleniyor…');status.setAttribute('role','status');const switches=el('div','aw-actions');let onlyFavorites=false,showDescriptions=false;const fav=button(switches,'Yalnız favoriler',()=>{onlyFavorites=!onlyFavorites;fav.setAttribute('aria-pressed',String(onlyFavorites));filter();});fav.setAttribute('aria-pressed','false');const details=button(switches,'Görev açıklamalarını göster',()=>{showDescriptions=!showDescriptions;details.setAttribute('aria-pressed',String(showDescriptions));details.textContent=showDescriptions?'Görev açıklamalarını gizle':'Görev açıklamalarını göster';filter();});details.setAttribute('aria-pressed','false');toolbar.append(search,category,switches,status);body.querySelector('.ea-profile')?.after(toolbar);
  let cards=[],favoriteKeys=new Set();const storageKey='lidya.admin.favorites.v1.'+me.id;
  try{const saved=JSON.parse(localStorage.getItem(storageKey)||'[]');if(Array.isArray(saved))favoriteKeys=new Set(saved.filter(x=>typeof x==='string'));}catch{}
  function filter(){let visible=0;const q=normalize(search.value);for(const item of cards){const shown=(!q||normalize([item.tool.title,item.tool.description,item.tool.flow].join(' ')).includes(q))&&(!category.value||item.tool.section===category.value)&&(!onlyFavorites||favoriteKeys.has(item.tool.key));item.wrap.hidden=!shown;item.description.hidden=!showDescriptions;if(shown)visible++;}for(const grid of body.querySelectorAll('.eris-admin-grid')){const has=[...grid.children].some(e=>!e.hidden);grid.hidden=!has;const heading=grid.previousElementSibling;if(heading?.classList.contains('ea-section'))heading.hidden=!has;}status.textContent=visible+' / '+cards.length+' araç'+(!visible?' · Arama veya filtreyi değiştirin.':'');}

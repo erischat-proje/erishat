@@ -425,7 +425,7 @@ const close = () => {
         const refreshBalance = () => api('/me').then(me => {
             modal.querySelector('[data-balance]').textContent = '💰 Bakiye: ' + Number(me.lidya || 0).toLocaleString('tr-TR') + ' Lidya';
         }).catch(() => {
-            modal.querySelector('[data-balance]').textContent = '💰 Bakiye yüklenemedi.';
+            modal.querySelector('[data-balance]').textContent = (globalThis.window?.LidyaI18n?.t?.("💰 Bakiye yüklenemedi.")??"💰 Bakiye yüklenemedi.");
         });
         refreshBalance();
 
@@ -446,7 +446,7 @@ const close = () => {
                 form?.insertAdjacentElement('beforebegin', panel);
             }
             if (!panel) return;
-            panel.textContent = 'Son 53 tur yükleniyor…';
+            panel.textContent = (globalThis.window?.LidyaI18n?.t?.("Son 53 tur yükleniyor…")??"Son 53 tur yükleniyor…");
             try {
                 const data = await api('/games/blackjack/history');
                 if (game !== 'blackjack' || !panel.isConnected) return;
@@ -485,12 +485,12 @@ const close = () => {
                     strip.append(cell);
                 }
                 if (!rounds.length) {
-                    strip.textContent = 'Henüz tamamlanmış Blackjack turun yok.';
+                    strip.textContent = (globalThis.window?.LidyaI18n?.t?.("Henüz tamamlanmış Blackjack turun yok.")??"Henüz tamamlanmış Blackjack turun yok.");
                 }
                 panel.replaceChildren(header, summary, strip);
             } catch (error) {
                 if (game === 'blackjack' && panel.isConnected) {
-                    panel.textContent = 'Tur geçmişi şu anda yüklenemiyor.';
+                    panel.textContent = (globalThis.window?.LidyaI18n?.t?.("Tur geçmişi şu anda yüklenemiyor.")??"Tur geçmişi şu anda yüklenemiyor.");
                 }
             }
         };
@@ -651,12 +651,12 @@ const close = () => {
         let blackjackRestoreFailed = false;
         let activeBlackjackRoundId = null;
         const loadGameModule = key => {
-            if(key==='slot'&&window.LidyaSlotLive){if(game==='blackjack'&&(activeBlackjackRoundId||blackjackRestoreBusy)){modal.querySelector('.eg-result').textContent='Önce aktif Blackjack elini tamamla.';return;}close();window.LidyaSlotLive.open();return;}
-            if(key==='crash'&&window.LidyaCrashLive){if(game==='blackjack'&&(activeBlackjackRoundId||blackjackRestoreBusy)){modal.querySelector('.eg-result').textContent='Önce aktif Blackjack elini tamamla.';return;}close();window.LidyaCrashLive.open();return;}
+            if(key==='slot'&&window.LidyaSlotLive){if(game==='blackjack'&&(activeBlackjackRoundId||blackjackRestoreBusy)){modal.querySelector('.eg-result').textContent=(globalThis.window?.LidyaI18n?.t?.("Önce aktif Blackjack elini tamamla.")??"Önce aktif Blackjack elini tamamla.");return;}close();window.LidyaSlotLive.open();return;}
+            if(key==='crash'&&window.LidyaCrashLive){if(game==='blackjack'&&(activeBlackjackRoundId||blackjackRestoreBusy)){modal.querySelector('.eg-result').textContent=(globalThis.window?.LidyaI18n?.t?.("Önce aktif Blackjack elini tamamla.")??"Önce aktif Blackjack elini tamamla.");return;}close();window.LidyaCrashLive.open();return;}
             if(key==='wheel'&&window.LidyaWheelLive){close();window.LidyaWheelLive.open();return;}
             /* ERIS_BJ_SWITCH_GUARD_V2 */ if ((activeBlackjackRoundId || blackjackRestoreBusy) && game === 'blackjack' && key !== 'blackjack') {
                 modal.querySelector('.eg-result').textContent =
-                    'Önce aktif Blackjack elini tamamla.';
+                    (globalThis.window?.LidyaI18n?.t?.("Önce aktif Blackjack elini tamamla.")??"Önce aktif Blackjack elini tamamla.");
                 return;
             }
             if (key === 'slot') {
@@ -954,7 +954,7 @@ const close = () => {
         }
         const slotPlayButton = modal.querySelector('[data-play]');
         if (slotPlayButton && key === 'slot') {
-            slotPlayButton.textContent = 'ÇEVİR';
+            slotPlayButton.textContent = (globalThis.window?.LidyaI18n?.t?.("ÇEVİR")??"ÇEVİR");
         } else if (slotPlayButton && key !== 'blackjack' && key !== 'cups') {
             slotPlayButton.textContent = 'Oyna';
         }
@@ -1718,7 +1718,7 @@ const close = () => {
                     vaultHistory.replaceChildren();
 
                     const heading = document.createElement('div');
-                    heading.textContent = 'Sonuçlar';
+                    heading.textContent = (globalThis.window?.LidyaI18n?.t?.("Sonuçlar")??"Sonuçlar");
                     heading.style.cssText =
                         'font-size:12px;font-weight:800;' +
                         'margin-bottom:5px;';
@@ -1746,7 +1746,7 @@ const close = () => {
                     }
 
                     if (!strip.children.length) {
-                        strip.textContent = 'Henüz sonuç yok';
+                        strip.textContent = (globalThis.window?.LidyaI18n?.t?.("Henüz sonuç yok")??"Henüz sonuç yok");
                         strip.style.fontSize = '12px';
                     }
 
@@ -1759,7 +1759,7 @@ const close = () => {
                     const result = modal.querySelector('.eg-result');
                     if (result) {
                         result.textContent =
-                            '🔐 Yeni hazine turu başladı. Kasanı seç!';
+                            (globalThis.window?.LidyaI18n?.t?.("🔐 Yeni hazine turu başladı. Kasanı seç!")??"🔐 Yeni hazine turu başladı. Kasanı seç!");
                     }
                 }
 
@@ -1897,7 +1897,7 @@ const close = () => {
                     horseLastRound = null;
                     gameModules.horse_race()?.render?.(stage);
                     if (result) result.textContent =
-                        '🏇 Yeni tur başladı! Atını seç.';
+                        (globalThis.window?.LidyaI18n?.t?.("🏇 Yeni tur başladı! Atını seç.")??"🏇 Yeni tur başladı! Atını seç.");
                 }
 
                 let clock = modal.querySelector('[data-horse-clock]');
@@ -2067,7 +2067,7 @@ const close = () => {
 
             if (!history.childElementCount) {
                 const empty = document.createElement('span');
-                empty.textContent = 'Henüz tamamlanmış tur bulunmuyor';
+                empty.textContent = (globalThis.window?.LidyaI18n?.t?.("Henüz tamamlanmış tur bulunmuyor")??"Henüz tamamlanmış tur bulunmuyor");
                 empty.style.cssText = "color:var(--ui-ink);font-size:11px;padding:7px";
                 history.appendChild(empty);
             }
@@ -2484,7 +2484,7 @@ const close = () => {
         let bjStep = 100;
         let bjResetTimer = null;
         const bjPlay = modal.querySelector('[data-play]');
-        if (bjPlay && game === 'blackjack') bjPlay.textContent = 'ELE BAŞLA';
+        if (bjPlay && game === 'blackjack') bjPlay.textContent = (globalThis.window?.LidyaI18n?.t?.("ELE BAŞLA")??"ELE BAŞLA");
 
         const bjFlowStyle = document.createElement('style');
         bjFlowStyle.id = 'erisBjFinalFlowV2';
@@ -2519,7 +2519,7 @@ const close = () => {
                 game === 'blackjack' && active);
             const play = modal.querySelector('[data-play]');
             if (play && game === 'blackjack') {
-                play.textContent = 'ELE BAŞLA';
+                play.textContent = (globalThis.window?.LidyaI18n?.t?.("ELE BAŞLA")??"ELE BAŞLA");
                 play.disabled = active || blackjackRestoreBusy ||
                     blackjackRestoreFailed;
             }
@@ -2676,7 +2676,7 @@ const close = () => {
                 if (modal !== currentModal || game !== 'blackjack') return;
                 bindBlackjackRound(data.round_id);
                 currentModal.querySelector('.eg-result').textContent =
-                    'Devam eden Blackjack elin geri yüklendi. Kart Çek veya Dur.';
+                    (globalThis.window?.LidyaI18n?.t?.("Devam eden Blackjack elin geri yüklendi. Kart Çek veya Dur.")??"Devam eden Blackjack elin geri yüklendi. Kart Çek veya Dur.");
             } catch (e) {
                 console.warn('[LidyaChat] Blackjack geri yükleme:', e);
                 blackjackRestoreFailed = true;
@@ -2684,7 +2684,7 @@ const close = () => {
                     // ERIS_BJ_RETRY_BUTTON_V1
                     const resultBox = currentModal.querySelector('.eg-result');
                     if (resultBox) {
-                        resultBox.textContent = 'Blackjack bağlantısı kontrol edilemedi. ';
+                        resultBox.textContent = (globalThis.window?.LidyaI18n?.t?.("Blackjack bağlantısı kontrol edilemedi. ")??"Blackjack bağlantısı kontrol edilemedi. ");
                         const retry = document.createElement('button');
                         retry.type = 'button';
                         retry.textContent = '🔄 Yeniden Dene';
@@ -2767,7 +2767,7 @@ const close = () => {
                     if (state.status === 'open') {
                         if (game === 'cups') {
                             status.textContent =
-                                'Bağlantı kesildi. Aynı turdan devam edebilirsin.';
+                                (globalThis.window?.LidyaI18n?.t?.("Bağlantı kesildi. Aynı turdan devam edebilirsin.")??"Bağlantı kesildi. Aynı turdan devam edebilirsin.");
                         }
                         throw new Error('Tur hâlâ açık. Kupayı tekrar seç.');
                     }
@@ -2814,7 +2814,7 @@ const close = () => {
                 if(Number.isSafeInteger(state.stake)) modal.querySelector('[data-stake]').value=String(state.stake);
                 modal._cupsRefresh?.();
                 status.textContent =
-                    'Açık Dört Kupa turun geri yüklendi.';
+                    (globalThis.window?.LidyaI18n?.t?.("Açık Dört Kupa turun geri yüklendi.")??"Açık Dört Kupa turun geri yüklendi.");
 
                 window.ErisGameCups.render(stage);
                     window.ErisGameCups.roundPlan = {
@@ -2829,7 +2829,7 @@ const close = () => {
             } catch (e) {
                 if (game === 'cups') {
                     status.textContent =
-                        'Tur durumu doğrulanamadı. Oyunu yeniden aç.';
+                        (globalThis.window?.LidyaI18n?.t?.("Tur durumu doğrulanamadı. Oyunu yeniden aç.")??"Tur durumu doğrulanamadı. Oyunu yeniden aç.");
                     cupsRoundId = 'pending-recovery';
                 }
             } finally {
@@ -2887,7 +2887,7 @@ const close = () => {
 
                 cupsRoundId = res.round_id;
                 status.textContent =
-                    'Bahis alındı. Kupalar karıştırılıyor...';
+                    (globalThis.window?.LidyaI18n?.t?.("Bahis alındı. Kupalar karıştırılıyor...")??"Bahis alındı. Kupalar karıştırılıyor...");
 
                 window.ErisGameCups.render(stage);
                     window.ErisGameCups.roundPlan = {
@@ -2912,7 +2912,7 @@ const close = () => {
                         cupsRoundId = active.round_id;
                         if (game === 'cups' && stage.isConnected) {
                             status.textContent =
-                                'Bahsin kurtarıldı. Kupalar karıştırılıyor...';
+                                (globalThis.window?.LidyaI18n?.t?.("Bahsin kurtarıldı. Kupalar karıştırılıyor...")??"Bahsin kurtarıldı. Kupalar karıştırılıyor...");
                             window.ErisGameCups.render(stage);
                     window.ErisGameCups.roundPlan = {
                         initial_cup: Number(active.initial_cup),
@@ -2928,7 +2928,7 @@ const close = () => {
                     }
                 } catch (recoveryError) {
                     status.textContent =
-                        'Bahis durumu doğrulanamadı. Oyunu yeniden aç.';
+                        (globalThis.window?.LidyaI18n?.t?.("Bahis durumu doğrulanamadı. Oyunu yeniden aç.")??"Bahis durumu doğrulanamadı. Oyunu yeniden aç.");
                     // Belirsiz durumda ikinci bahis açılmasını engelle.
                     cupsRoundId = cupsRoundId || 'pending-recovery';
                 }
@@ -3065,15 +3065,15 @@ const close = () => {
                 const result = modal.querySelector('.eg-result');
 
                 if (!allowed.includes(choice)) {
-                    result.textContent = 'Açılacak kasayı seç.';
+                    result.textContent = (globalThis.window?.LidyaI18n?.t?.("Açılacak kasayı seç.")??"Açılacak kasayı seç.");
                     return;
                 }
                 if (!Number.isSafeInteger(amount)||amount<10||amount>Number.MAX_SAFE_INTEGER||amount%10) {
-                    result.textContent = 'Toplam bahis 10 Lidya katı olmalı.';
+                    result.textContent = (globalThis.window?.LidyaI18n?.t?.("Toplam bahis 10 Lidya katı olmalı.")??"Toplam bahis 10 Lidya katı olmalı.");
                     return;
                 }
                 if (!vaultState?.betting_open || vaultState?.version !== 2) {
-                    result.textContent = 'Yeni hazine turunun başlamasını bekle.';
+                    result.textContent = (globalThis.window?.LidyaI18n?.t?.("Yeni hazine turunun başlamasını bekle.")??"Yeni hazine turunun başlamasını bekle.");
                     return;
                 }
 
@@ -3112,7 +3112,7 @@ const close = () => {
                     modal.querySelector('[data-choice]').value;
                 if (!Number.isSafeInteger(amount) || amount<10 || amount>Number.MAX_SAFE_INTEGER || amount%10) {
                     modal.querySelector('.eg-result').textContent =
-                        'Toplam bahis 10 Lidya katı olmalı.';
+                        (globalThis.window?.LidyaI18n?.t?.("Toplam bahis 10 Lidya katı olmalı.")??"Toplam bahis 10 Lidya katı olmalı.");
                     return;
                 }
                 horseBusy = true;
@@ -3145,7 +3145,7 @@ const close = () => {
             }
             button.disabled = true;
             controls.replaceChildren();
-            modal.querySelector('.eg-result').textContent = 'Oyun başlatılıyor…';
+            modal.querySelector('.eg-result').textContent = (globalThis.window?.LidyaI18n?.t?.("Oyun başlatılıyor…")??"Oyun başlatılıyor…");
 
             try {
                 const startedGame = game;
