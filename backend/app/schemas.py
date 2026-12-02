@@ -136,6 +136,7 @@ class UserOut(BaseModel):
     wallpaper_asset: str | None = None
     is_active: bool
     lidya: int
+    total_lidya: int | None = None
     lidya_gem: int = 0
     notifications_enabled: bool
     first_name: str | None = None

@@ -64,6 +64,12 @@ jobs:
           sparse-checkout: |
             /backend/
             /tests/security_guard/
+            /tests/admob-v1532-single-wallet.cjs
+            /frontend/admob-rewards-v2.js
+            /frontend/shop-expansion-live.js
+            /frontend/lidya-i18n.js
+            /frontend/profile-live.js
+            /frontend/profile-ui-live.js
 
             /tests/explore-workspace.dom.cjs
             /tests/welcome-packages.dom.cjs
@@ -300,6 +306,25 @@ jobs:
           V7_TEST_DATABASE_URL: postgresql+psycopg://security_test:isolated_test_only@127.0.0.1:5432/lidya_v7_test
           V7_ISOLATED_CONFIRM: 'YES'
         run: PYTHONPATH=. python -m pytest -q backend/tests/test_admob_v2_postgres.py
+
+      - name: AdMob V15 verified reward regression
+        env:
+          DATABASE_URL: "sqlite://"
+        run: |
+          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_v2.py backend/tests/test_admob_v4_preview.py backend/tests/test_admob_v6_status.py backend/tests/test_admob_v15_balance.py backend/tests/test_admob_v15_rent.py backend/tests/test_admob_v15_claim_status.py
+          node --check frontend/admob-rewards-v2.js
+          node --check frontend/shop-expansion-live.js
+          node --check frontend/lidya-i18n.js
+          node --check frontend/profile-live.js
+          node --check frontend/profile-ui-live.js
+          node tests/admob-v1532-single-wallet.cjs
+
+      - name: AdMob V15 PostgreSQL restricted wallet race
+        env:
+          DATABASE_URL: "sqlite://"
+          V7_TEST_DATABASE_URL: postgresql+psycopg://security_test:isolated_test_only@127.0.0.1:5432/lidya_v7_test
+          V7_ISOLATED_CONFIRM: 'YES'
+        run: PYTHONPATH=. python -m pytest -v backend/tests/test_admob_v15_rent_postgres.py
 
       - name: Test AdMob V4 preview PostgreSQL concurrency
         env:

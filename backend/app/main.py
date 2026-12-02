@@ -1058,6 +1058,7 @@ def me(
     from .nobility_appearance import public_appearance
 
     result = UserOut.model_validate(user)
+    result.total_lidya = admob_reward_routes.total_lidya(db, user)
     result.nobility = public_appearance(db, user.id)
     return result
 

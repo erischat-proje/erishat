@@ -63,6 +63,24 @@
     const awakeStatus=el('small');const awakeButton=button('',async()=>{if(!active())return;const wake=window.LidyaScreenAwake;if(wake)await wake.setEnabled(!wake.state().enabled);syncAwake()});awakeButton.setAttribute('role','switch');awakeButton.setAttribute('data-l10n-aria-label','Ekranı açık tut');awakeButton.setAttribute('aria-label',tr('Ekranı açık tut'));
     function syncAwake(){if(!active())return;const state=window.LidyaScreenAwake?.state();awakeButton.disabled=!state?.supported;awakeButton.setAttribute('aria-checked',String(!!state?.enabled));localText(awakeButton,state?.enabled?'Açık · Kapat':'Kapalı · Aç');localText(awakeStatus,state?.supported?(state.enabled?'Ekranın açık tutulması etkin.':'Cihazın normal ekran süresi kullanılır.'):'Bu cihaz bu özelliği desteklemiyor.');}
     screen.append(awakeStatus,awakeButton);mounted.get(root).syncAwake=syncAwake;syncAwake();
+    if(typeof window.ErisChatAndroid
+        ?.showLidyaAdPrivacyOptions==='function'){
+
+      const adPrivacy=card(
+        'Reklam gizlilik tercihleri',
+        'Google reklam izinlerini ve gizlilik tercihlerini yönet.'
+      );
+
+      adPrivacy.append(button(
+        'Reklam tercihlerini yönet',
+        ()=>{
+          if(active())
+            window.ErisChatAndroid
+              .showLidyaAdPrivacyOptions();
+        }
+      ));
+    }
+
     const security=card('Hesap güvenliği','Açık oturumlarını kontrol et. Tanımadığın oturumları veya bu cihaz dışındaki tüm oturumları kapat.');security.append(button('Açık oturumları yönet',()=>{if(active())sessions(root,valid)}));
     const deletion=card('Hesabımı Sil','Geri alınamaz. Doğrulanmış e-postana gelen kodla onaylanır.');
     const deletionActions=el('div','eps-actions');

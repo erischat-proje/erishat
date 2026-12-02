@@ -338,6 +338,7 @@ class CosmeticRent(BaseModel):
     asset_key:str=Field(min_length=1,max_length=255)
     months:int
     expected_price:int|None=Field(default=None,gt=0)
+    ad_reward_spend:int=Field(default=0,ge=0,strict=True)
 
 @router.post('/me/cosmetics/rent')
 def rent_cosmetic(payload:CosmeticRent,user=Depends(current_cosmetic_user),db:Session=Depends(get_db)):
@@ -363,7 +364,36 @@ def rent_cosmetic(payload:CosmeticRent,user=Depends(current_cosmetic_user),db:Se
             409,
             'Kiralama fiyatı değişti. Güncel fiyatı kontrol edip yeniden onaylayın.'
         )
-    if int(locked.lidya or 0)<price:raise HTTPException(400,'Yeterli Lidya yok.')
+    if locked is None:
+        raise HTTPException(404, 'Kullanıcı bulunamadı.')
+
+    # V15.2: Explicit use of restricted advertising rewards.
+    # Only personal cosmetic rental may consume this wallet.
+    ad_spent = payload.ad_reward_spend
+    normal_spent = price - ad_spent
+    ad_wallet = None
+
+    if ad_spent:
+        if payload.expected_price is None or ad_spent > price:
+            raise HTTPException(
+                422, 'Reklam Lidya tutarını kontrol edin.'
+            )
+
+        from .admob_reward_routes import AdmobRestrictedWallet
+
+        ad_wallet = db.get(
+            AdmobRestrictedWallet,
+            user.id,
+            populate_existing=True
+        )
+
+        if ad_wallet is None or ad_wallet.balance < ad_spent:
+            raise HTTPException(
+                400, 'Yeterli Reklam Lidya yok.'
+            )
+
+    if int(locked.lidya or 0) < normal_spent:
+        raise HTTPException(400, 'Yeterli Lidya yok.')
     if coupon_price(db,user.id,original_price,consume=True)!=price:
         raise HTTPException(409,'Kupon durumu değişti. Tekrar deneyin.')
     now=datetime.now(timezone.utc)
@@ -371,11 +401,35 @@ def rent_cosmetic(payload:CosmeticRent,user=Depends(current_cosmetic_user),db:Se
     until=add_months(max(now,lease.expires_at.replace(tzinfo=timezone.utc) if lease and lease.expires_at.tzinfo is None else lease.expires_at if lease else now),months)
     if lease:lease.expires_at=until
     else:db.add(CosmeticLease(user_id=user.id,cosmetic_type=kind,asset_key=key,expires_at=until))
-    locked.lidya-=price
+    locked.lidya -= normal_spent
+
+    if ad_wallet is not None:
+        ad_wallet.balance -= ad_spent
+
+    # Advertising rewards never count toward VIP spending.
     from .vip_spending import record_spend
-    record_spend(db,user.id,price,'cosmetic')
+    if normal_spent:
+        record_spend(db, user.id, normal_spent, 'cosmetic')
+
     db.commit()
-    return {'ok':True,'spent':price,'expires_at':until.isoformat(),'months':months,'asset_key':key,'cosmetic_type':kind}
+
+    result = {
+        'ok': True,
+        'spent': price,
+        'expires_at': until.isoformat(),
+        'months': months,
+        'asset_key': key,
+        'cosmetic_type': kind
+    }
+
+    if ad_spent:
+        result.update({
+            'normal_spent': normal_spent,
+            'ad_reward_spent': ad_spent,
+            'ad_reward_balance': ad_wallet.balance
+        })
+
+    return result
 
 @router.post("/me/cosmetics/purchase")
 def purchase_cosmetic(payload: CosmeticPurchase, user=Depends(current_cosmetic_user), db: Session = Depends(get_db)):

@@ -321,7 +321,12 @@
       }
     }
     const balance = $('.balance');
-    if (balance && Number.isFinite(Number(user.lidya))) balance.textContent = `${Number(user.lidya).toLocaleString('tr-TR')}`;
+    const totalLidya = Number(
+      user.total_lidya ?? user.lidya
+    );
+    if (balance && Number.isFinite(totalLidya))
+      balance.textContent =
+        totalLidya.toLocaleString('tr-TR');
     document.querySelectorAll('[data-erischat-nickname]').forEach(el => { el.textContent = user.nickname || 'Anonim'; });
     if (window.ErisChatCosmetics?.applyAppearance) window.ErisChatCosmetics.applyAppearance(document,user);
     const profile = document.querySelector('.profile');

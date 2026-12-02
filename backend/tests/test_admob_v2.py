@@ -66,6 +66,7 @@ def test_duplicate_reward_and_daily_limit(monkeypatch):
             AdminRole.__table__,
             mod.AdmobClaim.__table__,
             mod.AdmobReward.__table__,
+            mod.AdmobRestrictedWallet.__table__,
             LidyaLedger.__table__,
         ],
     )
@@ -99,14 +100,17 @@ def test_duplicate_reward_and_daily_limit(monkeypatch):
         req = callback("a" * 32, "deadbeef0001")
         assert mod.ssv_callback(req, db)["reward"] == 5
         assert mod.ssv_callback(req, db)["duplicate"] is True
-        assert db.get(User, "user-one").lidya == 5
+        assert db.get(User, "user-one").lidya == 0
+        assert db.get(mod.AdmobRestrictedWallet, "user-one").balance == 5
         for i in range(2, 6):
             assert mod.ssv_callback(callback(chr(96+i) * 32, f"deadbeef{i:04x}"), db)["reward"] == 5
-        assert db.get(User, "user-one").lidya == 25
+        assert db.get(User, "user-one").lidya == 0
+        assert db.get(mod.AdmobRestrictedWallet, "user-one").balance == 25
         with pytest.raises(HTTPException) as err:
             mod.ssv_callback(callback("z" * 32, "deadbeef9999"), db)
         assert err.value.status_code == 409
-        assert db.get(User, "user-one").lidya == 25
+        assert db.get(User, "user-one").lidya == 0
+        assert db.get(mod.AdmobRestrictedWallet, "user-one").balance == 25
 
 
 def test_percent_encoded_signed_callback():

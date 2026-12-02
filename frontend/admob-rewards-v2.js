@@ -1,9 +1,11 @@
-/* LidyaChat AdMob V2 shop UI — TEST ads only; client NEVER credits Lidya. */
+/* LidyaChat AdMob V15.3.3 — Server-confirmed rewards only. */
 (() => {
   'use strict';
   const API = () => (window.ERIS_API || window.ERISCHAT_API || 'https://erischat-api-production.up.railway.app/v1').replace(/\/$/, '');
   const token = () => localStorage.getItem('erischat_access_token') || localStorage.getItem('erischat.accessToken.v1') || localStorage.getItem('token') || '';
   let busy = false;
+  let activeReward = null;
+  let statusEpoch = 0;
   let previewAllowed = false;
   let rewardsEnabled = false;
   let dailyRemaining = 5;
@@ -34,7 +36,7 @@
     (globalThis.window?.LidyaI18n?.bindText?globalThis.window.LidyaI18n.bindText(heading,"🎬 Reklam İzle · 5 Lidya",[],"textContent"):heading.textContent="🎬 Reklam İzle · 5 Lidya");
     const copy = document.createElement('p');
     copy.className = 'lidya-ad-copy';
-    copy.textContent = (globalThis.window?.LidyaI18n?.t?.("Günlük en fazla 5 ödül (25 Lidya). Ödül sistemi henüz aktif değil. Test reklamları Lidya kazandırmaz.")??"Günlük en fazla 5 ödül (25 Lidya). Ödül sistemi henüz aktif değil. Test reklamları Lidya kazandırmaz.");
+    copy.textContent = (globalThis.window?.LidyaI18n?.t?.("Reklam ödülleri şu anda kullanılamıyor.")??"Reklam ödülleri şu anda kullanılamıyor.");
     const actions = document.createElement('div');
     actions.className = 'lidya-ad-actions';
     const earn = document.createElement('button');
@@ -45,15 +47,46 @@
     status.className = 'lidya-ad-status';
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
-    status.textContent = (globalThis.window?.LidyaI18n?.t?.("Gerçek ödül dağıtımı kapalı.")??"Gerçek ödül dağıtımı kapalı.");
+    status.textContent = (globalThis.window?.LidyaI18n?.t?.("Reklam durumu kontrol ediliyor…")??"Reklam durumu kontrol ediliyor…");
     const daily = document.createElement('p');
     daily.className = 'lidya-ad-status';
     daily.textContent = (globalThis.window?.LidyaI18n?.t?.("Günlük ödül hakkı kontrol ediliyor…")??"Günlük ödül hakkı kontrol ediliyor…");
+    const notice = document.createElement('p');
+    notice.className = 'lidya-ad-copy';
+
+    const noticeKey =
+      'Reklamdan kazanılan Lidya kişisel görünüm kiralamalarında kullanılabilir; aktarılamaz.';
+
+    if(window.LidyaI18n?.bindText)
+      window.LidyaI18n.bindText(notice,noticeKey);
+    else notice.textContent=noticeKey;
+
     actions.append(earn);
-    card.append(heading, copy, daily, actions, status);
+
+    if(typeof native()?.showLidyaAdPrivacyOptions==='function'){
+      const privacy=document.createElement('button');
+      privacy.type='button';
+
+      const key='Reklam gizlilik tercihleri';
+
+      if(window.LidyaI18n?.bindText)
+        window.LidyaI18n.bindText(privacy,key);
+      else privacy.textContent=key;
+
+      privacy.addEventListener('click',()=>{
+        native().showLidyaAdPrivacyOptions();
+      });
+
+      actions.append(privacy);
+    }
+    card.append(heading, copy, daily, actions, status, notice);
     root.appendChild(card);
 
-    function setStatus(message) { status.textContent = message; }
+    function setStatus(message) {
+      if(window.LidyaI18n?.bindText)
+        window.LidyaI18n.bindText(status,message);
+      else status.textContent=message;
+    }
     function setBusy(value) {
       busy = value;
       earn.disabled = value ||
@@ -62,7 +95,13 @@
     }
 
     async function refreshStatus() {
+      if(activeReward)return;
+
+      const epoch=++statusEpoch;
       const auth = token();
+
+      const valid=()=>epoch===statusEpoch &&
+        auth===token() && !activeReward;
       previewAllowed = false;
       rewardsEnabled = false;
       dailyRemaining = 5;
@@ -84,12 +123,15 @@
           cache: 'no-store'
         });
 
+        if(!valid())return;
+
         if (!response.ok) {
           setStatus('Reklam durumu sorgulanamadi.');
           return;
         }
 
         const data = await response.json();
+        if(!valid())return;
         previewAllowed = data.mode === 'preview'
           && data.preview_allowed === true;
         rewardsEnabled = data.mode === 'live'
@@ -112,21 +154,21 @@
         }
 
         copy.textContent = rewardsEnabled
-          ? 'Tamamladığın ve Google tarafından doğrulanan her reklam 5 Lidya kazandırır. Günlük en fazla 25 Lidya.'
-          : 'Günlük en fazla 5 ödül (25 Lidya). Ödül sistemi henüz aktif değil. Test reklamları Lidya kazandırmaz.';
+          ? 'Her doğrulanan reklam 5 Lidya kazandırır. Günlük en fazla 25 Lidya.'
+          : 'Reklam ödülleri şu anda kullanılamıyor.';
 
         if (previewAllowed) {
           earn.textContent = (globalThis.window?.LidyaI18n?.t?.("Reklam İzle")??"Reklam İzle");
           setStatus('Yetkili test hesabi. Testte Lidya verilmez.');
         } else if (rewardsEnabled) {
           earn.textContent = dailyRemaining > 0
-            ? 'Reklam İzle' : 'Günlük Limit Doldu';
+            ? 'Reklam İzle · +5 Lidya' : 'Günlük Limit Doldu';
           setStatus(dailyRemaining > 0
             ? 'Reklam ödülü sunucuda doğrulanır.'
             : 'Bugünkü 5 reklam ödülünü tamamladın.');
         } else {
           earn.textContent = (globalThis.window?.LidyaI18n?.t?.("Reklamlar Hazırlanıyor")??"Reklamlar Hazırlanıyor");
-          setStatus('Reklam odulleri henuz aktif degil.');
+          setStatus('Reklam ödülleri şu anda kullanılamıyor.');
         }
 
         setBusy(false);
@@ -134,50 +176,191 @@
         setStatus('Sunucuya baglanilamadi.');
       }
     }
-    earn.addEventListener('click', async () => {
-      if (busy || (!previewAllowed && !rewardsEnabled) ||
-          (rewardsEnabled && dailyRemaining <= 0)) return;
-      const auth = token();
-      if (!auth) { setStatus('Önce LidyaChat hesabına giriş yap.'); return; }
-      if (!native() || typeof native().showLidyaRewardedAdWithClaim !== 'function') {
-        setStatus('Web reklamları henüz hazır değil. Ad Manager onayı ve sunucu doğrulaması bekleniyor.'); return;
+    const current = op =>
+      activeReward===op && token()===op.auth;
+
+    async function finish(op,message,credited=false){
+      if(!current(op))return;
+
+      activeReward=null;
+      setBusy(false);
+
+      await refreshStatus();
+
+      if(token()!==op.auth || activeReward)return;
+
+      if(credited){
+        try{
+          await window.ErisProfile?.refresh?.();
+        }catch(_){}
+
+        if(token()!==op.auth || activeReward)return;
       }
-      setBusy(true);
-      setStatus('Ödül sistemi durumu kontrol ediliyor…');
-      try {
-        const response = await fetch(`${API()}/admob/claim`, {
-          method: 'POST',
-          headers: {'Accept': 'application/json', 'Authorization': `Bearer ${auth}`},
-          cache: 'no-store'
-        });
-        if (response.status === 503) {
-          setStatus('Reklam ödülleri henüz etkin değil. Test reklamı ile deneme yapabilirsin.'); return;
-        }
-        if (!response.ok) {
-          if (response.status === 409) {
-            setStatus('Günlük reklam ödülü sınırına ulaştın.');
-            await refreshStatus();
-          } else {
-            setStatus(response.status === 401
-              ? 'Oturumun sona ermiş, tekrar giriş yap.'
-              : 'Ödül isteği şu anda oluşturulamadı.');
+
+      setStatus(message);
+
+      if(credited)
+        toast(window.LidyaI18n?.t(message)??message);
+    }
+
+    async function checkReward(op){
+      if(!current(op)||op.checking||!op.claim)return;
+      op.checking=true;
+
+      try{
+        const response=await fetch(
+          `${API()}/admob/claim/status`,
+          {
+            method:'POST',
+            headers:{
+              'Content-Type':'application/json',
+              'Accept':'application/json',
+              'Authorization':`Bearer ${op.auth}`
+            },
+            body:JSON.stringify({
+              custom_data:op.claim
+            }),
+            cache:'no-store'
           }
+        );
+
+        if(!current(op))return;
+
+        if(response.ok){
+          const data=await response.json();
+
+          if(!current(op))return;
+
+          if(data.status==='credited' &&
+             data.reward===5){
+            await finish(
+              op,'+5 Lidya kazandın!',true
+            );
+            return;
+          }
+
+          if(data.status==='no_credit' ||
+             data.status==='expired'){
+            await finish(
+              op,'Bu reklam için ödül verilmedi.'
+            );
+            return;
+          }
+        }
+      }catch(_){
+        // Temporary network failures may be retried.
+      }finally{
+        op.checking=false;
+      }
+
+      if(!current(op))return;
+
+      const delays=[3000,7000,15000,30000];
+
+      if(op.attempt>=delays.length){
+        await finish(
+          op,
+          'Ödül henüz doğrulanmadı. Doğrulanırsa bakiyene yansır.'
+        );
+        return;
+      }
+
+      setTimeout(
+        ()=>checkReward(op),
+        delays[op.attempt++]
+      );
+    }
+
+    earn.addEventListener('click',async()=>{
+      if(busy||activeReward||
+         (!previewAllowed&&!rewardsEnabled)||
+         (rewardsEnabled&&dailyRemaining<=0))
+        return;
+
+      const auth=token();
+
+      if(!auth)return;
+
+      if(!native() ||
+         typeof native().showLidyaRewardedAdV15
+           !=='function'){
+        setStatus(
+          'Ödüllü reklamlar Android uygulamasında kullanılabilir.'
+        );
+        return;
+      }
+
+      const op={
+        auth,
+        claim:null,
+        preview:previewAllowed,
+        attempt:0,
+        checking:false,
+        test:false,
+        closed:false
+      };
+
+      activeReward=op;
+      ++statusEpoch;
+      setBusy(true);
+
+      setStatus('Ödül isteği oluşturuluyor…');
+
+      try{
+        const response=await fetch(
+          `${API()}/admob/claim`,
+          {
+            method:'POST',
+            headers:{
+              'Accept':'application/json',
+              'Authorization':`Bearer ${auth}`
+            },
+            cache:'no-store'
+          }
+        );
+
+        if(!current(op))return;
+
+        if(!response.ok){
+          await finish(op,response.status===409
+            ?'Günlük reklam ödülü sınırına ulaştın.'
+            :'Ödül isteği şu anda oluşturulamadı.'
+          );
           return;
         }
-        const data = await response.json();
-        const claim = data && data.custom_data;
-        if (typeof claim !== 'string' || !/^[A-Za-z0-9_-]{24,128}$/.test(claim)) {
-          setStatus('Sunucudan geçerli ödül kodu alınamadı.'); return;
+
+        const data=await response.json();
+        if(!current(op))return;
+
+        const claim=data?.custom_data;
+
+        if(typeof claim!=='string' ||
+           !/^[A-Za-z0-9_-]{24,128}$/.test(claim)){
+          await finish(
+            op,'Geçerli ödül kodu alınamadı.'
+          );
+          return;
         }
-        // SAFETY: Native V2 still shows Google's official TEST unit. No SSV credit is expected.
-        native().showLidyaRewardedAdWithClaim(claim);
-        setStatus(previewAllowed
-          ? 'Test reklami aciliyor. Lidya bakiyesi degismeyecek.'
-          : 'Reklam aciliyor. Odul icin sunucu dogrulamasi bekleniyor.');
-      } catch (_) {
-        setStatus('Sunucuya bağlanılamadı; ödül isteği oluşturulamadı.');
-      } finally { setBusy(false); }
+
+        op.claim=claim;
+
+        setStatus(op.preview
+          ?'Test reklamı yükleniyor…'
+          :'Reklam yükleniyor…'
+        );
+
+        native().showLidyaRewardedAdV15(
+          claim,
+          !op.preview
+        );
+
+      }catch(_){
+        await finish(
+          op,'Reklam başlatılamadı. Tekrar deneyebilirsin.'
+        );
+      }
     });
+
     // Move the existing card into the Lidya loading modal.
     // Restore it when the modal closes; never create duplicate cards.
     const originalParent = root.parentNode;
@@ -201,41 +384,114 @@
 
     refreshStatus();
     window.addEventListener('focus', refreshStatus);
-    window.addEventListener('lidyachat:rewarded-ad', event => {
-      const value = event && event.detail && event.detail.status;
-      if (typeof value === 'string' &&
-          /^load_error_\d+$/.test(value)) {
-        const code = Number(value.slice('load_error_'.length));
-        const descriptions = {
-          0: 'Dahili reklam hatası',
-          1: 'Geçersiz reklam isteği',
-          2: 'Ağ bağlantısı hatası',
-          3: 'Şu anda uygun reklam bulunamadı'
-        };
-        setStatus(
-          `Reklam yüklenemedi (Kod ${code}). ` +
-          (descriptions[code] || 'Reklam servisi hatası')
-        );
-      }
-      else if (value === 'loading') setStatus('Test reklamı yükleniyor…');
-      else if (value === 'unavailable') setStatus('Test reklamı yüklenemedi. Tekrar deneyebilirsin.');
-      else if (value === 'test_completed_no_credit') setStatus('Test reklamı tamamlandı. Lidya bakiyen değiştirilmedi.');
-      else if (value === 'reward_pending_ssv') {
-        setStatus('Google sunucu dogrulamasi bekleniyor. Bakiye istemciden degistirilmez.');
+    window.addEventListener(
+      'erischat:auth',()=>{
+        if(activeReward &&
+           activeReward.auth!==token()){
+          activeReward=null;
+          setBusy(false);
+          ++statusEpoch;
+        }
 
-        // SSV callback is asynchronous. Read only server-confirmed rewards.
-        // Never grant Lidya from the client.
-        if (rewardsEnabled) {
-          [3000, 10000, 25000].forEach(delay => {
-            setTimeout(() => {
-              if (rewardsEnabled) refreshStatus();
-            }, delay);
-          });
+        refreshStatus();
+      }
+    );
+
+    window.addEventListener(
+      'lidyachat:language-change',()=>{
+        if(!activeReward)refreshStatus();
+      }
+    );
+
+    window.addEventListener(
+      'lidyachat:rewarded-ad',event=>{
+        const op=activeReward;
+        const value=event?.detail?.status;
+
+        if(!op||!current(op)||!op.claim)return;
+
+        if(event?.detail?.claim!==op.claim)return;
+
+
+        if(value==='loading'){
+          setStatus(op.preview
+            ?'Test reklamı yükleniyor…'
+            :'Reklam yükleniyor…');
+        }
+
+        else if(value==='test_completed_no_credit'){
+          op.test=true;
+          setStatus(
+            'Test reklamı tamamlandı. Ödül verilmedi.'
+          );
+        }
+
+        else if(value==='reward_pending_ssv'){
+          setStatus('Ödülün doğrulanıyor…');
+        }
+
+        else if(value==='closed'){
+          if(op.closed)return;
+          op.closed=true;
+
+          if(op.test||op.preview){
+            finish(
+              op,'Test reklamı tamamlandı. Ödül verilmedi.'
+            );
+          }else{
+            setStatus('Ödülün doğrulanıyor…');
+            checkReward(op);
+          }
+        }
+
+        else if(typeof value==='string' &&
+          /^load_error_[0-9]+$/.test(value)){
+          finish(
+            op,'Reklam şu anda yüklenemedi.'
+          );
+        }
+
+        else if(value==='consent_required'){
+          finish(
+            op,'Reklam gizlilik tercihlerini kontrol et ve tekrar dene.'
+          );
+        }
+
+        else if(value==='sdk_preparing'){
+          finish(
+            op,'Reklam servisi hazırlanıyor. Tekrar deneyebilirsin.'
+          );
+        }
+
+        else if(value==='release_disabled'){
+          finish(
+            op,'Reklam ödülleri için uygulama güncellemesi gerekli.'
+          );
+        }
+
+        else if(value==='unavailable' ||
+                value==='invalid_custom_data'){
+          finish(
+            op,'Reklam başlatılamadı. Tekrar deneyebilirsin.'
+          );
         }
       }
-      else if (value === 'closed') setStatus('Reklam penceresi kapatıldı.');
-    });
+    );
   }
+  window.addEventListener('lidyachat:ad-privacy',event=>{
+    const labels={
+      busy:'Reklam işlemi devam ediyor.',
+      pending:'Reklam gizlilik tercihleri hazırlanıyor.',
+      not_required:'Şu anda ek reklam gizlilik seçeneği gerekmiyor.',
+      updated:'Reklam gizlilik tercihlerin güncellendi.',
+      error:'Reklam gizlilik tercihleri açılamadı.'
+    };
+
+    const key=labels[event?.detail?.status];
+
+    if(key)toast(window.LidyaI18n?.t(key)??key);
+  });
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount, {once: true});
   else mount();
 })();

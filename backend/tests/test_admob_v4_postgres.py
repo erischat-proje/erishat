@@ -80,6 +80,7 @@ def test_concurrent_preview_same_transaction(monkeypatch):
         Base.metadata.create_all(engine, tables=[
             User.__table__, AdminRole.__table__,
             ads.AdmobClaim.__table__, ads.AdmobReward.__table__,
+            ads.AdmobRestrictedWallet.__table__,
             LidyaLedger.__table__,
         ])
 
@@ -141,6 +142,10 @@ def test_concurrent_preview_same_transaction(monkeypatch):
 
         with Session(engine) as db:
             assert db.get(User, "admob-v4-user").lidya == 100
+            assert db.get(
+                ads.AdmobRestrictedWallet,
+                "admob-v4-user"
+            ) is None
             assert db.execute(
                 select(func.count()).select_from(ads.AdmobReward)
             ).scalar_one() == 0

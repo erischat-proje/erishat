@@ -72,7 +72,10 @@ list.append(message)}};
       if (!user) return;
       if (nicknameInput && user.nickname) nicknameInput.value = user.nickname;
       setNotificationState(user.notifications_enabled !== false);
-      if (balance && user.lidya != null) balance.textContent = `${Number(user.lidya).toLocaleString('tr-TR')}`;
+      if (balance && user.lidya != null)
+        balance.textContent = Number(
+          user.total_lidya ?? user.lidya
+        ).toLocaleString('tr-TR');
       if (name && user.nickname) {
         profile.classList.toggle('lidya-management-name-left-v1',user.nickname==='LidyaChat Yönetim');
         name.textContent=user.nickname;
