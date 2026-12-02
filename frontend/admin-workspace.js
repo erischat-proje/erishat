@@ -27,7 +27,7 @@ function fields(parent,specs,send,submit){
  if(spec.maxLength)i.maxLength=spec.maxLength;if(spec.minLength)i.minLength=spec.minLength;if(spec.pattern)i.pattern=spec.pattern;if(spec.autocomplete)i.autocomplete=spec.autocomplete;
  inputs[spec.name]=i;label.append(caption,i);f.append(label);}
  const result=el('p','aw-result');result.setAttribute('role','status');const b=el('button','aw-button aw-primary',send);b.type='submit';f.append(b,result);parent.append(f);
- f.onsubmit=async e=>{e.preventDefault();if(b.disabled||!f.reportValidity())return;b.disabled=true;result.textContent='İşleniyor…';try{await submit(Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])),result);if(result.isConnected&&result.textContent==='İşleniyor…')result.textContent='Kaydedildi.';}catch(error){if(result.isConnected){result.textContent=error.message;result.setAttribute('role','alert');}}finally{b.disabled=false;}};return {f,inputs,result};
+ f.onsubmit=async e=>{e.preventDefault();if(b.disabled||!f.reportValidity())return;b.disabled=true;const processing=(window.LidyaI18n?.t?.('İşleniyor…')??'İşleniyor…');result.textContent=processing;try{await submit(Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value])),result);if(result.isConnected&&result.textContent===processing)result.textContent='Kaydedildi.';}catch(error){if(result.isConnected){result.textContent=error.message;result.setAttribute('role','alert');}}finally{b.disabled=false;}};return {f,inputs,result};
 }
 function stage(s,title,description){s.generation++;s.body.replaceChildren();const nav=el('nav','aw-nav');button(nav,'← Yönetim menüsü',s.back);s.body.append(nav,el('h3','aw-title',title));if(description)note(s.body,description);return s.generation;}
 
