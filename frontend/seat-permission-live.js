@@ -16,19 +16,28 @@ function seatFormat(key,args=[]){
 
 function seatText(node,key,args=[],attr='textContent'){
   if(!node)return;
+  const marker=attr==='textContent'?'data-l10n':'data-l10n-'+attr;
 
-  if(args.length&&window.LidyaI18n?.bindText){
-    window.LidyaI18n.bindText(node,key,args,attr);
+  if(args.length){
+    // A previous static marker must not overwrite a formatted value.
+    node.removeAttribute(marker);
+    if(window.LidyaI18n?.bindText){
+      window.LidyaI18n.bindText(node,key,args,attr);
+      return;
+    }
+    const value=seatFormat(key,args);
+    if(attr==='textContent')node.textContent=value;
+    else node.setAttribute(attr,value);
     return;
   }
 
-  if(attr==='textContent'){
-    node.setAttribute('data-l10n',key);
-    node.textContent=seatFormat(key,args);
-  }else{
-    node.setAttribute('data-l10n-'+attr,key);
-    node.setAttribute(attr,seatFormat(key,args));
-  }
+  // Static system keys and server messages without arguments are not templates.
+  // Preserve literal braces and remove any earlier formatted binding.
+  const value=seatTr(key);
+  if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(node,value,attr);
+  else if(attr==='textContent')node.textContent=value;
+  else node.setAttribute(attr,value);
+  node.setAttribute(marker,key);
 }
 
 const api=(path,method='GET',data)=>window.ErisPlatform.api('/rooms/'+encodeURIComponent(window.ErisCurrentRoomId)+path,{method,...(data!==undefined?{body:JSON.stringify(data)}:{})});

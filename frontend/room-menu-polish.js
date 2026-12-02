@@ -29,7 +29,13 @@
     if(button.querySelector('[data-erm-icon="'+key+'"]'))return;
     button.innerHTML=svg(key)+(caption?'<span class="erm-caption"></span>':'');
     if(caption)button.querySelector('.erm-caption').textContent=label;
-    if(label){button.setAttribute('aria-label',label);button.title=label;}
+    // The RTC/seat controls own their current state labels.
+    // Icon repaint must not replace those labels with an older fallback.
+    if(label){
+      const display=window.LidyaI18n?.t(label)??label;
+      if(!button.hasAttribute('aria-label'))button.setAttribute('aria-label',display);
+      if(!button.hasAttribute('title'))button.title=display;
+    }
   }
   const controls={erisRoomMinimize:['home','Odayı küçült'],erisRoomMoreTop:['more','Oda menüsü'],erisRoomLeaveTop:['exit','Odadan ayrıl'],erisRoomGift:['gift','Hediye'],erisRoomMusic:['music','Müzik'],erisRoomWallpaper:['image','Duvar'],erisRoomGiftInline:['gift','Hediye gönder'],erisRoomContributionButton:['crown','Oda katkısı']};
   const menuIcons={info:'home',users:'users',guests:'users',staff:'shield',moderators:'crown',promote:'plus',gifts:'gift',music:'music',report:'shield',adminroomban:'ban',bans:'ban',mutes:'mute',settings:'settings',theme:'image',ludo:'dice',okey101:'tiles',uno:'cards'};
@@ -38,6 +44,9 @@
 
     button.setAttribute('data-l10n-title',label);
     button.setAttribute('data-l10n-aria-label',label);
+    // Rebind attributes owned earlier by the reference UI to this canonical key.
+    window.LidyaI18n?.bindText?.(button,label,[],'title');
+    window.LidyaI18n?.bindText?.(button,label,[],'aria-label');
 
     const caption=button.querySelector('.erm-caption');
     if(caption)
