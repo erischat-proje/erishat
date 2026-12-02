@@ -51,6 +51,7 @@ const ws={
 };
 
 const context={
+  window:{},
   document:{
     querySelectorAll:()=>seats,
     createElement:()=>({

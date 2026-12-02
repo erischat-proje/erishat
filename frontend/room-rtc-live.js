@@ -109,6 +109,9 @@
     node.setAttribute('data-l10n-aria-label',key);
     node.title=roomRtcTr(key);
     node.setAttribute('aria-label',roomRtcTr(key));
+    // V1413A1: replace the initial reference-UI dynamic bindings as well.
+    window.LidyaI18n?.bindText?.(node,key,[],'title');
+    window.LidyaI18n?.bindText?.(node,key,[],'aria-label');
   }
 
   function roomRtcToast(key){
