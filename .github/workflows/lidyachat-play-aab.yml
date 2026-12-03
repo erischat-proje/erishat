@@ -195,7 +195,7 @@ jobs:
 
           cp android-native/settings.gradle "$RUNNER_TEMP/settings.gradle.original"
 
-          trap 'cp "$RUNNER_TEMP/settings.gradle.original" android-native/settings.gradle' EXIT
+          trap 'cp "$RUNNER_TEMP/settings.gradle.original" "$GITHUB_WORKSPACE/android-native/settings.gradle"' EXIT
 
           python3 - <<'PYCODE'
           from pathlib import Path
@@ -236,7 +236,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LidyaChat-R8-Detailed-Analysis
-          path: \${{ runner.temp }}/r8-analysis/
+          path: ${{ runner.temp }}/r8-analysis/
           if-no-files-found: error
           retention-days: 7
 
