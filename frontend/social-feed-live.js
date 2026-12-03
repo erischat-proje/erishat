@@ -297,6 +297,107 @@
     if(!response.ok)throw new Error('Medya yüklenemedi.');
     const url=URL.createObjectURL(await response.blob());objectUrls.add(url);return url;
   }
+
+  function mountAdDiagnostics(root){
+    if(root.querySelector('[data-ad-diagnostics]'))return;
+
+    const panel=document.createElement('details');
+    panel.dataset.adDiagnostics='true';
+    panel.style.cssText='margin:8px 0;padding:10px;border:1px solid var(--ui-line);border-radius:12px';
+
+    const az=window.LidyaI18n?.language?.()==='az';
+    const T=(tr,a)=>az?a:tr;
+
+    const summary=document.createElement('summary');
+    summary.textContent=T('Reklam teşhisi','Reklam diaqnostikası');
+
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=T('Teşhisi çalıştır','Diaqnostikanı başlat');
+
+    const out=document.createElement('pre');
+    out.dataset.adDiagOutput='true';
+    out.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px';
+
+    panel.append(summary,button,out);
+
+    const hint=root.querySelector('[data-feed-hint]');
+    if(hint)hint.after(panel);
+    else root.append(panel);
+
+
+    button.onclick=async()=>{
+      const session=token();
+      if(!session)return;
+
+      const rev=feedRevision;
+      const bridge=window.ErisChatAndroid;
+      const target=root.querySelector('[data-feed]');
+      const posts=target?Array.from(target.children)
+        .filter(n=>n.matches('article.ec-social-post[data-post-id]')):[];
+
+      const has=names=>names.every(
+        name=>typeof bridge?.[name]==='function'
+      );
+
+      const lines=[
+        'Android bridge: '+Boolean(bridge),
+        'Native bridge: '+has([
+          'requestLidyaNativeAdV3',
+          'showLidyaNativePreviewV3',
+          'releaseLidyaNativeAdV3'
+        ]),
+        'Banner bridge: '+has([
+          'requestLidyaBannerV4',
+          'renewLidyaBannerV4',
+          'releaseLidyaBannerV4'
+        ]),
+        'Native module: '+Boolean(window.LidyaNativePlacement),
+        'Banner module: '+Boolean(window.LidyaBannerPlacement),
+        'Explore visible: '+Boolean(document.getElementById('explore')?.classList.contains('show')),
+        'Feed visible: '+(!root.hidden),
+        'Mode: '+mode,
+        'Media: '+feedMedia,
+        'Search empty: '+(feedQuery===''),
+        'Unique posts: '+new Set(posts.map(n=>n.dataset.postId)).size,
+        'Native control: '+Boolean(root.querySelector('.lidya-native-test-control')),
+        'Banner control: '+Boolean(root.querySelector('.lidya-banner-test-control'))
+      ];
+
+      button.disabled=true;
+      out.textContent=lines.join('\n');
+
+      try{
+        for(const kind of ['native','banner']){
+          let timer;
+          try{
+            const policy=await Promise.race([
+              api().api('/admob/'+kind+'/policy',{cache:'no-store'}),
+              new Promise((_,reject)=>{
+                timer=setTimeout(()=>reject(new Error('timeout')),5000)
+              })
+            ]);
+
+            lines.push(kind.toUpperCase()+
+              ' enabled: '+(policy?.enabled===true)+
+              ' / mode: '+(policy?.mode==='test'?'test':'disabled'));
+
+          }catch(_){
+            lines.push(kind.toUpperCase()+' policy request: FAILED');
+          }finally{
+            clearTimeout(timer);
+          }
+        }
+
+        if(session===token()&&rev===feedRevision&&panel.isConnected&&panel.open){
+          out.textContent=lines.join('\n');
+        }
+      }finally{
+        button.disabled=false;
+      }
+    };
+  }
+
   function mount(){
     const view=document.getElementById('explore');if(!view)return null;
     let root=view.querySelector('[data-ec-social]');
@@ -311,6 +412,7 @@
     if(story&&story.nextElementSibling!==root)view.insertBefore(root,story.nextSibling);
     else if(!root.parentElement){const tabs=view.querySelector('.tabs');view.insertBefore(root,tabs||view.firstChild)}
     ensureExploreLayout(view,root);
+    mountAdDiagnostics(root);
     window.LidyaI18n?.apply?.(root);
     return root;
   }
@@ -784,6 +886,12 @@ html body #explore .ec-feed-actions>button:only-child {
   async function loadFeed(root=mount(),append=false){
     if(!root||!api()?.api)return;
     if(append&&feedLoading)return;
+    const diagnostic=root.querySelector('[data-ad-diagnostics]');
+    if(diagnostic){
+      diagnostic.open=false;
+      diagnostic.querySelector('[data-ad-diag-output]')?.replaceChildren();
+    }
+
     const revision=append?feedRevision:++feedRevision,session=token();feedSession=session;feedLoading=true;
     if(!append){
       feedCursor=null;
