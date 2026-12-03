@@ -137,6 +137,11 @@ jobs:
               "requestLidyaBannerV4",
               "renewLidyaBannerV4",
               "releaseLidyaBannerV4",
+              "supportsLidyaLiveBannerV11",
+              "requestLidyaBannerV11",
+              "measureLidyaNativeInlineV11",
+              "positionLidyaNativeInlineV11",
+              "hideLidyaNativeInlineV11",
           }
 
           descriptor = "Lcom/erischat/app/MainActivity$AndroidBridge;"
@@ -277,7 +282,7 @@ jobs:
           assert set(found) == expected, expected - set(found)
           assert len(found) == len(expected), "Duplicate bridge methods"
 
-          print("PASS: All 7 compiled Android ad bridges")
+          print("PASS: All 12 compiled Android ad bridges")
           PYDEX
 
       - name: Verify release optimization output
