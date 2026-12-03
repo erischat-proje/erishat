@@ -302,6 +302,333 @@ async function showAdmobCenter(p,me){
    }
  };
 
+ const passiveCard=node(
+   'div','',b,'eris-admin-card'
+ );
+
+ node('h3',T(
+   'Native ve banner yönetimi',
+   'Native və banner idarəetməsi'
+ ),passiveCard);
+
+ const passiveBody=node('div','',passiveCard);
+
+ async function loadPassive(){
+   passiveBody.textContent=T(
+     'Yükleniyor…','Yüklənir…'
+   );
+
+   try{
+     const state=await req(
+       '/v1/admob/admin/passive'
+     );
+
+     if(!passiveCard.isConnected ||
+        token()!==session)return;
+
+     passiveBody.replaceChildren();
+
+     node('p',T(
+       'Yalnızca test reklamları. Gerçek gösterim kapalı.',
+       'Yalnız test reklamları. Real göstəriş bağlıdır.'
+     ),passiveBody);
+
+     for(const kind of ['native','banner']){
+       const key=kind+'_enabled';
+
+       const title=kind==='native'
+         ?'Native':'Banner';
+
+       node('b',title,passiveBody);
+
+       node('p',T(
+         'Sunucu test izni: ',
+         'Server test icazəsi: '
+       )+(
+         state[kind+'_environment_enabled']
+           ?T('Açık','Açıq')
+           :T('Kapalı','Bağlı')
+       ),passiveBody);
+
+       const toggle=node(
+         'button',
+         title+' · '+(
+           state[key]
+             ?T('Kapat','Bağla')
+             :T('Aç','Aç')
+         ),
+         passiveBody,
+         'ea-action'
+       );
+
+       toggle.type='button';
+
+       toggle.onclick=async()=>{
+         if(token()!==session ||
+            !passiveCard.isConnected)return;
+
+         const reason=prompt(T(
+           'Değişiklik nedeni',
+           'Dəyişiklik səbəbi'
+         ));
+
+         if(!reason ||
+            reason.trim().length<3 ||
+            reason.trim().length>200)return;
+
+         const payload={
+           native_enabled:state.native_enabled,
+           banner_enabled:state.banner_enabled,
+           revision:state.revision,
+           reason:reason.trim()
+         };
+
+         payload[key]=!state[key];
+
+         passiveBody.querySelectorAll('button')
+           .forEach(el=>el.disabled=true);
+
+         try{
+           await req('/v1/admob/admin/passive',{
+             method:'PUT',
+             body:JSON.stringify(payload)
+           });
+         }catch(e){
+           window.toast?.(e.message);
+         }
+
+         if(passiveCard.isConnected &&
+            token()===session){
+           await loadPassive();
+         }
+       };
+     }
+
+   }catch(_){
+     if(passiveCard.isConnected &&
+        token()===session){
+       passiveBody.textContent=T(
+         'Reklam ayarları alınamadı.',
+         'Reklam parametrləri alınmadı.'
+       );
+     }
+   }
+ }
+
+ const passiveRefresh=node(
+   'button',
+   T('Reklam ayarlarını yükle',
+     'Reklam parametrlərini yüklə'),
+   passiveCard,'ea-action'
+ );
+
+ passiveRefresh.type='button';
+ passiveRefresh.onclick=loadPassive;
+
+ node('h3',T(
+   'AdMob gelir raporu',
+   'AdMob gəlir hesabatı'
+ ));
+
+ const reportCard=node(
+   'div','',b,'eris-admin-card'
+ );
+
+ const reportActions=node(
+   'div','',reportCard
+ );
+
+ const reportBody=node(
+   'div','',reportCard
+ );
+
+ let reportRevision=0;
+
+ const formatNumber=value=>
+   Number(value).toLocaleString(
+     az?'az-AZ':'tr-TR'
+   );
+
+ async function loadRevenue(days){
+   const revision=++reportRevision;
+
+   reportBody.textContent=T(
+     'Rapor yükleniyor…',
+     'Hesabat yüklənir…'
+   );
+
+   try{
+     const result=await req(
+       '/v1/admob/admin/report?days='+days
+     );
+
+     if(!p.isConnected ||
+        !reportCard.isConnected ||
+        token()!==session ||
+        revision!==reportRevision)return;
+
+     reportBody.replaceChildren();
+
+     if(result.status!=='ready'){
+       const states={
+         disabled:T(
+           'AdMob gelir bağlantısı kapalı.',
+           'AdMob gəlir bağlantısı bağlıdır.'
+         ),
+         not_configured:T(
+           'AdMob OAuth bağlantısı kurulmadı.',
+           'AdMob OAuth bağlantısı qurulmayıb.'
+         ),
+         unavailable:T(
+           'Gelir raporu şu anda alınamıyor.',
+           'Gəlir hesabatı hazırda alınmır.'
+         )
+       };
+
+       node(
+         'p',
+         states[result.status]||
+           states.unavailable,
+         reportBody
+       );
+
+       return;
+     }
+
+     const money=micros=>
+       new Intl.NumberFormat(
+         az?'az-AZ':'tr-TR',
+         {
+           style:'currency',
+           currency:result.currency,
+           maximumFractionDigits:4
+         }
+       ).format(Number(micros)/1000000);
+
+     const date=d=>
+       [d.day,d.month,d.year].join('.');
+
+     node('p',
+       date(result.date_range.startDate)
+       +' – '+
+       date(result.date_range.endDate)
+       +' · '+result.timezone,
+       reportBody
+     );
+
+     const values=result.totals;
+
+     node('h3',
+       money(values.earnings_micros),
+       reportBody
+     );
+
+     node('p',T(
+       'Tahmini reklam geliri',
+       'Təxmini reklam gəliri'
+     ),reportBody);
+
+     for(const [key,label] of [
+       ['requests',T(
+         'Reklam istekleri','Reklam sorğuları'
+       )],
+       ['matched',T(
+         'Eşleşen istekler','Uyğun sorğular'
+       )],
+       ['impressions',T(
+         'Gösterimler','Göstərişlər'
+       )],
+       ['clicks',T(
+         'Tıklamalar','Kliklər'
+       )]
+     ]){
+       node('p',
+         label+': '+formatNumber(values[key]),
+         reportBody
+       );
+     }
+
+     node('p','eCPM: '+(
+       values.impressions
+         ?money(
+           values.earnings_micros*1000/
+           values.impressions
+         )
+         :'—'
+     ),reportBody);
+
+     node('p',T(
+       'Eşleşme oranı: ',
+       'Uyğunluq nisbəti: '
+     )+(
+       values.requests
+         ?(values.matched*100/
+           values.requests).toFixed(2)+'%'
+         :'—'
+     ),reportBody);
+
+     for(const row of result.formats){
+       node('b',row.format,reportBody);
+
+       node('p',
+         money(row.earnings_micros)
+         +' · '+
+         formatNumber(row.impressions)
+         +' '+T('gösterim','göstəriş'),
+         reportBody
+       );
+     }
+
+     if(result.row_count_mismatch){
+       node('p',T(
+         'Satır sayısı farklı: toplam yalnızca dönen verileri içerir.',
+         'Sətir sayı fərqlidir: cəm yalnız alınan məlumatları əhatə edir.'
+       ),reportBody);
+     }
+
+     if(result.warnings_present){
+       node('p',T(
+         'Google rapor uyarıları mevcut.',
+         'Google hesabat xəbərdarlıqları var.'
+       ),reportBody);
+     }
+
+     node('small',T(
+       'Kaynak: Google AdMob. Kazançlar tahminidir.',
+       'Mənbə: Google AdMob. Gəlirlər təxminidir.'
+     ),reportBody);
+
+   }catch(_){
+     if(p.isConnected &&
+        reportCard.isConnected &&
+        token()===session &&
+        revision===reportRevision){
+       reportBody.textContent=T(
+         'Gelir raporu alınamadı.',
+         'Gəlir hesabatı alınmadı.'
+       );
+     }
+   }
+ }
+
+ for(const days of [7,30]){
+   const reportButton=node(
+     'button',
+     T('Son ','Son ')+days+T(' gün',' gün'),
+     reportActions,
+     'ea-action'
+   );
+
+   reportButton.type='button';
+
+   reportButton.onclick=()=>loadRevenue(days);
+ }
+
+ node('p',T(
+   'Gelir raporunu görüntülemek için dönem seçin.',
+   'Gəlir hesabatı üçün dövr seçin.'
+ ),reportBody);
+
  node('h3',T('Ayar geçmişi','Ayar tarixçəsi'));
 
  for(const row of data.history){

@@ -65,6 +65,20 @@ jobs:
             /backend/
             /tests/security_guard/
             /tests/admob-v1532-single-wallet.cjs
+            /tests/admob-native-placement-v3.cjs
+            /frontend/lidya-native-placement-v3.js
+            /tests/admob-native-bridge-v3.cjs
+            /tests/admob-native-preview-v3.cjs
+            /tests/admob-banner-v4.cjs
+            /tests/admob-banner-placement-v4.cjs
+            /tests/admob-passive-runtime-v65.cjs
+            /frontend/lidya-banner-placement-v4.js
+            /android-native/app/src/main/java/com/erischat/app/LidyaBannerAds.java
+            /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdPreview.java
+            /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdSession.java
+            /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdCard.java
+            /android-native/app/src/main/java/com/erischat/app/MainActivity.java
+            /android-native/app/src/main/java/com/erischat/app/LidyaRewardedAds.java
             /frontend/admob-rewards-v2.js
             /frontend/admin-live.js
             /frontend/shop-expansion-live.js
@@ -312,13 +326,23 @@ jobs:
         env:
           DATABASE_URL: "sqlite://"
         run: |
-          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_v2.py backend/tests/test_admob_v4_preview.py backend/tests/test_admob_v6_status.py backend/tests/test_admob_v15_balance.py backend/tests/test_admob_v15_rent.py backend/tests/test_admob_v15_claim_status.py
+          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_v2.py backend/tests/test_admob_v4_preview.py backend/tests/test_admob_v6_status.py backend/tests/test_admob_v15_balance.py backend/tests/test_admob_v15_rent.py backend/tests/test_admob_v15_claim_status.py backend/tests/test_admob_wallet_isolation_v2.py
           node --check frontend/admob-rewards-v2.js
           node --check frontend/shop-expansion-live.js
           node --check frontend/lidya-i18n.js
           node --check frontend/profile-live.js
           node --check frontend/profile-ui-live.js
           node tests/admob-v1532-single-wallet.cjs
+          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_native_policy_v3.py
+          node --check frontend/lidya-native-placement-v3.js
+          node tests/admob-native-placement-v3.cjs
+          node tests/admob-native-bridge-v3.cjs
+          node tests/admob-native-preview-v3.cjs
+          node tests/admob-banner-v4.cjs
+          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_banner_policy_v4.py backend/tests/test_admob_exemptions_v5.py backend/tests/test_admob_reporting_v6.py
+          node --check frontend/lidya-banner-placement-v4.js
+          node tests/admob-banner-placement-v4.cjs
+          node tests/admob-passive-runtime-v65.cjs
 
       - name: AdMob Center V1 security tests
         env:
@@ -326,7 +350,7 @@ jobs:
           V7_TEST_DATABASE_URL: postgresql+psycopg://security_test:isolated_test_only@127.0.0.1:5432/lidya_v7_test
           V7_ISOLATED_CONFIRM: 'YES'
         run: |
-          PYTHONPATH=. python -m pytest -v backend/tests/test_admob_center_v1.py
+          PYTHONPATH=. python -m pytest -v backend/tests/test_admob_center_v1.py backend/tests/test_admob_passive_v6.py
           node --check frontend/admin-live.js
 
       - name: AdMob V15 PostgreSQL restricted wallet race
