@@ -71,6 +71,7 @@ jobs:
             /tests/admob-native-preview-v3.cjs
             /tests/admob-banner-v4.cjs
             /tests/admob-banner-placement-v4.cjs
+            /tests/admob-passive-runtime-v65.cjs
             /frontend/lidya-banner-placement-v4.js
             /android-native/app/src/main/java/com/erischat/app/LidyaBannerAds.java
             /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdPreview.java
@@ -341,6 +342,7 @@ jobs:
           PYTHONPATH=. python -m pytest -q backend/tests/test_admob_banner_policy_v4.py backend/tests/test_admob_exemptions_v5.py backend/tests/test_admob_reporting_v6.py
           node --check frontend/lidya-banner-placement-v4.js
           node tests/admob-banner-placement-v4.cjs
+          node tests/admob-passive-runtime-v65.cjs
 
       - name: AdMob Center V1 security tests
         env:
@@ -348,7 +350,7 @@ jobs:
           V7_TEST_DATABASE_URL: postgresql+psycopg://security_test:isolated_test_only@127.0.0.1:5432/lidya_v7_test
           V7_ISOLATED_CONFIRM: 'YES'
         run: |
-          PYTHONPATH=. python -m pytest -v backend/tests/test_admob_center_v1.py
+          PYTHONPATH=. python -m pytest -v backend/tests/test_admob_center_v1.py backend/tests/test_admob_passive_v6.py
           node --check frontend/admin-live.js
 
       - name: AdMob V15 PostgreSQL restricted wallet race

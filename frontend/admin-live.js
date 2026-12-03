@@ -302,6 +302,129 @@ async function showAdmobCenter(p,me){
    }
  };
 
+ const passiveCard=node(
+   'div','',b,'eris-admin-card'
+ );
+
+ node('h3',T(
+   'Native ve banner yönetimi',
+   'Native və banner idarəetməsi'
+ ),passiveCard);
+
+ const passiveBody=node('div','',passiveCard);
+
+ async function loadPassive(){
+   passiveBody.textContent=T(
+     'Yükleniyor…','Yüklənir…'
+   );
+
+   try{
+     const state=await req(
+       '/v1/admob/admin/passive'
+     );
+
+     if(!passiveCard.isConnected ||
+        token()!==session)return;
+
+     passiveBody.replaceChildren();
+
+     node('p',T(
+       'Yalnızca test reklamları. Gerçek gösterim kapalı.',
+       'Yalnız test reklamları. Real göstəriş bağlıdır.'
+     ),passiveBody);
+
+     for(const kind of ['native','banner']){
+       const key=kind+'_enabled';
+
+       const title=kind==='native'
+         ?'Native':'Banner';
+
+       node('b',title,passiveBody);
+
+       node('p',T(
+         'Sunucu test izni: ',
+         'Server test icazəsi: '
+       )+(
+         state[kind+'_environment_enabled']
+           ?T('Açık','Açıq')
+           :T('Kapalı','Bağlı')
+       ),passiveBody);
+
+       const toggle=node(
+         'button',
+         title+' · '+(
+           state[key]
+             ?T('Kapat','Bağla')
+             :T('Aç','Aç')
+         ),
+         passiveBody,
+         'ea-action'
+       );
+
+       toggle.type='button';
+
+       toggle.onclick=async()=>{
+         if(token()!==session ||
+            !passiveCard.isConnected)return;
+
+         const reason=prompt(T(
+           'Değişiklik nedeni',
+           'Dəyişiklik səbəbi'
+         ));
+
+         if(!reason ||
+            reason.trim().length<3 ||
+            reason.trim().length>200)return;
+
+         const payload={
+           native_enabled:state.native_enabled,
+           banner_enabled:state.banner_enabled,
+           revision:state.revision,
+           reason:reason.trim()
+         };
+
+         payload[key]=!state[key];
+
+         passiveBody.querySelectorAll('button')
+           .forEach(el=>el.disabled=true);
+
+         try{
+           await req('/v1/admob/admin/passive',{
+             method:'PUT',
+             body:JSON.stringify(payload)
+           });
+         }catch(e){
+           window.toast?.(e.message);
+         }
+
+         if(passiveCard.isConnected &&
+            token()===session){
+           await loadPassive();
+         }
+       };
+     }
+
+   }catch(_){
+     if(passiveCard.isConnected &&
+        token()===session){
+       passiveBody.textContent=T(
+         'Reklam ayarları alınamadı.',
+         'Reklam parametrləri alınmadı.'
+       );
+     }
+   }
+ }
+
+ const passiveRefresh=node(
+   'button',
+   T('Reklam ayarlarını yükle',
+     'Reklam parametrlərini yüklə'),
+   passiveCard,'ea-action'
+ );
+
+ passiveRefresh.type='button';
+ passiveRefresh.onclick=loadPassive;
+
  node('h3',T(
    'AdMob gelir raporu',
    'AdMob gəlir hesabatı'

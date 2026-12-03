@@ -49,6 +49,19 @@ final class LidyaNativeAdSession {
 
     private boolean closed;
     private Runnable timeout;
+    private static final long POLICY_LEASE_MS = 20000L;
+    private long policyUntil;
+    private final Runnable policyCheck = new Runnable() {
+        @Override public void run() {
+            if (activeId == null) return;
+            if (!validPage(activePage) || !allowed.getAsBoolean()
+                    || SystemClock.elapsedRealtime() >= policyUntil) {
+                clear();
+                return;
+            }
+            handler.postDelayed(this, 500L);
+        }
+    };
 
     LidyaNativeAdSession(
         Activity activity,
@@ -129,6 +142,9 @@ final class LidyaNativeAdSession {
         activePage = page;
         activeDark = dark;
         activeAz = az;
+        policyUntil = now + POLICY_LEASE_MS;
+        handler.removeCallbacks(policyCheck);
+        handler.postDelayed(policyCheck, 500L);
 
         armTimeout(id, page, LOAD_TIMEOUT);
 
@@ -187,12 +203,20 @@ final class LidyaNativeAdSession {
         }
     }
 
+    void renew(String id, int page) {
+        if (!matches(id, page) || !validPage(page)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!allowed.getAsBoolean() || now >= policyUntil) { clear(); return; }
+        policyUntil = now + POLICY_LEASE_MS;
+    }
+
     NativeAdView getPreparedView(
         String id, int page
     ) {
         if (!matches(id, page)
                 || !validPage(page)
-                || !allowed.getAsBoolean()) {
+                || !allowed.getAsBoolean()
+                || SystemClock.elapsedRealtime() >= policyUntil) {
             return null;
         }
 
@@ -248,6 +272,8 @@ final class LidyaNativeAdSession {
 
     void clear() {
         cancelTimeout();
+        handler.removeCallbacks(policyCheck);
+        policyUntil = 0;
 
         boolean displayed = preview.isShowing();
 

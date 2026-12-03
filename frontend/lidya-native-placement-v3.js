@@ -4,6 +4,21 @@
   const INTERVAL = 8;
   const MAX_SLOTS = 3;
 
+  // A stalled policy request must not keep an ad alive.
+  const POLICY_INTERVAL=15000;
+  const POLICY_TIMEOUT=4000;
+  async function readPolicy(c){
+    let timer;
+    try{
+      return await Promise.race([
+        Promise.resolve().then(()=>c.getPolicy()),
+        new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(new Error('policy timeout')),POLICY_TIMEOUT);
+        })
+      ]);
+    }finally{clearTimeout(timer);}
+  }
+
   function eligible(context) {
     return (
       ['for-you','recent'].includes(context.mode) &&
@@ -44,7 +59,7 @@
     return result;
   }
 
-  function visible(context) {
+  function visible(context, presenting=false) {
     const explore = document.getElementById('explore');
 
     return !!explore &&
@@ -54,7 +69,7 @@
       !context.root.hidden &&
       explore.contains(context.root) &&
       context.root.querySelector('[data-feed]') === context.target &&
-      !document.hidden;
+      (!document.hidden || presenting);
   }
 
   let revision=0;
@@ -69,6 +84,7 @@
     if(!previous)return;
 
     clearTimeout(previous.timer);
+    clearTimeout(previous.policyTimer);
 
     if(release){
       try{
@@ -113,8 +129,33 @@
     );
   }
 
+  function stillActive(session, expected, context){
+    return active===session && revision===expected &&
+      current?.context===context;
+  }
+
+  function watchPolicy(session, context, expected){
+    session.policyTimer=setTimeout(async()=>{
+      if(!stillActive(session,expected,context))return;
+      try{
+        if(!context.valid() || !eligible(context) ||
+           !visible(context,session.presenting))throw new Error('scope');
+        const policy=await readPolicy(context);
+        if(!stillActive(session,expected,context))return;
+        if(!context.valid() || !eligible(context) ||
+           !visible(context,session.presenting) || !policyAllowed(policy)){
+          reset();return;
+        }
+        root.ErisChatAndroid.renewLidyaNativeAdV3?.(session.id);
+        watchPolicy(session,context,expected);
+      }catch(_){
+        if(stillActive(session,expected,context))reset();
+      }
+    },POLICY_INTERVAL);
+  }
+
   async function startPreview(button){
-    if(active || !current || !available())return;
+    if(active || button.disabled || !current || !available())return;
 
     const {context}=current;
 
@@ -128,7 +169,7 @@
     button.disabled=true;
 
     try {
-      const policy=await context.getPolicy();
+      const policy=await readPolicy(context);
 
       if(expected!==revision ||
          !current ||
@@ -158,9 +199,11 @@
     active={
       id,button,
       presenting:false,
+      policyTimer:null,
       timer:setTimeout(()=>finish(),20000)
     };
 
+    watchPolicy(active,context,expected);
     button.disabled=true;
 
     button.textContent=isAz()
@@ -261,7 +304,7 @@
        !visible(context))return;
 
     try {
-      const policy=await context.getPolicy();
+      const policy=await readPolicy(context);
 
       if(expected!==revision ||
          !context.valid() ||
@@ -317,12 +360,20 @@
       'visibilitychange',
       ()=>{
         if(document.hidden && !active?.presenting){
-          reset();
+          finish();
+          revision++;
+        }else if(!document.hidden && current && !active){
+          refresh(current.context);
         }
       }
     );
 
     root.addEventListener('pagehide',reset);
+    root.addEventListener('offline',reset);
+    for(const name of [
+      'erischat:auth','erischat:auth-state',
+      'erischat:auth-ready','erischat:auth-state-changed'
+    ])root.addEventListener(name,reset);
 
     root.addEventListener(
       'lidyachat:native-ad-v3',

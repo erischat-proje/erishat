@@ -490,6 +490,17 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void renewLidyaNativeAdV3(String requestId) {
+            final int page = pageGeneration;
+            runOnUiThread(() -> {
+                if (lidyaNativeAdSession != null && trustedPage()
+                        && activityResumed && page == pageGeneration) {
+                    lidyaNativeAdSession.renew(requestId, page);
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void releaseLidyaNativeAdV3(
             String requestId
         ) {

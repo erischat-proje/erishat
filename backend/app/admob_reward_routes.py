@@ -157,6 +157,119 @@ class AdmobCenterUpdate(BaseModel):
     reason: str = Field(min_length=3, max_length=200)
 
 
+class AdmobPassiveChange(Base):
+    __tablename__ = "admob_passive_changes_v6"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+    actor_id: Mapped[str] = mapped_column(
+        String(64), nullable=False
+    )
+    native_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False
+    )
+    banner_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False
+    )
+    reason: Mapped[str] = mapped_column(
+        String(200), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class AdmobPassiveUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    native_enabled: StrictBool
+    banner_enabled: StrictBool
+    revision: int = Field(strict=True, ge=0)
+    reason: str = Field(min_length=3, max_length=200)
+
+
+def passive_latest(db):
+    return db.scalar(
+        select(AdmobPassiveChange)
+        .order_by(AdmobPassiveChange.id.desc())
+        .limit(1)
+    )
+
+
+def passive_snapshot(db):
+    row = passive_latest(db)
+
+    return {
+        "revision": row.id if row else 0,
+        "native_enabled": bool(row and row.native_enabled),
+        "banner_enabled": bool(row and row.banner_enabled),
+        "mode": "test_only",
+        "native_environment_enabled": os.getenv(
+            "LIDYACHAT_ADMOB_NATIVE_TEST_ENABLED", "false"
+        ).lower() == "true",
+        "banner_environment_enabled": os.getenv(
+            "LIDYACHAT_ADMOB_BANNER_TEST_ENABLED", "false"
+        ).lower() == "true",
+    }
+
+
+def passive_gate(db, kind, policy):
+    if not policy.get("enabled"):
+        return policy
+
+    if kind not in ("native", "banner"):
+        raise ValueError("Invalid advertisement kind")
+
+    if not center_enabled():
+        return {
+            **policy, "enabled": False,
+            "mode": "disabled",
+            "reason": "center_disabled",
+        }
+
+    state = passive_snapshot(db)
+
+    if not state[kind + "_enabled"]:
+        return {
+            **policy, "enabled": False,
+            "mode": "disabled",
+            "reason": "center_paused",
+        }
+
+    return policy
+
+
+def passive_update(db, user, payload):
+    require_center_owner(db, user, lock=True)
+
+    state = passive_snapshot(db)
+
+    if payload.revision != state["revision"]:
+        raise HTTPException(409, "Ayar degisti")
+
+    reason = payload.reason.strip()
+
+    if len(reason) < 3:
+        raise HTTPException(422, "Gecersiz neden")
+
+    if (
+        payload.native_enabled != state["native_enabled"]
+        or payload.banner_enabled != state["banner_enabled"]
+    ):
+        db.add(AdmobPassiveChange(
+            actor_id=user.id,
+            native_enabled=payload.native_enabled,
+            banner_enabled=payload.banner_enabled,
+            reason=reason,
+            created_at=datetime.now(timezone.utc),
+        ))
+
+        db.commit()
+
+    return passive_snapshot(db)
+
+
 def center_enabled():
     return os.getenv(
         "LIDYACHAT_ADMOB_CENTER_ENABLED", "false"
@@ -469,11 +582,13 @@ def register_auth(current_user):
 
         response.headers["Cache-Control"] = "no-store"
 
-        return apply_passive_exemptions(
+        policy = apply_passive_exemptions(
             db,
             user,
             banner_placement_policy(user.id)
         )
+
+        return passive_gate(db, "banner", policy)
 
 
     @router.get("/native/policy")
@@ -488,12 +603,34 @@ def register_auth(current_user):
 
         response.headers["Cache-Control"] = "no-store"
 
-        return apply_passive_exemptions(
+        policy = apply_passive_exemptions(
             db,
             user,
             native_placement_policy(user.id)
         )
 
+        return passive_gate(db, "native", policy)
+
+
+    @router.get("/admin/passive")
+    def get_passive_settings(
+        response: Response,
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db),
+    ):
+        require_center_owner(db, user)
+        response.headers["Cache-Control"] = "no-store"
+        return passive_snapshot(db)
+
+    @router.put("/admin/passive")
+    def update_passive_settings(
+        payload: AdmobPassiveUpdate,
+        response: Response,
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        return passive_update(db, user, payload)
 
     @router.get("/admin/report")
     def get_admin_report(

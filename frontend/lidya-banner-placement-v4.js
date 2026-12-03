@@ -1,6 +1,21 @@
 (function(root){
   'use strict';
 
+  // A stalled policy request must not keep an ad alive.
+  const POLICY_INTERVAL=15000;
+  const POLICY_TIMEOUT=4000;
+  async function readPolicy(c){
+    let timer;
+    try{
+      return await Promise.race([
+        Promise.resolve().then(()=>c.getPolicy()),
+        new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(new Error('policy timeout')),POLICY_TIMEOUT);
+        })
+      ]);
+    }finally{clearTimeout(timer);}
+  }
+
   function policyAllowed(p){
     return !!p &&
       p.enabled===true &&
@@ -72,6 +87,7 @@
     if(!old)return;
 
     clearInterval(old.timer);
+    clearTimeout(old.policyTimer);
 
     try{
       root.ErisChatAndroid.releaseLidyaBannerV4(
@@ -88,6 +104,21 @@
     context=null;
     button?.remove();
     button=null;
+  }
+
+  function watchPolicy(session, selected, expected){
+    const same=()=>active===session && context===selected && revision===expected;
+    session.policyTimer=setTimeout(async()=>{
+      if(!same())return;
+      try{
+        const p=await readPolicy(selected);
+        if(!same())return;
+        if(!selected.valid() || !visible(selected) || !eligible(selected) ||
+           !policyAllowed(p)) {reset();return;}
+        session.policyUntil=Date.now()+POLICY_INTERVAL+POLICY_TIMEOUT;
+        watchPolicy(session,selected,expected);
+      }catch(_){if(same())reset();}
+    },POLICY_INTERVAL);
   }
 
   async function start(){
@@ -111,7 +142,7 @@
     selectedButton.disabled=true;
 
     try{
-      const p=await selected.getPolicy();
+      const p=await readPolicy(selected);
 
       if(expected!==revision ||
          context!==selected ||
@@ -143,11 +174,13 @@
 
       const until=Date.now()+60000;
 
-      active={id,until,timer:null};
+      active={id,until,timer:null,policyTimer:null,
+        policyUntil:Date.now()+POLICY_INTERVAL+POLICY_TIMEOUT};
 
       root.ErisChatAndroid.requestLidyaBannerV4(id);
 
       button.textContent=label(true);
+      watchPolicy(active,selected,expected);
 
       active.timer=setInterval(()=>{
         if(!active || active.id!==id)return;
@@ -155,7 +188,7 @@
         if(!context ||
            !context.valid() ||
            !visible(context) ||
-           Date.now()>=until){
+            Date.now()>=until || Date.now()>=active.policyUntil){
           stop();
           return;
         }
@@ -183,7 +216,7 @@
        !visible(c))return;
 
     try{
-      const p=await c.getPolicy();
+      const p=await readPolicy(c);
 
       if(expected!==revision ||
          !policyAllowed(p) ||
@@ -214,7 +247,7 @@
       footer.after(button);
 
     }catch(_){
-      reset();
+      if(expected===revision)reset();
     }
   }
 
@@ -234,10 +267,14 @@
   );
 
   root.addEventListener('pagehide',reset);
+  root.addEventListener('offline',reset);
 
   document.addEventListener(
     'visibilitychange',
-    ()=>{if(document.hidden)stop();}
+    ()=>{
+      if(document.hidden){stop();revision++;}
+      else if(context)refresh(context);
+    }
   );
 
   document.addEventListener(
