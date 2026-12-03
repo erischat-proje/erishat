@@ -1,0 +1,154 @@
+name: LidyaChat Extended Regression
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [auth-unified-v1]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'tests/**'
+      - '.github/workflows/lidyachat-extended-regression.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  game-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      DATABASE_URL: "sqlite:///:memory:"
+      PYTHONPATH: .
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Install isolated test dependencies
+        run: |
+          python -m pip install \
+            -r backend/requirements.txt \
+            pytest httpx httpx2 chess==1.11.2
+
+      - name: Generate Dede reference fixtures
+        run: |
+          node tests/dede-reference-tests.cjs
+          test -s tests/dede-parity.json
+
+      - name: Game engine and chess regression
+        run: |
+          python -m pytest -v -rs \
+            tests/test_altin_demo_parity.py \
+            tests/test_kure_demo_parity.py \
+            tests/test_chess_rules_oracle.py \
+            tests/test_dede.py \
+            --junitxml=game-results.xml
+
+      - name: Reject skipped game tests
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = list(ET.parse(
+              "game-results.xml"
+          ).getroot().iter("testcase"))
+          assert len(cases) >= 26
+          for case in cases:
+              assert case.find("skipped") is None, case.attrib
+              assert case.find("failure") is None, case.attrib
+              assert case.find("error") is None, case.attrib
+          print("PASS:", len(cases), "game regression tests")
+          PY
+
+  collection-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      DATABASE_URL: "sqlite:///:memory:"
+      PYTHONPATH: .
+      LIDYACHAT_NOBILITY_PAID_POINTS_ENABLED: "false"
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install isolated test dependencies
+        run: |
+          python -m pip install \
+            -r backend/requirements.txt \
+            pytest httpx httpx2
+
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql
+
+      - name: Isolated PostgreSQL collection regression
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          export PATH="$(pg_config --bindir):$PATH"
+
+          WORK=$(mktemp -d)
+
+          cleanup() {
+            if pg_ctl -D "$WORK/data" status >/dev/null 2>&1; then
+              pg_ctl -D "$WORK/data" -m fast -w stop
+            fi
+            rm -rf -- "$WORK"
+          }
+
+          trap cleanup EXIT
+
+          mkdir -p "$WORK/socket"
+
+          initdb \
+            -D "$WORK/data" \
+            -U lidya_test \
+            -A trust \
+            --no-locale \
+            -E UTF8
+
+          pg_ctl \
+            -D "$WORK/data" \
+            -l "$WORK/postgres.log" \
+            -o "-h '' -k '$WORK/socket' -p 55439" \
+            -w start
+
+          export LIDYA_COLLECTION_TEST_PG="$WORK/socket"
+
+          python -m pytest -v -rs \
+            backend/tests/test_nobility_collection_v117.py \
+            --junitxml=collection-results.xml
+
+          echo "PASS: Isolated PostgreSQL collection regression"
+
+      - name: Reject skipped collection tests
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = list(ET.parse(
+              "collection-results.xml"
+          ).getroot().iter("testcase"))
+          assert cases
+          assert any(
+              c.attrib.get("name") == "test_concurrent_preference"
+              for c in cases
+          )
+          for case in cases:
+              assert case.find("skipped") is None, case.attrib
+              assert case.find("failure") is None, case.attrib
+              assert case.find("error") is None, case.attrib
+          print("PASS:", len(cases), "collection tests")
+          PY
