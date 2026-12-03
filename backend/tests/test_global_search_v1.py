@@ -115,6 +115,7 @@ def test_discovery_without_location_v3(setup, monkeypatch):
         db.add(UserBan(
             user_id="banned",
             banned_by="owner",
+            ban_type="device",
             active=True,
         ))
 
