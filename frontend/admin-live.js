@@ -12,7 +12,7 @@ const adminV3ArtBase=new URL('./assets/admin-lidya-v4/',document.currentScript.s
 // Use existing, verified light/dark Lidya card art. The live button title
 // stays as HTML text, so the image cannot cause doubled lettering.
 function adminArtworkKey(key){
- const original={'bayi-ara':'lookup',bayi:'roles',lookup:'roles',deleteaccount:'faactions',chatban:'roomban',chatbanlogs:'banlogs',lidya:'referrals',security:'daactions','lm-command':'daactions','lm-cases':'banrequests','lm-emergency':'ban','lm-finance':'referrals'};
+ const original={'bayi-ara':'lookup',bayi:'roles',lookup:'roles',deleteaccount:'faactions',chatban:'roomban',chatbanlogs:'banlogs',lidya:'referrals',security:'daactions','admob-center':'referrals','lm-command':'daactions','lm-cases':'banrequests','lm-emergency':'ban','lm-finance':'referrals'};
  return original[key]||key;
 }
 const menuArtBase=new URL('./assets/lidya-menu/',document.currentScript.src).href;
@@ -149,7 +149,7 @@ html body .eris-admin-overlay #eaBody .ea-png-button.ea-art-missing{background:v
 `;document.head.appendChild(s)}
 function lmCenterToolsExtra(me){if(me.role!=='DA')return '';return '<div class="ea-section">Denetim ve Analiz</div><div class="eris-admin-grid"><button data-a="lm-fraud">Dolandırıcılık İnceleme</button><button data-a="lm-audit">Yönetici Denetimi</button><button data-a="welcome-premium">👑 Hoş Geldin Paketleri</button><button data-a="welcome-wheel">✦ Hoş Geldin Çark Yönetimi</button><button data-a="lm-woocommerce">🧾　WooCommerce Siparişleri</button></div>';}
 function lmCenterTools(me){const opts=[['command','Güvenlik Merkezi'],['cases','Olay Dosyaları']];if(['UA','FA','DA'].includes(me.role))opts.push(['emergency','Acil Müdahale']);if(['FA','DA'].includes(me.role))opts.push(['finance','Lidya Denetimi']);return '<div class="ea-section">Güvenlik ve Denetim</div><div class="eris-admin-grid">'+opts.map(([key,label])=>'<button data-a="lm-'+key+'">'+label+'</button>').join('')+'</div>'+lmCenterToolsExtra(me); }
-function adminMenu(me){const role=me.role,fa=role==='FA',da=role==='DA',ua=role==='UA';let html='<div class="ea-profile"><div class="ea-shield">🛡️</div><div><b>'+escapeHtml('LidyaChat Yönetim')+'</b><small>'+(da?'Ghost Mode '+(me.ghost_mode?'açık':'kapalı'):({SA:'Destek ve kanıt',UA:'İnceleme ve yaptırım talebi',FA:'Bağımsız karar ve itiraz'})[role])+'</small></div><span class="ea-role">'+escapeHtml(role)+'</span></div><div class="ea-section">Günlük operasyon</div><div class="eris-admin-grid">'+(da?'<button data-a="ghost">👻　Ghost Mode</button>':'')+'<button data-a="tickets">🎫　Destek talepleri</button>';if(fa||da)html+='<button data-a="announcement">📢　Duyuru gönder</button>';if(da)html+='<button data-a="gaps">🧩　Uygulama Geri Bildirimi Paneli</button><button data-a="payments">Yükleme İsteği</button>';if(ua||da)html+='<button data-a="ban">🚫　Kullanıcı Ban</button><button data-a="roomban">🏠　Oda Ban</button><button data-a="chatban">💬　CHAT/DM BAN</button>';html+='</div>';if(fa||da){html+='<div class="ea-section">Ban ve itiraz yönetimi</div><div class="eris-admin-grid"><button data-a="banrequests">🚫　Ban talepleri</button><button data-a="roombanrequests">🏠　Oda ban talepleri</button><button data-a="chatbanrequests">💬　Sohbet ban talepleri</button><button data-a="banappeals">📝　İtiraz talepleri</button>'+(da?'<button data-a="topup">💰　Lidya yükleme</button>':'')+'</div>'}if(da)html+='<div class="ea-section">Geliştirici yönetimi</div><div class="eris-admin-grid"><button data-a="lookup">🔎　ID Sorgu</button><button data-a="deleteaccount">🗑　Hesap Silme</button><button data-a="roles">👑　Yönetici Rolleri</button><button data-a="bayi">👑　Lidya Bayisi Ata</button><button data-a="bayi-ara">🔎　Lidya Bayisi Ara</button><button data-a="faactions">📋　FA işlemleri</button><button data-a="daactions">📋　DA işlemleri</button><button data-a="uaactions">📋　UA işlemleri</button><button data-a="saactions">📋　SA işlemleri</button><button data-a="banlogs">📋　Ban işlem logları</button><button data-a="roombanlogs">📋　Oda ban işlem logları</button><button data-a="chatbanlogs">📋　Sohbet ban işlem logları</button><button data-a="lidya">💰　Lidya İşlemleri · Yönetim</button><button data-a="referrals">✦　Referans Kod Oluştur</button></div>';if(da)html+='<div class="ea-section">Temsilci Desteği</div><div class="eris-admin-grid"><button data-a="support-assign">🎧 Bayi Temsilcisi Ata (BT)</button><button data-a="dealer-revoke">🚫 Bayi / Temsilci Yetkisini Kaldır</button></div>';if(da&&me.security_owner)html+='<div class="ea-section">Güvenlik incelemeleri</div><div class="eris-admin-grid"><button data-a="security">🛡　Güvenlik Merkezi</button></div>';return html+lmCenterTools(me)}
+function adminMenu(me){const role=me.role,fa=role==='FA',da=role==='DA',ua=role==='UA';let html='<div class="ea-profile"><div class="ea-shield">🛡️</div><div><b>'+escapeHtml('LidyaChat Yönetim')+'</b><small>'+(da?'Ghost Mode '+(me.ghost_mode?'açık':'kapalı'):({SA:'Destek ve kanıt',UA:'İnceleme ve yaptırım talebi',FA:'Bağımsız karar ve itiraz'})[role])+'</small></div><span class="ea-role">'+escapeHtml(role)+'</span></div><div class="ea-section">Günlük operasyon</div><div class="eris-admin-grid">'+(da?'<button data-a="ghost">👻　Ghost Mode</button>':'')+'<button data-a="tickets">🎫　Destek talepleri</button>';if(fa||da)html+='<button data-a="announcement">📢　Duyuru gönder</button>';if(da)html+='<button data-a="gaps">🧩　Uygulama Geri Bildirimi Paneli</button><button data-a="payments">Yükleme İsteği</button>';if(ua||da)html+='<button data-a="ban">🚫　Kullanıcı Ban</button><button data-a="roomban">🏠　Oda Ban</button><button data-a="chatban">💬　CHAT/DM BAN</button>';html+='</div>';if(fa||da){html+='<div class="ea-section">Ban ve itiraz yönetimi</div><div class="eris-admin-grid"><button data-a="banrequests">🚫　Ban talepleri</button><button data-a="roombanrequests">🏠　Oda ban talepleri</button><button data-a="chatbanrequests">💬　Sohbet ban talepleri</button><button data-a="banappeals">📝　İtiraz talepleri</button>'+(da?'<button data-a="topup">💰　Lidya yükleme</button>':'')+'</div>'}if(da)html+='<div class="ea-section">Geliştirici yönetimi</div><div class="eris-admin-grid"><button data-a="lookup">🔎　ID Sorgu</button><button data-a="deleteaccount">🗑　Hesap Silme</button><button data-a="roles">👑　Yönetici Rolleri</button><button data-a="bayi">👑　Lidya Bayisi Ata</button><button data-a="bayi-ara">🔎　Lidya Bayisi Ara</button><button data-a="faactions">📋　FA işlemleri</button><button data-a="daactions">📋　DA işlemleri</button><button data-a="uaactions">📋　UA işlemleri</button><button data-a="saactions">📋　SA işlemleri</button><button data-a="banlogs">📋　Ban işlem logları</button><button data-a="roombanlogs">📋　Oda ban işlem logları</button><button data-a="chatbanlogs">📋　Sohbet ban işlem logları</button><button data-a="lidya">💰　Lidya İşlemleri · Yönetim</button><button data-a="referrals">✦　Referans Kod Oluştur</button></div>';if(da)html+='<div class="ea-section">Temsilci Desteği</div><div class="eris-admin-grid"><button data-a="support-assign">🎧 Bayi Temsilcisi Ata (BT)</button><button data-a="dealer-revoke">🚫 Bayi / Temsilci Yetkisini Kaldır</button></div>';if(da&&me.security_owner)html+='<div class="ea-section">Güvenlik incelemeleri</div><div class="eris-admin-grid"><button data-a="security">🛡　Güvenlik Merkezi</button><button data-a="admob-center">Reklam Merkezi</button></div>';return html+lmCenterTools(me)}
 
 function decorateAdminTools(root){
  const hints={'welcome-wheel':'Haftalık ücretsiz çark yönetimi','welcome-premium':'Paket kataloğu ve ödeme denetimi','lm-command':'Olay ve tedbir özeti','lm-cases':'Olay kayıtları','lm-emergency':'Koruyucu tedbir kayıtları','lm-finance':'Mali işlem incelemesi','lm-fraud':'İnceleme göstergeleri','lm-audit':'Yetkili işlem geçmişi',ghost:'Görünürlük ayarları',tickets:'Kullanıcı desteği',announcement:'Topluluğa duyuru',gaps:'Öneriler ve eksikler',ban:'Hesap güvenliği',roomban:'Oda güvenliği',chatban:'Sohbet güvenliği',banrequests:'Bekleyen incelemeler',roombanrequests:'Oda incelemeleri',chatbanrequests:'Sohbet incelemeleri',banappeals:'Karar incelemesi',topup:'Bakiye yükleme',payments:'DA ödeme kuyruğu',lookup:'DA kullanıcı sorgulama',deleteaccount:'DA hesap silme',roles:'Yetki yönetimi',lidya:'Hazine yönetimi',bayi:'Bayi yetkisi ve ayrı stok yönetimi','bayi-ara':'Bayi listesi, ID sorgu ve stok takibi',referrals:'Özel, USER ve TANIDIK kodları'};
@@ -197,8 +197,143 @@ function openAdminTool(parent,launch){
  const timer=setTimeout(()=>{if(!seen)finish()},10000);
  try{Promise.resolve(launch()).then(()=>{if(!seen&&!roots().length){finish();window.ErisAdminWorkspace?.error?.(parent,'Araç açılmadı. Bağlantıyı ve oturumu kontrol edip yeniden deneyin.');}}).catch(error=>{finish();window.ErisAdminWorkspace?.error?.(parent,error.message||'Yönetim aracı açılamadı.');})}catch(error){finish();window.toast?.(error.message||'Yönetim aracı açılamadı.')}
 }
+async function showAdmobCenter(p,me){
+ const b=p.querySelector('#eaBody');
+ const session=token();
+
+ const az=String(window.LidyaI18n?.language?.()||'tr')
+   .toLowerCase().startsWith('az');
+
+ const T=(tr,a)=>az?a:tr;
+
+ b.textContent=T('Yükleniyor…','Yüklənir…');
+
+ const data=await req('/v1/admob/admin/center');
+
+ if(!p.isConnected||session!==token())return;
+
+ b.replaceChildren();
+
+ function node(tag,copy,parent=b,cls=''){
+   const el=document.createElement(tag);
+   el.textContent=String(copy);
+   if(cls)el.className=cls;
+   parent.append(el);
+   return el;
+ }
+
+ node('h3',T('Reklam Merkezi','Reklam Mərkəzi'));
+
+ const state=node('div','',b,'eris-admin-card');
+
+ node('b',
+   data.paused
+     ?T('Yeni reklamlar duraklatıldı','Yeni reklamlar dayandırılıb')
+     :T('Reklam merkezi hazır','Reklam mərkəzi hazır'),
+   state
+ );
+
+ node('p',T('Sunucu reklam izni: ','Server reklam icazəsi: ')+
+   (data.environment_enabled
+     ?T('Açık','Açıq'):T('Kapalı','Bağlı')),state);
+
+ node('p',
+   T('Ödül: ','Mükafat: ')+data.reward_amount+
+   ' Lidya · '+T('Günlük limit: ','Gündəlik limit: ')+
+   data.daily_limit,state);
+
+ for(const [key,label] of [
+   ['today',T('Bugün','Bu gün')],
+   ['seven_days',T('Son 7 gün','Son 7 gün')],
+   ['thirty_days',T('Son 30 gün','Son 30 gün')]
+ ]){
+   const row=data.periods[key];
+   const card=node('div','',b,'eris-admin-card');
+   node('b',label+' · UTC',card);
+   node('p',T('Doğrulanan ödül: ','Təsdiqlənmiş mükafat: ')+
+     row.verified_rewards,card);
+   node('p',T('Dağıtılan Lidya: ','Paylanan Lidya: ')+
+     row.reward_lidya,card);
+   node('p',T('Tekil kullanıcı: ','Unikal istifadəçi: ')+
+     row.unique_users,card);
+ }
+
+ const button=node('button',
+   data.paused
+     ?T('Reklamları devam ettir','Reklamları davam etdir')
+     :T('Yeni reklamları duraklat','Yeni reklamları dayandır'),
+   b,'ea-action');
+
+ button.type='button';
+
+ button.onclick=async()=>{
+   if(!p.isConnected||session!==token())return;
+
+   const reason=prompt(T(
+     'Değişiklik nedenini yazın:',
+     'Dəyişiklik səbəbini yazın:'
+   ));
+
+   if(reason===null||reason.trim().length<3||
+      reason.trim().length>200)return;
+
+   if(!confirm(T(
+     'Reklam ayarı değiştirilsin mi?',
+     'Reklam ayarı dəyişdirilsin?'
+   )))return;
+
+   button.disabled=true;
+
+   try{
+     await req('/v1/admob/admin/center',{
+       method:'PUT',
+       body:JSON.stringify({
+         paused:!data.paused,
+         revision:data.revision,
+         reason:reason.trim()
+       })
+     });
+
+     await showAdmobCenter(p,me);
+
+   }catch(e){
+     window.toast?.(e.message);
+     button.disabled=false;
+   }
+ };
+
+ node('h3',T('Ayar geçmişi','Ayar tarixçəsi'));
+
+ for(const row of data.history){
+   node('div',
+     new Date(row.created_at).toLocaleString()+
+     ' · '+(row.paused
+       ?T('Duraklatıldı','Dayandırılıb')
+       :T('Devam ediyor','Davam edir'))+
+     ' · '+row.reason,b,'eris-admin-card');
+ }
+
+ node('p',T(
+   'Bu değerler reklam geliri değildir.',
+   'Bu dəyərlər reklam gəliri deyil.'
+ ));
+
+ const back=node('button',
+   T('Yönetim menüsüne dön','İdarəetmə menyusuna qayıt'),
+   b,'ea-back');
+
+ back.type='button';
+ back.onclick=()=>openPanel(me);
+}
+
 async function action(a,me,p){try{
  if(panelSessions.get(p)!==token())throw new Error('Oturum değişti. Yönetim menüsünü yeniden açın.');
+ if(a==='admob-center'){
+   if(me.role!=='DA'||!me.security_owner)
+     throw new Error('Yetki gerekli');
+   await showAdmobCenter(p,me);
+   return;
+ }
  const modules={tickets:['ErisSupport','openAdmin'],ban:['ErisBan','open'],chatban:['ErisBan','openChat'],roomban:['ErisBan','openRoom'],banrequests:['ErisBan','openRequests'],chatbanrequests:['ErisBan','openChatRequests'],roombanrequests:['ErisBan','openRoomRequests'],banlogs:['ErisBan','openLogs'],chatbanlogs:['ErisBan','openChatLogs'],roombanlogs:['ErisBan','openRoomLogs'],gaps:['ErisSuggestions','openAdmin'],referrals:['ErisReferral','openAdmin'],payments:['ErisPaymentAssistance','openQueue'],security:['ErisSecurityCenter','open']};
  const handler=modules[a];if(handler&&typeof window[handler[0]]?.[handler[1]]!=='function')throw new Error('Bu araç yüklenemedi. Sayfayı yenileyip yeniden deneyin.');
  if((a.startsWith('lm-')||['topup','lidya'].includes(a))&&typeof window.LidyaManagementCenter?.open!=='function')throw new Error('Yönetim çalışma alanı yüklenemedi. Sayfayı yenileyin.');
