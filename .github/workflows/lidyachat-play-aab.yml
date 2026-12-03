@@ -185,6 +185,61 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Detailed R8 Configuration Analyzer
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$RUNNER_TEMP/r8-analysis"
+
+          cp android-native/settings.gradle "$RUNNER_TEMP/settings.gradle.original"
+
+          trap 'cp "$RUNNER_TEMP/settings.gradle.original" android-native/settings.gradle' EXIT
+
+          python3 - <<'PYCODE'
+          from pathlib import Path
+
+          p = Path("android-native/settings.gradle")
+          s = p.read_text()
+
+          old = "pluginManagement {"
+
+          new = '''pluginManagement {
+              buildscript {
+                  repositories {
+                      google()
+                      mavenCentral()
+                  }
+                  dependencies {
+                      classpath("com.android.tools:r8:9.4.14")
+                  }
+              }
+          '''
+
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new, 1))
+          PYCODE
+
+          cd android-native
+
+          ./gradlew --no-daemon :app:assembleRelease             -Dcom.android.tools.r8.dumpkeepradiushtmltodirectory="$RUNNER_TEMP/r8-analysis"
+
+          cd ..
+
+          find "$RUNNER_TEMP/r8-analysis" -type f
+
+          test -n "$(find "$RUNNER_TEMP/r8-analysis" -type f -name '*.html' -print -quit)"
+
+      - name: Upload detailed R8 analysis
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LidyaChat-R8-Detailed-Analysis
+          path: \${{ runner.temp }}/r8-analysis/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Verify signed release bundle
         if: github.event_name == 'workflow_dispatch'
         run: jarsigner -verify -verbose -certs ${{ env.AAB_FILE }} >/dev/null
