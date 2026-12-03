@@ -207,6 +207,12 @@ jobs:
           path: public-profile-browser-results/
           if-no-files-found: ignore
 
+      - name: Run Discovery V3 people visibility tests
+        env:
+          DATABASE_URL: "sqlite+pysqlite:///:memory:"
+        run: |
+          PYTHONPATH=. python -m pytest -v backend/tests/test_global_search_v1.py
+
       - name: Run Family V4 privacy and API tests
         env:
           DATABASE_URL: "sqlite+pysqlite:///:memory:"
