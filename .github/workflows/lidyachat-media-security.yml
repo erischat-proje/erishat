@@ -8,6 +8,8 @@ on:
       - 'scripts/build-apk-content.py'
       - 'android-native/app/src/main/java/com/erischat/app/SmartMediaCache.java'
       - 'tests/SmartMediaCacheTest.java'
+      - 'android-native/app/src/main/java/com/erischat/app/SmartMediaDownload.java'
+      - 'tests/SmartMediaDownloadTest.java'
       - 'frontend/**'
       - '.github/workflows/lidyachat-media-security.yml'
 
@@ -267,3 +269,17 @@ jobs:
             tests/SmartMediaCacheTest.java
 
           java -cp "$OUTPUT" com.erischat.app.SmartMediaCacheTest
+
+      - name: Secure media download regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT=$(mktemp -d)
+          trap 'rm -rf "$OUTPUT"' EXIT
+
+          javac -d "$OUTPUT" \
+            android-native/app/src/main/java/com/erischat/app/SmartMediaCache.java \
+            android-native/app/src/main/java/com/erischat/app/SmartMediaDownload.java \
+            tests/SmartMediaDownloadTest.java
+
+          java -cp "$OUTPUT" com.erischat.app.SmartMediaDownloadTest
