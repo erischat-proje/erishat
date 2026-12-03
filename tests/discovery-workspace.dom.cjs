@@ -5,3 +5,79 @@ test('rooms search ID/open filter/order preserve room navigation and home layout
 test('person search/radius/sort use only authorized server snapshot and preserve profile action',async()=>{const h=await setup();try{const box=h.d.querySelector('#people .ec-directory-tools');assert.match(h.d.querySelector('#people [data-discovery-people]').textContent,/Zeynep.*Ali/);box.querySelector('select').value='5';box.querySelector('select').dispatchEvent(new h.w.Event('input'));assert.equal(h.d.querySelectorAll('.ec-person-card').length,1);h.d.querySelector('.ec-person-card').click();assert.deepEqual(h.profiles,['near']);box.querySelector('input').value='ali';box.querySelector('input').dispatchEvent(new h.w.Event('input'));assert.equal(h.d.querySelectorAll('.ec-person-card').length,0)}finally{h.close()}});
 test('live snapshots retain filters and refresh result counts',async()=>{const h=await setup();try{const input=h.d.querySelector('#rooms input');input.value='İSTANBUL';input.dispatchEvent(new h.w.Event('input'));h.snapshot({...h.data,rooms:[...h.data.rooms,{id:'r3',name:'İstanbul 2',public_id:'103',member_count:1,locked:false}]});assert.equal(input.value,'İSTANBUL');assert.equal(h.d.querySelectorAll('#rooms .room').length,2)}finally{h.close()}});
 test('logout immediately purges rooms, people and snapshot filter caches',async()=>{const h=await setup();try{h.session('');await tick();assert.equal(h.d.querySelectorAll('.room,.ec-person-card').length,0);assert.match(h.d.getElementById('people').textContent,/giriş yap/)}finally{h.close()}});
+
+test('V4 avatars frames and followed people',async()=>{
+  const h=await setup();
+  try{
+    const person={
+      user_id:'u1',nickname:'Test',
+      avatar_asset:'/assets/avatar.webp',
+      frame_asset:'/assets/frame.webp',
+      online:false,is_following:true
+    };
+
+    h.snapshot({
+      ...h.data,
+      people:[{...person,online:true}],
+      following_people:[person],
+      following:[{
+        id:'saved',name:'Saved room',
+        owner_id:'u1',
+        owner_avatar_asset:person.avatar_asset,
+        owner_frame_asset:person.frame_asset,
+        member_count:0,is_following:true
+      }]
+    });
+
+    assert.ok(h.d.querySelector(
+      '#people .ec-discovery-avatar-img'
+    ));
+
+    assert.ok(h.d.querySelector(
+      '#people .ec-discovery-frame-img'
+    ));
+
+    assert.ok(h.d.querySelector(
+      '#followingRooms .room .ec-discovery-avatar-img'
+    ));
+
+    assert.ok(h.d.querySelector(
+      '#followingRooms .room .ec-discovery-frame-img'
+    ));
+
+    const section=h.d.querySelector(
+      '[data-following-people]'
+    );
+
+    assert.match(section.textContent,/Çevrim dışı/);
+    section.querySelector('.ec-person-card').click();
+    assert.deepEqual(h.profiles,['u1']);
+
+    const requests=[];
+    const original=h.w.ErisPlatform.api;
+
+    h.w.ErisPlatform.api=async(path,options)=>{
+      if(path==='/users/u1/follow'){
+        requests.push([path,options.method]);
+        h.setData({
+          ...h.data,
+          following_people:[]
+        });
+        return {following:false};
+      }
+      return original(path,options);
+    };
+
+    section.querySelector('.ec-discovery-follow').click();
+    await tick();
+
+    assert.deepEqual(requests,[
+      ['/users/u1/follow','DELETE']
+    ]);
+
+    assert.equal(section.querySelectorAll(
+      '.ec-person-card'
+    ).length,0);
+
+  }finally{h.close()}
+});
