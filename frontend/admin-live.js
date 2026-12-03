@@ -21,6 +21,146 @@ const panelSessions=new WeakMap();
 const token=()=>localStorage.getItem('erischat.accessToken.v1')||localStorage.getItem('erischat_access_token')||'';
 const req=async(path,opt={})=>{const access=token();const r=await fetch(apiBase+path,{...opt,cache:'no-store',headers:{'Content-Type':'application/json',...(opt.headers||{}),Authorization:'Bearer '+access}});if(access!==token())throw new Error('Oturum değişti. Yönetim menüsünü yeniden açın.');const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof b.detail==='string'?b.detail:'İşlem başarısız ('+r.status+')');return b};
 function addStyles(){if(document.getElementById('erisAdminCss'))return;const s=document.createElement('style');s.id='erisAdminCss';s.textContent=`
+
+/* LIDYACHAT ADMOB PREMIUM V8 */
+html body .eris-admin-overlay:has(#eaBody > .ea-ad8){
+ --ea-page:#faf7f0;
+ --ea-panel:#fffaf0;
+ --ea-raised:#f4e6ce;
+ --ea-ink:#49301d;
+ --ea-muted:#735c43;
+ --ea-line:#c9a56c;
+ --ea-gold:#866029;
+}
+html[data-eris-theme="dark"] body .eris-admin-overlay:has(#eaBody > .ea-ad8){
+ --ea-page:#211710;
+ --ea-panel:#2e2119;
+ --ea-raised:#493021;
+ --ea-ink:#fff2d7;
+ --ea-muted:#d1c2a4;
+ --ea-line:#b49352;
+ --ea-gold:#e0bd77;
+}
+.eris-admin-overlay #eaBody .ea-ad8{
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:12px;
+ min-width:0;
+ color:var(--ea-ink);
+}
+.eris-admin-overlay #eaBody .ea-ad8 h3{
+ font-size:clamp(18px,5vw,24px)!important;
+ line-height:1.3!important;
+ margin:8px 0!important;
+ color:var(--ea-ink)!important;
+}
+.eris-admin-overlay #eaBody .ea-ad8 h4{
+ font-size:16px;
+ margin:0;
+ color:var(--ea-gold);
+}
+.eris-admin-overlay #eaBody .ea-ad8 .eris-admin-card{
+ margin:0!important;
+ padding:15px!important;
+ min-width:0;
+ border-radius:14px!important;
+ background:linear-gradient(145deg,var(--ea-panel),var(--ea-raised))!important;
+}
+.eris-admin-overlay #eaBody .ea-ad8 p{
+ margin:10px 0;
+ line-height:1.5;
+ overflow-wrap:anywhere;
+}
+.eris-admin-overlay #eaBody .ea-ad8 .ea-ad8-placement{
+ display:grid;
+ grid-template-columns:minmax(0,1fr);
+ gap:9px;
+ padding:14px;
+ margin:12px 0;
+ border:1px solid var(--ea-line);
+ border-radius:12px;
+ background:var(--ea-panel);
+}
+.eris-admin-overlay #eaBody .ea-ad8 .ea-ad8-badge{
+ display:block;
+ width:fit-content;
+ max-width:100%;
+ padding:5px 10px;
+ border-radius:8px;
+ font-size:12px;
+ color:var(--ea-danger);
+ background:var(--ui-danger-bg);
+}
+.eris-admin-overlay #eaBody .ea-ad8 .ea-ad8-badge[data-enabled="true"]{
+ color:var(--ea-ok);
+ background:var(--ui-ok-bg);
+}
+html body .eris-admin-overlay #eaBody .ea-ad8 button.ea-ad8-btn:not([hidden]){
+ display:flex!important;
+ align-items:center!important;
+ justify-content:space-between!important;
+ gap:10px!important;
+ width:100%!important;
+ min-width:0!important;
+ min-height:48px!important;
+ height:auto!important;
+ padding:10px 12px!important;
+ margin:0!important;
+ color:var(--ea-ink)!important;
+ background:linear-gradient(145deg,var(--ea-raised),var(--ea-panel))!important;
+ border:1px solid var(--ea-line)!important;
+ border-radius:12px!important;
+ text-align:left!important;
+ white-space:normal!important;
+}
+.eris-admin-overlay #eaBody .ea-ad8 button.ea-ad8-btn::after{
+ content:''!important;
+ display:block!important;
+ width:26px!important;
+ height:26px!important;
+ flex:0 0 26px!important;
+ background:var(--ea-more) center/contain no-repeat!important;
+ pointer-events:none;
+}
+.eris-admin-overlay #eaBody .ea-ad8 button[data-ad8-icon="settings"]::after{
+ background-image:var(--ea-settings)!important;
+}
+.eris-admin-overlay #eaBody .ea-ad8 button[data-ad8-icon="ban"]::after{
+ background-image:var(--ea-ban)!important;
+}
+.eris-admin-overlay #eaBody .ea-ad8 button[data-ad8-icon="gift"]::after{
+ background-image:var(--ea-gift)!important;
+}
+.eris-admin-overlay #eaBody .ea-ad8 button[aria-pressed="true"]{
+ outline:2px solid var(--ea-gold)!important;
+ outline-offset:-3px;
+}
+.eris-admin-overlay #eaBody .ea-ad8 .ea-ad8-periods,
+.eris-admin-overlay #eaBody .ea-ad8 .ea-ad8-metrics{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:10px;
+}
+.eris-admin-overlay #eaBody .ea-ad8 .ea-ad8-metric{
+ margin:0!important;
+ padding:12px;
+ border:1px solid var(--ea-line);
+ border-radius:10px;
+ background:var(--ea-panel);
+ font-size:13px;
+}
+.eris-admin-overlay #eaBody .ea-ad8 h3.ea-ad8-income{
+ font-size:clamp(28px,8vw,40px)!important;
+ color:var(--ea-gold)!important;
+ margin:18px 0 6px!important;
+}
+@media(max-width:340px){
+ .eris-admin-overlay #eaBody .ea-ad8 .ea-ad8-metrics,
+ .eris-admin-overlay #eaBody .ea-ad8 .ea-ad8-periods{
+  grid-template-columns:minmax(0,1fr);
+ }
+}
+
 /* Lidya management: shared approved PNG artwork and live theme tokens. */
 .eris-admin-overlay,.ea-float{--ea-page:#faf7f0;--ea-panel:#fffaf0;--ea-raised:#f8eedb;--ea-ink:#49301d;--ea-muted:#735c43;--ea-line:#c9a56c;--ea-gold:#866029;--ea-shadow:#70502218;--ea-danger:#963d32;--ea-ok:#286447;--ea-focus:#8a6429;--ea-art-theme:light;color-scheme:light}
 html[data-eris-theme="dark"] .eris-admin-overlay,html[data-eris-theme="dark"] .ea-float{--ea-page:#211710;--ea-panel:#2e2119;--ea-raised:#493021;--ea-ink:#fff2d7;--ea-muted:#d1c2a4;--ea-line:#b49352;--ea-gold:#e0bd77;--ea-shadow:#0005;--ea-danger:#ffc4b5;--ea-ok:#b4e2c2;--ea-focus:#f2d191;--ea-art-theme:dark;color-scheme:dark}
@@ -213,18 +353,26 @@ async function showAdmobCenter(p,me){
  if(!p.isConnected||session!==token())return;
 
  b.replaceChildren();
+ const root=document.createElement('div');
+ root.className='ea-ad8';
+ b.append(root);
 
- function node(tag,copy,parent=b,cls=''){
+ function node(tag,copy,parent=root,cls=''){
    const el=document.createElement(tag);
    el.textContent=String(copy);
    if(cls)el.className=cls;
+   if(tag==='button'){
+     el.classList.add('ea-ad8-btn');
+     el.dataset.lidyaDynamic='true';
+     el.dataset.ad8Icon='more';
+   }
    parent.append(el);
    return el;
  }
 
  node('h3',T('Reklam Merkezi','Reklam Mərkəzi'));
 
- const state=node('div','',b,'eris-admin-card');
+ const state=node('div','',root,'eris-admin-card');
 
  node('b',
    data.paused
@@ -248,7 +396,7 @@ async function showAdmobCenter(p,me){
    ['thirty_days',T('Son 30 gün','Son 30 gün')]
  ]){
    const row=data.periods[key];
-   const card=node('div','',b,'eris-admin-card');
+   const card=node('div','',root,'eris-admin-card');
    node('b',label+' · UTC',card);
    node('p',T('Doğrulanan ödül: ','Təsdiqlənmiş mükafat: ')+
      row.verified_rewards,card);
@@ -262,9 +410,10 @@ async function showAdmobCenter(p,me){
    data.paused
      ?T('Reklamları devam ettir','Reklamları davam etdir')
      :T('Yeni reklamları duraklat','Yeni reklamları dayandır'),
-   b,'ea-action');
+   root,'ea-action');
 
  button.type='button';
+ button.dataset.ad8Icon=data.paused?'gift':'ban';
 
  button.onclick=async()=>{
    if(!p.isConnected||session!==token())return;
@@ -303,7 +452,7 @@ async function showAdmobCenter(p,me){
  };
 
  const passiveCard=node(
-   'div','',b,'eris-admin-card'
+   'div','',root,'eris-admin-card'
  );
 
  node('h3',T(
@@ -339,7 +488,18 @@ async function showAdmobCenter(p,me){
        const title=kind==='native'
          ?'Native':'Banner';
 
-       node('b',title,passiveBody);
+       const placement=node(
+         'div','',passiveBody,'ea-ad8-placement'
+       );
+       node('h4',title,placement);
+
+       const badge=node('span',
+         state[key]
+           ?T('Yönetim izni: Açık','İdarəetmə icazəsi: Açıq')
+           :T('Yönetim izni: Kapalı','İdarəetmə icazəsi: Bağlı'),
+         placement,'ea-ad8-badge'
+       );
+       badge.dataset.enabled=String(state[key]);
 
        node('p',T(
          'Sunucu test izni: ',
@@ -348,7 +508,7 @@ async function showAdmobCenter(p,me){
          state[kind+'_environment_enabled']
            ?T('Açık','Açıq')
            :T('Kapalı','Bağlı')
-       ),passiveBody);
+       ),placement);
 
        const toggle=node(
          'button',
@@ -357,11 +517,12 @@ async function showAdmobCenter(p,me){
              ?T('Kapat','Bağla')
              :T('Aç','Aç')
          ),
-         passiveBody,
+         placement,
          'ea-action'
        );
 
        toggle.type='button';
+       toggle.dataset.ad8Icon=state[key]?'ban':'settings';
 
        toggle.onclick=async()=>{
          if(token()!==session ||
@@ -423,6 +584,7 @@ async function showAdmobCenter(p,me){
  );
 
  passiveRefresh.type='button';
+ passiveRefresh.dataset.ad8Icon='settings';
  passiveRefresh.onclick=loadPassive;
 
  node('h3',T(
@@ -431,11 +593,11 @@ async function showAdmobCenter(p,me){
  ));
 
  const reportCard=node(
-   'div','',b,'eris-admin-card'
+   'div','',root,'eris-admin-card'
  );
 
  const reportActions=node(
-   'div','',reportCard
+   'div','',reportCard,'ea-ad8-periods'
  );
 
  const reportBody=node(
@@ -451,6 +613,10 @@ async function showAdmobCenter(p,me){
 
  async function loadRevenue(days){
    const revision=++reportRevision;
+   reportActions.querySelectorAll('button').forEach(el=>{
+     el.setAttribute('aria-pressed',
+       String(Number(el.dataset.days)===days));
+   });
 
    reportBody.textContent=T(
      'Rapor yükleniyor…',
@@ -520,13 +686,17 @@ async function showAdmobCenter(p,me){
 
      node('h3',
        money(values.earnings_micros),
-       reportBody
+       reportBody,'ea-ad8-income'
      );
 
      node('p',T(
        'Tahmini reklam geliri',
        'Təxmini reklam gəliri'
      ),reportBody);
+
+     const metrics=node(
+       'div','',reportBody,'ea-ad8-metrics'
+     );
 
      for(const [key,label] of [
        ['requests',T(
@@ -544,7 +714,7 @@ async function showAdmobCenter(p,me){
      ]){
        node('p',
          label+': '+formatNumber(values[key]),
-         reportBody
+         metrics,'ea-ad8-metric'
        );
      }
 
@@ -555,7 +725,7 @@ async function showAdmobCenter(p,me){
            values.impressions
          )
          :'—'
-     ),reportBody);
+     ),metrics,'ea-ad8-metric');
 
      node('p',T(
        'Eşleşme oranı: ',
@@ -565,17 +735,20 @@ async function showAdmobCenter(p,me){
          ?(values.matched*100/
            values.requests).toFixed(2)+'%'
          :'—'
-     ),reportBody);
+     ),metrics,'ea-ad8-metric');
 
      for(const row of result.formats){
-       node('b',row.format,reportBody);
+       const formatCard=node(
+         'div','',reportBody,'ea-ad8-placement'
+       );
+       node('b',row.format,formatCard);
 
        node('p',
          money(row.earnings_micros)
          +' · '+
          formatNumber(row.impressions)
          +' '+T('gösterim','göstəriş'),
-         reportBody
+         formatCard
        );
      }
 
@@ -620,6 +793,8 @@ async function showAdmobCenter(p,me){
    );
 
    reportButton.type='button';
+   reportButton.dataset.days=String(days);
+   reportButton.setAttribute('aria-pressed','false');
 
    reportButton.onclick=()=>loadRevenue(days);
  }
@@ -637,7 +812,7 @@ async function showAdmobCenter(p,me){
      ' · '+(row.paused
        ?T('Duraklatıldı','Dayandırılıb')
        :T('Devam ediyor','Davam edir'))+
-     ' · '+row.reason,b,'eris-admin-card');
+     ' · '+row.reason,root,'eris-admin-card');
  }
 
  node('p',T(
@@ -647,7 +822,7 @@ async function showAdmobCenter(p,me){
 
  const back=node('button',
    T('Yönetim menüsüne dön','İdarəetmə menyusuna qayıt'),
-   b,'ea-back');
+   root,'ea-back');
 
  back.type='button';
  back.onclick=()=>openPanel(me);
