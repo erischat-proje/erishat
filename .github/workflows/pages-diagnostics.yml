@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, auth-unified-v1]
 
 permissions:
   contents: read
@@ -88,9 +88,9 @@ jobs:
         run: |
           set -euo pipefail
           test -s .github/workflows/erischat-pages.yml
-          grep -q 'uses: actions/configure-pages@v5' .github/workflows/erischat-pages.yml
-          grep -q 'uses: actions/upload-pages-artifact@v4' .github/workflows/erischat-pages.yml
-          grep -q 'uses: actions/deploy-pages@v4' .github/workflows/erischat-pages.yml
+          grep -q 'uses: actions/configure-pages@v6' .github/workflows/erischat-pages.yml
+          grep -q 'uses: actions/upload-pages-artifact@v5' .github/workflows/erischat-pages.yml
+          grep -q 'uses: actions/deploy-pages@v5' .github/workflows/erischat-pages.yml
           grep -q 'pages: write' .github/workflows/erischat-pages.yml
           grep -q 'id-token: write' .github/workflows/erischat-pages.yml
           if grep -q '^    environment:' .github/workflows/erischat-pages.yml; then
