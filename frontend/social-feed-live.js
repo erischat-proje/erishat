@@ -298,6 +298,48 @@
     const url=URL.createObjectURL(await response.blob());objectUrls.add(url);return url;
   }
 
+
+  let adDiagnosticsRevision=0;
+
+  async function diagnosticPolicy(kind){
+    let timer;
+    try{
+      return await Promise.race([
+        api().api('/admob/'+kind+'/policy',{
+          cache:'no-store'
+        }),
+        new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(
+            new Error('timeout')
+          ),4000);
+        })
+      ]);
+    }catch(_){
+      return null;
+    }finally{
+      clearTimeout(timer);
+    }
+  }
+
+  async function refreshAdDiagnostics(root,valid){
+    if(!token() || !window.ErisChatAndroid)return;
+
+    const allowed=await Promise.all([
+      diagnosticPolicy('native'),
+      diagnosticPolicy('banner')
+    ]);
+
+    if(!valid() || root.hidden ||
+       !document.getElementById('explore')
+          ?.classList.contains('show'))return;
+
+    if(allowed.some(p=>
+      p?.enabled===true && p.mode==='test'
+    )){
+      mountAdDiagnostics(root);
+    }
+  }
+
   function mountAdDiagnostics(root){
     if(root.querySelector('[data-ad-diagnostics]'))return;
 
@@ -412,7 +454,6 @@
     if(story&&story.nextElementSibling!==root)view.insertBefore(root,story.nextSibling);
     else if(!root.parentElement){const tabs=view.querySelector('.tabs');view.insertBefore(root,tabs||view.firstChild)}
     ensureExploreLayout(view,root);
-    mountAdDiagnostics(root);
     window.LidyaI18n?.apply?.(root);
     return root;
   }
@@ -886,11 +927,9 @@ html body #explore .ec-feed-actions>button:only-child {
   async function loadFeed(root=mount(),append=false){
     if(!root||!api()?.api)return;
     if(append&&feedLoading)return;
-    const diagnostic=root.querySelector('[data-ad-diagnostics]');
-    if(diagnostic){
-      diagnostic.open=false;
-      diagnostic.querySelector('[data-ad-diag-output]')?.replaceChildren();
-    }
+
+    const diagnosticRevision=++adDiagnosticsRevision;
+    root.querySelector('[data-ad-diagnostics]')?.remove();
 
     const revision=append?feedRevision:++feedRevision,session=token();feedSession=session;feedLoading=true;
     if(!append){
@@ -907,6 +946,12 @@ html body #explore .ec-feed-actions>button:only-child {
     try{const params=new URLSearchParams({mode,media:feedMedia,q:feedQuery,limit:'20'});if(append&&feedCursor)params.set('cursor',feedCursor);
       const data=await api().api('/explore/feed?'+params);if(!valid())return;
       const rows=data.items.filter(p=>!seenPosts.has(p.id));rows.forEach(p=>seenPosts.add(p.id));await renderPosts(target,rows,false,append);if(!valid())return;feedCursor=data.next_cursor;
+
+      refreshAdDiagnostics(root,()=>
+        valid() &&
+        diagnosticRevision===adDiagnosticsRevision
+      );
+
       window.LidyaBannerPlacement?.refresh({
         root,
         target,
@@ -1029,6 +1074,10 @@ html body #explore .ec-feed-actions>button:only-child {
       renderPosts(container,rows,false,append),
     release:releaseMedia};
   function boot(){if(feedSession!==token()){
+    adDiagnosticsRevision++;
+    document.querySelectorAll('[data-ad-diagnostics]')
+      .forEach(node=>node.remove());
+
     window.LidyaNativePlacement?.reset();
       window.LidyaBannerPlacement?.reset();feedRevision++;feedLoading=false;feedCursor=null;seenPosts.clear();cleanupUrls();document.querySelectorAll('.ec-social-post').forEach(card=>{releaseMedia(card);card.remove()});document.querySelectorAll('.ec-social-modal').forEach(modal=>{
       if(modal._disposeCompose)modal._disposeCompose();
