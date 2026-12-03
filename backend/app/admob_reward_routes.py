@@ -197,10 +197,82 @@ def passive_latest(db):
     )
 
 
+def passive_readiness(kind, admin_enabled):
+    from .admob_exemptions import threshold
+
+    if kind not in ("native", "banner"):
+        raise ValueError("Invalid advertisement kind")
+
+    prefix = "LIDYACHAT_ADMOB_" + kind.upper()
+
+    live = os.getenv(
+        prefix + "_LIVE_ENABLED", "false"
+    ).lower() == "true"
+
+    test = os.getenv(
+        prefix + "_TEST_ENABLED", "false"
+    ).lower() == "true"
+
+    allowlist = {
+        value.strip()
+        for value in os.getenv(
+            prefix + "_TEST_USER_IDS", ""
+        ).split(",")
+        if value.strip()
+    }
+
+    vip_min = threshold(
+        "LIDYACHAT_ADMOB_VIP_EXEMPT_MIN", 12
+    )
+
+    noble_min = threshold(
+        "LIDYACHAT_ADMOB_NOBILITY_EXEMPT_MIN", 4
+    )
+
+    valid = vip_min is not None and noble_min is not None
+
+    blockers = []
+
+    if not center_enabled():
+        blockers.append("center_disabled")
+
+    if not admin_enabled:
+        blockers.append("center_paused")
+
+    if not live:
+        blockers.append("live_environment_disabled")
+
+    if not valid:
+        blockers.append("configuration_invalid")
+
+    return {
+        "live_server_ready": not blockers,
+        "test_server_ready": bool(
+            center_enabled()
+            and admin_enabled
+            and test
+            and allowlist
+            and valid
+        ),
+        "test_allowlist_configured": bool(allowlist),
+        "vip_exempt_min": vip_min,
+        "nobility_exempt_min": noble_min,
+        "blockers": blockers,
+        "device_verification_required": True,
+    }
+
+
 def passive_snapshot(db):
     row = passive_latest(db)
 
     return {
+        "readiness": {
+            kind: passive_readiness(
+                kind,
+                bool(row and getattr(row, kind + "_enabled"))
+            )
+            for kind in ("native", "banner")
+        },
         "revision": row.id if row else 0,
         "native_enabled": bool(row and row.native_enabled),
         "banner_enabled": bool(row and row.banner_enabled),

@@ -462,7 +462,124 @@ async function showAdmobCenter(p,me){
 
  const passiveBody=node('div','',passiveCard);
 
+ function renderAdReadiness(state,kind,placement){
+   const ready=state.readiness?.[kind];
+
+   if(!ready){
+     node('p',T(
+       'Hazırlık bilgisi alınamadı.',
+       'Hazırlıq məlumatı alınmadı.'
+     ),placement);
+     return;
+   }
+
+   const panel=node(
+     'div','',placement,'ea-ad8-readiness'
+   );
+
+   panel.dataset.adReadiness=kind;
+
+   const status=(tr,az,value)=>{
+     node('p',T(tr,az)+': '+(
+       value?T('Hazır','Hazır')
+            :T('Hazır değil','Hazır deyil')
+     ),panel);
+   };
+
+   status(
+     'Canlı reklam sunucusu',
+     'Real reklam serveri',
+     ready.live_server_ready===true
+   );
+
+   status(
+     'Test reklamı',
+     'Test reklamı',
+     ready.test_server_ready===true
+   );
+
+   status(
+     'Test kullanıcı listesi',
+     'Test istifadəçi siyahısı',
+     ready.test_allowlist_configured===true
+   );
+
+   const bridge=window.ErisChatAndroid;
+
+   let supported=false;
+
+   try{
+     supported=kind==='native'
+       ?bridge?.supportsLidyaLiveNativeV12?.()===true
+       :bridge?.supportsLidyaLiveBannerV11?.()===true;
+   }catch(_){}
+
+   status(
+     'Bu cihazın canlı reklam desteği',
+     'Bu cihazın real reklam dəstəyi',
+     supported
+   );
+
+   function exemption(label,value){
+     const text=Number.isInteger(value)
+       ?(value===0
+          ?T('Kapalı','Bağlı')
+          :String(value)+'+')
+       :T('Geçersiz ayar','Yanlış parametr');
+
+     node('p',label+': '+text,panel);
+   }
+
+   exemption(
+     T('VIP muafiyeti','VIP azadolması'),
+     ready.vip_exempt_min
+   );
+
+   exemption(
+     T('Asalet muafiyeti','Əsilzadəlik azadolması'),
+     ready.nobility_exempt_min
+   );
+
+   const reasons={
+     center_disabled:T(
+       'Reklam merkezi kapalı',
+       'Reklam mərkəzi bağlıdır'
+     ),
+     center_paused:T(
+       'Yönetim izni kapalı',
+       'İdarəetmə icazəsi bağlıdır'
+     ),
+     live_environment_disabled:T(
+       'Canlı reklam sunucu izni kapalı',
+       'Real reklam server icazəsi bağlıdır'
+     ),
+     configuration_invalid:T(
+       'Muafiyet ayarı geçersiz',
+       'Azadolma parametri yanlışdır'
+     )
+   };
+
+   if(Array.isArray(ready.blockers)){
+     for(const reason of ready.blockers){
+       node('p','• '+(
+         reasons[reason]||T(
+           'Bilinmeyen engel',
+           'Naməlum maneə'
+         )
+       ),panel);
+     }
+   }
+
+   node('p',T(
+     'Gerçek gösterim fiziksel cihazda doğrulanmalıdır.',
+     'Real göstəriş fiziki cihazda yoxlanmalıdır.'
+   ),panel);
+ }
+
+ let passiveRevision=0;
+
  async function loadPassive(){
+   const revision=++passiveRevision;
    passiveBody.textContent=T(
      'Yükleniyor…','Yüklənir…'
    );
@@ -473,7 +590,8 @@ async function showAdmobCenter(p,me){
      );
 
      if(!passiveCard.isConnected ||
-        token()!==session)return;
+        token()!==session ||
+        revision!==passiveRevision)return;
 
      passiveBody.replaceChildren();
 
@@ -520,6 +638,8 @@ async function showAdmobCenter(p,me){
             ?T('Açık','Açıq')
             :T('Kapalı','Bağlı')
         ),placement);
+
+        renderAdReadiness(state,kind,placement);
 
         const toggle=node(
           'button',
@@ -578,7 +698,8 @@ async function showAdmobCenter(p,me){
 
    }catch(_){
      if(passiveCard.isConnected &&
-        token()===session){
+        token()===session &&
+        revision===passiveRevision){
        passiveBody.textContent=T(
          'Reklam ayarları alınamadı.',
          'Reklam parametrləri alınmadı.'
@@ -694,6 +815,43 @@ async function showAdmobCenter(p,me){
      );
 
      const values=result.totals;
+
+     const connection=node(
+       'span',T(
+         'Google AdMob raporu alındı',
+         'Google AdMob hesabatı alındı'
+       ),reportBody,'ea-ad8-badge'
+     );
+
+     connection.dataset.enabled='true';
+
+     const fetched=Date.parse(result.fetched_at);
+
+     if(Number.isFinite(fetched)){
+       node('p',T(
+         'Son başarılı rapor: ',
+         'Son uğurlu hesabat: '
+       )+new Date(fetched).toLocaleString(
+         az?'az-AZ':'tr-TR'
+       ),reportBody);
+     }
+
+     if(!result.warnings_present &&
+        !result.row_count_mismatch &&
+        Number(values.earnings_micros)===0){
+       node('p',T(
+         'Bu dönemde kayıtlı reklam geliri yok.',
+         'Bu dövrdə qeydə alınmış reklam gəliri yoxdur.'
+       ),reportBody);
+     }
+
+     if(result.received_rows===0 &&
+        !result.warnings_present){
+       node('p',T(
+         'Seçilen dönem için reklam verisi bulunamadı.',
+         'Seçilmiş dövr üçün reklam məlumatı tapılmadı.'
+       ),reportBody);
+     }
 
      node('h3',
        money(values.earnings_micros),
