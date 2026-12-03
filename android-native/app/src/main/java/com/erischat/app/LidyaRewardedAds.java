@@ -142,6 +142,18 @@ final class LidyaRewardedAds {
         }
     }
 
+    // Shared UMP and SDK readiness for native/banner ads.
+    boolean canRequestPassiveAds() {
+        return !closed
+            && trusted.getAsBoolean()
+            && foreground.getAsBoolean()
+            && consentChecked
+            && !consentBusy
+            && consent.canRequestAds()
+            && sdkReady
+            && !loading;
+    }
+
     void showPrivacyOptions() {
 
         if (closed || !trusted.getAsBoolean()

@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private PlayBillingCatalog playBillingCatalog;
     private LidyaRewardedAds lidyaRewardedAds;
+    private LidyaNativeAdSession lidyaNativeAdSession;
     private BundledContent bundledContent;
     private GoogleSignInClient googleClient;
     private boolean screenAwakeEnabled = false;
@@ -115,10 +116,25 @@ public class MainActivity extends Activity {
             () -> activityResumed,
             () -> pageGeneration
         );
+        FrameLayout viewport = new FrameLayout(this);
+
+        lidyaNativeAdSession = new LidyaNativeAdSession(
+            this,
+            webView,
+            viewport,
+            () -> trustedPage()
+                && !isFinishing()
+                && !isDestroyed(),
+            () -> activityResumed
+                && lidyaRewardedAds != null
+                && lidyaRewardedAds.canRequestPassiveAds(),
+            () -> pageGeneration
+        );
+
         // Modern edge-to-edge with one native safe-area owner.
         WindowCompat.enableEdgeToEdge(getWindow());
 
-        FrameLayout viewport = new FrameLayout(this);
+
 
         viewport.addView(
             webView,
@@ -234,6 +250,10 @@ public class MainActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
                 bundledContent.refresh();
                 pageGeneration++;
+
+                if (lidyaNativeAdSession != null) {
+                    lidyaNativeAdSession.clear();
+                }
                 welcomeLaunchGeneration++;
                 welcomePreflightGeneration++;
                 documentPageTrusted = trustedOrigin(Uri.parse(url));
@@ -293,12 +313,81 @@ public class MainActivity extends Activity {
 
     @Override protected void onPause() {
         activityResumed = false;
+
+        if (lidyaNativeAdSession != null) {
+            lidyaNativeAdSession.clear();
+        }
         welcomeLaunchGeneration++;
         applyScreenAwake();
         super.onPause();
     }
 
     public class AndroidBridge {
+
+        // V3.3: Prepare a test native ad only.
+        @JavascriptInterface
+        public void requestLidyaNativeAdV3(
+            String requestId,
+            boolean dark,
+            boolean az
+        ) {
+            final int page = pageGeneration;
+
+            runOnUiThread(() -> {
+                if (lidyaNativeAdSession == null
+                        || !trustedPage()
+                        || !activityResumed
+                        || isFinishing()
+                        || isDestroyed()
+                        || page != pageGeneration) {
+                    return;
+                }
+
+                lidyaNativeAdSession.request(
+                    requestId, dark, az, page
+                );
+            });
+        }
+
+        @JavascriptInterface
+        public void showLidyaNativePreviewV3(
+            String requestId
+        ) {
+            final int page = pageGeneration;
+
+            runOnUiThread(() -> {
+                if (lidyaNativeAdSession == null
+                        || !trustedPage()
+                        || !activityResumed
+                        || isFinishing()
+                        || isDestroyed()
+                        || page != pageGeneration) {
+                    return;
+                }
+
+                lidyaNativeAdSession.showPreview(
+                    requestId, page
+                );
+            });
+        }
+
+        @JavascriptInterface
+        public void releaseLidyaNativeAdV3(
+            String requestId
+        ) {
+            final int page = pageGeneration;
+
+            runOnUiThread(() -> {
+                if (lidyaNativeAdSession != null
+                        && trustedPage()
+                        && page == pageGeneration) {
+                    lidyaNativeAdSession.release(
+                        requestId, page
+                    );
+                }
+            });
+        }
+
 
         /** Only a trusted LidyaChat page may set a local language preference. */
         @JavascriptInterface
@@ -323,6 +412,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (lidyaRewardedAds != null && trustedPage() && activityResumed
                         && !isFinishing() && !isDestroyed()) {
+                    if (lidyaNativeAdSession != null) {
+                        lidyaNativeAdSession.clear();
+                    }
+
                     lidyaRewardedAds.showAd(customData, false);
                 }
             });
@@ -341,6 +434,10 @@ public class MainActivity extends Activity {
                         && !isFinishing()
                         && !isDestroyed()) {
 
+                    if (lidyaNativeAdSession != null) {
+                        lidyaNativeAdSession.clear();
+                    }
+
                     lidyaRewardedAds.showAd(
                         customData,
                         realAd
@@ -358,6 +455,10 @@ public class MainActivity extends Activity {
                         && activityResumed
                         && !isFinishing()
                         && !isDestroyed()) {
+
+                    if (lidyaNativeAdSession != null) {
+                        lidyaNativeAdSession.clear();
+                    }
 
                     lidyaRewardedAds.showPrivacyOptions();
                 }
@@ -969,6 +1070,10 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (lidyaNativeAdSession != null) {
+            lidyaNativeAdSession.close();
+        }
+
         if (lidyaRewardedAds != null) lidyaRewardedAds.close();
         if (playBillingCatalog != null) playBillingCatalog.close();
         documentPageTrusted = false;
@@ -987,6 +1092,11 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (lidyaNativeAdSession != null
+                && lidyaNativeAdSession.dismissPreview()) {
+            return;
+        }
+
         if (webView == null) {
             super.onBackPressed();
             return;

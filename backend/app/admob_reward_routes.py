@@ -19,7 +19,7 @@ import requests
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy import Boolean, CheckConstraint, BigInteger, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
@@ -405,7 +405,43 @@ def claim_status_for(db, user_id, nonce):
     }
 
 
+# V3.2: Native placement preview.
+# Production advertising remains disabled.
+def native_placement_policy(user_id):
+    permitted = {
+        value.strip()
+        for value in os.getenv(
+            "LIDYACHAT_ADMOB_NATIVE_TEST_USER_IDS", ""
+        ).split(",")
+        if value.strip()
+    }
+
+    active = (
+        os.getenv(
+            "LIDYACHAT_ADMOB_NATIVE_TEST_ENABLED", "false"
+        ).lower() == "true"
+        and str(user_id) in permitted
+    )
+
+    return {
+        "enabled": active,
+        "mode": "test" if active else "disabled",
+        "placement": "explore",
+        "interval": 8,
+        "max_slots": 3,
+    }
+
+
 def register_auth(current_user):
+    @router.get("/native/policy")
+    def native_policy(
+        response: Response,
+        user: User = Depends(current_user),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        return native_placement_policy(user.id)
+
+
     @router.get("/admin/center")
     def get_center(
         user: User = Depends(current_user),

@@ -65,6 +65,15 @@ jobs:
             /backend/
             /tests/security_guard/
             /tests/admob-v1532-single-wallet.cjs
+            /tests/admob-native-placement-v3.cjs
+            /frontend/lidya-native-placement-v3.js
+            /tests/admob-native-bridge-v3.cjs
+            /tests/admob-native-preview-v3.cjs
+            /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdPreview.java
+            /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdSession.java
+            /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdCard.java
+            /android-native/app/src/main/java/com/erischat/app/MainActivity.java
+            /android-native/app/src/main/java/com/erischat/app/LidyaRewardedAds.java
             /frontend/admob-rewards-v2.js
             /frontend/admin-live.js
             /frontend/shop-expansion-live.js
@@ -319,6 +328,11 @@ jobs:
           node --check frontend/profile-live.js
           node --check frontend/profile-ui-live.js
           node tests/admob-v1532-single-wallet.cjs
+          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_native_policy_v3.py
+          node --check frontend/lidya-native-placement-v3.js
+          node tests/admob-native-placement-v3.cjs
+          node tests/admob-native-bridge-v3.cjs
+          node tests/admob-native-preview-v3.cjs
 
       - name: AdMob Center V1 security tests
         env:

@@ -785,7 +785,11 @@ html body #explore .ec-feed-actions>button:only-child {
     if(!root||!api()?.api)return;
     if(append&&feedLoading)return;
     const revision=append?feedRevision:++feedRevision,session=token();feedSession=session;feedLoading=true;
-    if(!append){feedCursor=null;seenPosts.clear()}
+    if(!append){
+      feedCursor=null;
+      seenPosts.clear();
+      window.LidyaNativePlacement?.reset();
+    }
     const target=root.querySelector('[data-feed]');root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.mode===mode)));
     feedText(root.querySelector('[data-feed-hint]'),mode==='for-you'?'Takip ettiklerin önce, ardından topluluktan güncel paylaşımlar.':mode==='saved'?'Yalnızca senin kaydettiğin ve erişebildiğin gönderiler.':'Güncel paylaşımlar, en yeniden eskiye.');
     let footer=root.querySelector('[data-feed-more]');if(!footer){footer=document.createElement('div');footer.dataset.feedMore='';footer.className='ec-feed-footer';root.append(footer)}footer.replaceChildren();target.setAttribute('aria-busy','true');
@@ -794,6 +798,17 @@ html body #explore .ec-feed-actions>button:only-child {
     try{const params=new URLSearchParams({mode,media:feedMedia,q:feedQuery,limit:'20'});if(append&&feedCursor)params.set('cursor',feedCursor);
       const data=await api().api('/explore/feed?'+params);if(!valid())return;
       const rows=data.items.filter(p=>!seenPosts.has(p.id));rows.forEach(p=>seenPosts.add(p.id));await renderPosts(target,rows,false,append);if(!valid())return;feedCursor=data.next_cursor;
+      window.LidyaNativePlacement?.refresh({
+        root,
+        target,
+        mode,
+        query:feedQuery,
+        media:feedMedia,
+        valid,
+        getPolicy:()=>api().api('/admob/native/policy',{
+          cache:'no-store'
+        })
+      });
       if(!target.querySelector('article')){feedState(target,mode==='saved'?'Henüz kaydedilmiş, erişilebilir gönderin yok.':'Bu tercihlerle gönderi bulunamadı. Filtreleri değiştirebilir veya akış tercihlerini geri alabilirsin.')}
       const more=document.createElement('button');more.type='button';feedText(more,data.has_more?'Devamını yükle':'Akışın sonuna geldin');more.disabled=!data.has_more;more.onclick=()=>loadFeed(root,true);footer.append(more);
     }catch(e){if(!valid())return;if(!append)feedError(target,e,'Akış yüklenemedi.');const retry=document.createElement('button');retry.type='button';feedText(retry,'Tekrar dene');retry.onclick=()=>loadFeed(root,append);footer.append(retry)}
@@ -892,7 +907,8 @@ html body #explore .ec-feed-actions>button:only-child {
     renderFamilyRows:(container,rows,append=false)=>
       renderPosts(container,rows,false,append),
     release:releaseMedia};
-  function boot(){if(feedSession!==token()){feedRevision++;feedLoading=false;feedCursor=null;seenPosts.clear();cleanupUrls();document.querySelectorAll('.ec-social-post').forEach(card=>{releaseMedia(card);card.remove()});document.querySelectorAll('.ec-social-modal').forEach(modal=>{
+  function boot(){if(feedSession!==token()){
+    window.LidyaNativePlacement?.reset();feedRevision++;feedLoading=false;feedCursor=null;seenPosts.clear();cleanupUrls();document.querySelectorAll('.ec-social-post').forEach(card=>{releaseMedia(card);card.remove()});document.querySelectorAll('.ec-social-modal').forEach(modal=>{
       if(modal._disposeCompose)modal._disposeCompose();
       else modal.remove();
     });feedSession=token()}const root=mount();if(root&&document.getElementById('explore')?.classList.contains('show')){if(token())loadFeed(root);else feedState(root.querySelector('[data-feed]'),'Keşfet için giriş yap.')}}
