@@ -1,7 +1,7 @@
 /* LidyaChat approved universal button art V2: display only. */
 (()=>{'use strict';
 const catalog=window.LidyaButtonCatalog;
-if(!catalog)return;
+if(!catalog||!window.LidyaButtonSupplement)return;
 const {designs,labels}=catalog;
 const own=(obj,key)=>Object.hasOwn(obj,key);
 const pick=id=>own(designs,id)?id:null;
