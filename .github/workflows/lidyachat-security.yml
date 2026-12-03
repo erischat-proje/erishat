@@ -66,6 +66,7 @@ jobs:
             /tests/security_guard/
             /tests/admob-v1532-single-wallet.cjs
             /frontend/admob-rewards-v2.js
+            /frontend/admin-live.js
             /frontend/shop-expansion-live.js
             /frontend/lidya-i18n.js
             /frontend/profile-live.js
