@@ -290,3 +290,34 @@ def test_google_url_sample_verify_only_never_live(monkeypatch):
     with pytest.raises(HTTPException) as error:
         ads.ssv_callback(req, db=None)
     assert error.value.status_code == 400
+
+
+def test_public_rewards_activation(monkeypatch):
+    from backend.app import admob_reward_routes as ads
+
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_PILOT_USER_IDS", "pilot"
+    )
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_REWARDS_ENABLED", "true"
+    )
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_ALL_USERS_ENABLED", "false"
+    )
+
+    assert ads.pilot_allowed("pilot")
+    assert not ads.pilot_allowed("other")
+
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_ALL_USERS_ENABLED", "true"
+    )
+
+    assert ads.pilot_allowed("pilot")
+    assert ads.pilot_allowed("other")
+
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_REWARDS_ENABLED", "false"
+    )
+
+    assert not ads.pilot_allowed("pilot")
+    assert not ads.pilot_allowed("other")

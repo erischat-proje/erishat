@@ -54,7 +54,13 @@ def pilot_allowed(user_id):
         ).split(",")
         if item.strip()
     }
-    return enabled() and str(user_id) in permitted
+    public_enabled = os.getenv(
+        "LIDYACHAT_ADMOB_ALL_USERS_ENABLED", "false"
+    ).lower() == "true"
+
+    return enabled() and (
+        public_enabled or str(user_id) in permitted
+    )
 
 
 def preview_enabled():
