@@ -119,6 +119,127 @@ jobs:
         run: |
           test -s ${{ env.AAB_FILE }}
           unzip -l ${{ env.AAB_FILE }} | grep -q 'base/manifest/AndroidManifest.xml'
+      - name: Verify release optimization output
+        if: inputs.build_type != 'internal'
+        shell: bash
+        run: |
+          set -euo pipefail
+          MAP=android-native/app/build/outputs/mapping/release/mapping.txt
+          test -s "$MAP"
+          python3 - <<'PYCODE'
+          import os
+          import json
+          import zipfile
+
+          with zipfile.ZipFile(os.environ["AAB_FILE"]) as z:
+              names = z.namelist()
+
+              metadata = "BUNDLE-METADATA/com.android.tools/r8.json"
+
+              assert metadata in names, "R8 metadata missing"
+
+              data = json.loads(z.read(metadata))
+
+              print("R8 METADATA:")
+              print(json.dumps(data, indent=2))
+
+              dex = [
+                  n for n in names
+                  if n.startswith("base/dex/")
+                  and n.endswith(".dex")
+              ]
+
+              assert dex, "DEX files missing"
+
+              size = sum(
+                  z.getinfo(n).file_size for n in dex
+              )
+
+              print("DEX files:", len(dex))
+              print("DEX bytes:", size)
+              print("PASS: R8 output verified")
+          PYCODE
+
+      - name: Collect DEX optimization reports
+        if: inputs.build_type != 'internal'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p optimization-report
+          unzip -p "$AAB_FILE" BUNDLE-METADATA/com.android.tools/r8.json > optimization-report/r8.json
+          test -s optimization-report/r8.json
+          python3 -m json.tool optimization-report/r8.json
+          MAP=android-native/app/build/outputs/mapping/release
+          for file in mapping.txt configuration.txt usage.txt seeds.txt; do
+            if [ -f "$MAP/$file" ]; then
+              cp "$MAP/$file" optimization-report/
+            fi
+          done
+
+      - name: Upload DEX optimization reports
+        if: inputs.build_type != 'internal'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LidyaChat-DEX-Optimization-Report
+          path: optimization-report/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Detailed R8 Configuration Analyzer
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p "$RUNNER_TEMP/r8-analysis"
+
+          cp android-native/settings.gradle "$RUNNER_TEMP/settings.gradle.original"
+
+          trap 'cp "$RUNNER_TEMP/settings.gradle.original" "$GITHUB_WORKSPACE/android-native/settings.gradle"' EXIT
+
+          python3 - <<'PYCODE'
+          from pathlib import Path
+
+          p = Path("android-native/settings.gradle")
+          s = p.read_text()
+
+          old = "pluginManagement {"
+
+          new = '''pluginManagement {
+              buildscript {
+                  repositories {
+                      google()
+                      mavenCentral()
+                  }
+                  dependencies {
+                      classpath("com.android.tools:r8:9.4.14")
+                  }
+              }
+          '''
+
+          assert s.count(old) == 1
+          p.write_text(s.replace(old, new, 1))
+          PYCODE
+
+          cd android-native
+
+          ./gradlew --no-daemon :app:assembleRelease             -Dcom.android.tools.r8.dumpkeepradiushtmltodirectory="$RUNNER_TEMP/r8-analysis"
+
+          cd ..
+
+          find "$RUNNER_TEMP/r8-analysis" -type f
+
+          test -n "$(find "$RUNNER_TEMP/r8-analysis" -type f -name '*.html' -print -quit)"
+
+      - name: Upload detailed R8 analysis
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: LidyaChat-R8-Detailed-Analysis
+          path: ${{ runner.temp }}/r8-analysis/
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Verify signed release bundle
         if: github.event_name == 'workflow_dispatch'
         run: jarsigner -verify -verbose -certs ${{ env.AAB_FILE }} >/dev/null

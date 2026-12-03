@@ -5,6 +5,10 @@ import android.content.ClipData;
 import android.provider.MediaStore;
 import android.webkit.ValueCallback;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import java.io.File;
 import java.io.IOException;
 import java.io.FileInputStream;
@@ -111,24 +115,46 @@ public class MainActivity extends Activity {
             () -> activityResumed,
             () -> pageGeneration
         );
-        // Keep WebView layout bounds outside status/navigation bars on edge-to-edge Android.
+        // Modern edge-to-edge with one native safe-area owner.
+        WindowCompat.enableEdgeToEdge(getWindow());
+
         FrameLayout viewport = new FrameLayout(this);
-        viewport.addView(webView, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        }
-        viewport.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            viewportInsetsHandled = true;
-            return insets;
-        });
+
+        viewport.addView(
+            webView,
+            new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        );
+
+        ViewCompat.setOnApplyWindowInsetsListener(
+            viewport,
+            (view, insets) -> {
+                Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout()
+                );
+
+                Insets keyboard = insets.getInsets(
+                    WindowInsetsCompat.Type.ime()
+                );
+
+                view.setPadding(
+                    bars.left,
+                    bars.top,
+                    bars.right,
+                    Math.max(bars.bottom, keyboard.bottom)
+                );
+
+                viewportInsetsHandled = true;
+
+                return WindowInsetsCompat.CONSUMED;
+            }
+        );
+
         setContentView(viewport);
-        viewport.requestApplyInsets();
+        ViewCompat.requestApplyInsets(viewport);
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
