@@ -312,7 +312,7 @@ jobs:
         env:
           DATABASE_URL: "sqlite://"
         run: |
-          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_v2.py backend/tests/test_admob_v4_preview.py backend/tests/test_admob_v6_status.py backend/tests/test_admob_v15_balance.py backend/tests/test_admob_v15_rent.py backend/tests/test_admob_v15_claim_status.py
+          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_v2.py backend/tests/test_admob_v4_preview.py backend/tests/test_admob_v6_status.py backend/tests/test_admob_v15_balance.py backend/tests/test_admob_v15_rent.py backend/tests/test_admob_v15_claim_status.py backend/tests/test_admob_wallet_isolation_v2.py
           node --check frontend/admob-rewards-v2.js
           node --check frontend/shop-expansion-live.js
           node --check frontend/lidya-i18n.js

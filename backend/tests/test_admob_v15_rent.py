@@ -142,3 +142,56 @@ def test_missing_ad_wallet(rental):
 
     assert user.lidya == 6000
     db.commit.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "flag",
+    ["vip", "free", "task_only", "relationship"]
+)
+def test_restricted_wallet_forbidden_products(
+    rental, monkeypatch, flag
+):
+    user, wallet, db, spending = rental
+
+    monkeypatch.setattr(
+        routes, "find_asset",
+        lambda *a: {
+            "gender": None,
+            flag: True
+        }
+    )
+
+    with pytest.raises(HTTPException) as error:
+        rent(rental, 100)
+
+    assert error.value.status_code == 403
+    assert user.lidya == 6000
+    assert wallet.balance == 100
+
+    db.commit.assert_not_called()
+    spending.assert_not_called()
+
+
+def test_failed_reward_payment_preserves_coupon(
+    rental, monkeypatch
+):
+    user, wallet, db, spending = rental
+
+    consume_calls = []
+
+    def coupon(db, uid, price, consume=False):
+        if consume:
+            consume_calls.append(uid)
+        return price
+
+    monkeypatch.setattr(
+        vip_privileges, "coupon_price", coupon
+    )
+
+    with pytest.raises(HTTPException):
+        rent(rental, 101)
+
+    assert consume_calls == []
+    assert user.lidya == 6000
+    assert wallet.balance == 100
+    db.commit.assert_not_called()
