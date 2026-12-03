@@ -69,6 +69,10 @@ jobs:
             /frontend/lidya-native-placement-v3.js
             /tests/admob-native-bridge-v3.cjs
             /tests/admob-native-preview-v3.cjs
+            /tests/admob-banner-v4.cjs
+            /tests/admob-banner-placement-v4.cjs
+            /frontend/lidya-banner-placement-v4.js
+            /android-native/app/src/main/java/com/erischat/app/LidyaBannerAds.java
             /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdPreview.java
             /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdSession.java
             /android-native/app/src/main/java/com/erischat/app/LidyaNativeAdCard.java
@@ -333,6 +337,10 @@ jobs:
           node tests/admob-native-placement-v3.cjs
           node tests/admob-native-bridge-v3.cjs
           node tests/admob-native-preview-v3.cjs
+          node tests/admob-banner-v4.cjs
+          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_banner_policy_v4.py
+          node --check frontend/lidya-banner-placement-v4.js
+          node tests/admob-banner-placement-v4.cjs
 
       - name: AdMob Center V1 security tests
         env:

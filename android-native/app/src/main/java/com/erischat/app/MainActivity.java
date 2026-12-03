@@ -27,6 +27,7 @@ import android.os.Build;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
@@ -85,6 +86,7 @@ public class MainActivity extends Activity {
     private PlayBillingCatalog playBillingCatalog;
     private LidyaRewardedAds lidyaRewardedAds;
     private LidyaNativeAdSession lidyaNativeAdSession;
+    private LidyaBannerAds lidyaBannerAds;
     private BundledContent bundledContent;
     private GoogleSignInClient googleClient;
     private boolean screenAwakeEnabled = false;
@@ -136,12 +138,60 @@ public class MainActivity extends Activity {
 
 
 
-        viewport.addView(
+        // Dedicated banner area outside the WebView.
+        LinearLayout webSurface = new LinearLayout(this);
+
+        webSurface.setOrientation(
+            LinearLayout.VERTICAL
+        );
+
+        FrameLayout bannerHost = new FrameLayout(this);
+
+        bannerHost.setVisibility(View.GONE);
+
+        int bannerGap = Math.round(
+            24 * getResources()
+                .getDisplayMetrics().density
+        );
+
+        bannerHost.setPadding(
+            0, 0, 0, bannerGap
+        );
+
+        webSurface.addView(
+            bannerHost,
+            new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        );
+
+        webSurface.addView(
             webView,
+            new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1
+            )
+        );
+
+        viewport.addView(
+            webSurface,
             new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
+        );
+
+        lidyaBannerAds = new LidyaBannerAds(
+            this,
+            bannerHost,
+            webView,
+            () -> activityResumed
+                && trustedPage()
+                && webView.getVisibility() == View.VISIBLE
+                && lidyaRewardedAds != null
+                && lidyaRewardedAds.canRequestPassiveAds()
         );
 
         ViewCompat.setOnApplyWindowInsetsListener(
@@ -251,6 +301,10 @@ public class MainActivity extends Activity {
                 bundledContent.refresh();
                 pageGeneration++;
 
+                if (lidyaBannerAds != null) {
+                    lidyaBannerAds.clear();
+                }
+
                 if (lidyaNativeAdSession != null) {
                     lidyaNativeAdSession.clear();
                 }
@@ -314,6 +368,10 @@ public class MainActivity extends Activity {
     @Override protected void onPause() {
         activityResumed = false;
 
+        if (lidyaBannerAds != null) {
+            lidyaBannerAds.clear();
+        }
+
         if (lidyaNativeAdSession != null) {
             lidyaNativeAdSession.clear();
         }
@@ -323,6 +381,58 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
+
+        @JavascriptInterface
+        public void requestLidyaBannerV4(String id) {
+            final int page = pageGeneration;
+
+            runOnUiThread(() -> {
+                if (lidyaBannerAds == null
+                        || !trustedPage()
+                        || !activityResumed
+                        || isFinishing()
+                        || isDestroyed()
+                        || webView.getVisibility() != View.VISIBLE
+                        || page != pageGeneration) {
+                    return;
+                }
+
+                if (lidyaNativeAdSession != null) {
+                    lidyaNativeAdSession.clear();
+                }
+
+                lidyaBannerAds.request(id);
+            });
+        }
+
+        @JavascriptInterface
+        public void renewLidyaBannerV4(String id) {
+            final int page = pageGeneration;
+
+            runOnUiThread(() -> {
+                if (lidyaBannerAds != null
+                        && trustedPage()
+                        && activityResumed
+                        && page == pageGeneration) {
+                    lidyaBannerAds.renew(id);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void releaseLidyaBannerV4(String id) {
+            final int page = pageGeneration;
+
+            runOnUiThread(() -> {
+                if (lidyaBannerAds != null
+                        && trustedPage()
+                        && page == pageGeneration) {
+                    lidyaBannerAds.release(id);
+                }
+            });
+        }
+
+
 
         // V3.3: Prepare a test native ad only.
         @JavascriptInterface
@@ -341,6 +451,10 @@ public class MainActivity extends Activity {
                         || isDestroyed()
                         || page != pageGeneration) {
                     return;
+                }
+
+                if (lidyaBannerAds != null) {
+                    lidyaBannerAds.clear();
                 }
 
                 lidyaNativeAdSession.request(
@@ -363,6 +477,10 @@ public class MainActivity extends Activity {
                         || isDestroyed()
                         || page != pageGeneration) {
                     return;
+                }
+
+                if (lidyaBannerAds != null) {
+                    lidyaBannerAds.clear();
                 }
 
                 lidyaNativeAdSession.showPreview(
@@ -416,6 +534,10 @@ public class MainActivity extends Activity {
                         lidyaNativeAdSession.clear();
                     }
 
+                    if (lidyaBannerAds != null) {
+                        lidyaBannerAds.clear();
+                    }
+
                     lidyaRewardedAds.showAd(customData, false);
                 }
             });
@@ -438,6 +560,10 @@ public class MainActivity extends Activity {
                         lidyaNativeAdSession.clear();
                     }
 
+                    if (lidyaBannerAds != null) {
+                        lidyaBannerAds.clear();
+                    }
+
                     lidyaRewardedAds.showAd(
                         customData,
                         realAd
@@ -458,6 +584,10 @@ public class MainActivity extends Activity {
 
                     if (lidyaNativeAdSession != null) {
                         lidyaNativeAdSession.clear();
+                    }
+
+                    if (lidyaBannerAds != null) {
+                        lidyaBannerAds.clear();
                     }
 
                     lidyaRewardedAds.showPrivacyOptions();
@@ -1070,6 +1200,10 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (lidyaBannerAds != null) {
+            lidyaBannerAds.close();
+        }
+
         if (lidyaNativeAdSession != null) {
             lidyaNativeAdSession.close();
         }

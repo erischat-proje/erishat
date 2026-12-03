@@ -789,6 +789,7 @@ html body #explore .ec-feed-actions>button:only-child {
       feedCursor=null;
       seenPosts.clear();
       window.LidyaNativePlacement?.reset();
+      window.LidyaBannerPlacement?.reset();
     }
     const target=root.querySelector('[data-feed]');root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.mode===mode)));
     feedText(root.querySelector('[data-feed-hint]'),mode==='for-you'?'Takip ettiklerin önce, ardından topluluktan güncel paylaşımlar.':mode==='saved'?'Yalnızca senin kaydettiğin ve erişebildiğin gönderiler.':'Güncel paylaşımlar, en yeniden eskiye.');
@@ -798,6 +799,18 @@ html body #explore .ec-feed-actions>button:only-child {
     try{const params=new URLSearchParams({mode,media:feedMedia,q:feedQuery,limit:'20'});if(append&&feedCursor)params.set('cursor',feedCursor);
       const data=await api().api('/explore/feed?'+params);if(!valid())return;
       const rows=data.items.filter(p=>!seenPosts.has(p.id));rows.forEach(p=>seenPosts.add(p.id));await renderPosts(target,rows,false,append);if(!valid())return;feedCursor=data.next_cursor;
+      window.LidyaBannerPlacement?.refresh({
+        root,
+        target,
+        mode,
+        query:feedQuery,
+        media:feedMedia,
+        valid,
+        getPolicy:()=>api().api('/admob/banner/policy',{
+          cache:'no-store'
+        })
+      });
+
       window.LidyaNativePlacement?.refresh({
         root,
         target,
@@ -908,7 +921,8 @@ html body #explore .ec-feed-actions>button:only-child {
       renderPosts(container,rows,false,append),
     release:releaseMedia};
   function boot(){if(feedSession!==token()){
-    window.LidyaNativePlacement?.reset();feedRevision++;feedLoading=false;feedCursor=null;seenPosts.clear();cleanupUrls();document.querySelectorAll('.ec-social-post').forEach(card=>{releaseMedia(card);card.remove()});document.querySelectorAll('.ec-social-modal').forEach(modal=>{
+    window.LidyaNativePlacement?.reset();
+      window.LidyaBannerPlacement?.reset();feedRevision++;feedLoading=false;feedCursor=null;seenPosts.clear();cleanupUrls();document.querySelectorAll('.ec-social-post').forEach(card=>{releaseMedia(card);card.remove()});document.querySelectorAll('.ec-social-modal').forEach(modal=>{
       if(modal._disposeCompose)modal._disposeCompose();
       else modal.remove();
     });feedSession=token()}const root=mount();if(root&&document.getElementById('explore')?.classList.contains('show')){if(token())loadFeed(root);else feedState(root.querySelector('[data-feed]'),'Keşfet için giriş yap.')}}

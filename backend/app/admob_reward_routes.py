@@ -432,7 +432,40 @@ def native_placement_policy(user_id):
     }
 
 
+def banner_placement_policy(user_id):
+    permitted = {
+        value.strip()
+        for value in os.getenv(
+            "LIDYACHAT_ADMOB_BANNER_TEST_USER_IDS", ""
+        ).split(",")
+        if value.strip()
+    }
+
+    active = (
+        os.getenv(
+            "LIDYACHAT_ADMOB_BANNER_TEST_ENABLED", "false"
+        ).lower() == "true"
+        and str(user_id) in permitted
+    )
+
+    return {
+        "enabled": active,
+        "mode": "test" if active else "disabled",
+        "placement": "explore",
+        "max_session_seconds": 60,
+    }
+
+
 def register_auth(current_user):
+    @router.get("/banner/policy")
+    def banner_policy(
+        response: Response,
+        user: User = Depends(current_user),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        return banner_placement_policy(user.id)
+
+
     @router.get("/native/policy")
     def native_policy(
         response: Response,
