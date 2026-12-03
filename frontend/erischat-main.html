@@ -200,22 +200,23 @@ column-gap:9px
 <link rel="stylesheet" href="./home-rooms-strip-v1.css?v=home-rooms-v2">
 <link rel="stylesheet" href="./nobility.css?v=king-banner-v52">
 <link rel="stylesheet" href="./welcome-packages.css?v=welcome-premium-v3113">
-<link rel="stylesheet" href="./lidya-button-art-v2.css?v=22-v220-v232-v236-v2381">
+<link rel="stylesheet" href="./lidya-button-art-v2.css?v=ui-v32-22-v220-v232-v236-v2381">
+<link rel="stylesheet" href="./profile-fit-v24.css?v=ui-v32-24">
 </head><body>
 <main class="app"><header class="top"><div class="brand eris-brand"><img class="eris-brand-image lidya-brand-light" src="./assets/lidya-menu/light-logo.png?v=lidya-horizontal-v2" alt="LidyaChat" width="1800" height="386" decoding="async"><img class="eris-brand-image lidya-brand-dark" src="./assets/lidya-menu/dark-logo.png?v=lidya-horizontal-v2" alt="" aria-hidden="true" width="1800" height="405" decoding="async"></div><div class="actions"><div class="balance" id="demoBalance">0 Lidya</div><button class="icon" onclick="showView('search')">⌕</button></div></header><section class="content">
 <section id="home" class="view show">
 <div class="section lidya-home-room-heading">
   <h3 data-l10n="Ana menü">Ana menü</h3>
-  <div class="lidya-home-room-actions"><button type="button" class="lidya-home-create-room" id="lidyaHomeCreateRoom" onclick="openCreateRoomModal()" aria-label="Yeni sesli oda aç" data-l10n-aria-label="Yeni sesli oda aç"><span aria-hidden="true">＋</span> <span data-l10n="Oda Aç">Oda Aç</span></button><button type="button" class="lidya-home-create-room lidya-home-my-room" id="lidyaHomeMyRoom" hidden aria-label="Odamı aç" data-l10n-aria-label="Odamı aç">⌂ <span data-l10n="Odam">Odam</span></button></div>
+  <div class="lidya-home-room-actions"><button type="button" class="lidya-home-create-room" id="lidyaHomeCreateRoom" onclick="openCreateRoomModal()" aria-label="Yeni sesli oda aç" data-l10n-aria-label="Yeni sesli oda aç" data-lub-art="home-room-create" data-lub-kind="action" data-lub-format="action" data-lub-motif="plus"><span aria-hidden="true">＋</span> <span data-l10n="Oda Aç">Oda Aç</span></button><button type="button" class="lidya-home-create-room lidya-home-my-room" id="lidyaHomeMyRoom" hidden aria-label="Odamı aç" data-l10n-aria-label="Odamı aç" data-lub-art="home-my-room" data-lub-kind="action" data-lub-format="action" data-lub-motif="temple">⌂ <span data-l10n="Odam">Odam</span></button></div>
 </div>
 
 <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs><symbol id="home-chat" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-2 2v-9.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"/><path d="M7.5 11.5h9"/></symbol><symbol id="home-discover" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.7 8.3-2.4 5-5 2.4 2.4-5 5-2.4Z"/></symbol><symbol id="home-profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.4-3.5 3.1-5.5 7-5.5s6.6 2 7 5.5"/></symbol><symbol id="home-shop" viewBox="0 0 24 24"><path d="M4 9h16l-1.5 11h-13L4 9ZM8 9V7a4 4 0 0 1 8 0v2"/></symbol><symbol id="home-vip" viewBox="0 0 24 24"><path d="m12 2 2.2 6.8L21 11l-6.8 2.2L12 20l-2.2-6.8L3 11l6.8-2.2L12 2ZM20 18l.6 1.4L22 20l-1.4.6L20 22l-.6-1.4L18 20l1.4-.6L20 18Z"/></symbol><symbol id="home-privacy" viewBox="0 0 24 24"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 20 20 4"/></symbol><symbol id="home-family" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M2.5 19c.3-3.4 2.5-5 6.5-5s6.2 1.6 6.5 5H2.5ZM17 5a3 3 0 0 1 0 6M18 14c2.1.4 3.3 2 3.5 5h-4"/></symbol><symbol id="home-security" viewBox="0 0 24 24"><path d="m12 2 8 3v6c0 5.3-3 8.5-8 11-5-2.5-8-5.7-8-11V5l8-3Z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="home-support" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4V5Z"/><path d="M8 10h8M8 13h5"/></symbol><symbol id="home-posts" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M8 12h8M8 16h7"/></symbol><symbol id="home-collection" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol><symbol id="home-wallet" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 9V6a2 2 0 0 1 2-2h13M15 13h6M17 16h1"/></symbol><symbol id="home-gifts" viewBox="0 0 24 24"><path d="M3 10h18v11H3V10ZM2 7h20v3H2V7ZM12 7v14"/><path d="M12 7C8 7 6 6 6 4.5 6 2 10 2 12 7ZM12 7c4 0 6-1 6-2.5C18 2 14 2 12 7Z"/></symbol><symbol id="home-bell" viewBox="0 0 24 24"><path d="M6 17h12l-1.5-2V10a4.5 4.5 0 0 0-9 0v5L6 17ZM10 20h4"/></symbol><symbol id="home-blocked" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.6 18.4 18.4 5.6"/></symbol><symbol id="home-anon-voice" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></symbol><symbol id="home-anon-video" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></symbol></defs></svg>
 <section id="lidyaHomeRoomsV1" aria-label="Canli odalar" hidden>
- <div class="lhr-heading"><span class="lhr-title" data-l10n="🎙️ Canlı Odalar">🎙️ Canlı Odalar</span><span data-room-status></span><button type="button" class="lhr-see-all" data-room-all data-l10n="Tümünü Gör ›">Tümünü Gör ›</button></div>
+ <div class="lhr-heading"><span class="lhr-title" data-l10n="🎙️ Canlı Odalar">🎙️ Canlı Odalar</span><span data-room-status></span><button type="button" class="lhr-see-all" data-room-all data-l10n="Tümünü Gör ›" data-lub-art="home-see-all" data-lub-kind="action" data-lub-format="action" data-lub-motif="arrow">Tümünü Gör ›</button></div>
  <div class="lhr-scroller"><button type="button" class="lhr-arrow" data-room-prev aria-label="Önceki odalar">‹</button><div class="lhr-track" data-room-track role="group" aria-label="Kaydırılabilir canlı odalar"></div><button type="button" class="lhr-arrow" data-room-next aria-label="Sonraki odalar">›</button></div>
 </section>
-<button type="button" id="lidyaWelcomePackages" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-gifts"/></svg><span><strong data-l10n="Hoş Geldin Paketleri">Hoş Geldin Paketleri</strong><small data-l10n="Yeni üyeliğine özel">Yeni üyeliğine özel</small></span></button>
-<button type="button" id="lidyaWelcomeHistory" hidden>
+<button type="button" id="lidyaWelcomePackages" hidden data-lub-art="home-welcome" data-lub-kind="welcome" data-lub-format="banner" data-lub-motif="gift"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#home-gifts"/></svg><span><strong data-l10n="Hoş Geldin Paketleri">Hoş Geldin Paketleri</strong><small data-l10n="Yeni üyeliğine özel">Yeni üyeliğine özel</small></span></button>
+<button type="button" id="lidyaWelcomeHistory" hidden data-lub-art="home-welcome-history" data-lub-kind="welcome" data-lub-format="banner" data-lub-motif="receipt">
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <rect x="5" y="3" width="14" height="18" rx="2"/>
     <path d="M8 8h8M8 12h8M8 16h5"/>
@@ -229,31 +230,31 @@ column-gap:9px
 <div class="homeMenu">
   <div class="homeMenuGroup" data-l10n="Sosyal alan">Sosyal alan</div>
 
-  <button class="homeMenuItem" onclick="showView('messages');window.ErisChatDM?.load?.()">
+  <button class="homeMenuItem" onclick="showView('messages');window.ErisChatDM?.load?.()" data-lub-art="home-messages" data-lub-kind="home" data-lub-format="card" data-lub-motif="scroll">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-chat"></use></svg><div class="homeMenuCopy"><strong data-l10n="Mesajlar">Mesajlar</strong><small data-l10n="Gerçek konuşmalar">Gerçek konuşmalar</small></div>
   </button>
 
-  <button class="homeMenuItem" onclick="openRoomsFromHome()">
+  <button class="homeMenuItem" onclick="openRoomsFromHome()" data-lub-art="home-explore" data-lub-kind="home" data-lub-format="card" data-lub-motif="compass">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-discover"></use></svg><div class="homeMenuCopy"><strong data-l10n="Keşfet">Keşfet</strong><small data-l10n="Odalar ve kullanıcılar">Odalar ve kullanıcılar</small></div>
   </button>
 
-  <button class="homeMenuItem" onclick="showView('profile');window.ErisProfile?.refresh?.()">
+  <button class="homeMenuItem" onclick="showView('profile');window.ErisProfile?.refresh?.()" data-lub-art="home-profile" data-lub-kind="home" data-lub-format="card" data-lub-motif="profile">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-profile"></use></svg><div class="homeMenuCopy"><strong data-l10n="Profilim">Profilim</strong><small data-l10n="Avatar, çerçeve ve sosyal">Avatar, çerçeve ve sosyal</small></div>
   </button>
 
-  <button class="homeMenuItem" onclick="showView('shop')">
+  <button class="homeMenuItem" onclick="showView('shop')" data-lub-art="home-shop" data-lub-kind="home" data-lub-format="card" data-lub-motif="treasure">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-shop"></use></svg><div class="homeMenuCopy"><strong data-l10n="Lidya mağazası">Lidya mağazası</strong><small data-l10n="Avatar ve çerçeveler">Avatar ve çerçeveler</small></div>
   </button>
 
-  <button class="homeMenuItem" onclick="window.ErisChatVIP?.open?.()">
+  <button class="homeMenuItem" onclick="window.ErisChatVIP?.open?.()" data-lub-art="home-vip" data-lub-kind="home" data-lub-format="card" data-lub-motif="ring">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-vip"></use></svg><div class="homeMenuCopy"><strong data-l10n="VIP merkezi">VIP merkezi</strong><small>VIP 1 → VIP 12</small></div>
   </button>
 
-  <button class="homeMenuItem" type="button" data-home-privacy="1" onclick="if(window.ErisProfileHub?.openPrivacy){window.ErisProfileHub.openPrivacy(this)}else{window.toast?.('Gizlilik ekrani yuklenemedi. Sayfayi yenileyin.')}">
+  <button class="homeMenuItem" type="button" data-home-privacy="1" onclick="if(window.ErisProfileHub?.openPrivacy){window.ErisProfileHub.openPrivacy(this)}else{window.toast?.('Gizlilik ekrani yuklenemedi. Sayfayi yenileyin.')}" data-lub-art="home-privacy" data-lub-kind="home" data-lub-format="card" data-lub-motif="eye">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-privacy"></use></svg><div class="homeMenuCopy"><strong data-l10n="Gizlilik">Gizlilik</strong><small data-l10n="Görünürlük ayarları">Görünürlük ayarları</small></div>
   </button>
 
-  <button type="button" class="homeMenuItem" id="lidyaHomeWheel" aria-label="Çarklar · Kalıcı ödülleri keşfet" data-l10n-aria-label="Çarklar · Kalıcı ödülleri keşfet" hidden>
+  <button type="button" class="homeMenuItem" id="lidyaHomeWheel" aria-label="Çarklar · Kalıcı ödülleri keşfet" data-l10n-aria-label="Çarklar · Kalıcı ödülleri keşfet" hidden data-lub-art="home-wheel" data-lub-kind="home" data-lub-format="card" data-lub-motif="wheel">
     <svg class="homeMenuIcon" aria-hidden="true"
 viewBox="0 0 48 48" fill="none" stroke="currentColor"
 stroke-width="2">
@@ -266,24 +267,24 @@ M37.5 10.5L27.5 20.5M20.5 27.5L10.5 37.5"/>
   </button>
 
   <div class="homeMenuGroup" data-l10n="Anonim işlemler">Anonim işlemler</div>
-  <button type="button" class="homeMenuItem" onclick="window.ErisAnonymousCalls?.open('voice')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-voice"></use></svg><div class="homeMenuCopy"><strong data-l10n="Anonim Sesli Arama">Anonim Sesli Arama</strong><small data-l10n="Ortak sesli eşleşme havuzu">Ortak sesli eşleşme havuzu</small></div></button>
-  <button type="button" class="homeMenuItem" onclick="window.ErisAnonymousCalls?.open('video')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-video"></use></svg><div class="homeMenuCopy"><strong data-l10n="Anonim Görüntülü Arama">Anonim Görüntülü Arama</strong><small data-l10n="Ortak görüntülü eşleşme havuzu">Ortak görüntülü eşleşme havuzu</small></div></button>
+  <button type="button" class="homeMenuItem" onclick="window.ErisAnonymousCalls?.open('voice')" data-lub-art="home-anon-voice" data-lub-kind="home" data-lub-format="card" data-lub-motif="microphone"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-voice"></use></svg><div class="homeMenuCopy"><strong data-l10n="Anonim Sesli Arama">Anonim Sesli Arama</strong><small data-l10n="Ortak sesli eşleşme havuzu">Ortak sesli eşleşme havuzu</small></div></button>
+  <button type="button" class="homeMenuItem" onclick="window.ErisAnonymousCalls?.open('video')" data-lub-art="home-anon-video" data-lub-kind="home" data-lub-format="card" data-lub-motif="film"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-video"></use></svg><div class="homeMenuCopy"><strong data-l10n="Anonim Görüntülü Arama">Anonim Görüntülü Arama</strong><small data-l10n="Ortak görüntülü eşleşme havuzu">Ortak görüntülü eşleşme havuzu</small></div></button>
   <div class="homeMenuGroup" data-l10n="Konuma göre eşleşme">Konuma göre eşleşme</div>
-  <button type="button" class="homeMenuItem" onclick="window.ErisLocationCalls?.open('voice')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-voice"></use></svg><div class="homeMenuCopy"><strong data-l10n="Konuma Göre Sesli">Konuma Göre Sesli</strong></div></button>
-  <button type="button" class="homeMenuItem" onclick="window.ErisLocationCalls?.open('video')"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-video"></use></svg><div class="homeMenuCopy"><strong data-l10n="Konuma Göre Görüntülü">Konuma Göre Görüntülü</strong></div></button>
+  <button type="button" class="homeMenuItem" onclick="window.ErisLocationCalls?.open('voice')" data-lub-art="home-location-voice" data-lub-kind="home" data-lub-format="card" data-lub-motif="location"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-voice"></use></svg><div class="homeMenuCopy"><strong data-l10n="Konuma Göre Sesli">Konuma Göre Sesli</strong></div></button>
+  <button type="button" class="homeMenuItem" onclick="window.ErisLocationCalls?.open('video')" data-lub-art="home-location-video" data-lub-kind="home" data-lub-format="card" data-lub-motif="camera"><svg class="homeMenuIcon" aria-hidden="true"><use href="#home-anon-video"></use></svg><div class="homeMenuCopy"><strong data-l10n="Konuma Göre Görüntülü">Konuma Göre Görüntülü</strong></div></button>
 
   <div id="adminMenuMount" style="display:contents"></div>
 
   <div class="homeMenuGroup" data-l10n="Topluluk ve destek">Topluluk ve destek</div>
-  <button class="homeMenuItem" type="button" data-hub-tab="family">
+  <button class="homeMenuItem" type="button" data-hub-tab="family" data-lub-art="home-family" data-lub-kind="home" data-lub-format="card" data-lub-motif="family">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-family"></use></svg><div class="homeMenuCopy"><strong data-l10n="Aile">Aile</strong><small data-l10n="Aile ve bağış sistemi">Aile ve bağış sistemi</small></div>
   </button>
 
-  <button class="homeMenuItem" type="button" data-hub-tab="report">
+  <button class="homeMenuItem" type="button" data-hub-tab="report" data-lub-art="home-security" data-lub-kind="home" data-lub-format="card" data-lub-motif="shield">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-security"></use></svg><div class="homeMenuCopy"><strong data-l10n="Güvenlik">Güvenlik</strong><small data-l10n="Şikayet ve güvenlik">Şikayet ve güvenlik</small></div>
   </button>
 
-  <button class="homeMenuItem" onclick="window.ErisSupport?.open?.()">
+  <button class="homeMenuItem" onclick="window.ErisSupport?.open?.()" data-lub-art="home-support" data-lub-kind="home" data-lub-format="card" data-lub-motif="headset">
     <svg class="homeMenuIcon" aria-hidden="true"><use href="#home-support"></use></svg><div class="homeMenuCopy"><strong data-l10n="Destek taleplerim">Destek taleplerim</strong><small data-l10n="Talep aç ve ekiple yanıtlaş">Talep aç ve ekiple yanıtlaş</small></div>
   </button>
 
@@ -433,7 +434,7 @@ async function sendChat(){
 <script src="./ring-gift-stage-v1.js?v=ring-names-v3-20261122"></script><script src="./room-gift-ui-live.js?v=gift-window-fit-20261016-visualfinal"></script>
 <script src="./access-messages-hardening.js?v=optimization-20261003"></script>
 <script src="./profile-rooms-hardening.js?v=blocked-rooms-modern-20261010"></script>
-<script src="./purchase-live.js?v=da-payment-assistance-20261017-v2full"></script><script defer src="./paytr-checkout.js?v=20261108-final-v2full"></script><link rel="stylesheet" href="./payment-assistance.css?v=payment-auto-receipt-20261017"><script src="./payment-assistance.js?v=international-v1-v2full-v22audit-v22complete"></script><link rel="stylesheet" href="./notification-center.css?v=notification-center-20261023"><script src="./notification-center.js?v=language-v134"></script><script src="./notification-live.js?v=language-v134-v1413batch"></script><script src="./profile-lists-live.js?v=language-v133"></script><script src="./settings-live.js?v=language-v134-v2full-v22complete-admob-v1552"></script><link rel="stylesheet" href="./profile-workspace.css?v=profile-workspace-20261023"><script src="./profile-workspace.js?v=language-v132"></script><script src="./profile-hub.js?v=language-v133-v2full"></script><script src="./suggestion-live.js?v=suggestion-center-20261024-v2full"></script><script src="./ban-workflow-live.js?v=management-operations-v7-20261022-v1413batch"></script>
+<script src="./purchase-live.js?v=da-payment-assistance-20261017-v2full"></script><script defer src="./paytr-checkout.js?v=20261108-final-v2full"></script><link rel="stylesheet" href="./payment-assistance.css?v=payment-auto-receipt-20261017"><script src="./payment-assistance.js?v=international-v1-v2full-v22audit-v22complete"></script><link rel="stylesheet" href="./notification-center.css?v=notification-center-20261023"><script src="./notification-center.js?v=language-v134"></script><script src="./notification-live.js?v=language-v134-v1413batch"></script><script src="./profile-lists-live.js?v=language-v133"></script><script src="./settings-live.js?v=language-v134-v2full-v22complete-admob-v1552"></script><link rel="stylesheet" href="./profile-workspace.css?v=profile-workspace-20261023"><script src="./profile-workspace.js?v=language-v132"></script><script src="./profile-hub.js?v=ui-v32-language-v133-v2full"></script><script src="./suggestion-live.js?v=suggestion-center-20261024-v2full"></script><script src="./ban-workflow-live.js?v=management-operations-v7-20261022-v1413batch"></script>
 <script src="./account-systems-live.js?v=html-audit-20261003"></script>
 <script src="./user-profile-navigation.js?v=public-profile-premium-v11-v2full"></script>
 <script src="./floating-profile-modal.js?v=king-global-avatar-v51i-v2full"></script>
@@ -473,7 +474,7 @@ async function sendChat(){
 <link rel="stylesheet" href="./room-okey101.css?v=okey101-room-pro-20261020">
 <link rel="stylesheet" href="./room-uno.css?v=tactile-swap-20261009">
 <script src="./room-uno.js?v=all-games-20261012-v1413batch-v1415deep"></script>
-<script src="./menu-buttons-polish.js?v=language-v13"></script><link rel="stylesheet" href="./room-modern-audio.css?v=okey101-room-pro-20261020"><script src="./room-modern-audio.js?v=room-modern-audio-20261010"></script><link rel="stylesheet" href="./room-menu-polish.css?v=theme-audit-20261013"><script src="./room-menu-polish.js?v=language-v1413a1"></script><link rel="stylesheet" href="./room-screen-fit.css?v=okey101-room-pro-20261020"><script src="./room-screen-fit.js?v=room-compact-12-16-20261017"></script><link rel="stylesheet" href="./lidya-ui.css?v=dual-theme-20261012"><link rel="stylesheet" href="./messages-lidya.css?v=theme-audit-20261013"><link rel="stylesheet" href="./lidya-heritage.css?v=dual-theme-20261012"><link rel="stylesheet" href="./explore-lidya.css?v=theme-audit-20261013"><link rel="stylesheet" href="./games-lidya.css?v=theme-audit-20261013"><link rel="stylesheet" href="./lidya-all-games.css?v=okey101-room-pro-20261020"><link rel="stylesheet" href="./lidya-interface-complete.css?v=ui-complete-20261012"><link rel="stylesheet" href="./lidya-audit-fixes.css?v=theme-audit-20261013"><link rel="stylesheet" href="./lidya-menu-premium.css?v=nav-art-v2-20261026"><link rel="stylesheet" href="./lidya-home-premium-v411.css?v=language-v12"><script src="./lidya-menu-premium.js?v=language-v12"></script><link rel="stylesheet" href="./messages-premium.css?v=20261013-v3"><link rel="stylesheet" href="./games-png-premium.css?v=20261013-candy-routing1"><script src="./games-png-premium.js?v=premium-art-v23-v220-v227"></script><link rel="stylesheet" href="./profile-png-premium.css?v=language-v13"><script src="./profile-png-premium.js?v=language-v13"></script><link rel="stylesheet" href="./room-png-premium.css?v=20261013-v6"><script src="./room-png-premium.js?v=20261013-v6"></script><link rel="stylesheet" href="./games/dede.css?v=20261013-dede4">
+<script src="./menu-buttons-polish.js?v=ui-v32-language-v13"></script><link rel="stylesheet" href="./room-modern-audio.css?v=okey101-room-pro-20261020"><script src="./room-modern-audio.js?v=room-modern-audio-20261010"></script><link rel="stylesheet" href="./room-menu-polish.css?v=theme-audit-20261013"><script src="./room-menu-polish.js?v=language-v1413a1"></script><link rel="stylesheet" href="./room-screen-fit.css?v=okey101-room-pro-20261020"><script src="./room-screen-fit.js?v=room-compact-12-16-20261017"></script><link rel="stylesheet" href="./lidya-ui.css?v=dual-theme-20261012"><link rel="stylesheet" href="./messages-lidya.css?v=theme-audit-20261013"><link rel="stylesheet" href="./lidya-heritage.css?v=dual-theme-20261012"><link rel="stylesheet" href="./explore-lidya.css?v=theme-audit-20261013"><link rel="stylesheet" href="./games-lidya.css?v=theme-audit-20261013"><link rel="stylesheet" href="./lidya-all-games.css?v=okey101-room-pro-20261020"><link rel="stylesheet" href="./lidya-interface-complete.css?v=ui-complete-20261012"><link rel="stylesheet" href="./lidya-audit-fixes.css?v=theme-audit-20261013"><link rel="stylesheet" href="./lidya-menu-premium.css?v=nav-art-v2-20261026"><link rel="stylesheet" href="./lidya-home-premium-v411.css?v=language-v12"><script src="./lidya-menu-premium.js?v=ui-v32-language-v12"></script><link rel="stylesheet" href="./messages-premium.css?v=20261013-v3"><link rel="stylesheet" href="./games-png-premium.css?v=20261013-candy-routing1"><script src="./games-png-premium.js?v=premium-art-v23-v220-v227"></script><link rel="stylesheet" href="./profile-png-premium.css?v=language-v13"><script src="./profile-png-premium.js?v=ui-v32-language-v13"></script><link rel="stylesheet" href="./room-png-premium.css?v=20261013-v6"><script src="./room-png-premium.js?v=20261013-v6"></script><link rel="stylesheet" href="./games/dede.css?v=20261013-dede4">
 
 <script src="./games/dede-stakes.js?v=20261013-slot-standard-kovboy1"></script>
 <script src="./games/dede-audio.js?v=20261013-dede4"></script>
@@ -525,7 +526,7 @@ async function sendChat(){
 <link rel="stylesheet" href="./games/nonroom-standard.css?v=20261015-all1">
 <link rel="stylesheet" href="./game-menu-ranking-art.css?v=20261015-ranking-menu1">
 <link rel="stylesheet" href="./games-art-v23.css?v=23-v220-v227">
-<link rel="stylesheet" href="./profile-fit-v24.css?v=24">
+
 <link rel="stylesheet" href="./explore-fit-v25.css?v=25">
 <link rel="stylesheet" href="./messages-fit-v26.css?v=26">
 <link rel="stylesheet" href="./admin-fit-v27.css?v=27">
@@ -567,7 +568,7 @@ async function sendChat(){
 <script src="./nobility-pending.js?v=asalet-v10.9.7"></script>
 <script src="./nobility-submit.js?v=asalet-v10.9.8"></script>
 <script src="./nobility-live.js?v=knight-premium-v1163"></script>
-<script src="./lidya-button-catalog-v2.js?v=approved-v2"></script>
-<script src="./lidya-button-supplement-v21.js?v=21"></script>
-<script src="./lidya-button-art-v2.js?v=24-profile"></script>
+<script src="./lidya-button-catalog-v2.js?v=ui-v32-approved-v2"></script>
+<script src="./lidya-button-supplement-v21.js?v=ui-v32-21"></script>
+<script src="./lidya-button-art-v2.js?v=ui-v32-24-profile"></script>
 </body><link rel="stylesheet" href="./referral-lidya.css?v=20261018"><script defer src="./referral-lidya.js?v=custom-referral-unicode-v14-v2full-profile-v24"></script><link rel="stylesheet" href="./award-bubble-readable-v2.css?v=20261111-v8-framewell"></html>
