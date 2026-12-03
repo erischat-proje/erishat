@@ -30,9 +30,9 @@ jobs:
     timeout-minutes: 55
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -339,7 +339,7 @@ jobs:
 
       - name: Upload DEX optimization reports
         if: inputs.build_type != 'internal'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: LidyaChat-DEX-Optimization-Report
           path: optimization-report/
@@ -394,7 +394,7 @@ jobs:
 
       - name: Upload detailed R8 analysis
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: LidyaChat-R8-Detailed-Analysis
           path: ${{ runner.temp }}/r8-analysis/
@@ -406,7 +406,7 @@ jobs:
         run: jarsigner -verify -verbose -certs ${{ env.AAB_FILE }} >/dev/null
       - name: Upload signed AAB (manual release only)
         if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'release'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: LidyaChat-Play-Release-AAB
           path: ${{ env.AAB_FILE }}
@@ -415,7 +415,7 @@ jobs:
 
       - name: Upload signed internal test AAB
         if: github.event_name == 'workflow_dispatch' && inputs.build_type == 'internal'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: LidyaChat-AdMob-Internal-Test-AAB
           path: ${{ env.AAB_FILE }}

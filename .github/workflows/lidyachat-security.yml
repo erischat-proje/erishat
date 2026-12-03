@@ -58,7 +58,7 @@ jobs:
       SECURITY_TEST_DATABASE_URL: postgresql+psycopg://security_test:isolated_test_only@127.0.0.1:5432/lidyachat_security_test
       WAKE_SCRIPT: frontend/screen-awake.js
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -133,10 +133,10 @@ jobs:
             /frontend/lidya-android-back-v1.js
             /frontend/tests/test_android_back_v1.cjs
             /Caddyfile
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - run: python -m pip install -r backend/requirements.txt httpx2 pip-audit pytest
@@ -190,7 +190,7 @@ jobs:
 
       - name: Upload Explore Premium browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: lidyachat-explore-premium-browser-evidence
           path: explore-premium-browser-results/
@@ -198,7 +198,7 @@ jobs:
 
       - name: Upload Public Profile browser evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: lidyachat-public-profile-browser-evidence
           path: public-profile-browser-results/
@@ -427,10 +427,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           sparse-checkout: android-native
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -513,9 +513,9 @@ jobs:
       PYTHONPATH: backend
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
 
