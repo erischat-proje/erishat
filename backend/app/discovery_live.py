@@ -82,18 +82,21 @@ def distance(a,b):
 
 def people(db,user,limit=100,online=None):
     origin=db.get(UserLocation,user.id)
-    if not origin:raise HTTPException(409,'Yakındaki kişileri görmek için konum izni verin.')
+
     preference=db.get(DiscoveryPreference,user.id);gender=preference.gender_filter if preference else 'any'
     online=online_ids(db) if online is None else online;hidden=blocked(db,user.id)
     rows=[]
     # One joined query keeps location/privacy/role filtering consistent.
-    query=select(User,UserLocation,UserPrivacy,AdminRole).join(UserLocation,UserLocation.user_id==User.id).outerjoin(UserPrivacy,UserPrivacy.user_id==User.id).outerjoin(AdminRole,AdminRole.user_id==User.id).where(User.id.in_(online-{user.id}-hidden))
+    query=select(User,UserLocation,UserPrivacy,AdminRole).outerjoin(UserLocation,UserLocation.user_id==User.id).outerjoin(UserPrivacy,UserPrivacy.user_id==User.id).outerjoin(AdminRole,AdminRole.user_id==User.id).where(User.id.in_(online-{user.id}-hidden))
     if gender!='any':query=query.where(User.gender==gender)
     for target,loc,privacy,admin in db.execute(query):
-        if privacy and privacy.hide_location:continue
-        d=distance(origin,loc)
+        visible_location = bool(
+            origin and loc
+            and not (privacy and privacy.hide_location)
+        )
+        d=distance(origin,loc) if visible_location else None
         rows.append({'user_id':target.id,'public_id':None if admin else target.public_id,'nickname':target.nickname,'avatar':target.avatar,
-            'avatar_asset':target.avatar_asset,'frame_asset':_welcome_key(db, target, "frame"),'gender':target.gender,'city':loc.city,'online':True,'distance_km':round(d,1),'_distance':d})
+            'avatar_asset':target.avatar_asset,'frame_asset':_welcome_key(db, target, "frame"),'gender':target.gender,'city':loc.city if visible_location else None,'online':True,'distance_km':round(d,1) if d is not None else None,'_distance':d if d is not None else float('inf')})
     nobility_at=now()
     for r in rows:
         r['_nobility_rank']=active_rank(
