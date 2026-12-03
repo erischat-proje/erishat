@@ -15,7 +15,7 @@ from .nobility_appearance import public_appearance
 from .nobility_policy import active_rank
 from .db import Base,get_db
 from .models import User
-from .room_models import Room,RoomMember,RoomGiftEvent
+from .room_models import Room,RoomMember,RoomGiftEvent,RoomFollow
 from .platform_models import UserLocation,UserPrivacy,DiscoveryPreference,UserFollow,UserBlock
 from .admin_models import AdminRole,UserBan,RoomAdminBan
 from .room_ban_models import RoomUserBan
@@ -51,7 +51,7 @@ def blocked(db,uid):
 
 def rooms(db,user,following=False,limit=100,online=None):
     online=online_ids(db) if online is None else online
-    if not online:return []
+    if not online and not following:return []
     counts=dict(db.execute(select(RoomMember.room_id,func.count(RoomMember.id)).where(RoomMember.user_id.in_(online),RoomMember.ghost.is_(False)).group_by(RoomMember.room_id)).all())
     hidden=blocked(db,user.id)
     banned_rooms=set(db.scalars(select(RoomUserBan.room_id).where(RoomUserBan.user_id==user.id,RoomUserBan.active.is_(True),(RoomUserBan.expires_at.is_(None))|(RoomUserBan.expires_at>now()))))
@@ -59,16 +59,38 @@ def rooms(db,user,following=False,limit=100,online=None):
     if not admin:banned_rooms.update(db.scalars(select(RoomAdminBan.room_id).where(RoomAdminBan.active.is_(True),(RoomAdminBan.expires_at.is_(None))|(RoomAdminBan.expires_at>now()))))
     followed=set(db.scalars(select(UserFollow.following_id).where(UserFollow.follower_id==user.id))) & (online-hidden) if following else set()
     followed_rooms=set(db.scalars(select(RoomMember.room_id).where(RoomMember.user_id.in_(followed),RoomMember.ghost.is_(False)))) if followed else set()
+    saved_rooms=set(db.scalars(
+        select(RoomFollow.room_id).where(
+            RoomFollow.user_id==user.id
+        )
+    ))
+    eligible_rooms=set(counts)
+    if following:
+        eligible_rooms.update(saved_rooms)
     day=now().astimezone(ZoneInfo('Europe/Istanbul')).replace(hour=0,minute=0,second=0,microsecond=0)
     start=day.astimezone(timezone.utc);end=(day+timedelta(days=1)).astimezone(timezone.utc)
     volumes=dict(db.execute(select(RoomGiftEvent.room_id,func.coalesce(func.sum(RoomGiftEvent.total_price),0)).where(RoomGiftEvent.created_at>=start,RoomGiftEvent.created_at<end).group_by(RoomGiftEvent.room_id)).all())
     rows=[]
-    for room in db.scalars(select(Room).where(Room.is_active.is_(True),Room.id.in_(counts))):
+    for room in db.scalars(select(Room).where(Room.is_active.is_(True),Room.id.in_(eligible_rooms))):
         if room.owner_id in hidden or room.id in banned_rooms:continue
-        if following and room.owner_id not in followed and room.id not in followed_rooms:continue
+        owner=db.get(User,room.owner_id)
+        if not owner or not owner.is_active:continue
+        from .moderation import active_ban
+        if active_ban(db,owner.id):continue
+        owner_role=db.get(AdminRole,owner.id)
+        if owner_role and owner_role.ghost_mode:continue
+        if following and (
+            room.id not in saved_rooms
+            and room.owner_id not in followed
+            and room.id not in followed_rooms
+        ):continue
         locked=bool(room.locked and (not room.lock_expires_at or utc(room.lock_expires_at)>now()))
         rows.append({'id':room.id,'room_id':room.id,'public_id':room.public_id,'owner_id':room.owner_id,'name':room.name,'level':room.level,
-            'member_count':counts[room.id],'locked':locked,'password_set':locked,'daily_gift_lidya':str(volumes.get(room.id,0)),
+            'member_count':counts.get(room.id,0),
+            'is_following':room.id in saved_rooms,
+            'owner_avatar':owner.avatar,
+            'owner_avatar_asset':owner.avatar_asset,
+            'owner_frame_asset':_welcome_key(db,owner,"frame"),'locked':locked,'password_set':locked,'daily_gift_lidya':str(volumes.get(room.id,0)),
             'owner_nobility':public_appearance(
                 db,room.owner_id
             )})
@@ -80,23 +102,42 @@ def distance(a,b):
     angle=math.sin((lat2-lat1)/2)**2+math.cos(lat1)*math.cos(lat2)*math.sin(math.radians(b.longitude-a.longitude)/2)**2
     return 6371*2*math.asin(math.sqrt(max(0,min(1,angle))))
 
-def people(db,user,limit=100,online=None):
+def people(db,user,limit=100,online=None,following_only=False):
     origin=db.get(UserLocation,user.id)
 
     preference=db.get(DiscoveryPreference,user.id);gender=preference.gender_filter if preference else 'any'
     online=online_ids(db) if online is None else online;hidden=blocked(db,user.id)
+    followed_ids=set(db.scalars(
+        select(UserFollow.following_id).where(
+            UserFollow.follower_id==user.id
+        )
+    ))
+    candidates=online
+    if following_only:
+        candidates=set(db.scalars(
+            select(UserFollow.following_id).where(
+                UserFollow.follower_id==user.id
+            )
+        ))
+    from .global_search import _banned
     rows=[]
     # One joined query keeps location/privacy/role filtering consistent.
-    query=select(User,UserLocation,UserPrivacy,AdminRole).outerjoin(UserLocation,UserLocation.user_id==User.id).outerjoin(UserPrivacy,UserPrivacy.user_id==User.id).outerjoin(AdminRole,AdminRole.user_id==User.id).where(User.id.in_(online-{user.id}-hidden))
-    if gender!='any':query=query.where(User.gender==gender)
+    query=select(User,UserLocation,UserPrivacy,AdminRole).outerjoin(UserLocation,UserLocation.user_id==User.id).outerjoin(UserPrivacy,UserPrivacy.user_id==User.id).outerjoin(AdminRole,AdminRole.user_id==User.id).where(User.id.in_(candidates-{user.id}-hidden),
+        User.is_active.is_(True),
+        User.id.not_in(_banned(now())),
+        User.id.not_in(select(AdminRole.user_id).where(
+            AdminRole.ghost_mode.is_(True)
+        )))
+    if gender!='any' and not following_only:query=query.where(User.gender==gender)
     for target,loc,privacy,admin in db.execute(query):
         visible_location = bool(
-            origin and loc
+            target.id in online and origin and loc
             and not (privacy and privacy.hide_location)
         )
         d=distance(origin,loc) if visible_location else None
         rows.append({'user_id':target.id,'public_id':None if admin else target.public_id,'nickname':target.nickname,'avatar':target.avatar,
-            'avatar_asset':target.avatar_asset,'frame_asset':_welcome_key(db, target, "frame"),'gender':target.gender,'city':loc.city if visible_location else None,'online':True,'distance_km':round(d,1) if d is not None else None,'_distance':d if d is not None else float('inf')})
+            'avatar_asset':target.avatar_asset,'frame_asset':_welcome_key(db, target, "frame"),'gender':target.gender,'city':loc.city if visible_location else None,'online':target.id in online,
+            'is_following':target.id in followed_ids,'distance_km':round(d,1) if d is not None else None,'_distance':d if d is not None else float('inf')})
     nobility_at=now()
     for r in rows:
         r['_nobility_rank']=active_rank(
@@ -104,6 +145,7 @@ def people(db,user,limit=100,online=None):
         )
 
     rows.sort(key=lambda r:(
+        not r['online'],
         -r['_nobility_rank'],
         r['_distance'],
         r['user_id']
@@ -115,11 +157,11 @@ def people(db,user,limit=100,online=None):
 
     result = rows[:limit]
 
-    from .nobility_follow_appearance import royal_appearance_map
+    from .nobility_follow_appearance import knight_follow_appearances
 
-    royal = royal_appearance_map(
+    royal = knight_follow_appearances(
         db, user.id,
-        [row["user_id"] for row in result]
+        [row["user_id"] for row in result], nobility_at
     )
 
     for row in result:
@@ -134,6 +176,9 @@ def snapshot(db,user):
     except HTTPException as exc:
         if exc.status_code!=409:raise
         data.update(people=[],location_required=True,location_message=exc.detail)
+    data['following_people']=people(
+        db,user,online=online,following_only=True
+    )
     return data
 
 class Presence(BaseModel):

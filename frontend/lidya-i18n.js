@@ -2930,6 +2930,7 @@
     "Çevrim dışı":"Oflayn",
     "Oda takip seçenekleri":"Otağı izləmə seçimləri",
     "Takibi bırak":"İzləməni dayandır",
+    "Takip isteği gönderildi.":"İzləmə sorğusu göndərildi.",
     "{0} takibinden çıkarıldı.":"{0} izləmə siyahısından çıxarıldı.",
     "Oda takibi bırakılamadı.":"Otağın izlənməsi dayandırılmadı.",
     "✓ Takipte":"✓ İzlənilir",

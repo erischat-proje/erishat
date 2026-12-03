@@ -202,3 +202,145 @@ def test_discovery_location_privacy_v3(setup, monkeypatch):
         assert rows[0]["user_id"]=="normal"
         assert rows[0]["distance_km"] is None
         assert rows[0]["city"] is None
+
+
+def test_discovery_followed_people_v4(setup, monkeypatch):
+    from backend.app import discovery_live as d
+    from backend.app.platform_models import (
+        UserLocation, DiscoveryPreference,
+    )
+
+    _, engine = setup
+    prepare(engine, monkeypatch)
+
+    Base.metadata.create_all(engine, tables=[
+        UserLocation.__table__,
+        DiscoveryPreference.__table__,
+    ])
+
+    monkeypatch.setattr(
+        d, "_welcome_key",
+        lambda db, user, kind: user.frame_asset,
+    )
+
+    with Session(engine) as db:
+        target = db.get(User, "normal")
+        target.avatar_asset = "assets/avatar.webp"
+        target.frame_asset = "assets/frame.webp"
+
+        for uid in ("normal", "offline", "ghost",
+                    "blocked", "inactive"):
+            db.add(UserFollow(
+                follower_id="owner",
+                following_id=uid,
+            ))
+
+        db.commit()
+        viewer = db.get(User, "owner")
+
+        rows = d.people(
+            db, viewer,
+            online={"normal"},
+            following_only=True,
+        )
+
+        found = {r["user_id"]: r for r in rows}
+
+        assert set(found) == {"normal", "offline"}
+        assert found["normal"]["online"] is True
+        assert found["offline"]["online"] is False
+        assert found["normal"]["is_following"] is True
+        assert found["normal"]["avatar_asset"] == "assets/avatar.webp"
+        assert found["normal"]["frame_asset"] == "assets/frame.webp"
+        assert found["offline"]["distance_km"] is None
+
+        row = db.query(UserFollow).filter_by(
+            follower_id="owner",
+            following_id="offline",
+        ).one()
+
+        db.delete(row)
+        db.commit()
+
+        rows = d.people(
+            db, viewer,
+            online={"normal"},
+            following_only=True,
+        )
+
+        assert [r["user_id"] for r in rows] == ["normal"]
+
+
+def test_discovery_followed_empty_room_v4(setup, monkeypatch):
+    from backend.app import discovery_live as d
+    from backend.app.room_models import (
+        RoomFollow, RoomGiftEvent,
+    )
+
+    _, engine = setup
+    prepare(engine, monkeypatch)
+
+    Base.metadata.create_all(engine, tables=[
+        RoomFollow.__table__,
+        RoomGiftEvent.__table__,
+    ])
+
+    monkeypatch.setattr(
+        d, "_welcome_key",
+        lambda db, user, kind: user.frame_asset,
+    )
+
+    monkeypatch.setattr(
+        d, "public_appearance",
+        lambda *args: None,
+    )
+
+    with Session(engine) as db:
+        target = db.get(User, "normal")
+        target.avatar_asset = "assets/avatar.webp"
+        target.frame_asset = "assets/frame.webp"
+
+        db.add(Room(
+            id="followed-empty",
+            public_id="881000000099",
+            owner_id="normal",
+            name="Followed Empty Room",
+        ))
+
+        db.flush()
+
+        db.add(RoomFollow(
+            user_id="owner",
+            room_id="followed-empty",
+        ))
+
+        db.commit()
+        viewer = db.get(User, "owner")
+
+        assert d.rooms(db, viewer, online=set()) == []
+
+        rows = d.rooms(
+            db, viewer,
+            following=True,
+            online=set(),
+        )
+
+        assert len(rows) == 1
+        assert rows[0]["id"] == "followed-empty"
+        assert rows[0]["member_count"] == 0
+        assert rows[0]["is_following"] is True
+        assert rows[0]["owner_avatar_asset"] == "assets/avatar.webp"
+        assert rows[0]["owner_frame_asset"] == "assets/frame.webp"
+
+        db.query(RoomFollow).filter_by(
+            user_id="owner",
+            room_id="followed-empty",
+        ).delete()
+
+        db.commit()
+
+        assert d.rooms(
+            db, viewer,
+            following=True,
+            online=set(),
+        ) == []

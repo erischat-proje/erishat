@@ -44,19 +44,176 @@
   }
 
   function message(root,text){const note=document.createElement('div');note.className='card ec-discovery-empty';const art=document.createElement('span');art.className='ec-empty-art';art.innerHTML=window.ErisSocialMedia?.icon?.('people')||'';const title=document.createElement('b');roomListText(title,'Yeni sohbetlere yer aç');const copy=document.createElement('p');roomListText(copy,text);note.append(art,title,copy);root.replaceChildren(note);}
+  function paintDiscoveryPortrait(avatar,user){
+    const paintPortrait=()=>{
+      avatar.classList.remove(
+        'lidya-social-royal-portrait'
+      );
+
+      avatar.textContent=user.avatar||String(user.nickname||'?').slice(0,1).toUpperCase();
+
+    const royal=window.LidyaNobilityAppearance?.royalPortrait?.(user);
+
+    const asset=value=>{
+      if(!value)return '';
+      const url=window.ErisChatCosmetics
+        ?.assetUrl?.(value)||String(value);
+      return /^(https?:[/][/]|[/]|[.][/])/i.test(url)
+        && !url.startsWith('//') ? url : '';
+    };
+
+    const normalAvatar=asset(user.avatar_asset);
+    const nobleFrame=window.LidyaNobilityAppearance
+      ?.resolve?.(user.nobility,'frame');
+
+    const normalFrame=asset(nobleFrame||user.frame_asset);
+
+    avatar.style.position='relative';
+    avatar.style.overflow='visible';
+
+    if(!royal?.avatar&&normalAvatar){
+      const image=document.createElement('img');
+      image.className='ec-discovery-avatar-img';
+      image.src=normalAvatar;
+      image.alt='';
+      image.draggable=false;
+      image.style.cssText='width:100%;height:100%;border-radius:50%;object-fit:cover';
+      image.onerror=()=>{
+        image.remove();
+        avatar.prepend(document.createTextNode(
+          user.avatar||String(user.nickname||'?').slice(0,1)
+        ));
+      };
+      avatar.replaceChildren(image);
+    }
+
+    if(royal?.avatar){
+      const image=document.createElement('img');
+      image.src=royal.avatar;
+      image.alt='';
+      image.style.cssText='width:100%;height:100%;border-radius:50%;object-fit:cover';
+      avatar.replaceChildren(image);
+    }
+
+    window.LidyaNobilityAppearance
+      ?.appendRoyalFrame?.(avatar,royal);
+
+    if(!royal?.embedded&&!royal?.frame&&normalFrame){
+      const frame=document.createElement('img');
+      frame.className='ec-discovery-frame-img';
+      frame.src=normalFrame;
+      frame.alt='';
+      frame.draggable=false;
+      frame.style.cssText='position:absolute;inset:-15%;width:130%;height:130%;max-width:none;object-fit:contain;pointer-events:none;z-index:2';
+      frame.onerror=()=>frame.remove();
+      avatar.append(frame);
+    }
+
+
+    };
+
+    paintPortrait();
+
+    window.LidyaNobilityAppearance
+      ?.watchKingExpiryFor?.(avatar,user.nobility,user.user_id,paintPortrait
+      );
+
+  }
+
+  function personCard(user){const button=document.createElement('button');button.type='button';button.className='item card ec-person-card';const avatar=document.createElement('span');avatar.className='ec-person-avatar';avatar.textContent=String(user.nickname||'?').slice(0,1).toUpperCase();
+
+    paintDiscoveryPortrait(avatar,user);
+    button.append(avatar);const name=document.createElement('b');name.textContent=user.nickname;window.ErisRoleBadges?.bind(name,user);const detail=document.createElement('small');if(user.online===false){roomListText(detail,'Çevrim dışı');}else if(user.distance_km!=null&&Number.isFinite(Number(user.distance_km))){roomListText(detail,'Çevrim içi • {0} km',[()=>Number(user.distance_km).toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1})]);}else roomListText(detail,'Çevrim içi');const info=document.createElement('span');info.append(name,detail);button.append(info);button.onclick=()=>window.openUserProfile?.(user.user_id);return button;}
+
+  function followControl(card,item,kind){
+    const wrapper=document.createElement('div');
+    wrapper.className='ec-discovery-follow-row';
+    wrapper.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px';
+    wrapper.append(card);
+
+    const id=kind==='rooms'?item.id:item.user_id;
+    if(!id)return wrapper;
+    if(kind==='rooms'&&item.owner_id&&
+       item.owner_id===window.ErisAuth?.user?.id)
+      return wrapper;
+
+    const follow=document.createElement('button');
+    follow.type='button';
+    follow.className='tab ec-discovery-follow';
+    follow.style.cssText='min-height:42px;max-width:110px';
+
+    let active=item.is_following===true;
+
+    const paint=()=>{
+      roomListText(follow,active?'Takibi bırak':'＋ Takip et');
+      follow.setAttribute('aria-pressed',String(active));
+    };
+
+    paint();
+
+    follow.onclick=async()=>{
+      const stamp=generation;
+      const sessionToken=token();
+      if(!sessionToken||follow.disabled)return;
+
+      follow.disabled=true;
+
+      try{
+        const result=await api(
+          '/'+kind+'/'+encodeURIComponent(id)+'/follow',
+          {method:active?'DELETE':'POST'}
+        );
+
+        if(stamp!==generation||token()!==sessionToken)return;
+
+        if(result?.requested){
+          follow.disabled=true;
+          window.toast?.(roomListTr('Takip isteği gönderildi.'));
+          return;
+        }
+
+        active=result?.following===true||
+          result?.is_following===true;
+
+        paint();
+        await load();
+
+      }catch(error){
+        if(stamp===generation)
+          window.toast?.(error.message||roomListTr('Keşfet bağlantısı kurulamadı.'));
+      }finally{
+        if(stamp===generation)follow.disabled=false;
+      }
+    };
+
+    wrapper.append(follow);
+    return wrapper;
+  }
+
   function roomCard(room){
     const button=document.createElement('button');button.type='button';button.className='room card';
     window.LidyaNobilityAppearance?.decorateRoomCard(
       button,room.owner_nobility
     );
 
-    const art=document.createElement('span');art.className='ec-room-art';art.innerHTML=window.ErisSocialMedia?.icon?.('room')||'';button.append(art);const info=document.createElement('span');info.className='grow roomText';const title=document.createElement('b');title.textContent=(room.locked?'🔒 ':'')+room.name;
+    const art=document.createElement('span');art.className='ec-room-art';art.innerHTML=window.ErisSocialMedia?.icon?.('room')||'';if(room.owner_avatar_asset||room.owner_frame_asset||room.owner_avatar||room.owner_nobility){
+      art.style.borderRadius='50%';
+      paintDiscoveryPortrait(art,{
+        user_id:room.owner_id,
+        nickname:room.name,
+        avatar:room.owner_avatar,
+        avatar_asset:room.owner_avatar_asset,
+        frame_asset:room.owner_frame_asset,
+        nobility:room.owner_nobility
+      });
+    }
+    button.append(art);const info=document.createElement('span');info.className='grow roomText';const title=document.createElement('b');title.textContent=(room.locked?'🔒 ':'')+room.name;
     const detail=document.createElement('small');roomListText(
       detail,
       '{0} çevrim içi • Bugün {1} Lidya',
       [room.member_count,room.daily_gift_lidya]
     );
-    const id=document.createElement('small');id.textContent='ID: '+(room.public_id||'');info.append(title,detail,id);button.append(info);const badge=document.createElement('span');badge.className='ec-room-live';roomListText(badge,'CANLI');button.append(badge);
+    const id=document.createElement('small');id.textContent='ID: '+(room.public_id||'');info.append(title,detail,id);button.append(info);const badge=document.createElement('span');badge.className='ec-room-live';roomListText(badge,Number(room.member_count)>0?'CANLI':'Çevrim dışı');button.append(badge);
     button.onclick=()=>{window.ErisCurrentRoomId=room.id;window.currentRoomId=room.id;window.openRoom?.(room.id,room.name);};return button;
   }
   function renderRooms(id,rows,empty){
@@ -84,7 +241,9 @@
     roomListText(
       tools.querySelector('[data-result]'),
       '{0} aktif oda',[rows.length]
-    );const hash=JSON.stringify(rows);if(fingerprints.get(list)===hash)return;fingerprints.set(list,hash);list.replaceChildren();rows.forEach(room=>list.append(roomCard(room)));if(!rows.length)message(list,text||selects[0].value==='open'?'Bu filtrelerle aktif oda bulunamadı.':empty);
+    );const hash=JSON.stringify(rows);if(fingerprints.get(list)===hash)return;fingerprints.set(list,hash);list.replaceChildren();rows.forEach(room=>list.append(
+      followControl(roomCard(room),room,'rooms')
+    ));if(!rows.length)message(list,text||selects[0].value==='open'?'Bu filtrelerle aktif oda bulunamadı.':empty);
   }
   function controls(root){
     let box=root.querySelector('[data-discovery-controls]');if(box)return box;
@@ -107,43 +266,38 @@
   function render(data){
     latestSnapshot=data;
     renderRooms('rooms',data.rooms||[],'Şu anda çevrim içi katılımcısı olan oda yok.');renderRooms('realRooms',data.rooms||[],'Şu anda aktif oda yok.');renderRooms('followingRooms',data.following||[],'Takip ettiğin çevrim içi kişilerin bulunduğu aktif oda yok.');
+    const followedRoot=document.getElementById('followingRooms');
+    if(followedRoot){
+      let section=followedRoot.querySelector('[data-following-people]');
+      if(!section){
+        section=document.createElement('section');
+        section.dataset.followingPeople='';
+        followedRoot.append(section);
+      }
+      const rows=data.following_people||[];
+      const hash=JSON.stringify(rows);
+      if(fingerprints.get(section)!==hash){
+        fingerprints.set(section,hash);
+        section.replaceChildren();
+        const heading=document.createElement('h3');
+        roomListText(heading,'Kişiler');
+        section.append(heading);
+        const list=document.createElement('div');
+        list.className='list';
+        rows.forEach(user=>list.append(
+          followControl(personCard(user),user,'users')
+        ));
+        if(!rows.length)message(list,'Eşleşme bulunamadı.');
+        section.append(list);
+      }
+    }
     const root=document.getElementById('people');if(!root)return;const box=controls(root);if(!box.querySelector('select').disabled)box.querySelector('select').value=data.gender_filter||'any';
     let list=root.querySelector('[data-discovery-people]');if(!list){list=document.createElement('div');list.dataset.discoveryPeople='';list.className='list';Array.from(root.children).filter(x=>x!==box).forEach(x=>x.remove());root.append(list);}
     const filters=box.querySelector('.ec-directory-tools'),text=fold(filters.querySelector('input').value),selects=filters.querySelectorAll('select'),radius=Number(selects[0].value);let people=(data.people||[]).filter(u=>(!text||fold(u.nickname).includes(text))&&(!radius||(u.distance_km!=null&&Number(u.distance_km)<=radius)));people=[...people].sort(selects[1].value==='name'?(a,b)=>a.nickname.localeCompare(b.nickname,'tr'):(a,b)=>(a.distance_km??Infinity)-(b.distance_km??Infinity));roomListText(filters.querySelector('[data-people-result]'),'{0} çevrim içi kişi',[people.length]);
     const hash=JSON.stringify([people,data.location_required]);if(fingerprints.get(list)===hash)return;fingerprints.set(list,hash);list.replaceChildren();
-    for(const user of people){const button=document.createElement('button');button.type='button';button.className='item card ec-person-card';const avatar=document.createElement('span');avatar.className='ec-person-avatar';avatar.textContent=String(user.nickname||'?').slice(0,1).toUpperCase();
-
-    const paintPortrait=()=>{
-      avatar.classList.remove(
-        'lidya-social-royal-portrait'
-      );
-
-      avatar.textContent=String(
-        user.nickname||'?'
-      ).slice(0,1).toUpperCase();
-
-    const royal=window.LidyaNobilityAppearance?.royalPortrait?.(user);
-
-    if(royal?.avatar){
-      const image=document.createElement('img');
-      image.src=royal.avatar;
-      image.alt='';
-      image.style.cssText='width:100%;height:100%;border-radius:50%;object-fit:cover';
-      avatar.replaceChildren(image);
-    }
-
-    window.LidyaNobilityAppearance
-      ?.appendRoyalFrame?.(avatar,royal);
-
-    };
-
-    paintPortrait();
-
-    window.LidyaNobilityAppearance
-      ?.watchKingExpiryFor?.(avatar,user.nobility,user.user_id,paintPortrait
-      );
-
-    button.append(avatar);const name=document.createElement('b');name.textContent=user.nickname;window.ErisRoleBadges?.bind(name,user);const detail=document.createElement('small');if(user.distance_km!=null&&Number.isFinite(Number(user.distance_km))){roomListText(detail,'Çevrim içi • {0} km',[()=>Number(user.distance_km).toLocaleString(window.LidyaI18n?.language()==='az'?'az-AZ':'tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1})]);}else roomListText(detail,'Çevrim içi');const info=document.createElement('span');info.append(name,detail);button.append(info);button.onclick=()=>window.openUserProfile?.(user.user_id);list.append(button);}
+    people.forEach(user=>list.append(
+      followControl(personCard(user),user,'users')
+    ));
     if(!list.children.length)message(list,data.location_required?'Yakındaki kişileri görmek için konum izni ver.':'Tercihine uygun çevrim içi kullanıcı yok.');
   }
   async function presence(active){await api('/discover/presence',{method:'POST',body:JSON.stringify({connection_id:key,active})});fallback=active;lastBeat=Date.now();}
