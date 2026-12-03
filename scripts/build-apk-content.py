@@ -27,6 +27,27 @@ def sources(root):
                 found[prefix+path.relative_to(base).as_posix()] = path
     return sorted(found.items())
 
+
+def is_deferred_premium_art(name):
+    return re.fullmatch(
+        r"shop-lydia-premium/"
+        r"(?:frame|profile|entrance|title|bubble)"
+        r"-(?:female|male)-[0-9]+"
+        r"\.(?:png|jpg|jpeg|webp)",
+        name
+    ) is not None
+
+
+def select_install_items(items, defer_premium=False):
+    if not defer_premium:
+        return list(items)
+
+    return [
+        item for item in items
+        if not is_deferred_premium_art(item[0])
+    ]
+
+
 def mime(path):
     return {'.svg':'image/svg+xml', '.wav':'audio/wav', '.woff2':'font/woff2'}.get(path.suffix.lower(), mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
 
@@ -158,6 +179,13 @@ def main():
         action='store_true',
         help='Opt-in verified lossless WAV compression'
     )
+
+    parser.add_argument(
+        '--defer-premium-art',
+        action='store_true',
+        help='Experimental network-delivered premium artwork'
+    )
+
     args = parser.parse_args()
     if args.lossless_audio and not shutil.which("ffmpeg"):
         parser.error("FFmpeg is required for lossless audio")
@@ -170,6 +198,20 @@ def main():
         print('Web content index:', len(files), flush=True)
     if not args.output:
         return
+
+    all_items = items
+
+    items = select_install_items(
+        all_items,
+        args.defer_premium_art
+    )
+
+    print(
+        "Deferred premium references:",
+        len(all_items) - len(items),
+        flush=True
+    )
+
     if args.output.exists():
         shutil.rmtree(args.output)
     args.output.mkdir(parents=True)
