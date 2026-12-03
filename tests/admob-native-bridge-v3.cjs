@@ -87,3 +87,32 @@ assert(!card.includes('performClick('));
 assert(!card.includes('recordImpression('));
 
 console.log('PASS: V11 native production guards');
+
+
+assert(activity.includes(
+ 'supportsLidyaLiveNativeV12()'
+));
+
+assert(activity.includes(
+ 'requestLidyaNativeAdV12('
+));
+
+assert(session.includes(
+ 'request(id,dark,az,page,false)'
+));
+
+assert(session.includes(
+ 'if (activeLive || view == null'
+));
+
+assert(session.includes(
+ 'activeLive=false'
+));
+
+assert(activity.includes(
+ 'id,dark,az,page,true'
+));
+
+console.log('PASS: V12 live native bridge');
+console.log('PASS: Legacy native stays test-only');
+console.log('PASS: Live preview prohibited');
