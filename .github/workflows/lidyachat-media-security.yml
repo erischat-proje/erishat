@@ -6,6 +6,8 @@ on:
     branches: [auth-unified-v1]
     paths:
       - 'scripts/build-apk-content.py'
+      - 'android-native/app/src/main/java/com/erischat/app/SmartMediaCache.java'
+      - 'tests/SmartMediaCacheTest.java'
       - 'frontend/**'
       - '.github/workflows/lidyachat-media-security.yml'
 
@@ -240,3 +242,28 @@ jobs:
           print("PASS: No missing installed assets")
           print("PASS: Original artwork unchanged")
           PYCODE
+
+  smart-media-cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Smart media cache security regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT=$(mktemp -d)
+          trap 'rm -rf "$OUTPUT"' EXIT
+
+          javac -d "$OUTPUT" \
+            android-native/app/src/main/java/com/erischat/app/SmartMediaCache.java \
+            tests/SmartMediaCacheTest.java
+
+          java -cp "$OUTPUT" com.erischat.app.SmartMediaCacheTest
