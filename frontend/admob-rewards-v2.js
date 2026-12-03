@@ -11,6 +11,12 @@
   let dailyRemaining = 5;
   const toast = message => { if (typeof window.toast === 'function') window.toast(message); };
   const native = () => window.ErisChatAndroid;
+  const androidApp = () =>
+    Boolean(native()) ||
+    /ErisChatAndroid\//i.test(window.navigator?.userAgent || '');
+  const missingBridgeMessage = () => androidApp()
+    ? 'Reklam ödülleri için uygulama güncellemesi gerekli.'
+    : 'Ödüllü reklamlar Android uygulamasında kullanılabilir.';
 
   function mount() {
     const root = document.getElementById('lidyaAdmobRewardMount');
@@ -284,9 +290,7 @@
       if(!native() ||
          typeof native().showLidyaRewardedAdV15
            !=='function'){
-        setStatus(
-          'Ödüllü reklamlar Android uygulamasında kullanılabilir.'
-        );
+        setStatus(missingBridgeMessage());
         return;
       }
 

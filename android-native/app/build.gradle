@@ -27,7 +27,7 @@ android {
         targetSdk 36
         versionCode 25
         versionName '1.0.14'
-        // V3: Real rewarded advertisements are OFF in every build.
+        // Fail-closed default; authorized build types opt in.
         buildConfigField 'boolean', 'LIDYA_REAL_REWARDED_ADS', 'false'
     }
 
@@ -37,7 +37,7 @@ android {
 
     buildTypes {
         debug {
-            // Only locally installed debug APKs can use the real ad unit.
+            // Debug devices must use AdMob test-device registration.
             // Register the phone as an AdMob test device first.
             buildConfigField 'boolean', 'LIDYA_REAL_REWARDED_ADS', 'true'
             if (customSigning) {
@@ -57,8 +57,8 @@ android {
             }
         }
         release {
-            // Google Play builds remain locked.
-            buildConfigField 'boolean', 'LIDYA_REAL_REWARDED_ADS', 'false'
+            // V17: Public rewarded ads require UMP and a server claim.
+            buildConfigField 'boolean', 'LIDYA_REAL_REWARDED_ADS', 'true'
             if (customSigning) {
                 signingConfig signingConfigs.erischat
             }
@@ -78,7 +78,7 @@ dependencies {
     implementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")
     implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.android.gms:play-services-auth:21.4.0'
-    // Test-only rewarded ads bridge; no Lidya payouts in this phase.
+    // Rewarded ads and UMP privacy consent.
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
 }
