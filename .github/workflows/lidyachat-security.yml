@@ -66,6 +66,7 @@ jobs:
             /tests/security_guard/
             /tests/admob-v1532-single-wallet.cjs
             /frontend/admob-rewards-v2.js
+            /frontend/admin-live.js
             /frontend/shop-expansion-live.js
             /frontend/lidya-i18n.js
             /frontend/profile-live.js
@@ -318,6 +319,15 @@ jobs:
           node --check frontend/profile-live.js
           node --check frontend/profile-ui-live.js
           node tests/admob-v1532-single-wallet.cjs
+
+      - name: AdMob Center V1 security tests
+        env:
+          DATABASE_URL: "sqlite://"
+          V7_TEST_DATABASE_URL: postgresql+psycopg://security_test:isolated_test_only@127.0.0.1:5432/lidya_v7_test
+          V7_ISOLATED_CONFIRM: 'YES'
+        run: |
+          PYTHONPATH=. python -m pytest -v backend/tests/test_admob_center_v1.py
+          node --check frontend/admin-live.js
 
       - name: AdMob V15 PostgreSQL restricted wallet race
         env:

@@ -6,6 +6,7 @@ sends that claim via signed SSV custom_data. Client events NEVER credit wallets.
 from __future__ import annotations
 
 import base64
+import hmac
 import os
 import secrets
 import time
@@ -19,12 +20,14 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from sqlalchemy import CheckConstraint, BigInteger, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, select
+from sqlalchemy import Boolean, CheckConstraint, BigInteger, DateTime, ForeignKey, Integer, String, UniqueConstraint, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .db import Base, get_db
 from .models import User
+from .config import settings
+from .admin_models import AdminRole
 
 router = APIRouter(prefix="/v1/admob", tags=["admob"])
 AD_UNIT = "ca-app-pub-9842221080536523/8782909853"
@@ -122,6 +125,173 @@ class AdmobRestrictedWallet(Base):
             name="ck_admob_wallet_nonnegative_v15"
         ),
     )
+
+
+# LidyaChat Advertisement Center V1
+
+class AdmobCenterChange(Base):
+    __tablename__ = "admob_center_changes_v1"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+    actor_id: Mapped[str] = mapped_column(
+        String(64), nullable=False
+    )
+    paused: Mapped[bool] = mapped_column(
+        Boolean, nullable=False
+    )
+    reason: Mapped[str] = mapped_column(
+        String(200), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class AdmobCenterUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    paused: StrictBool
+    revision: int = Field(strict=True, ge=0)
+    reason: str = Field(min_length=3, max_length=200)
+
+
+def center_enabled():
+    return os.getenv(
+        "LIDYACHAT_ADMOB_CENTER_ENABLED", "false"
+    ).lower() == "true"
+
+
+def center_latest(db):
+    return db.scalar(
+        select(AdmobCenterChange)
+        .order_by(AdmobCenterChange.id.desc())
+        .limit(1)
+    )
+
+
+def new_claims_paused(db):
+    if not center_enabled():
+        return False
+
+    row = center_latest(db)
+    return bool(row and row.paused)
+
+
+def require_center_owner(db, user, lock=False):
+    if not center_enabled():
+        raise HTTPException(503, "Reklam merkezi pasif")
+
+    owner = settings.security_owner_public_id
+
+    if (
+        not owner
+        or not user.is_active
+        or not hmac.compare_digest(
+            str(user.public_id), str(owner)
+        )
+    ):
+        raise HTTPException(403, "Reklam merkezi yetkisi yok")
+
+    query = select(AdminRole).where(
+        AdminRole.user_id == user.id
+    ).execution_options(populate_existing=True)
+
+    if lock:
+        query = query.with_for_update()
+
+    role = db.scalar(query)
+
+    if not role or role.role != "DA":
+        raise HTTPException(403, "DA yetkisi gerekli")
+
+
+def center_snapshot(db):
+    latest = center_latest(db)
+    now = datetime.now(timezone.utc)
+    today = now.replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+
+    periods = {}
+
+    for label, offset in [
+        ("today", 0),
+        ("seven_days", 6),
+        ("thirty_days", 29),
+    ]:
+        start = today - timedelta(days=offset)
+
+        count, amount, users = db.execute(
+            select(
+                func.count(AdmobReward.transaction_id),
+                func.coalesce(func.sum(AdmobReward.amount), 0),
+                func.count(func.distinct(AdmobReward.user_id)),
+            ).where(
+                AdmobReward.rewarded_at >= start,
+                AdmobReward.rewarded_at <= now,
+            )
+        ).one()
+
+        periods[label] = {
+            "verified_rewards": int(count),
+            "reward_lidya": int(amount),
+            "unique_users": int(users),
+        }
+
+    history = db.scalars(
+        select(AdmobCenterChange)
+        .order_by(AdmobCenterChange.id.desc())
+        .limit(20)
+    ).all()
+
+    return {
+        "revision": latest.id if latest else 0,
+        "paused": bool(latest and latest.paused),
+        "environment_enabled": enabled(),
+        "public_enabled": os.getenv(
+            "LIDYACHAT_ADMOB_ALL_USERS_ENABLED", "false"
+        ).lower() == "true",
+        "reward_amount": REWARD_AMOUNT,
+        "daily_limit": DAILY_LIMIT,
+        "timezone": "UTC",
+        "periods": periods,
+        "history": [
+            {
+                "revision": row.id,
+                "paused": row.paused,
+                "reason": row.reason,
+                "created_at": _utc(row.created_at).isoformat(),
+            }
+            for row in history
+        ],
+    }
+
+
+def center_update(db, user, payload):
+    require_center_owner(db, user, lock=True)
+
+    reason = payload.reason.strip()
+    if len(reason) < 3:
+        raise HTTPException(422, "Gecerli neden gerekli")
+
+    latest = center_latest(db)
+    revision = latest.id if latest else 0
+
+    if revision != payload.revision:
+        raise HTTPException(409, "Ayar degisti, yeniden yukleyin")
+
+    if bool(latest and latest.paused) != payload.paused:
+        db.add(AdmobCenterChange(
+            actor_id=user.id,
+            paused=payload.paused,
+            reason=reason,
+            created_at=datetime.now(timezone.utc),
+        ))
+        db.commit()
+
+    return center_snapshot(db)
 
 
 def total_lidya(db, user):
@@ -236,6 +406,22 @@ def claim_status_for(db, user_id, nonce):
 
 
 def register_auth(current_user):
+    @router.get("/admin/center")
+    def get_center(
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db),
+    ):
+        require_center_owner(db, user)
+        return center_snapshot(db)
+
+    @router.put("/admin/center")
+    def update_center(
+        payload: AdmobCenterUpdate,
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db),
+    ):
+        return center_update(db, user, payload)
+
     @router.post("/claim/status")
     def get_claim_status(
         payload: ClaimStatusIn,
@@ -252,8 +438,9 @@ def register_auth(current_user):
         user: User = Depends(current_user),
         db: Session = Depends(get_db),
     ):
-        live = pilot_allowed(user.id)
-        preview = preview_allowed(user.id)
+        paused = new_claims_paused(db)
+        live = not paused and pilot_allowed(user.id)
+        preview = not paused and preview_allowed(user.id)
 
         now = datetime.now(timezone.utc)
         day_start = now.replace(
@@ -300,6 +487,9 @@ def register_auth(current_user):
 
     @router.post("/claim", response_model=ClaimOut)
     def create_claim(db: Session = Depends(get_db), user: User = Depends(current_user)):
+        if new_claims_paused(db):
+            raise HTTPException(503, "Reklam odulleri duraklatildi")
+
         if not pilot_allowed(user.id) and not preview_allowed(user.id):
             raise HTTPException(503, "Reklam odulleri henuz acilmadi")
         now = datetime.now(timezone.utc)
