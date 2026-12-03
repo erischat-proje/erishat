@@ -70,6 +70,22 @@ final class LidyaNativeAdCard {
         Consumer<NativeAdView> onReady,
         Runnable onUnavailable
     ) {
+        load(dark, az, false, onReady, onUnavailable);
+    }
+
+    void load(
+        boolean dark,
+        boolean az,
+        boolean live,
+        Consumer<NativeAdView> onReady,
+        Runnable onUnavailable
+    ) {
+        if (live && (!BuildConfig.LIDYA_REAL_PASSIVE_ADS
+                || BuildConfig.DEBUG)) {
+            onUnavailable.run();
+            return;
+        }
+
         if (closed || loading || nativeAd != null) {
             return;
         }
@@ -84,7 +100,9 @@ final class LidyaNativeAdCard {
 
         try {
             AdLoader loader = new AdLoader.Builder(
-                activity, TEST_NATIVE_UNIT
+                activity, live
+                    ? BuildConfig.LIDYA_NATIVE_AD_UNIT
+                    : TEST_NATIVE_UNIT
             )
             .forNativeAd(ad -> {
                 if (!valid(request)) {

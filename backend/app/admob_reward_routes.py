@@ -204,7 +204,19 @@ def passive_snapshot(db):
         "revision": row.id if row else 0,
         "native_enabled": bool(row and row.native_enabled),
         "banner_enabled": bool(row and row.banner_enabled),
-        "mode": "test_only",
+        "mode": "live_available" if any(
+            os.getenv(
+                "LIDYACHAT_ADMOB_" + kind + "_LIVE_ENABLED",
+                "false"
+            ).lower() == "true"
+            for kind in ("NATIVE", "BANNER")
+        ) else "test_only",
+        "native_live_environment_enabled": os.getenv(
+            "LIDYACHAT_ADMOB_NATIVE_LIVE_ENABLED", "false"
+        ).lower() == "true",
+        "banner_live_environment_enabled": os.getenv(
+            "LIDYACHAT_ADMOB_BANNER_LIVE_ENABLED", "false"
+        ).lower() == "true",
         "native_environment_enabled": os.getenv(
             "LIDYACHAT_ADMOB_NATIVE_TEST_ENABLED", "false"
         ).lower() == "true",
@@ -569,7 +581,89 @@ def banner_placement_policy(user_id):
     }
 
 
+
+# V11: Independent production policies.
+# Legacy clients retain their test-only endpoints.
+def production_passive_policy(kind, user_id):
+    if kind not in ("native", "banner"):
+        raise ValueError("Invalid advertisement kind")
+
+    prefix = "LIDYACHAT_ADMOB_" + kind.upper()
+
+    test_users = {
+        value.strip()
+        for value in os.getenv(
+            prefix + "_TEST_USER_IDS", ""
+        ).split(",")
+        if value.strip()
+    }
+
+    policy = (
+        native_placement_policy(user_id)
+        if kind == "native"
+        else banner_placement_policy(user_id)
+    )
+
+    # Never expose live ads to designated test users.
+    if str(user_id) in test_users:
+        return policy
+
+    live_enabled = os.getenv(
+        prefix + "_LIVE_ENABLED", "false"
+    ).lower() == "true"
+
+    return {
+        **policy,
+        "enabled": live_enabled,
+        "mode": "live" if live_enabled else "disabled",
+        **({"max_session_seconds": 1800}
+           if kind == "banner" and live_enabled else {}),
+    }
+
+
 def register_auth(current_user):
+
+    @router.get("/banner/policy/v11")
+    def banner_policy_v11(
+        response: Response,
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db),
+    ):
+        from .admob_exemptions import apply_passive_exemptions
+
+        response.headers["Cache-Control"] = "no-store"
+
+        policy = production_passive_policy(
+            "banner", user.id
+        )
+
+        policy = apply_passive_exemptions(
+            db, user, policy
+        )
+
+        return passive_gate(db, "banner", policy)
+
+    @router.get("/native/policy/v11")
+    def native_policy_v11(
+        response: Response,
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db),
+    ):
+        from .admob_exemptions import apply_passive_exemptions
+
+        response.headers["Cache-Control"] = "no-store"
+
+        policy = production_passive_policy(
+            "native", user.id
+        )
+
+        policy = apply_passive_exemptions(
+            db, user, policy
+        )
+
+        return passive_gate(db, "native", policy)
+
+
     @router.get("/banner/policy")
     def banner_policy(
         response: Response,

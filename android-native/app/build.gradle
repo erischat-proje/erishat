@@ -27,6 +27,13 @@ android {
         targetSdk 36
         versionCode 28
         versionName '1.0.17'
+
+        // Production passive advertisement configuration.
+        // Keep real delivery disabled until lifecycle verification.
+        buildConfigField 'boolean', 'LIDYA_REAL_PASSIVE_ADS', 'false'
+        buildConfigField 'String', 'LIDYA_BANNER_AD_UNIT', '"ca-app-pub-9842221080536523/7881364483"'
+        buildConfigField 'String', 'LIDYA_NATIVE_AD_UNIT', '"ca-app-pub-9842221080536523/1092594850"'
+
         // Fail-closed default; authorized build types opt in.
         buildConfigField 'boolean', 'LIDYA_REAL_REWARDED_ADS', 'false'
     }

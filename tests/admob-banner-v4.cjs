@@ -70,6 +70,12 @@ console.log(
  'PASS: Seven banner cleanup integration points'
 );
 
+assert(banner.includes('BuildConfig.LIDYA_BANNER_AD_UNIT'));
+assert(banner.includes('BuildConfig.LIDYA_REAL_PASSIVE_ADS'));
+assert(banner.includes('BuildConfig.DEBUG'));
+assert(activity.includes('requestLidyaBannerV11'));
+assert(activity.includes('lidyaBannerAds.request(id, true)'));
+
 console.log(
- 'PASS: Test-only banner component'
+ 'PASS: Legacy test banner and guarded V11 production banner'
 );

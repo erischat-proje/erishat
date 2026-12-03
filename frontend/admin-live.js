@@ -477,10 +477,12 @@ async function showAdmobCenter(p,me){
 
      passiveBody.replaceChildren();
 
-     node('p',T(
-       'Yalnızca test reklamları. Gerçek gösterim kapalı.',
-       'Yalnız test reklamları. Real göstəriş bağlıdır.'
-     ),passiveBody);
+     node('p',state.mode==='live_available'
+        ?T('Gerçek reklam sunucu izni mevcut.',
+           'Real reklam server icazəsi mövcuddur.')
+        :T('Yalnızca test reklamları. Gerçek gösterim kapalı.',
+           'Yalnız test reklamları. Real göstəriş bağlıdır.'),
+        passiveBody);
 
      for(const kind of ['native','banner']){
        const key=kind+'_enabled';
@@ -510,9 +512,18 @@ async function showAdmobCenter(p,me){
            :T('Kapalı','Bağlı')
        ),placement);
 
-       const toggle=node(
-         'button',
-         title+' · '+(
+       node('p',T(
+          'Gerçek reklam sunucu izni: ',
+          'Real reklam server icazəsi: '
+        )+(
+          state[kind+'_live_environment_enabled']
+            ?T('Açık','Açıq')
+            :T('Kapalı','Bağlı')
+        ),placement);
+
+        const toggle=node(
+          'button',
+          title+' · '+(
            state[key]
              ?T('Kapat','Bağla')
              :T('Aç','Aç')

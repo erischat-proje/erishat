@@ -60,6 +60,7 @@ final class LidyaBannerAds {
 
     private static final long LEASE_MS = 3500L;
     private static final long SESSION_MS = 60000L;
+    private static final long LIVE_SESSION_MS = 1800000L;
 
     private final Runnable leaseCheck = new Runnable() {
         @Override
@@ -160,6 +161,13 @@ final class LidyaBannerAds {
     }
 
     boolean request(String id) {
+        return request(id, false);
+    }
+
+    boolean request(String id, boolean live) {
+        if (live && (!BuildConfig.LIDYA_REAL_PASSIVE_ADS
+                || BuildConfig.DEBUG)) return false;
+
         if (!validId(id)) return false;
         if (!valid(generation)) {
             clear();
@@ -186,7 +194,7 @@ final class LidyaBannerAds {
         lastRequestAt = now;
 
         activeId = id;
-        sessionUntil = now + SESSION_MS;
+        sessionUntil = now + (live ? LIVE_SESSION_MS : SESSION_MS);
         leaseUntil = now + LEASE_MS;
 
         handler.removeCallbacks(leaseCheck);
@@ -201,7 +209,9 @@ final class LidyaBannerAds {
 
             banner = ad;
 
-            ad.setAdUnitId(TEST_BANNER_UNIT);
+            ad.setAdUnitId(live
+                ? BuildConfig.LIDYA_BANNER_AD_UNIT
+                : TEST_BANNER_UNIT);
 
             ad.setAdSize(
                 AdSize
