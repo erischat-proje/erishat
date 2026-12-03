@@ -7,7 +7,7 @@ test('V2.20 approved 40 motif assets, two surfaces, cache versions and nav separ
  const css=read('games-art-v23.css'),nav=read('lidya-button-art-v2.css'),html=read('erischat-main.html');
  assert.match(css,/--lg220-surface/);assert.match(css,/mask-image:none/);assert.match(css,/object-fit:contain/);
  assert.match(nav,/BOTTOM NAV V2.20/);assert.match(nav,/background-position:center top 4px,center/);
- for(const v of ['games-art-v23.css?v=23-v220','games-png-premium.js?v=premium-art-v23-v220','lidya-button-art-v2.css?v=22-v220'])assert.ok(html.includes(v),v);
+ for(const v of ['games-art-v23.css?v=23-v220','games-png-premium.js?v=premium-art-v23-v220','lidya-button-art-v2.css?v=ui-v32-22-v220-v232-v236-v2381'])assert.ok(html.includes(v),v);
 });
 test('All 20 game cards select the approved theme without replacing actions',async()=>{
  const markup=ids.map(k=>`<button class="eg-launcher-card" data-game="${k}"><div class="eg-lc-title">${k}</div><div class="eg-lc-desc">Örnek</div><span class="eg-lc-play"><span>Oyna</span></span></button>`).join('');
