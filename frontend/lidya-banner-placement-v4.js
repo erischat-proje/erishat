@@ -90,7 +90,7 @@
     button=null;
   }
 
-  function start(){
+  async function start(){
     if(active){
       stop();
       return;
@@ -100,6 +100,37 @@
        !available() ||
        !context.valid() ||
        !visible(context))return;
+
+    const expected=revision;
+    const selected=context;
+    const selectedButton=button;
+
+    if(!selectedButton ||
+       selectedButton.disabled)return;
+
+    selectedButton.disabled=true;
+
+    try{
+      const p=await selected.getPolicy();
+
+      if(expected!==revision ||
+         context!==selected ||
+         !selected.valid() ||
+         !visible(selected) ||
+         !policyAllowed(p)){
+        if(expected===revision)reset();
+        return;
+      }
+    }catch(_){
+      if(expected===revision)reset();
+      return;
+    }finally{
+      selectedButton.disabled=false;
+    }
+
+    if(expected!==revision ||
+       context!==selected ||
+       active)return;
 
     try{
       const bytes=root.crypto.getRandomValues(

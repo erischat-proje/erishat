@@ -113,7 +113,7 @@
     );
   }
 
-  function startPreview(button){
+  async function startPreview(button){
     if(active || !current || !available())return;
 
     const {context}=current;
@@ -122,6 +122,30 @@
        !visible(context) ||
        !eligible(context) ||
        !button.isConnected)return;
+
+    const expected=revision;
+
+    button.disabled=true;
+
+    try {
+      const policy=await context.getPolicy();
+
+      if(expected!==revision ||
+         !current ||
+         !context.valid() ||
+         !visible(context) ||
+         !policyAllowed(policy)){
+        if(expected===revision)reset();
+        return;
+      }
+    }catch(_){
+      if(expected===revision)reset();
+      return;
+    }
+
+    if(active ||
+       !button.isConnected ||
+       expected!==revision)return;
 
     const bytes=new Uint8Array(16);
 

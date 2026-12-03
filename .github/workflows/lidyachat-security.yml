@@ -338,7 +338,7 @@ jobs:
           node tests/admob-native-bridge-v3.cjs
           node tests/admob-native-preview-v3.cjs
           node tests/admob-banner-v4.cjs
-          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_banner_policy_v4.py
+          PYTHONPATH=. python -m pytest -q backend/tests/test_admob_banner_policy_v4.py backend/tests/test_admob_exemptions_v5.py
           node --check frontend/lidya-banner-placement-v4.js
           node tests/admob-banner-placement-v4.cjs
 

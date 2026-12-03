@@ -461,18 +461,38 @@ def register_auth(current_user):
     def banner_policy(
         response: Response,
         user: User = Depends(current_user),
+        db: Session = Depends(get_db),
     ):
+        from .admob_exemptions import (
+            apply_passive_exemptions,
+        )
+
         response.headers["Cache-Control"] = "no-store"
-        return banner_placement_policy(user.id)
+
+        return apply_passive_exemptions(
+            db,
+            user,
+            banner_placement_policy(user.id)
+        )
 
 
     @router.get("/native/policy")
     def native_policy(
         response: Response,
         user: User = Depends(current_user),
+        db: Session = Depends(get_db),
     ):
+        from .admob_exemptions import (
+            apply_passive_exemptions,
+        )
+
         response.headers["Cache-Control"] = "no-store"
-        return native_placement_policy(user.id)
+
+        return apply_passive_exemptions(
+            db,
+            user,
+            native_placement_policy(user.id)
+        )
 
 
     @router.get("/admin/center")
