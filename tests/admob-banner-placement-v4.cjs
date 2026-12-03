@@ -14,6 +14,20 @@ const policy={
 
 assert(p.policyAllowed(policy));
 
+const livePolicy={
+ ...policy, mode:'live',
+ max_session_seconds:1800
+};
+
+assert(!p.policyAllowed(livePolicy));
+assert(p.policyAllowed(livePolicy,true));
+assert(!p.policyAllowed({
+ ...livePolicy,enabled:false
+},true));
+assert(!p.policyAllowed({
+ ...livePolicy,placement:'room'
+},true));
+
 for(const invalid of [
  null,
  {...policy,enabled:false},

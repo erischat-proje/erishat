@@ -322,6 +322,9 @@
   }
 
   async function refreshAdDiagnostics(root,valid){
+    if(new URLSearchParams(window.location.search)
+        .get('ad_debug')!=='1')return;
+
     if(!token() || !window.ErisChatAndroid)return;
 
     const allowed=await Promise.all([
@@ -936,6 +939,7 @@ html body #explore .ec-feed-actions>button:only-child {
       feedCursor=null;
       seenPosts.clear();
       window.LidyaNativePlacement?.reset();
+      window.LidyaNativeInlineV11?.reset();
       window.LidyaBannerPlacement?.reset();
     }
     const target=root.querySelector('[data-feed]');root.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.mode===mode)));
@@ -959,12 +963,17 @@ html body #explore .ec-feed-actions>button:only-child {
         query:feedQuery,
         media:feedMedia,
         valid,
-        getPolicy:()=>api().api('/admob/banner/policy',{
+        getPolicy:()=>api().api(
+          window.ErisChatAndroid?.supportsLidyaLiveBannerV11?.()===true
+            ?'/admob/banner/policy/v11'
+            :'/admob/banner/policy',{
           cache:'no-store'
         })
       });
 
-      window.LidyaNativePlacement?.refresh({
+      (window.LidyaNativeInlineV11?.available()
+        ?window.LidyaNativeInlineV11
+        :window.LidyaNativePlacement)?.refresh({
         root,
         target,
         mode,
@@ -1079,6 +1088,7 @@ html body #explore .ec-feed-actions>button:only-child {
       .forEach(node=>node.remove());
 
     window.LidyaNativePlacement?.reset();
+      window.LidyaNativeInlineV11?.reset();
       window.LidyaBannerPlacement?.reset();feedRevision++;feedLoading=false;feedCursor=null;seenPosts.clear();cleanupUrls();document.querySelectorAll('.ec-social-post').forEach(card=>{releaseMedia(card);card.remove()});document.querySelectorAll('.ec-social-modal').forEach(modal=>{
       if(modal._disposeCompose)modal._disposeCompose();
       else modal.remove();

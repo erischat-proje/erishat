@@ -69,3 +69,21 @@ for(const marker of [
 console.log(
  'PASS: Native bridge static lifecycle and trust guards'
 );
+
+
+for(const marker of [
+ 'BuildConfig.LIDYA_REAL_PASSIVE_ADS',
+ 'BuildConfig.DEBUG',
+ 'BuildConfig.LIDYA_NATIVE_AD_UNIT',
+ 'load(dark, az, false, onReady, onUnavailable)',
+ 'view.setNativeAd(ad)',
+ 'view.setMediaView(media)',
+ 'view.setCallToActionView(cta)'
+]){
+ assert(card.includes(marker),marker);
+}
+
+assert(!card.includes('performClick('));
+assert(!card.includes('recordImpression('));
+
+console.log('PASS: V11 native production guards');

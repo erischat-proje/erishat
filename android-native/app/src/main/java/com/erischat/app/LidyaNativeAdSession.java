@@ -36,6 +36,8 @@ final class LidyaNativeAdSession {
 
     private final LidyaNativeAdCard card;
     private final LidyaNativeAdPreview preview;
+    private final LidyaNativeInlineSurface inline;
+    private boolean inlineMode;
 
     private boolean activeDark;
     private boolean activeAz;
@@ -79,6 +81,10 @@ final class LidyaNativeAdSession {
 
         preview = new LidyaNativeAdPreview(
             activity, viewport, webView
+        );
+
+        inline = new LidyaNativeInlineSurface(
+            viewport, webView
         );
 
         card = new LidyaNativeAdCard(
@@ -223,10 +229,48 @@ final class LidyaNativeAdSession {
         return preparedView;
     }
 
+    void measureInline(
+        String id,int page,double width,double vw
+    ) {
+        NativeAdView view=getPreparedView(id,page);
+        if(view==null || preview.isShowing())return;
+
+        inlineMode=true;
+        int h=inline.measure(view,width,vw);
+
+        if(h<=0){
+            clear();
+            return;
+        }
+
+        event(id,"inline_size:"+h,page);
+    }
+
+    void positionInline(
+        String id,int page,double x,double y,
+        double w,double h,double vw,double vh
+    ) {
+        NativeAdView view=getPreparedView(id,page);
+
+        if(view==null || !inlineMode ||
+                preview.isShowing())return;
+
+        if(inline.show(view,x,y,w,h,vw,vh))
+            cancelTimeout();
+    }
+
+    void touchInline(android.view.MotionEvent event) {
+        inline.touch(event);
+    }
+
+    void hideInline(String id,int page) {
+        if(matches(id,page))inline.hide();
+    }
+
     void showPreview(String id, int page) {
         NativeAdView view = getPreparedView(id, page);
 
-        if (view == null || preview.isShowing()) {
+        if (view == null || preview.isShowing() || inlineMode) {
             return;
         }
 
@@ -261,7 +305,7 @@ final class LidyaNativeAdSession {
             return;
         }
 
-        boolean displayed = preview.isShowing();
+        boolean displayed = preview.isShowing() || inlineMode;
 
         clear();
 
@@ -275,11 +319,13 @@ final class LidyaNativeAdSession {
         handler.removeCallbacks(policyCheck);
         policyUntil = 0;
 
-        boolean displayed = preview.isShowing();
+        boolean displayed = preview.isShowing() || inlineMode;
 
         String previousId = activeId;
         int previousPage = activePage;
 
+        inline.clear();
+        inlineMode=false;
         preview.clear();
 
         activeId = null;
@@ -302,6 +348,7 @@ final class LidyaNativeAdSession {
 
         closed = true;
 
+        inline.close();
         card.close();
     }
 

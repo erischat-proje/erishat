@@ -248,3 +248,66 @@ def test_postgres_concurrent_passive_settings():
         with root.begin() as conn:
             conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         root.dispose()
+
+
+@pytest.mark.parametrize("kind", ["native", "banner"])
+def test_v11_live_policy(monkeypatch, kind):
+    prefix = "LIDYACHAT_ADMOB_" + kind.upper()
+
+    monkeypatch.setenv(prefix + "_LIVE_ENABLED", "false")
+
+    assert ads.production_passive_policy(
+        kind, "public-user"
+    )["mode"] == "disabled"
+
+    monkeypatch.setenv(prefix + "_LIVE_ENABLED", "true")
+
+    result = ads.production_passive_policy(
+        kind, "public-user"
+    )
+
+    assert result["enabled"] is True
+    assert result["mode"] == "live"
+    assert result["placement"] == "explore"
+
+    assert ads.production_passive_policy(
+        kind, "ordinary"
+    )["mode"] == "test"
+
+    monkeypatch.setenv(prefix + "_TEST_ENABLED", "false")
+
+    assert ads.production_passive_policy(
+        kind, "ordinary"
+    )["enabled"] is False
+
+
+@pytest.mark.parametrize("kind", ["native", "banner"])
+def test_v11_live_admin_gate(db, monkeypatch, kind):
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_" + kind.upper() + "_LIVE_ENABLED",
+        "true"
+    )
+
+    live = ads.production_passive_policy(
+        kind, "public-user"
+    )
+
+    assert live["mode"] == "live"
+
+    assert ads.passive_gate(
+        db, kind, live
+    )["enabled"] is False
+
+    change(db, True, True)
+
+    assert ads.passive_gate(
+        db, kind, live
+    )["mode"] == "live"
+
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_CENTER_ENABLED", "false"
+    )
+
+    assert ads.passive_gate(
+        db, kind, live
+    )["enabled"] is False

@@ -66,6 +66,9 @@ jobs:
             /tests/security_guard/
             /tests/admob-v1532-single-wallet.cjs
             /tests/admob-native-placement-v3.cjs
+            /tests/admob-native-inline-v11.cjs
+            /frontend/lidya-native-inline-v11.js
+            /android-native/app/src/main/java/com/erischat/app/LidyaNativeInlineSurface.java
             /frontend/lidya-native-placement-v3.js
             /tests/admob-native-bridge-v3.cjs
             /tests/admob-native-preview-v3.cjs
@@ -336,6 +339,8 @@ jobs:
           PYTHONPATH=. python -m pytest -q backend/tests/test_admob_native_policy_v3.py
           node --check frontend/lidya-native-placement-v3.js
           node tests/admob-native-placement-v3.cjs
+          node --check frontend/lidya-native-inline-v11.js
+          node tests/admob-native-inline-v11.cjs
           node tests/admob-native-bridge-v3.cjs
           node tests/admob-native-preview-v3.cjs
           node tests/admob-banner-v4.cjs

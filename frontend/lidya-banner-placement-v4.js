@@ -16,12 +16,22 @@
     }finally{clearTimeout(timer);}
   }
 
-  function policyAllowed(p){
+  function availableLive(){
+    return typeof root.ErisChatAndroid
+      ?.requestLidyaBannerV11==='function' &&
+      root.ErisChatAndroid
+        ?.supportsLidyaLiveBannerV11?.()===true;
+  }
+
+  function policyAllowed(p, liveSupported=false){
     return !!p &&
       p.enabled===true &&
-      p.mode==='test' &&
       p.placement==='explore' &&
-      p.max_session_seconds===60;
+      (
+        (p.mode==='test' && p.max_session_seconds===60) ||
+        (liveSupported && p.mode==='live' &&
+         p.max_session_seconds===1800)
+      );
   }
 
   function eligible(c){
@@ -65,6 +75,7 @@
   let context=null;
   let button=null;
   let active=null;
+  let liveMode=false;
 
   function label(running=false){
     const az=root.LidyaI18n?.language?.()==='az';
@@ -102,6 +113,7 @@
     revision++;
     stop();
     context=null;
+    liveMode=false;
     button?.remove();
     button=null;
   }
@@ -114,7 +126,10 @@
         const p=await readPolicy(selected);
         if(!same())return;
         if(!selected.valid() || !visible(selected) || !eligible(selected) ||
-           !policyAllowed(p)) {reset();return;}
+           !policyAllowed(p, availableLive()) ||
+           p.mode !== (session.live?'live':'test')) {
+          reset();return;
+        }
         session.policyUntil=Date.now()+POLICY_INTERVAL+POLICY_TIMEOUT;
         watchPolicy(session,selected,expected);
       }catch(_){if(same())reset();}
@@ -136,10 +151,12 @@
     const selected=context;
     const selectedButton=button;
 
-    if(!selectedButton ||
-       selectedButton.disabled)return;
+    const live=liveMode;
 
-    selectedButton.disabled=true;
+    if(!live && (!selectedButton ||
+       selectedButton.disabled))return;
+
+    if(selectedButton)selectedButton.disabled=true;
 
     try{
       const p=await readPolicy(selected);
@@ -148,7 +165,8 @@
          context!==selected ||
          !selected.valid() ||
          !visible(selected) ||
-         !policyAllowed(p)){
+         !policyAllowed(p, availableLive()) ||
+         p.mode!==(live?'live':'test')){
         if(expected===revision)reset();
         return;
       }
@@ -156,7 +174,7 @@
       if(expected===revision)reset();
       return;
     }finally{
-      selectedButton.disabled=false;
+      if(selectedButton)selectedButton.disabled=false;
     }
 
     if(expected!==revision ||
@@ -172,14 +190,18 @@
         n=>n.toString(16).padStart(2,'0')
       ).join('');
 
-      const until=Date.now()+60000;
+      const until=Date.now()+(live?1800000:60000);
 
-      active={id,until,timer:null,policyTimer:null,
+      active={id,until,live,timer:null,policyTimer:null,
         policyUntil:Date.now()+POLICY_INTERVAL+POLICY_TIMEOUT};
 
-      root.ErisChatAndroid.requestLidyaBannerV4(id);
+      if(live){
+        root.ErisChatAndroid.requestLidyaBannerV11(id);
+      }else{
+        root.ErisChatAndroid.requestLidyaBannerV4(id);
+      }
 
-      button.textContent=label(true);
+      if(button)button.textContent=label(true);
       watchPolicy(active,selected,expected);
 
       active.timer=setInterval(()=>{
@@ -206,6 +228,13 @@
   }
 
   async function refresh(c){
+    if(active?.live && context &&
+       context.root===c.root &&
+       context.target===c.target &&
+       context.mode===c.mode &&
+       context.valid() && c.valid() &&
+       eligible(c) && visible(c))return;
+
     reset();
 
     const expected=revision;
@@ -219,7 +248,7 @@
       const p=await readPolicy(c);
 
       if(expected!==revision ||
-         !policyAllowed(p) ||
+         !policyAllowed(p, availableLive()) ||
          !c.valid() ||
          !visible(c))return;
 
@@ -230,6 +259,12 @@
       if(!footer)return;
 
       context=c;
+      liveMode=p.mode==='live';
+
+      if(liveMode){
+        await start();
+        return;
+      }
 
       button=document.createElement('button');
       button.type='button';
@@ -278,17 +313,17 @@
   );
 
   document.addEventListener(
-    'scroll',stop,true
+    'scroll',()=>{if(!active?.live)stop();},true
   );
 
   document.addEventListener(
-    'keydown',stop,true
+    'keydown',()=>{if(!active?.live)stop();},true
   );
 
   document.addEventListener(
     'pointerdown',
     event=>{
-      if(!button?.contains(event.target)){
+      if(!active?.live && !button?.contains(event.target)){
         stop();
       }
     },true

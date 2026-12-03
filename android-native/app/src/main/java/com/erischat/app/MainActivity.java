@@ -365,6 +365,16 @@ public class MainActivity extends Activity {
         new AndroidBridge().requestPushToken();
     }
 
+    @Override
+    public boolean dispatchTouchEvent(
+        android.view.MotionEvent event
+    ) {
+        if(lidyaNativeAdSession!=null)
+            lidyaNativeAdSession.touchInline(event);
+
+        return super.dispatchTouchEvent(event);
+    }
+
     @Override protected void onPause() {
         activityResumed = false;
 
@@ -381,6 +391,31 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
+
+        @JavascriptInterface
+        public boolean supportsLidyaLiveBannerV11() {
+            return BuildConfig.LIDYA_REAL_PASSIVE_ADS
+                && !BuildConfig.DEBUG;
+        }
+
+        @JavascriptInterface
+        public void requestLidyaBannerV11(String id) {
+            final int page = pageGeneration;
+
+            runOnUiThread(() -> {
+                if (!BuildConfig.LIDYA_REAL_PASSIVE_ADS
+                        || BuildConfig.DEBUG
+                        || lidyaBannerAds == null
+                        || !trustedPage()
+                        || !activityResumed
+                        || isFinishing()
+                        || isDestroyed()
+                        || webView.getVisibility() != View.VISIBLE
+                        || page != pageGeneration) return;
+
+                lidyaBannerAds.request(id, true);
+            });
+        }
 
         @JavascriptInterface
         public void requestLidyaBannerV4(String id) {
@@ -433,6 +468,52 @@ public class MainActivity extends Activity {
         }
 
 
+
+
+        private boolean inlineAllowed(int page) {
+            return lidyaNativeAdSession != null
+                && trustedPage()
+                && activityResumed
+                && !isFinishing()
+                && !isDestroyed()
+                && page == pageGeneration;
+        }
+
+        @JavascriptInterface
+        public void measureLidyaNativeInlineV11(
+            String id,double width,double vw
+        ) {
+            final int page = pageGeneration;
+            runOnUiThread(() -> {
+                if(inlineAllowed(page))
+                    lidyaNativeAdSession.measureInline(
+                        id,page,width,vw
+                    );
+            });
+        }
+
+        @JavascriptInterface
+        public void positionLidyaNativeInlineV11(
+            String id,double x,double y,
+            double w,double h,double vw,double vh
+        ) {
+            final int page = pageGeneration;
+            runOnUiThread(() -> {
+                if(inlineAllowed(page))
+                    lidyaNativeAdSession.positionInline(
+                        id,page,x,y,w,h,vw,vh
+                    );
+            });
+        }
+
+        @JavascriptInterface
+        public void hideLidyaNativeInlineV11(String id) {
+            final int page = pageGeneration;
+            runOnUiThread(() -> {
+                if(inlineAllowed(page))
+                    lidyaNativeAdSession.hideInline(id,page);
+            });
+        }
 
         // V3.3: Prepare a test native ad only.
         @JavascriptInterface
