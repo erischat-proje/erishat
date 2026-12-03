@@ -73,3 +73,132 @@ def test_online_presence(setup, monkeypatch):
         db.add(LiveConnection(id="test-online", user_id="normal", expires_at=now()+timedelta(seconds=60)))
         db.commit()
         assert search_directory(db, db.get(User, "owner"), "normal")["items"][0]["online"] is True
+
+
+def test_discovery_without_location_v3(setup, monkeypatch):
+    from backend.app import discovery_live as discovery
+    from backend.app.platform_models import (
+        UserLocation, DiscoveryPreference,
+    )
+
+    _, engine = setup
+    prepare(engine, monkeypatch)
+
+    Base.metadata.create_all(
+        engine,
+        tables=[
+            UserLocation.__table__,
+            DiscoveryPreference.__table__,
+        ],
+    )
+
+    monkeypatch.setattr(
+        discovery, "_welcome_key",
+        lambda db, user, kind: None,
+    )
+
+    with Session(engine) as db:
+        for uid in (
+            "owner", "normal", "offline",
+            "ghost", "blocked", "blocker",
+            "inactive", "banned",
+        ):
+            if uid == "offline":
+                continue
+
+            db.add(LiveConnection(
+                id="discovery-v3-"+uid,
+                user_id=uid,
+                expires_at=now()+timedelta(seconds=60),
+            ))
+
+        db.add(UserBan(
+            user_id="banned",
+            banned_by="owner",
+            ban_type="device",
+            active=True,
+        ))
+
+        db.commit()
+
+        viewer=db.get(User,"owner")
+        result=discovery.people(db,viewer)
+        rows={r["user_id"]:r for r in result}
+
+        assert "normal" in rows
+        assert rows["normal"]["online"] is True
+        assert rows["normal"]["distance_km"] is None
+        assert rows["normal"]["city"] is None
+
+        for uid in (
+            "owner", "offline", "ghost",
+            "blocked", "blocker",
+            "inactive", "banned",
+        ):
+            assert uid not in rows,uid
+
+
+def test_discovery_location_privacy_v3(setup, monkeypatch):
+    from backend.app import discovery_live as discovery
+    from backend.app.platform_models import (
+        UserLocation, DiscoveryPreference,
+    )
+
+    _, engine=setup
+    prepare(engine,monkeypatch)
+
+    Base.metadata.create_all(
+        engine,
+        tables=[
+            UserLocation.__table__,
+            DiscoveryPreference.__table__,
+        ],
+    )
+
+    monkeypatch.setattr(
+        discovery,"_welcome_key",
+        lambda db,user,kind:None,
+    )
+
+    with Session(engine) as db:
+        db.add_all([
+            UserLocation(
+                user_id="owner",
+                latitude=39.90,
+                longitude=32.85,
+                city="Ankara",
+            ),
+            UserLocation(
+                user_id="normal",
+                latitude=39.91,
+                longitude=32.86,
+                city="Ankara",
+            ),
+            LiveConnection(
+                id="discovery-v3-private",
+                user_id="normal",
+                expires_at=now()+timedelta(seconds=60),
+            ),
+        ])
+
+        db.commit()
+
+        viewer=db.get(User,"owner")
+        rows=discovery.people(db,viewer)
+
+        assert len(rows)==1
+        assert rows[0]["distance_km"] is not None
+
+        db.add(UserPrivacy(
+            user_id="normal",
+            hide_location=True,
+        ))
+
+        db.commit()
+
+        rows=discovery.people(db,viewer)
+
+        assert len(rows)==1
+        assert rows[0]["user_id"]=="normal"
+        assert rows[0]["distance_km"] is None
+        assert rows[0]["city"] is None
