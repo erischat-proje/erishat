@@ -286,11 +286,22 @@
     setPane(view,view.dataset.explorePane);
   }
   function setPane(view,pane){
+    const previous=view.dataset.explorePane;
+
+    if(previous!==pane&&pane!=='feed'){
+      window.LidyaBannerPlacement?.reset();
+      window.LidyaNativePlacement?.reset();
+      window.LidyaNativeInlineV11?.reset();
+    }
+
     view.dataset.explorePane=pane;
     const root=view.querySelector('[data-ec-social]'),directory=view.querySelector('[data-social-directory]');
     if(pane!=='feed')root?.querySelectorAll('video').forEach(v=>v.pause());
     if(root)root.hidden=pane!=='feed';if(directory)directory.hidden=pane!=='social';
     view.querySelectorAll('.ec-explore-subnav [data-pane]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.pane===pane)));
+    if(previous==='social'&&pane==='feed'&&root&&token()){
+      loadFeed(root);
+    }
   }
   async function imageUrl(path,signal){
     const response=await fetch(api().postMediaUrl(path),{headers:token()?{Authorization:'Bearer '+token()}: {},cache:'no-store',signal});
@@ -980,7 +991,10 @@ html body #explore .ec-feed-actions>button:only-child {
         query:feedQuery,
         media:feedMedia,
         valid,
-        getPolicy:()=>api().api('/admob/native/policy',{
+        getPolicy:()=>api().api(
+          window.LidyaNativeInlineV11?.availableLive?.()
+            ?'/admob/native/policy/v11'
+            :'/admob/native/policy',{
           cache:'no-store'
         })
       });

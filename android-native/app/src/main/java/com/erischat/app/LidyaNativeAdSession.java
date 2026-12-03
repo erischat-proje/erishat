@@ -38,6 +38,7 @@ final class LidyaNativeAdSession {
     private final LidyaNativeAdPreview preview;
     private final LidyaNativeInlineSurface inline;
     private boolean inlineMode;
+    private boolean activeLive;
 
     private boolean activeDark;
     private boolean activeAz;
@@ -120,6 +121,21 @@ final class LidyaNativeAdSession {
         boolean az,
         int page
     ) {
+        request(id,dark,az,page,false);
+    }
+
+    void request(
+        String id,
+        boolean dark,
+        boolean az,
+        int page,
+        boolean live
+    ) {
+        if(live && (
+            !BuildConfig.LIDYA_REAL_PASSIVE_ADS
+            || BuildConfig.DEBUG
+        ))return;
+
         if (!validId(id) || !validPage(page)) {
             return;
         }
@@ -146,6 +162,7 @@ final class LidyaNativeAdSession {
         lastRequestAt = now;
         activeId = id;
         activePage = page;
+        activeLive = live;
         activeDark = dark;
         activeAz = az;
         policyUntil = now + POLICY_LEASE_MS;
@@ -159,6 +176,7 @@ final class LidyaNativeAdSession {
         card.load(
             dark,
             az,
+            live,
             view -> {
                 if (!matches(id, page)) return;
 
@@ -255,8 +273,10 @@ final class LidyaNativeAdSession {
         if(view==null || !inlineMode ||
                 preview.isShowing())return;
 
-        if(inline.show(view,x,y,w,h,vw,vh))
+        if(inline.show(view,x,y,w,h,vw,vh)){
             cancelTimeout();
+            event(id,"inline_aligned",page);
+        }
     }
 
     void touchInline(android.view.MotionEvent event) {
@@ -270,7 +290,7 @@ final class LidyaNativeAdSession {
     void showPreview(String id, int page) {
         NativeAdView view = getPreparedView(id, page);
 
-        if (view == null || preview.isShowing() || inlineMode) {
+        if (activeLive || view == null || preview.isShowing() || inlineMode) {
             return;
         }
 
@@ -326,6 +346,7 @@ final class LidyaNativeAdSession {
 
         inline.clear();
         inlineMode=false;
+        activeLive=false;
         preview.clear();
 
         activeId = null;

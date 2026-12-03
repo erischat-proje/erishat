@@ -125,6 +125,8 @@ async function run(){
   assert.equal(count('positionLidyaNativeInlineV11'),1);
   console.log('PASS: Native slot measurement and placement');
 
+  event('inline_aligned');
+
   events.scroll();
   await tick();
 
@@ -152,6 +154,54 @@ async function run(){
   assert.equal(nodes.length,3);
   assert.equal(count('requestLidyaNativeAdV3'),1);
   console.log('PASS: Live native remains blocked');
+
+  bridge.requestLidyaNativeAdV12=(...args)=>
+    calls.push(['requestLidyaNativeAdV12',...args]);
+
+  bridge.supportsLidyaLiveNativeV12=()=>false;
+
+  await service.refresh(context);
+
+  assert.equal(
+    count('requestLidyaNativeAdV12'),0
+  );
+
+  assert.equal(nodes.length,3);
+
+  console.log('PASS: Disabled production build blocked');
+
+  bridge.supportsLidyaLiveNativeV12=()=>true;
+
+  await service.refresh(context);
+
+  assert.equal(nodes.length,6);
+
+  await tick();
+  await flush();
+
+  assert.equal(
+    count('requestLidyaNativeAdV12'),1
+  );
+
+  assert.equal(
+    count('requestLidyaNativeAdV3'),1
+  );
+
+  console.log('PASS: Supported live native bridge');
+
+  policy={...policy,mode:'test'};
+
+  now+=16000;
+  await tick();
+
+  assert.equal(
+    count('releaseLidyaNativeAdV3'),2
+  );
+
+  assert(nodes.every(n=>!n.isConnected));
+
+  console.log('PASS: Policy mode change releases live session');
+
 }
 
 run().catch(e=>{

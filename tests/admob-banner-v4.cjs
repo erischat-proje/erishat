@@ -59,7 +59,7 @@ assert.equal(
  (activity.match(
   /lidyaBannerAds\.clear\(\);/g
  )||[]).length,
- 7
+ 6
 );
 
 console.log(
@@ -67,7 +67,7 @@ console.log(
 );
 
 console.log(
- 'PASS: Seven banner cleanup integration points'
+ 'PASS: Six required banner cleanup integration points'
 );
 
 assert(banner.includes('BuildConfig.LIDYA_BANNER_AD_UNIT'));
@@ -79,3 +79,17 @@ assert(activity.includes('lidyaBannerAds.request(id, true)'));
 console.log(
  'PASS: Legacy test banner and guarded V11 production banner'
 );
+
+
+const nativeRequest=activity.split(
+ 'public void requestLidyaNativeAdV3('
+)[1].split('@JavascriptInterface')[0];
+
+const bannerRequest=activity.split(
+ 'public void requestLidyaBannerV4('
+)[1].split('@JavascriptInterface')[0];
+
+assert(!nativeRequest.includes('lidyaBannerAds.clear()'));
+assert(!bannerRequest.includes('lidyaNativeAdSession.clear()'));
+
+console.log('PASS: Independent passive ad sessions');

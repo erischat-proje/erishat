@@ -18,6 +18,9 @@ final class LidyaNativeInlineSurface {
         new Handler(Looper.getMainLooper());
     private final Runnable expiry = this::hide;
     private boolean gestureActive;
+    private boolean gestureInside;
+    private float downX,downY;
+    private final int touchSlop;
     private long blockedUntil;
 
     private final ViewTreeObserver.OnScrollChangedListener
@@ -30,6 +33,9 @@ final class LidyaNativeInlineSurface {
     LidyaNativeInlineSurface(FrameLayout viewport, WebView web) {
         this.viewport = viewport;
         this.web = web;
+        touchSlop=android.view.ViewConfiguration
+            .get(viewport.getContext())
+            .getScaledTouchSlop();
         host = new FrameLayout(viewport.getContext());
         host.setVisibility(View.INVISIBLE);
         host.setClipChildren(true);
@@ -148,24 +154,47 @@ final class LidyaNativeInlineSurface {
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN:
                 gestureActive=true;
+                downX=e.getRawX();
+                downY=e.getRawY();
+
                 int[] pos=new int[2];
                 host.getLocationOnScreen(pos);
-                if(e.getRawX()<pos[0] ||
-                   e.getRawY()<pos[1] ||
-                   e.getRawX()>=pos[0]+host.getWidth() ||
-                   e.getRawY()>=pos[1]+host.getHeight())
+
+                gestureInside=
+                    host.getVisibility()==View.VISIBLE
+                    && downX>=pos[0]
+                    && downY>=pos[1]
+                    && downX<pos[0]+host.getWidth()
+                    && downY<pos[1]+host.getHeight();
+
+                if(!gestureInside)
                     invalidatePosition();
                 break;
 
             case MotionEvent.ACTION_MOVE:
+                if(!gestureInside ||
+                   Math.hypot(
+                       e.getRawX()-downX,
+                       e.getRawY()-downY
+                   )>touchSlop){
+                    gestureInside=false;
+                    invalidatePosition();
+                }
+                break;
+
             case MotionEvent.ACTION_POINTER_DOWN:
+                gestureInside=false;
                 invalidatePosition();
                 break;
 
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
+                if(!gestureInside ||
+                   e.getActionMasked()==MotionEvent.ACTION_CANCEL)
+                    invalidatePosition();
+
                 gestureActive=false;
-                blockedUntil=SystemClock.elapsedRealtime()+400L;
+                gestureInside=false;
                 break;
         }
     }
@@ -184,8 +213,11 @@ final class LidyaNativeInlineSurface {
     }
 
     void clear() {
-        gestureActive=false;
-        blockedUntil=0;
+        gestureInside=false;
+        blockedUntil=Math.max(
+            blockedUntil,
+            SystemClock.elapsedRealtime()+400L
+        );
         hide();
         host.removeAllViews();
         if(host.getParent()==viewport)

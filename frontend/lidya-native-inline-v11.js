@@ -20,6 +20,12 @@
     ].every(k=>typeof b[k]==='function');
   }
 
+  function availableLive(){
+    return available() &&
+      typeof bridge()?.requestLidyaNativeAdV12==='function' &&
+      bridge()?.supportsLidyaLiveNativeV12?.()===true;
+  }
+
   function scope(c){
     return c && c.valid() &&
       legacy()?.eligible(c) &&
@@ -45,8 +51,18 @@
           );
         })
       ]);
-      return legacy()?.policyAllowed(p) &&
-        p.mode==='test';
+      if(legacy()?.policyAllowed(p))
+        return 'test';
+
+      if(availableLive() &&
+         p?.enabled===true &&
+         p.mode==='live' &&
+         p.placement==='explore' &&
+         p.interval===8 &&
+         p.max_slots===3)
+        return 'live';
+
+      return null;
     }finally{
       clearTimeout(timeout);
     }
@@ -136,7 +152,9 @@
     active=s;
 
     try{
-      if(!await policy(selected) ||
+      const mode=await policy(selected);
+
+      if(!mode ||
          expected!==revision ||
          active!==s || !scope(selected)){
         if(active===s)stop();
@@ -146,9 +164,17 @@
       s.checking=false;
       s.policyAt=Date.now()+15000;
 
-      bridge().requestLidyaNativeAdV3(
+      s.mode=mode;
+      s.slot.node.dataset.lidyaInlineNative=mode;
+
+      const method=mode==='live'
+        ?'requestLidyaNativeAdV12'
+        :'requestLidyaNativeAdV3';
+
+      bridge()[method](
         id,
-        root.ErisTheme?.get?.()==='dark',
+        document.documentElement
+          ?.dataset?.erisTheme==='dark',
         root.LidyaI18n?.language?.()==='az'
       );
     }catch(_){
@@ -219,7 +245,9 @@
         const allowed=await policy(context);
         if(active!==s)return;
 
-        if(!allowed || !scope(context)){
+        if(!allowed ||
+           allowed!==s.mode ||
+           !scope(context)){
           reset();return;
         }
 
@@ -252,7 +280,7 @@
         s.id,r.left,r.top,r.width,r.height,
         root.innerWidth,root.innerHeight
       );
-      s.shown=true;
+
     }catch(_){stop();}
   }
 
@@ -288,6 +316,12 @@
       const s=active;
       if(!s || id!==s.id)return;
       if(status==='loading')return;
+
+      if(status==='inline_aligned'){
+        if(s.ready&&scope(context))
+          s.shown=true;
+        return;
+      }
 
       if(status==='ready'){
         try{
@@ -339,7 +373,7 @@
   );
 
   root.LidyaNativeInlineV11=Object.freeze({
-    available,refresh,reset
+    available,availableLive,refresh,reset
   });
 
 })(window);

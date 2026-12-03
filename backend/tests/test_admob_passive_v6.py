@@ -311,3 +311,115 @@ def test_v11_live_admin_gate(db, monkeypatch, kind):
     assert ads.passive_gate(
         db, kind, live
     )["enabled"] is False
+
+
+@pytest.mark.parametrize("kind", ["native", "banner"])
+def test_v12_live_membership_exemptions(db, monkeypatch, kind):
+    prefix = "LIDYACHAT_ADMOB_" + kind.upper()
+
+    monkeypatch.setenv(prefix + "_LIVE_ENABLED", "true")
+    monkeypatch.setenv(prefix + "_TEST_USER_IDS", "test-only")
+
+    change(db, True, True)
+
+    viewer = db.get(User, "ordinary")
+    fn = endpoint(f"/v1/admob/{kind}/policy/v11")
+
+    membership = {"vip": 0, "rank": 0}
+
+    monkeypatch.setattr(
+        ex.vip_membership,
+        "status_view",
+        lambda *a: {"level": membership["vip"]}
+    )
+
+    monkeypatch.setattr(
+        ex.nobility_policy,
+        "active_rank",
+        lambda *a: membership["rank"]
+    )
+
+    def read():
+        response = Response()
+        result = fn(
+            response=response,
+            user=viewer,
+            db=db
+        )
+        assert response.headers["cache-control"] == "no-store"
+        return result
+
+    assert read()["mode"] == "live"
+
+    for level in range(1, 13):
+        membership["vip"] = level
+        result = read()
+
+        assert result["enabled"] is False
+        assert result["mode"] == "disabled"
+        assert result["reason"] == "vip_exempt"
+
+    membership["vip"] = 0
+
+    for rank in range(1, 5):
+        membership["rank"] = rank
+        result = read()
+
+        assert result["enabled"] is False
+        assert result["mode"] == "disabled"
+        assert result["reason"] == "nobility_exempt"
+
+    membership["rank"] = 0
+
+    assert read()["mode"] == "live"
+
+    viewer.is_active = False
+    assert read()["reason"] == "inactive_account"
+
+    viewer.is_active = True
+
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_VIP_EXEMPT_MIN",
+        "invalid"
+    )
+
+    assert read()["enabled"] is False
+    assert read()["reason"] == "configuration_invalid"
+
+    monkeypatch.delenv(
+        "LIDYACHAT_ADMOB_VIP_EXEMPT_MIN"
+    )
+
+    assert read()["mode"] == "live"
+
+    monkeypatch.setenv(
+        prefix + "_TEST_USER_IDS",
+        "ordinary"
+    )
+
+    assert read()["mode"] == "test"
+
+    monkeypatch.setenv(
+        prefix + "_TEST_ENABLED",
+        "false"
+    )
+
+    assert read()["enabled"] is False
+
+    monkeypatch.setenv(
+        prefix + "_TEST_USER_IDS",
+        "test-only"
+    )
+
+    assert read()["mode"] == "live"
+
+    assert policy(db, kind)["enabled"] is False
+
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_CENTER_ENABLED",
+        "false"
+    )
+
+    assert read()["enabled"] is False
+
+    assert read()["reason"] == "center_disabled"

@@ -432,10 +432,6 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                if (lidyaNativeAdSession != null) {
-                    lidyaNativeAdSession.clear();
-                }
-
                 lidyaBannerAds.request(id);
             });
         }
@@ -515,6 +511,33 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface
+        public boolean supportsLidyaLiveNativeV12() {
+            return BuildConfig.LIDYA_REAL_PASSIVE_ADS
+                && !BuildConfig.DEBUG;
+        }
+
+        @JavascriptInterface
+        public void requestLidyaNativeAdV12(
+            String id,
+            boolean dark,
+            boolean az
+        ) {
+            final int page = pageGeneration;
+
+            runOnUiThread(() -> {
+                if(!BuildConfig.LIDYA_REAL_PASSIVE_ADS
+                    || BuildConfig.DEBUG
+                    || !inlineAllowed(page)
+                    || webView.getVisibility()!=View.VISIBLE)
+                    return;
+
+                lidyaNativeAdSession.request(
+                    id,dark,az,page,true
+                );
+            });
+        }
+
         // V3.3: Prepare a test native ad only.
         @JavascriptInterface
         public void requestLidyaNativeAdV3(
@@ -532,10 +555,6 @@ public class MainActivity extends Activity {
                         || isDestroyed()
                         || page != pageGeneration) {
                     return;
-                }
-
-                if (lidyaBannerAds != null) {
-                    lidyaBannerAds.clear();
                 }
 
                 lidyaNativeAdSession.request(
