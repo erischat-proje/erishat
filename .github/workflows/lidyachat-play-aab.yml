@@ -119,6 +119,167 @@ jobs:
         run: |
           test -s ${{ env.AAB_FILE }}
           unzip -l ${{ env.AAB_FILE }} | grep -q 'base/manifest/AndroidManifest.xml'
+      - name: Verify compiled Android advertisement bridges
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYDEX'
+          import os
+          import re
+          import struct
+          import zipfile
+
+          expected = {
+              "requestLidyaNativeAdV3",
+              "showLidyaNativePreviewV3",
+              "renewLidyaNativeAdV3",
+              "releaseLidyaNativeAdV3",
+              "requestLidyaBannerV4",
+              "renewLidyaBannerV4",
+              "releaseLidyaBannerV4",
+          }
+
+          descriptor = "Lcom/erischat/app/MainActivity$AndroidBridge;"
+          annotation = "Landroid/webkit/JavascriptInterface;"
+
+          found = []
+          class_count = 0
+
+          with zipfile.ZipFile(os.environ["AAB_FILE"]) as bundle:
+              dex_files = [
+                  n for n in bundle.namelist()
+                  if re.fullmatch(r"base/dex/classes\d*\.dex", n)
+              ]
+
+              assert dex_files, "DEX files missing"
+
+              for filename in dex_files:
+                  data = bundle.read(filename)
+
+                  assert data.startswith(b"dex\n")
+
+                  def u32(pos):
+                      return struct.unpack_from("<I", data, pos)[0]
+
+                  def leb(pos):
+                      value = 0
+                      for shift in range(0, 35, 7):
+                          byte = data[pos]
+                          pos += 1
+                          value |= (byte & 127) << shift
+                          if not byte & 128:
+                              return value, pos
+                      raise ValueError("Invalid ULEB128")
+
+                  strings = u32(0x3c)
+                  types = u32(0x44)
+                  methods = u32(0x5c)
+                  class_size = u32(0x60)
+                  classes = u32(0x64)
+
+                  def string_at(idx):
+                      pos = u32(strings + idx * 4)
+                      _, pos = leb(pos)
+                      end = data.index(b"\x00", pos)
+                      return data[pos:end].decode(
+                          "ascii", errors="replace"
+                      )
+
+                  def type_at(idx):
+                      return string_at(u32(types + idx * 4))
+
+                  def method_name(idx):
+                      return string_at(
+                          u32(methods + idx * 8 + 4)
+                      )
+
+                  def annotated(offset):
+                      if not offset:
+                          return False
+
+                      for k in range(u32(offset)):
+                          item = u32(offset + 4 + k * 4)
+                          visibility = data[item]
+                          typ, _ = leb(item + 1)
+
+                          if visibility == 1 and \
+                             type_at(typ) == annotation:
+                              return True
+
+                      return False
+
+                  for i in range(class_size):
+                      row = struct.unpack_from(
+                          "<8I", data, classes + i * 32
+                      )
+
+                      if type_at(row[0]) != descriptor:
+                          continue
+
+                      class_count += 1
+
+                      annotations_off = row[5]
+                      class_data = row[6]
+
+                      assert annotations_off
+                      assert class_data
+
+                      fields = u32(annotations_off + 4)
+                      method_count = u32(annotations_off + 8)
+
+                      start = annotations_off + 16 + fields * 8
+                      runtime = set()
+
+                      for j in range(method_count):
+                          idx, off = struct.unpack_from(
+                              "<II", data, start + j * 8
+                          )
+
+                          if annotated(off):
+                              runtime.add(idx)
+
+                      pos = class_data
+                      counts = []
+
+                      for _ in range(4):
+                          count, pos = leb(pos)
+                          counts.append(count)
+
+                      for count in counts[:2]:
+                          for _ in range(count):
+                              _, pos = leb(pos)
+                              _, pos = leb(pos)
+
+                      for count in counts[2:]:
+                          idx = 0
+
+                          for _ in range(count):
+                              delta, pos = leb(pos)
+                              idx += delta
+                              flags, pos = leb(pos)
+                              code, pos = leb(pos)
+
+                              name = method_name(idx)
+
+                              if name not in expected:
+                                  continue
+
+                              assert flags & 1, name + ": not public"
+                              assert not flags & 8, name + ": static"
+                              assert code, name + ": code missing"
+                              assert idx in runtime, \
+                                  name + ": annotation missing"
+
+                              found.append(name)
+                              print("PASS COMPILED:", name)
+
+          assert class_count == 1, "AndroidBridge class missing or duplicated"
+          assert set(found) == expected, expected - set(found)
+          assert len(found) == len(expected), "Duplicate bridge methods"
+
+          print("PASS: All 7 compiled Android ad bridges")
+          PYDEX
+
       - name: Verify release optimization output
         if: inputs.build_type != 'internal'
         shell: bash

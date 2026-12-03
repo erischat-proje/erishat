@@ -3,6 +3,6 @@
 
 -keepattributes RuntimeVisibleAnnotations,RuntimeInvisibleAnnotations,AnnotationDefault
 
--keepclassmembers class com.erischat.app.MainActivity$AndroidBridge {
+-keep,allowoptimization class com.erischat.app.MainActivity$AndroidBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
