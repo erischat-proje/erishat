@@ -1,0 +1,119 @@
+name: LidyaChat Media Security
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [auth-unified-v1]
+    paths:
+      - 'scripts/build-apk-content.py'
+      - 'frontend/**'
+      - '.github/workflows/lidyachat-media-security.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  lossless-audio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Prepare media tools
+        run: |
+          python -m pip install Pillow==11.3.0
+          command -v ffmpeg || sudo apt-get install -y ffmpeg
+          ffmpeg -version | head -n 1
+
+      - name: Verify all bundled WAV content
+        run: |
+          python - <<'PYCODE'
+          import importlib.util
+          import tempfile
+          import hashlib
+          import zlib
+          from pathlib import Path
+
+          spec = importlib.util.spec_from_file_location(
+              "packer", "scripts/build-apk-content.py"
+          )
+
+          packer = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(packer)
+
+          root = Path.cwd()
+
+          entries = [
+              item for item in packer.sources(root)
+              if item[1].suffix.lower() == ".wav"
+          ]
+
+          assert entries
+
+          seen = set()
+          before = after = converted = retained = 0
+
+          def packed_size(data):
+              return min(len(data), len(zlib.compress(data)))
+
+          with tempfile.TemporaryDirectory() as tmp:
+              output = Path(tmp)
+
+              for name, path in entries:
+                  original = path.read_bytes()
+                  digest = hashlib.sha256(original).hexdigest()
+
+                  if digest in seen:
+                      continue
+
+                  seen.add(digest)
+
+                  _, default, _ = packer.pack_one(
+                      (name, path), output / "default"
+                  )
+
+                  assert default["asset"].endswith(".wav")
+                  assert default["sha256"] == digest
+
+                  _, optimized, _ = packer.pack_one(
+                      (name, path), output / "optimized", True
+                  )
+
+                  assert optimized["sha256"] == digest
+
+                  data = (
+                      output / "optimized" / optimized["asset"]
+                  ).read_bytes()
+
+                  assert path.read_bytes() == original
+
+                  before += packed_size(original)
+                  after += packed_size(data)
+
+                  if optimized["asset"].endswith(".flac"):
+                      assert optimized["mime"] == "audio/flac"
+                      assert data.startswith(b"fLaC")
+                      converted += 1
+                  else:
+                      assert data == original
+                      retained += 1
+
+              assert packer.lossless_wav(b"invalid wav") is None
+
+          assert converted > 0
+          assert converted + retained == len(seen)
+          assert after < before
+
+          print("Unique WAV:", len(seen))
+          print("Lossless converted:", converted)
+          print("Original retained:", retained)
+          print("Before MiB:", round(before/1048576, 2))
+          print("After MiB:", round(after/1048576, 2))
+          print("Savings MiB:", round((before-after)/1048576, 2))
+          print("PASS: Media integrity and fallback")
+          PYCODE

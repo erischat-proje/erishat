@@ -8,6 +8,10 @@ import io
 import json
 import mimetypes
 import shutil
+import subprocess
+import tempfile
+import wave
+import zlib
 from pathlib import Path
 
 MEDIA = {'.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.wav', '.mp3', '.ogg', '.woff2', '.ttf'}
@@ -26,7 +30,71 @@ def sources(root):
 def mime(path):
     return {'.svg':'image/svg+xml', '.wav':'audio/wav', '.woff2':'font/woff2'}.get(path.suffix.lower(), mimetypes.guess_type(path.name)[0] or 'application/octet-stream')
 
-def pack_one(item, output):
+
+def pcm_signature(data):
+    with wave.open(io.BytesIO(data)) as w:
+        return (
+            w.getnchannels(),
+            w.getsampwidth(),
+            w.getframerate(),
+            w.getnframes(),
+            w.readframes(w.getnframes())
+        )
+
+def lossless_wav(original):
+    try:
+        expected = pcm_signature(original)
+        width = expected[1]
+
+        if width not in (2, 3):
+            return None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "source.wav"
+            dst = root / "optimized.flac"
+            decoded = root / "decoded.wav"
+
+            src.write_bytes(original)
+
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-y",
+                "-i", str(src),
+                "-map", "0:a:0",
+                "-map_metadata", "-1",
+                "-c:a", "flac",
+                "-compression_level", "8",
+                str(dst)
+            ], check=True, capture_output=True, timeout=60)
+
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-y",
+                "-i", str(dst),
+                "-c:a",
+                "pcm_s16le" if width == 2 else "pcm_s24le",
+                str(decoded)
+            ], check=True, capture_output=True, timeout=60)
+
+            if pcm_signature(decoded.read_bytes()) != expected:
+                return None
+
+            data = dst.read_bytes()
+
+            original_size = min(
+                len(original),
+                len(zlib.compress(original))
+            )
+
+            if len(data) + 32 >= original_size:
+                return None
+
+            return data
+
+    except (OSError, ValueError, EOFError,
+            wave.Error, subprocess.SubprocessError):
+        return None
+
+def pack_one(item, output, lossless_audio=False):
     from PIL import Image, ImageOps
     name, path = item
     original = path.read_bytes()
@@ -45,6 +113,15 @@ def pack_one(item, output):
                 # A smaller original below the size limit needs no recompression.
                 if len(buf.getvalue()) < len(original) or max(Image.open(io.BytesIO(original)).size) > edge:
                     data, kind, extension = buf.getvalue(), 'image/webp', '.webp'
+
+    if extension == '.wav' and lossless_audio:
+        optimized = lossless_wav(original)
+
+        if optimized is not None:
+            data = optimized
+            kind = 'audio/flac'
+            extension = '.flac'
+
     if extension == '.svg':
         # Some legacy SVGs contain multi-megabyte base64 PNGs. Keep vector/text
         # layers intact, and only optimize those embedded raster payloads.
@@ -75,7 +152,16 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--web-index', type=Path)
     parser.add_argument('--workers', type=int, default=2)
+
+    parser.add_argument(
+        '--lossless-audio',
+        action='store_true',
+        help='Opt-in verified lossless WAV compression'
+    )
     args = parser.parse_args()
+    if args.lossless_audio and not shutil.which("ffmpeg"):
+        parser.error("FFmpeg is required for lossless audio")
+
     items = sources(args.root)
     if args.web_index:
         files = {name:hashlib.sha256(path.read_bytes()).hexdigest() for name,path in items}
@@ -89,7 +175,7 @@ def main():
     args.output.mkdir(parents=True)
     entries, original = {}, 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
-        for n, (name, entry, length) in enumerate(pool.map(lambda item:pack_one(item,args.output), items), 1):
+        for n, (name, entry, length) in enumerate(pool.map(lambda item:pack_one(item,args.output,args.lossless_audio), items), 1):
             entries[name] = entry
             original += length
             if n%200 == 0:
