@@ -423,3 +423,61 @@ def test_v12_live_membership_exemptions(db, monkeypatch, kind):
     assert read()["enabled"] is False
 
     assert read()["reason"] == "center_disabled"
+
+
+@pytest.mark.parametrize("kind", ["native", "banner"])
+def test_v13_activation_readiness(db, monkeypatch, kind):
+    prefix = "LIDYACHAT_ADMOB_" + kind.upper()
+
+    monkeypatch.setenv(prefix + "_LIVE_ENABLED", "false")
+
+    state = ads.passive_snapshot(db)["readiness"][kind]
+
+    assert not state["live_server_ready"]
+    assert not state["test_server_ready"]
+    assert "center_paused" in state["blockers"]
+    assert "live_environment_disabled" in state["blockers"]
+
+    change(db, True, True)
+
+    state = ads.passive_snapshot(db)["readiness"][kind]
+
+    assert state["test_server_ready"]
+    assert not state["live_server_ready"]
+
+    monkeypatch.setenv(prefix + "_LIVE_ENABLED", "true")
+
+    state = ads.passive_snapshot(db)["readiness"][kind]
+
+    assert state["live_server_ready"]
+    assert state["device_verification_required"]
+    assert state["blockers"] == []
+
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_VIP_EXEMPT_MIN", "invalid"
+    )
+
+    state = ads.passive_snapshot(db)["readiness"][kind]
+
+    assert not state["live_server_ready"]
+    assert not state["test_server_ready"]
+    assert "configuration_invalid" in state["blockers"]
+
+    monkeypatch.delenv("LIDYACHAT_ADMOB_VIP_EXEMPT_MIN")
+
+    monkeypatch.setenv(prefix + "_TEST_USER_IDS", "")
+
+    state = ads.passive_snapshot(db)["readiness"][kind]
+
+    assert not state["test_server_ready"]
+    assert not state["test_allowlist_configured"]
+    assert state["live_server_ready"]
+
+    monkeypatch.setenv(
+        "LIDYACHAT_ADMOB_CENTER_ENABLED", "false"
+    )
+
+    state = ads.passive_snapshot(db)["readiness"][kind]
+
+    assert not state["live_server_ready"]
+    assert "center_disabled" in state["blockers"]

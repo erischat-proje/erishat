@@ -317,3 +317,50 @@ def test_provider_count_mismatch():
     assert result["row_count_mismatch"] is True
     assert result["warnings_present"] is True
     assert result["received_rows"] == 1
+
+
+def test_v13_empty_report_is_successful():
+    spec = report.report_spec(APP, 7)
+
+    data = sample(spec)
+    data.pop(1)
+    data[-1]["footer"]["matchingRowCount"] = "0"
+
+    result = report.summarize(data, APP, spec)
+
+    assert result["status"] == "ready"
+    assert result["received_rows"] == 0
+    assert result["formats"] == []
+    assert result["warnings_present"] is False
+    assert result["row_count_mismatch"] is False
+
+    assert all(
+        value == 0
+        for value in result["totals"].values()
+    )
+
+
+def test_v13_successful_report_timestamp(monkeypatch):
+    enable(monkeypatch)
+
+    def fake(cfg, spec):
+        return report.summarize(
+            sample(spec), cfg["app"], spec
+        )
+
+    monkeypatch.setattr(
+        report, "fetch_report", fake
+    )
+
+    result = report.get_report(7)
+
+    assert result["status"] == "ready"
+
+    fetched = datetime.fromisoformat(
+        result["fetched_at"]
+    )
+
+    assert fetched.tzinfo is not None
+
+    assert report.get_report(7)["fetched_at"] == \
+        result["fetched_at"]
