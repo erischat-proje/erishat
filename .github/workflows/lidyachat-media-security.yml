@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   lossless-audio:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     steps:
@@ -27,8 +27,13 @@ jobs:
       - name: Prepare media tools
         run: |
           python -m pip install Pillow==11.3.0
-          command -v ffmpeg || sudo apt-get install -y ffmpeg
-          ffmpeg -version | head -n 1
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          ffmpeg -version > /tmp/lidya-ffmpeg-version.txt
+          cat /tmp/lidya-ffmpeg-version.txt
 
       - name: Verify all bundled WAV content
         run: |
