@@ -495,6 +495,26 @@ def register_auth(current_user):
         )
 
 
+    @router.get("/admin/report")
+    def get_admin_report(
+        response: Response,
+        days: int = 7,
+        user: User = Depends(current_user),
+        db: Session = Depends(get_db),
+    ):
+        from .admob_reporting import get_report
+
+        require_center_owner(db, user)
+
+        response.headers["Cache-Control"] = "no-store"
+
+        if days not in (7, 30):
+            raise HTTPException(
+                422, "Gecersiz rapor donemi"
+            )
+
+        return get_report(days)
+
     @router.get("/admin/center")
     def get_center(
         user: User = Depends(current_user),
