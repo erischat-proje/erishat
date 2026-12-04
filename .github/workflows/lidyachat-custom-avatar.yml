@@ -1,0 +1,64 @@
+name: LidyaChat Custom Avatar Security
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [auth-unified-v1]
+
+permissions:
+  contents: read
+
+jobs:
+  avatar-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: avatar_test
+          POSTGRES_PASSWORD: isolated_test_only
+          POSTGRES_DB: lidya_custom_avatar_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U avatar_test -d lidya_custom_avatar_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: "sqlite://"
+      CUSTOM_AVATAR_TEST_DATABASE_URL: postgresql+psycopg://avatar_test:isolated_test_only@127.0.0.1:5432/lidya_custom_avatar_test
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /backend/
+            /frontend/custom-avatar-v1.js
+            /frontend/security-center.js
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - run: pip install -r backend/requirements.txt pytest httpx2
+
+      - name: Custom Avatar Python Security
+        run: |
+          PYTHONPATH=. python -m pytest -v \
+            backend/tests/test_custom_avatar_policy_v1.py \
+            backend/tests/test_custom_avatar_image_v1.py \
+            backend/tests/test_custom_avatar_security_v1.py
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: JavaScript syntax
+        run: |
+          node --check frontend/custom-avatar-v1.js
+          node --check frontend/security-center.js

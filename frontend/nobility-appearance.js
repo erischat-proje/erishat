@@ -128,7 +128,13 @@ function royalPortrait(user,data=user?.nobility){
   )
  )return null;
 
- const avatar=superAvatar(data);
+ const personal=/\/v1\/custom-avatar\/image\/[0-9a-f-]{36}$/.test(
+  String(user.avatar_asset||'')
+ );
+
+ const avatar=personal
+  ?user.avatar_asset
+  :superAvatar(data);
  const embedded=hasEmbeddedFrame(data,avatar);
  const frame=embedded?'':resolve(data,'frame');
 

@@ -101,7 +101,10 @@
     const frameKey = assetValue(user.frame_asset, '');
     const wallpaperKey = assetValue(user.wallpaper_asset, '');
     const superAvatar =
-      window.ErisStaffIdentity?.isStaff(user)
+      (window.ErisStaffIdentity?.isStaff(user) ||
+       /\/v1\/custom-avatar\/image\/[0-9a-f-]{36}$/.test(
+         avatarKey
+       ))
       ? null
       : window.LidyaNobilityAppearance?.superAvatar(
           user.nobility

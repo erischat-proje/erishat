@@ -207,7 +207,11 @@ def appearance_inventory(user=Depends(current_cosmetic_user), db: Session = Depe
             if kind == 'entrance':
                 equipped = equipped and entry_mode == 'relationship'
         else:
-            equipped = getattr(user, kind + '_asset', None) == key
+            equipped = (
+                user._avatar_asset
+                if kind == 'avatar'
+                else getattr(user, kind + '_asset', None)
+            ) == key
         lease=leases.get((kind,key))
         rented=bool(lease and not permanent_cosmetic(db,user.id,kind,key))
         result.append({'type':kind, 'asset_key':key, 'asset':wall.get('asset', key),
