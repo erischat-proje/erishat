@@ -4,6 +4,7 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    "Takip Et Kazan":"İzlə, qazan",
     "Reklam durumu kontrol ediliyor…":"Reklam vəziyyəti yoxlanılır…",
     "Reklam gizlilik tercihleri":"Reklam məxfilik seçimləri",
     "Reklam tercihlerini yönet":"Reklam seçimlərini idarə et",

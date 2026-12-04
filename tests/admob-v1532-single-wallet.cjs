@@ -117,3 +117,47 @@ assert.equal(
 console.log('PASS: Reward card survives shop render');
 console.log('PASS: Reward marker survives modal render');
 console.log('PASS: Loading and loaded states protected');
+
+
+// Follow Earn V1 shared reward route.
+const feReward=fs.readFileSync('frontend/admob-rewards-v2.js','utf8');
+const feHtml=fs.readFileSync('frontend/erischat-main.html','utf8');
+const fePayment=fs.readFileSync('frontend/payment-assistance.js','utf8');
+const feLang=fs.readFileSync('frontend/lidya-i18n.js','utf8');
+const feCss=fs.readFileSync('frontend/follow-earn.css','utf8');
+const feStart=feReward.indexOf('  function syncRewardLocation(');
+const feEnd=feReward.indexOf('  function mount() {',feStart);
+assert(feStart>=0&&feEnd>feStart);
+const feShop={insertBefore(node){node.parentNode=this;}};
+const feHost={isConnected:true,appendChild(node){node.parentNode=this;}};
+const feCard={parentNode:feShop,activeReward:true};
+const feMarker={parentNode:feShop,nextSibling:feCard};
+const feContext=vm.createContext({document:{getElementById:id=>id==='lidyaFollowEarnRewardHost'?feHost:null}});
+vm.runInContext(feReward.slice(feStart,feEnd),feContext);
+const route=id=>feContext.syncRewardLocation(feCard,feMarker,id);
+route('followEarn');
+assert.equal(feCard.parentNode,feHost);
+assert.equal(feCard.activeReward,true);
+route('shop');
+assert.equal(feCard.parentNode,feShop);
+route('followEarn');
+route('home');
+assert.equal(feCard.parentNode,feShop);
+feHost.isConnected=false;
+route('followEarn');
+assert.equal(feCard.parentNode,feShop);
+assert.equal((feHtml.match(/id="lidyaAdmobRewardMount"/g)||[]).length,1);
+assert.equal((feHtml.match(/id="lidyaFollowEarnRewardHost"/g)||[]).length,1);
+assert(feHtml.includes("showView('followEarn')"));
+assert(!fePayment.includes('pa-admob-topup'));
+assert(!fePayment.includes('LidyaAdmobReward?.attachTo'));
+assert(!fePayment.includes('LidyaAdmobReward?.restore'));
+assert(feLang.includes('"Takip Et Kazan":"İzlə, qazan"'));
+assert(feCss.includes('html[data-eris-theme="dark"]'));
+assert(feCss.includes('grid-template-columns:minmax(0,53%) minmax(0,47%)'));
+for(const theme of ['light','dark']){
+ assert(fs.existsSync(`frontend/assets/lidya-follow-earn/${theme}.webp`));
+}
+console.log('PASS: Follow Earn and shop share the same reward card');
+console.log('PASS: Payment modal no longer contains rewarded ads');
+console.log('PASS: Two themes and TR/AZ label');
