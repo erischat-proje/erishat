@@ -344,3 +344,134 @@ def test_discovery_followed_empty_room_v4(setup, monkeypatch):
             following=True,
             online=set(),
         ) == []
+
+
+def test_unicode_room_search_v11(setup, monkeypatch):
+    _, engine = setup
+    prepare(engine, monkeypatch)
+
+    with Session(engine) as db:
+        original = "꧁𝓛𝓲𝓭𝔂𝓪꧂"
+
+        room = Room(
+            id="unicode-room-v11",
+            public_id="881000000010",
+            owner_id="owner",
+            name=original
+        )
+
+        db.add(room)
+        db.commit()
+
+        viewer = db.get(User, "owner")
+
+        assert room.name_search_key == "lidya"
+
+        for query in (
+            "Lidya", "LIDYA", original,
+            "881000000010"
+        ):
+            result = search_directory(
+                db, viewer, query, "rooms"
+            )["items"]
+
+            assert any(
+                x["room_id"] == room.id
+                and x["name"] == original
+                for x in result
+            )
+
+        room.name = "♛ 𝐄𝐟𝐬𝐚𝐧𝐞 ♛"
+        db.commit()
+
+        assert room.name_search_key == "efsane"
+
+        result = search_directory(
+            db, viewer, "Efsane", "rooms"
+        )["items"]
+
+        assert any(
+            x["room_id"] == room.id
+            for x in result
+        )
+
+        result = search_directory(
+            db, viewer, "Lidya", "rooms"
+        )["items"]
+
+        assert not any(
+            x["room_id"] == room.id
+            for x in result
+        )
+
+        room.is_active = False
+        db.commit()
+
+        result = search_directory(
+            db, viewer, "Efsane", "rooms"
+        )["items"]
+
+        assert not any(
+            x["room_id"] == room.id
+            for x in result
+        )
+
+
+def test_long_unicode_room_search_v13(setup, monkeypatch):
+    from fastapi import HTTPException
+    import pytest
+
+    _, engine = setup
+    prepare(engine, monkeypatch)
+
+    with Session(engine) as db:
+        original = "👨‍👩‍👧‍👦" * 30
+
+        room = Room(
+            id="unicode-long-v13",
+            public_id="881000000011",
+            owner_id="owner",
+            name=original
+        )
+
+        db.add(room)
+        db.commit()
+
+        viewer = db.get(User,"owner")
+
+        rows = search_directory(
+            db,viewer,original,"rooms"
+        )["items"]
+
+        assert any(
+            r["room_id"] == room.id
+            and r["name"] == original
+            for r in rows
+        )
+
+        room.name = "💎"
+        db.commit()
+
+        rows = search_directory(
+            db,viewer,"💎","rooms"
+        )["items"]
+
+        assert any(
+            r["room_id"] == room.id
+            for r in rows
+        )
+
+        with pytest.raises(HTTPException):
+            search_directory(
+                db,viewer,"A"*257,"rooms"
+            )
+
+        with pytest.raises(HTTPException):
+            search_directory(
+                db,viewer,"A"*81,"people"
+            )
+
+        with pytest.raises(HTTPException):
+            search_directory(
+                db,viewer,"A\x00B","rooms"
+            )

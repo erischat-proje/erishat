@@ -1,8 +1,9 @@
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, event, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
+from .room_unicode import room_search_key
 
 
 class Room(Base):
@@ -10,7 +11,8 @@ class Room(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     public_id: Mapped[str] = mapped_column(String(12), unique=True, index=True, nullable=False)
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
-    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(256), nullable=False)
+    name_search_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     level: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     seat_count: Mapped[int] = mapped_column(Integer, default=12, server_default="12", nullable=False)
     seat_layout_version: Mapped[int] = mapped_column(Integer, default=3, server_default="3", nullable=False)
@@ -21,6 +23,12 @@ class Room(Base):
     lock_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
+
+
+@event.listens_for(Room, "before_insert")
+@event.listens_for(Room, "before_update")
+def update_room_search_key(mapper, connection, target):
+    target.name_search_key = room_search_key(target.name)
 
 
 class RoomInvitation(Base):

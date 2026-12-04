@@ -13,6 +13,7 @@ from .platform_models import PrivateProfileSetting, UserBlock, UserFollow, UserP
 from .room_ban_models import RoomUserBan
 from .room_models import Room, RoomBan, RoomLivePresence, RoomMember
 from .staff_identity import ROLES
+from .room_unicode import room_search_key, MAX_CODEPOINTS
 
 
 def _blocked(uid):
@@ -42,9 +43,67 @@ def _match(query, model, name, q):
         case((folded == needle, 0), (folded.startswith(needle, autoescape=True), 1), else_=2), folded, model.id)
 
 
+def _match_room(query, q):
+    if q.isascii() and q.isdigit():
+        return query.where(
+            Room.public_id == q
+        ).order_by(Room.id)
+
+    folded = func.lower(func.replace(
+        func.replace(Room.name, "İ", "i"), "I", "i"
+    ))
+    folded = func.replace(folded, "ı", "i")
+
+    raw = q.replace("İ", "i").lower().replace("ı", "i")
+    key = room_search_key(q)
+
+    matches = folded.contains(raw, autoescape=True)
+    exact = folded == raw
+    prefix = folded.startswith(raw, autoescape=True)
+
+    if len(key) >= 2:
+        matches = or_(
+            matches,
+            Room.name_search_key.contains(
+                key, autoescape=True
+            )
+        )
+        exact = or_(
+            exact,
+            Room.name_search_key == key
+        )
+        prefix = or_(
+            prefix,
+            Room.name_search_key.startswith(
+                key, autoescape=True
+            )
+        )
+
+    if len(q) == 1:
+        matches = exact
+        if key:
+            matches = or_(
+                matches,
+                Room.name_search_key == key
+            )
+
+    return query.where(matches).order_by(
+        case(
+            (exact, 0),
+            (prefix, 1),
+            else_=2
+        ),
+        folded,
+        Room.id
+    )
+
+
 def search_directory(db, viewer, q, kind="people", limit=20, offset=0):
+    max_length = MAX_CODEPOINTS if kind == "rooms" else 80
+    if len(q) > max_length or "\x00" in q:
+        raise HTTPException(422, "Geçerli bir isim veya ID gir.")
     q = q.strip()
-    if not q or len(q) > 80:
+    if not q:
         raise HTTPException(422, "Geçerli bir isim veya ID gir.")
     at = now()
     blocked = _blocked(viewer.id)
@@ -83,7 +142,7 @@ def search_directory(db, viewer, q, kind="people", limit=20, offset=0):
             Room.is_active.is_(True), User.is_active.is_(True),
             Room.owner_id.not_in(blocked), Room.owner_id.not_in(banned), Room.owner_id.not_in(staff),
             Room.id.not_in(personal_bans), Room.id.not_in(old_bans), Room.id.not_in(admin_bans))
-        rooms = list(db.scalars(_match(query, Room, Room.name, q).offset(offset).limit(limit+1)))
+        rooms = list(db.scalars(_match_room(query, q).offset(offset).limit(limit+1)))
         more = len(rooms) > limit
         rooms = rooms[:limit]
         ids = [r.id for r in rooms]

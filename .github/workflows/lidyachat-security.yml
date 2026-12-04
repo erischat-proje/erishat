@@ -217,8 +217,9 @@ jobs:
       - name: Run Discovery V3 people visibility tests
         env:
           DATABASE_URL: "sqlite+pysqlite:///:memory:"
+          ROOM_UNICODE_TEST_POSTGRES: "1"
         run: |
-          PYTHONPATH=. python -m pytest -v backend/tests/test_global_search_v1.py
+          PYTHONPATH=. python -m pytest -v backend/tests/test_global_search_v1.py backend/tests/test_room_unicode_v1.py
 
       - name: Run Family V4 privacy and API tests
         env:

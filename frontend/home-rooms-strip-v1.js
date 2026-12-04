@@ -143,6 +143,8 @@
 
       const live=t('span','lhr-live-dot');live.setAttribute('aria-hidden','true');portrait.append(live);
       const title=t('span','lhr-name',name);
+      if(room.name||room.title)
+        window.LidyaRoomUnicode?.mark(title);
       if(!room.name&&!room.title)
         roomListText(title,'Oda');
       const info=t('span','lhr-count');

@@ -10,3 +10,4 @@ google-auth==2.40.3
 Pillow>=13,<14
 av>=14,<17
 cryptography>=50,<51
+regex==2026.11.8
