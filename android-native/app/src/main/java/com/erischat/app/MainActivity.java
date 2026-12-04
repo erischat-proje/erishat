@@ -317,6 +317,22 @@ public class MainActivity extends Activity {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
+                // Only the fixed support number, with user gesture.
+                if ("tel".equals(uri.getScheme())) {
+                    if (request.isForMainFrame()
+                            && request.hasGesture()
+                            && documentPageTrusted
+                            && trustedOrigin(Uri.parse(view.getUrl()))
+                            && "tel:08502418453".equals(uri.toString())) {
+                        try {
+                            startActivity(new Intent(
+                                Intent.ACTION_DIAL,
+                                Uri.parse("tel:08502418453")
+                            ));
+                        } catch (RuntimeException ignored) {}
+                    }
+                    return true;
+                }
                 if (trustedOrigin(uri)) return false;
                 if (request.isForMainFrame() && ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (RuntimeException ignored) {}

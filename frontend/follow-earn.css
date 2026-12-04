@@ -1,5 +1,5 @@
 /* Follow Earn V1: approved wordless logos, independent of legacy menu atlas. */
-html body #home #lidyaHomeFollowEarn {
+html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact) {
   --fe-art:url('./assets/lidya-follow-earn/light.webp');
   --fe-ink:#382414;
   --fe-muted:#654b31;
@@ -20,7 +20,7 @@ html body #home #lidyaHomeFollowEarn {
   overflow:hidden!important;
   color:var(--fe-ink)!important;
 }
-html[data-eris-theme="dark"] body #home #lidyaHomeFollowEarn {
+html[data-eris-theme="dark"] body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact) {
   --fe-art:url('./assets/lidya-follow-earn/dark.webp');
   --fe-ink:#fff3d3;
   --fe-muted:#f1d9aa;
@@ -28,29 +28,148 @@ html[data-eris-theme="dark"] body #home #lidyaHomeFollowEarn {
   background:linear-gradient(135deg,#09271f,#061d18 60%,#103e2d)!important;
   box-shadow:inset 0 0 0 1px #80683f,0 1px 3px #0005!important;
 }
-html body #home #lidyaHomeFollowEarn::before,
-html body #home #lidyaHomeFollowEarn::after {display:none!important;}
-html body #home #lidyaHomeFollowEarn .follow-earn-copy {
+html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact)::before,
+html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact)::after {display:none!important;}
+html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact) .follow-earn-copy {
   position:static!important; width:auto!important; min-width:0!important;
   display:block!important; padding:0!important; margin:0!important;
   overflow-wrap:anywhere!important; color:var(--fe-ink)!important;
 }
-html body #home #lidyaHomeFollowEarn strong {
+html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact) strong {
   display:block!important; font:italic 600 clamp(11px,3.1vw,15px)/1.25 "Noto Serif",Georgia,serif!important;
   color:var(--fe-ink)!important; white-space:normal!important;
 }
-html body #home #lidyaHomeFollowEarn small {
+html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact) small {
   display:block!important; font:500 clamp(9px,2.6vw,12px)/1.3 system-ui,sans-serif!important;
   color:var(--fe-muted)!important; white-space:normal!important; margin-top:4px!important;
 }
-html body #home #lidyaHomeFollowEarn .follow-earn-art {
+html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact) .follow-earn-art {
   display:block!important; position:static!important;
   width:100%!important; height:68px!important; min-width:0!important; margin:0!important;
   background:var(--fe-art) center / contain no-repeat!important;
   pointer-events:none!important;
 }
-html body #home #lidyaHomeFollowEarn:focus-visible {outline:2px solid #b18b43!important;outline-offset:2px!important;}
+html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact):focus-visible {outline:2px solid #b18b43!important;outline-offset:2px!important;}
 #followEarn .follow-earn-head {display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;}
 #followEarn .follow-earn-head .title {margin:0;min-width:0;}
 #followEarn .follow-earn-back {min-height:44px;flex-shrink:0;}
 #followEarn #lidyaFollowEarnRewardHost {min-width:0;}
+
+/* Social Contact V2.1 */
+#lidyaHomeContact .contact-art {
+  background:none!important;
+  color:#bc9146!important;
+}
+#lidyaHomeContact .contact-art svg {
+  display:block!important;
+  width:100%!important;
+  height:100%!important;
+}
+#lidyaContact .follow-earn-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+#lidyaContact .follow-earn-back {
+  min-height:44px;
+  flex-shrink:0;
+}
+.lidya-social-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  margin:12px 0;
+}
+html body .lidya-social-link {
+  display:grid;
+  grid-template-columns:minmax(0,58%) minmax(0,42%);
+  min-height:88px;
+  align-items:center;
+  padding:8px;
+  box-sizing:border-box;
+  border:1px solid #bd9651;
+  border-radius:12px;
+  background:linear-gradient(135deg,#fffaf0,#f1dba7);
+  color:#382414;
+  text-decoration:none;
+}
+html[data-eris-theme="dark"] body .lidya-social-link {
+  background:linear-gradient(135deg,#09271f,#061d18,#103e2d);
+  color:#fff3d3;
+  border-color:#bb9555;
+}
+.lidya-social-copy {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.lidya-social-copy strong {
+  display:block;
+  font:italic 600 14px/1.3 Georgia,serif;
+}
+.lidya-social-copy small {
+  display:block;
+  font-size:10px;
+  margin-top:5px;
+}
+.lidya-social-icon {
+  color:#be944c;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.lidya-social-icon svg {
+  width:100%;
+  max-width:64px;
+  height:auto;
+}
+.lidya-social-link:focus-visible {
+  outline:2px solid #bc9146;
+  outline-offset:2px;
+}
+
+/* Social reward controls */
+.social-reward-item {
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+}
+.social-reward-item .lidya-social-link {
+  flex:1;
+}
+html body .social-reward-claim,
+html body #socialRewardRefresh {
+  min-height:44px;
+  width:100%;
+  border:1px solid #bd9651;
+  border-radius:10px;
+  color:#382414;
+  background:linear-gradient(135deg,#fff6dc,#dbb56c);
+  font-size:11px;
+  font-weight:700;
+}
+html[data-eris-theme="dark"] body .social-reward-claim,
+html[data-eris-theme="dark"] body #socialRewardRefresh {
+  background:linear-gradient(135deg,#183a2c,#09271f);
+  color:#fff3d3;
+}
+.social-reward-claim:disabled {
+  opacity:.65;
+}
+.social-reward-summary {
+  padding:12px;
+  margin:12px 0;
+  border:1px solid #bd9651;
+  border-radius:12px;
+  color:var(--ui-ink);
+}
+.social-reward-summary strong,
+.social-reward-summary b {
+  display:block;
+  margin-bottom:5px;
+}
+.social-reward-summary p {
+  font-size:12px;
+  line-height:1.5;
+}

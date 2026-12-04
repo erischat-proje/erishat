@@ -81,6 +81,7 @@ from .management_readiness import MANAGEMENT_API_VERSION, check_management_ready
 from . import role_badges
 from . import dealer_routes
 from . import admob_reward_routes
+from . import social_reward_routes
 from . import dealer_public_center
 from . import nobility_routes
 from . import nobility_banner_models
@@ -655,6 +656,7 @@ register_admin_auth(current_user, lambda user_id, enabled: transition_room_ghost
 app.include_router(role_badges.register_auth(current_user))
 app.include_router(dealer_routes.register_auth(current_user))
 app.include_router(admob_reward_routes.register_auth(current_user))
+app.include_router(social_reward_routes.register_auth(current_user))
 app.include_router(dealer_public_center.register_auth(current_user))
 app.include_router(nobility_routes.register_auth(current_user))
 app.include_router(nobility_avatar_routes.register_auth(current_user))
