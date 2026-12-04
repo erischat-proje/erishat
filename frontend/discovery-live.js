@@ -220,7 +220,7 @@
   function renderRooms(id,rows,empty){
     const root=document.getElementById(id);if(!root)return;
     if(id==='realRooms'){const hash=JSON.stringify(rows);if(fingerprints.get(root)===hash)return;fingerprints.set(root,hash);root.replaceChildren();rows.forEach(room=>root.append(roomCard(room)));if(!rows.length)message(root,empty);return}
-    let tools=root.querySelector('[data-room-tools]');if(!tools){tools=document.createElement('div');tools.dataset.roomTools='';tools.className='ec-directory-tools';tools.innerHTML='<input type="search" maxlength="80" aria-label="Oda adı veya ID ara" placeholder="Oda adı veya ID ara"><select aria-label="Oda erişimi"><option value="all">Tüm odalar</option><option value="open">Şifresiz odalar</option></select><select aria-label="Oda sıralaması"><option value="active">En kalabalık</option><option value="name">Oda adı</option></select><small data-result role="status"></small>';for(const node of tools.querySelectorAll(
+    let tools=root.querySelector('[data-room-tools]');if(!tools){tools=document.createElement('div');tools.dataset.roomTools='';tools.className='ec-directory-tools';tools.innerHTML='<input type="search" maxlength="512" aria-label="Oda adı veya ID ara" placeholder="Oda adı veya ID ara"><select aria-label="Oda erişimi"><option value="all">Tüm odalar</option><option value="open">Şifresiz odalar</option></select><select aria-label="Oda sıralaması"><option value="active">En kalabalık</option><option value="name">Oda adı</option></select><small data-result role="status"></small>';for(const node of tools.querySelectorAll(
       '[aria-label],[placeholder],option'
     )){
       for(const attr of ['aria-label','placeholder']){

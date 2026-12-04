@@ -19,7 +19,10 @@ else{
   title.textContent='Yeni bildirim';
   title.setAttribute('data-l10n','Yeni bildirim');
 }
-    const text=document.createElement('span');text.textContent=(row.body||'').slice(0,240);open.append(title,text);
+    const text=document.createElement('span');const rawBody=String(row.body||'');
+    text.textContent=['room_invite','room_level'].includes(row.kind)
+      ?rawBody:Array.from(rawBody).slice(0,240).join('');
+    text.setAttribute('dir','auto');open.append(title,text);
     const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Bildirimi kapat');
 close.setAttribute('data-l10n-aria-label','Bildirimi kapat');close.onclick=()=>card.remove();
     open.onclick=()=>{if(g!==generation)return;card.remove();window.showView?.('profile');window.ErisProfileHub?.show('notifications');};

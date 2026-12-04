@@ -31,7 +31,9 @@
   function card(row,mode){
     const room=mode==='rooms',button=node('button','card lgs-card');button.type='button';
     const info=node('span','lgs-info');
-    info.append(node('b','',room?row.name:row.nickname),node('small','','ID: '+row.public_id));
+    const label=node('b','',room?row.name:row.nickname);
+    if(room)window.LidyaRoomUnicode?.mark(label);
+    info.append(label,node('small','','ID: '+row.public_id));
     const details=()=>room?[searchFormat('Seviye {0}',[row.level]),searchFormat('{0} kişi',[row.member_count]),searchTr(row.locked?'Şifreli':'Açık')]:
       [searchTr(row.online?'● Çevrim içi':'Çevrim dışı'),row.vip_level?'VIP '+row.vip_level:'',row.nobility?.privileges?.includes('badge')&&ranks[row.nobility.rank]?searchTr(ranks[row.nobility.rank]):''];
     const meta=node('small',!room&&row.online?'lgs-online':'');searchText(meta,'{0}',[()=>details().filter(Boolean).join(' · ')]);info.append(meta);
@@ -46,7 +48,7 @@
   async function run(append=false){
     const value=input.value.trim();if(!append){clear();query=value;}if(!query)return;
     if(!session()){searchText(status,'Arama yapmak için giriş yap.');return;}
-    if(!append&&query.length<2){searchText(status,'En az 2 karakter gir.');return;}
+    if(!append&&kind!=='rooms'&&query.length<2){searchText(status,'En az 2 karakter gir.');return;}
     if(append&&next===null)return;
     controller?.abort();controller=new AbortController();
     const stamp=++generation,token=session(),mode=kind,offset=append?next:0;
@@ -65,7 +67,8 @@
     }
   }
   form.addEventListener('submit',e=>{e.preventDefault();run();});input.addEventListener('input',clear);
-  tabs.forEach(tab=>tab.addEventListener('click',()=>{kind=tab.dataset.lgsKind;tabs.forEach(t=>t.setAttribute('aria-pressed',String(t===tab)));clear();if(input.value.trim())run();}));
+  tabs.forEach(tab=>tab.addEventListener('click',()=>{kind=tab.dataset.lgsKind;
+    input.maxLength=kind==='rooms'?512:80;tabs.forEach(t=>t.setAttribute('aria-pressed',String(t===tab)));clear();if(input.value.trim())run();}));
   more.addEventListener('click',()=>run(true));root.querySelector('[data-lgs-back]').onclick=()=>window.showView?.('explore');
   window.addEventListener('erischat:view-changed',e=>{if(e.detail?.id!=='search'){clear();input.value='';}});
   for(const event of ['erischat:auth','erischat:auth-state','erischat:auth-state-changed','erischat:auth-ready'])window.addEventListener(event,()=>{clear();input.value='';});

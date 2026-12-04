@@ -238,3 +238,36 @@ def backfill_room_search_keys(conn):
         ])
 
         count += len(rows)
+
+
+def migrate_room_unicode_schema(conn):
+    """Expand existing PostgreSQL rooms without changing names."""
+    from sqlalchemy import text
+
+    if conn.dialect.name != "postgresql":
+        raise RuntimeError("PostgreSQL migration required")
+
+    conn.execute(text(
+        "ALTER TABLE rooms ADD COLUMN IF NOT EXISTS "
+        "name VARCHAR(256) NOT NULL DEFAULT 'LidyaChat Odası'"
+    ))
+
+    size = conn.execute(text(
+        "SELECT character_maximum_length "
+        "FROM information_schema.columns "
+        "WHERE table_schema=current_schema() "
+        "AND table_name='rooms' AND column_name='name'"
+    )).scalar()
+
+    if size is not None and size < 256:
+        conn.execute(text(
+            "ALTER TABLE rooms "
+            "ALTER COLUMN name TYPE VARCHAR(256)"
+        ))
+
+    conn.execute(text(
+        "ALTER TABLE rooms ADD COLUMN IF NOT EXISTS "
+        "name_search_key TEXT"
+    ))
+
+    return backfill_room_search_keys(conn)

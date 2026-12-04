@@ -210,25 +210,8 @@ def ensure_system_data_columns() -> None:
         conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_asset VARCHAR(255)"))
         conn.execute(text("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS public_id VARCHAR(12)"))
         conn.execute(text("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS owner_id VARCHAR(64)"))
-        conn.execute(text("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS name VARCHAR(256) NOT NULL DEFAULT 'LidyaChat Odası'"))
-
-        room_name_length = conn.execute(text(
-            "SELECT character_maximum_length FROM information_schema.columns "
-            "WHERE table_schema=current_schema() "
-            "AND table_name='rooms' AND column_name='name'"
-        )).scalar()
-
-        if room_name_length is not None and room_name_length < 256:
-            conn.execute(text("ALTER TABLE rooms ALTER COLUMN name TYPE VARCHAR(256)"))
-
-        conn.execute(text(
-            "ALTER TABLE rooms ADD COLUMN IF NOT EXISTS "
-            "name_search_key TEXT"
-        ))
-
-        from .room_unicode import backfill_room_search_keys
-        backfill_room_search_keys(conn)
-
+        from .room_unicode import migrate_room_unicode_schema
+        migrate_room_unicode_schema(conn)
         conn.execute(text("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS level INTEGER NOT NULL DEFAULT 1"))
         conn.execute(text("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS seat_count INTEGER NOT NULL DEFAULT 12"))
         conn.execute(text("ALTER TABLE rooms ALTER COLUMN seat_count SET DEFAULT 12"))

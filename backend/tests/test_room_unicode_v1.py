@@ -126,3 +126,84 @@ def test_room_search_migration():
         assert tuple(result) == (original, "lidya")
 
     engine.dispose()
+
+
+def test_postgres_room_unicode_migration_v13():
+    import os
+    from uuid import uuid4
+    from sqlalchemy import create_engine, text
+    from backend.app.room_unicode import (
+        migrate_room_unicode_schema,
+        validate_room_name,
+        room_search_key,
+    )
+
+    if os.getenv("ROOM_UNICODE_TEST_POSTGRES") != "1":
+        pytest.skip("Isolated PostgreSQL CI only")
+
+    url = os.environ["SECURITY_TEST_DATABASE_URL"]
+    engine = create_engine(url)
+
+    assert engine.dialect.name == "postgresql"
+    assert engine.url.database == "lidyachat_security_test"
+
+    schema = "roomunicode_" + uuid4().hex
+
+    try:
+        with engine.connect() as conn:
+            with conn.begin():
+                conn.execute(text(
+                    f'CREATE SCHEMA "{schema}"'
+                ))
+                conn.execute(text(
+                    f'SET LOCAL search_path TO "{schema}"'
+                ))
+
+                conn.execute(text(
+                    "CREATE TABLE rooms ("
+                    "id TEXT PRIMARY KEY, "
+                    "name VARCHAR(64) NOT NULL)"
+                ))
+
+                old_name = "꧁𝓛𝓲𝓭𝔂𝓪꧂"
+
+                conn.execute(text(
+                    "INSERT INTO rooms (id,name) "
+                    "VALUES ('old',:name)"
+                ), {"name": old_name})
+
+                assert migrate_room_unicode_schema(conn) == 1
+
+                assert migrate_room_unicode_schema(conn) == 0
+
+                row = conn.execute(text(
+                    "SELECT name,name_search_key "
+                    "FROM rooms WHERE id='old'"
+                )).one()
+
+                assert tuple(row) == (old_name, "lidya")
+
+                long_name = "👨‍👩‍👧‍👦" * 30
+
+                assert len(long_name) == 210
+                assert validate_room_name(long_name) == long_name
+
+                conn.execute(text(
+                    "INSERT INTO rooms "
+                    "(id,name,name_search_key) "
+                    "VALUES ('new',:name,:key)"
+                ), {
+                    "name": long_name,
+                    "key": room_search_key(long_name)
+                })
+
+                assert conn.execute(text(
+                    "SELECT name FROM rooms WHERE id='new'"
+                )).scalar_one() == long_name
+
+                conn.execute(text(
+                    f'DROP SCHEMA "{schema}" CASCADE'
+                ))
+
+    finally:
+        engine.dispose()

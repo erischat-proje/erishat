@@ -13,7 +13,7 @@ from .platform_models import PrivateProfileSetting, UserBlock, UserFollow, UserP
 from .room_ban_models import RoomUserBan
 from .room_models import Room, RoomBan, RoomLivePresence, RoomMember
 from .staff_identity import ROLES
-from .room_unicode import room_search_key
+from .room_unicode import room_search_key, MAX_CODEPOINTS
 
 
 def _blocked(uid):
@@ -99,8 +99,11 @@ def _match_room(query, q):
 
 
 def search_directory(db, viewer, q, kind="people", limit=20, offset=0):
+    max_length = MAX_CODEPOINTS if kind == "rooms" else 80
+    if len(q) > max_length or "\x00" in q:
+        raise HTTPException(422, "Geçerli bir isim veya ID gir.")
     q = q.strip()
-    if not q or len(q) > 80:
+    if not q:
         raise HTTPException(422, "Geçerli bir isim veya ID gir.")
     at = now()
     blocked = _blocked(viewer.id)
