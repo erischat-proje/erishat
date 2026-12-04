@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs');
 const {JSDOM}=require('jsdom');
 const read=p=>fs.readFileSync(p,'utf8');
-const versions={"lidya-i18n.js":"language-v1412e-v1413a4-v1414final-v1415deep-followearn-v21-v2full-v21visual-v22final-v22audit-v22complete-catalogfinal-visualfinal-profile-v24-messages-v26-admin-v27-admob-v1552-discovery-v46","appearance-tasks.js":"tasks-center-20261024-v21visual-catalogfinal","appearance-inventory.js":"language-v1412e-v21visual-catalogfinal","shop-expansion-live.js":"language-v1412e-v21visual-catalogfinal-admob-v1552-admob-v151","dm-live.js":"language-v145-v2full-v22final-v22complete-catalogfinal-messages-v26","gift-live.js":"knight-banner-v1193-catalogfinal"};
+const versions={"lidya-i18n.js":"language-v1412e-v1413a4-v1414final-v1415deep-followearn-v21-v2full-v21visual-v22final-v22audit-v22complete-catalogfinal-visualfinal-profile-v24-messages-v26-admin-v27-admob-v1552-discovery-v46-giftpayout-v21","appearance-tasks.js":"tasks-center-20261024-v21visual-catalogfinal","appearance-inventory.js":"language-v1412e-v21visual-catalogfinal","shop-expansion-live.js":"language-v1412e-v21visual-catalogfinal-admob-v1552-admob-v151","dm-live.js":"language-v145-v2full-v22final-v22complete-catalogfinal-messages-v26","gift-live.js":"knight-banner-v1193-catalogfinal"};
 function dom(fn){const d=new JSDOM('<body><p id="n"></p></body>',{url:'https://lidya.test/',runScripts:'outside-only'});try{d.window.eval(read('frontend/lidya-i18n.js'));return fn(d.window)}finally{d.window.close()}}
 test('Catalog final: exact pair matching distinguishes legacy and current products',()=>dom(w=>{
  const i=w.LidyaI18n,asset='shop-expansion/avatar-female-01.png';
