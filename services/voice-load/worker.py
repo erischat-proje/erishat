@@ -96,33 +96,58 @@ async def main():
     clients = []
     sources = []
     tasks = []
-    streams = []
+    remote_tracks = {}
 
-    received = Counter()
+    total_packets = 0
+    total_bytes = 0
+    total_lost = 0
+    max_jitter = 0.0
     state = Counter()
 
     gate = asyncio.Semaphore(5)
 
     stopping = False
 
-    async def consume(track, stream_id):
+    async def snapshot():
 
-        stream = rtc.AudioStream(
-            track,
-            sample_rate=16000,
-            num_channels=1,
-            capacity=20
-        )
+        result = {}
+        entries = list(remote_tracks.items())
 
-        streams.append(stream)
+        async def read_one(identity, track):
 
-        try:
-            async for event in stream:
-                received[stream_id] += (
-                    event.frame.samples_per_channel
-                )
-        finally:
-            await stream.aclose()
+            report = await asyncio.wait_for(
+                track.get_stats(), timeout=8
+            )
+
+            inbound = [
+                x.inbound_rtp
+                for x in report
+                if x.WhichOneof("stats")
+                == "inbound_rtp"
+            ]
+
+            if len(inbound) != 1:
+                return
+
+            rtp = inbound[0]
+
+            result[identity] = (
+                int(rtp.received.packets_received),
+                int(rtp.inbound.bytes_received),
+                int(rtp.received.packets_lost),
+                float(rtp.received.jitter) * 1000,
+                time.monotonic(),
+                int(rtp.stream.ssrc),
+                track.sid
+            )
+
+        for i in range(0, len(entries), 12):
+            await asyncio.gather(*[
+                read_one(k, track)
+                for k, track in entries[i:i+12]
+            ])
+
+        return result
 
     async def send_audio(source, frequency):
 
@@ -150,7 +175,7 @@ async def main():
 
             await source.capture_frame(frame)
 
-            await asyncio.sleep(0.02)
+            await asyncio.sleep(0)
 
     async def join(room_number, member):
 
@@ -173,9 +198,19 @@ async def main():
                 participant.identity
             )
 
-            tasks.append(asyncio.create_task(
-                consume(track, stream_id)
-            ))
+            remote_tracks[stream_id] = track
+
+        @room.on("track_unsubscribed")
+        def unsubscribed(track, publication, participant):
+
+            stream_id = (
+                name,
+                identity,
+                participant.identity
+            )
+
+            if remote_tracks.get(stream_id) is track:
+                remote_tracks.pop(stream_id, None)
 
         @room.on("reconnecting")
         def reconnecting():
@@ -221,7 +256,7 @@ async def main():
 
         delay = max(
             0,
-            start - 90 - time.time()
+            start - 120 - time.time()
         )
 
         await asyncio.sleep(delay)
@@ -249,7 +284,7 @@ async def main():
 
                 source = rtc.AudioSource(
                     48000, 1,
-                    queue_size_ms=100
+                    queue_size_ms=200
                 )
 
                 sources.append(source)
@@ -311,40 +346,105 @@ async def main():
             "expected_streams", expected
         )
 
-        before = dict(received)
-        healthy = True
+        before = await snapshot()
+
+        healthy = len(before) == expected
+
+        print(
+            "RTP_BASELINE",
+            len(before),
+            "expected", expected
+        )
 
         for step in range(DURATION // 10):
 
             await asyncio.sleep(10)
 
-            after = dict(received)
+            after = await snapshot()
 
-            active = sum(
-                1 for k, value in after.items()
-                if value - before.get(k, 0)
-                >= 128000
+            active = 0
+            packets = 0
+            byte_count = 0
+            lost = 0
+            min_rate = float("inf")
+            window_jitter = 0.0
+
+            for identity, current in after.items():
+
+                previous = before.get(identity)
+
+                if previous is None:
+                    continue
+
+                if current[5:] != previous[5:]:
+                    continue
+
+                dt = current[4] - previous[4]
+                dp = current[0] - previous[0]
+                db = current[1] - previous[1]
+                dl = max(0, current[2] - previous[2])
+
+                if dt <= 0 or dp < 0 or db < 0:
+                    continue
+
+                rate = dp / dt
+
+                min_rate = min(min_rate, rate)
+
+                if rate >= 35 and db > 0:
+                    active += 1
+
+                packets += dp
+                byte_count += db
+                lost += dl
+
+                window_jitter = max(
+                    window_jitter, current[3]
+                )
+
+            total_packets += packets
+            total_bytes += byte_count
+            total_lost += lost
+            max_jitter = max(
+                max_jitter, window_jitter
+            )
+
+            denominator = packets + lost
+
+            loss = (
+                100 * lost / denominator
+                if denominator else 100.0
             )
 
             print(
                 "WINDOW", step + 1,
                 "active", active,
                 "expected", expected,
+                "packets", packets,
+                "bytes", byte_count,
+                "loss_pct", round(loss, 4),
+                "jitter_ms", round(window_jitter, 2),
+                "min_packets_sec",
+                round(min_rate, 2),
                 "reconnects", state["reconnects"],
                 "disconnects", state["disconnects"]
             )
 
-            if active != expected:
+            if (
+                active != expected
+                or len(after) != expected
+                or len(remote_tracks) != expected
+                or loss > 1
+                or window_jitter > 100
+                or state["reconnects"] > 0
+                or state["disconnects"] > 0
+                or any(t.done() for t in tasks)
+            ):
                 healthy = False
 
             before = after
 
-            if (
-                state["disconnects"] > 0
-                or state["reconnects"] > 0
-                or any(t.done() for t in tasks)
-            ):
-                healthy = False
+            if not healthy:
                 break
 
         result = {
@@ -353,7 +453,16 @@ async def main():
             "connected": state["connected"],
             "published": state["published"],
             "expected_streams": expected,
-            "observed_streams": len(received),
+            "observed_streams": len(remote_tracks),
+            "packets_received": total_packets,
+            "bytes_received": total_bytes,
+            "packets_lost": total_lost,
+            "loss_pct": round(
+                100 * total_lost /
+                max(1, total_packets + total_lost),
+                4
+            ),
+            "max_jitter_ms": round(max_jitter, 2),
             "reconnects": state["reconnects"],
             "disconnects": state["disconnects"],
             "pass": healthy
