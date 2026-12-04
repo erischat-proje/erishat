@@ -434,8 +434,8 @@
         scheduleRecovery(id,pc,10000);
         return;
       }
-      if(pc.connectionState==='failed'||pc.iceConnectionState==='failed'){clearTimeout(reconnectTimers.get(id));reconnectTimers.delete(id);scheduleRecovery(id,pc,1000)}
-      else if(pc.connectionState==='disconnected'||pc.iceConnectionState==='disconnected'){clearTimeout(reconnectTimers.get(id));reconnectTimers.delete(id);scheduleRecovery(id,pc,5000)}
+      if(pc.connectionState==='failed'||pc.iceConnectionState==='failed'){scheduleRecovery(id,pc,1000)}
+      else if(pc.connectionState==='disconnected'||pc.iceConnectionState==='disconnected'){scheduleRecovery(id,pc,3000)}
     };
     pc.onconnectionstatechange=connectionChanged;pc.oniceconnectionstatechange=connectionChanged;
     // The incoming offer supplies the receiving transceiver. Creating another
@@ -468,7 +468,16 @@
   }
 
   function scheduleRecovery(id,pc,delay){
-    if(reconnectTimers.has(id))return;
+    const deadline=Date.now()+delay;
+
+    if(reconnectTimers.has(id)){
+      if((pc._erisRecoveryDeadline??Infinity)<=deadline)return;
+
+      clearTimeout(reconnectTimers.get(id));
+      reconnectTimers.delete(id);
+    }
+
+    pc._erisRecoveryDeadline=deadline;
     const generation=roomGeneration;
     reconnectTimers.set(id,setTimeout(()=>{
       reconnectTimers.delete(id);
@@ -663,8 +672,14 @@
         if(isNew||!existing||existing.signalingState==='closed'){
           recoveryAttempts.delete(id);
           if(existing)drop(id);
-          peer(id);
-          if(shouldInitiate(id))offer(id).catch(()=>{});
+          const pc=peer(id);
+          if(shouldInitiate(id)){
+            offer(id).catch(()=>{});
+          }else{
+            // Allow the remote offer to arrive first.
+            // Recover missing offers without waiting 20s.
+            scheduleRecovery(id,pc,5000);
+          }
         }
       }
       return;
@@ -690,6 +705,11 @@
             signal('rtc_reconnect',id,{reset:false});
           }
         }else if(existing.connectionState==='failed'||existing.iceConnectionState==='failed'){
+          scheduleRecovery(id,existing,1000);
+        }else if(existing.connectionState==='disconnected'||
+                 existing.iceConnectionState==='disconnected'){
+          scheduleRecovery(id,existing,3000);
+        }else if(existing._erisTrackEnded){
           scheduleRecovery(id,existing,1000);
         }else if(existing.connectionState==='connected'&&!hasLiveRemoteAudio(existing)){
           scheduleRecovery(id,existing,10000);
@@ -1003,12 +1023,19 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
         signaling:pc.signalingState,inboundPackets:0,outboundPackets:0,
         inboundBytes:0,outboundBytes:0,remoteAudioTracks:0,
         remoteTrackMuted:false,playback:'missing',
-        packetsStalled:false,jitterMs:null};
+        packetsStalled:false,jitterMs:null,
+        roundTripMs:null,packetsLost:0,
+        packetLossPercent:null,
+        localCandidateType:null,
+        remoteCandidateType:null,
+        transportProtocol:null,
+        relayProtocol:null};
       try{
         const stats=await pc.getStats();
         stats.forEach(v=>{
           if(v.type==='inbound-rtp'&&(v.kind==='audio'||v.mediaType==='audio')){
             entry.inboundPackets+=Number(v.packetsReceived)||0;
+            entry.packetsLost+=Number(v.packetsLost)||0;
             entry.inboundBytes+=Number(v.bytesReceived)||0;
             if(Number.isFinite(v.jitter))
               entry.jitterMs=Math.round(v.jitter*1000);
@@ -1018,6 +1045,48 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
             entry.outboundBytes+=Number(v.bytesSent)||0;
           }
         });
+        const totalPackets=entry.inboundPackets+
+          Math.max(0,entry.packetsLost);
+        if(totalPackets>0){
+          entry.packetLossPercent=Math.round(
+            Math.max(0,entry.packetsLost)/
+            totalPackets*10000
+          )/100;
+        }
+
+        let pair=null;
+        stats.forEach(v=>{
+          if(v.type==='transport'&&
+             v.selectedCandidatePairId){
+            pair=stats.get?.(v.selectedCandidatePairId)||pair;
+          }
+        });
+
+        if(!pair){
+          stats.forEach(v=>{
+            if(!pair&&v.type==='candidate-pair'&&
+               v.state==='succeeded'&&v.nominated){
+              pair=v;
+            }
+          });
+        }
+
+        if(pair){
+          if(Number.isFinite(pair.currentRoundTripTime)){
+            entry.roundTripMs=Math.round(
+              pair.currentRoundTripTime*1000
+            );
+          }
+
+          const local=stats.get?.(pair.localCandidateId);
+          const remote=stats.get?.(pair.remoteCandidateId);
+
+          entry.localCandidateType=local?.candidateType||null;
+          entry.remoteCandidateType=remote?.candidateType||null;
+          entry.transportProtocol=local?.protocol||null;
+          entry.relayProtocol=local?.relayProtocol||null;
+        }
+
         const tracks=pc.getReceivers()
           .map(r=>r.track)
           .filter(t=>t?.kind==='audio'&&t.readyState==='live');
@@ -1036,26 +1105,127 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
       outputEnabled,blockedPlayback:blockedAudio.size,
       errors:{...diagnostics},relayConfigured:iceServers.some(s=>[].concat(s.urls||[]).some(u=>/^turns?:/i.test(u))),peers:items};
   }
-  // V2: observe stalled inbound media without automatically tearing down healthy sessions.
+  // V4.4: non-overlapping media watchdog.
   let audioMonitorTimer=null, lastPacketSnapshot=new Map();
+  let audioMonitorJob=null;
+
   async function monitorAudioPackets(){
     if(!currentRoom()||document.visibilityState==='hidden')return;
-    for(const [id,pc] of peers){
-      if(pc.connectionState!=='connected'){lastPacketSnapshot.delete(id);continue}
-      try{
-        let packets=0, tracks=0;
-        const stats=await pc.getStats();
-        stats.forEach(v=>{if(v.type==='inbound-rtp'&&(v.kind==='audio'||v.mediaType==='audio'))packets+=Number(v.packetsReceived)||0});
-        tracks=pc.getReceivers().filter(r=>r.track?.kind==='audio'&&r.track.readyState==='live'&&!r.track.muted).length;
-        const prev=lastPacketSnapshot.get(id);
-        const stalled=!!(prev&&tracks&&packets===prev.packets&&Date.now()-prev.lastProgress>20000);
-        lastPacketSnapshot.set(id,{packets,lastProgress:!prev||packets!==prev.packets?Date.now():prev.lastProgress,stalled});
-        // Silence alone is not a failure: avoid forcing reconnect while a peer is simply not speaking.
-      }catch{lastPacketSnapshot.delete(id)}
+
+    const generation=roomGeneration;
+    const room=currentRoom();
+
+    if(audioMonitorJob?.generation===generation)return;
+
+    const job={generation};
+    audioMonitorJob=job;
+
+    const current=()=>generation===roomGeneration&&
+      currentRoom()===room;
+
+    try{
+      for(const [id,pc] of [...peers]){
+        if(!current())return;
+        if(peers.get(id)!==pc)continue;
+
+        if(pc.connectionState==='failed'||
+           pc.iceConnectionState==='failed'){
+          lastPacketSnapshot.delete(id);
+          scheduleRecovery(id,pc,1000);
+          continue;
+        }
+
+        if(pc.connectionState==='disconnected'||
+           pc.iceConnectionState==='disconnected'){
+          lastPacketSnapshot.delete(id);
+          scheduleRecovery(id,pc,3000);
+          continue;
+        }
+
+        if(pc.connectionState!=='connected'){
+          lastPacketSnapshot.delete(id);
+          continue;
+        }
+
+        const audio=sounds.get(id);
+
+        // Never override manual mute or user blocks.
+        if(audio){
+          audio.muted=!outputEnabled||isBlocked(id);
+
+          if(!audio.muted&&audio.srcObject&&audio.paused&&
+             !blockedAudio.has(audio)){
+            playAudio(audio).catch(()=>{});
+          }
+        }
+
+        if(pc._erisTrackEnded){
+          scheduleRecovery(id,pc,1000);
+        }else if(!hasLiveRemoteAudio(pc)){
+          scheduleRecovery(id,pc,5000);
+        }
+
+        try{
+          let packets=0;
+          const stats=await pc.getStats();
+
+          if(!current())return;
+          if(peers.get(id)!==pc)continue;
+
+          stats.forEach(v=>{
+            if(v.type==='inbound-rtp'&&
+               (v.kind==='audio'||v.mediaType==='audio')){
+              packets+=Number(v.packetsReceived)||0;
+            }
+          });
+
+          const tracks=pc.getReceivers().filter(r=>
+            r.track?.kind==='audio'&&
+            r.track.readyState==='live'&&
+            !r.track.muted
+          ).length;
+
+          const prev=lastPacketSnapshot.get(id);
+          const now=Date.now();
+
+          const stalled=!!(
+            prev&&tracks&&packets===prev.packets&&
+            now-prev.lastProgress>20000
+          );
+
+          lastPacketSnapshot.set(id,{
+            packets,
+            lastProgress:!prev||packets!==prev.packets?
+              now:prev.lastProgress,
+            stalled
+          });
+
+          // Silence or Opus DTX alone must not restart ICE.
+
+        }catch{
+          if(current()&&peers.get(id)===pc){
+            lastPacketSnapshot.delete(id);
+          }
+        }
+      }
+
+      if(current()){
+        for(const id of lastPacketSnapshot.keys()){
+          if(!peers.has(id))lastPacketSnapshot.delete(id);
+        }
+      }
+
+    }finally{
+      if(audioMonitorJob===job)audioMonitorJob=null;
     }
-    for(const id of lastPacketSnapshot.keys())if(!peers.has(id))lastPacketSnapshot.delete(id);
   }
-  audioMonitorTimer=setInterval(()=>{if(currentRoom()&&peers.size)monitorAudioPackets().catch(()=>{})},15000);
+
+  audioMonitorTimer=setInterval(()=>{
+    if(currentRoom()&&peers.size){
+      monitorAudioPackets().catch(()=>{});
+    }
+  },5000);
+
   function audioPacketStatus(){return [...lastPacketSnapshot].map(([,v])=>({stalled:v.stalled,lastProgressMs:Date.now()-v.lastProgress}))}
   // Android/WebView foreground recovery: merge repeated wake events.
   let foregroundRecoveryTimer=null;

@@ -1,8 +1,16 @@
-const {JSDOM}=require('jsdom');
+const {JSDOM,VirtualConsole}=require('jsdom');
 const fs=require('fs');
 const assert=require('node:assert/strict');
 
 (async()=>{
+  const runtimeErrors=[];
+  const virtualConsole=new VirtualConsole();
+
+  virtualConsole.on('jsdomError',error=>{
+    runtimeErrors.push(error);
+    console.error(error);
+  });
+
   const dom=new JSDOM(`
     <html><body>
       <section id="erisRoomSurface" class="show">
@@ -20,11 +28,21 @@ const assert=require('node:assert/strict');
   `,{
     url:'https://lidya.test',
     runScripts:'outside-only',
-    pretendToBeVisual:true
+    pretendToBeVisual:true,
+    virtualConsole
   });
 
   const w=dom.window,d=w.document;
   const toasts=[],requests=[];
+  const observers=new Set();
+  const OriginalObserver=w.MutationObserver;
+
+  w.MutationObserver=class extends OriginalObserver{
+    constructor(callback){
+      super(callback);
+      observers.add(this);
+    }
+  };
 
   w.toast=value=>toasts.push(value);
 
@@ -113,8 +131,34 @@ const assert=require('node:assert/strict');
     console.log('PASS: Audio toggle and language isolation');
     console.log('=== ROOM AUDIO AZ REGRESSION PASS ===');
   }finally{
-    dom.window.close();
+    try{
+      w.ErisRoomRTC?.leaveRoom();
+
+      d.getElementById('erisRoomSurface')
+        ?.classList.remove('show');
+
+      w.dispatchEvent(
+        new w.Event('erischat:room-closed')
+      );
+
+      await new Promise(resolve=>setImmediate(resolve));
+
+    }finally{
+      for(const observer of observers){
+        observer.disconnect();
+      }
+      observers.clear();
+
+      dom.window.close();
+    }
+
+    await new Promise(resolve=>setImmediate(resolve));
+
+    assert.equal(runtimeErrors.length,0,
+      'Unexpected JSDOM runtime errors');
   }
+
+  console.log('PASS: Clean observer and RTC teardown');
 })().catch(error=>{
   console.error(error);
   process.exitCode=1;
