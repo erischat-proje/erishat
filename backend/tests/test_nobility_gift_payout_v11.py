@@ -10,7 +10,7 @@ from backend.app import nobility_policy
 
 @pytest.mark.parametrize(
     "rank,percent",
-    [(0,0),(1,0),(2,66),(3,67),(4,70)]
+    [(0,20),(1,20),(2,66),(3,67),(4,70)]
 )
 @pytest.mark.parametrize(
     "gross",
@@ -25,7 +25,7 @@ def test_minimum(monkeypatch, rank, percent, gross):
 
     assert result == (gross * percent + 99) // 100
     assert result * 100 >= gross * percent
-    assert 0 <= result <= gross
+    assert 0 <= result <= gross * 120 // 100
 
 
 @pytest.mark.parametrize("rank", range(5))
@@ -37,15 +37,29 @@ def test_maximum(monkeypatch, rank, gross):
 
     assert payout.gift_payout(
         gross, rank=rank
-    ) == gross
+    ) == gross * 120 // 100
 
 
 @pytest.mark.parametrize("rank", range(5))
 @pytest.mark.parametrize("gross", range(10))
-def test_small_gifts(rank, gross):
+def test_small_gifts(rank, gross, monkeypatch):
+    percent = payout.MINIMUM_PERCENT[rank]
+
+    monkeypatch.setattr(
+        payout.secrets, "randbelow", lambda n: 0
+    )
+
     assert payout.gift_payout(
         gross, rank=rank
-    ) == 0
+    ) == (gross * percent + 99) // 100
+
+    monkeypatch.setattr(
+        payout.secrets, "randbelow", lambda n: n-1
+    )
+
+    assert payout.gift_payout(
+        gross, rank=rank
+    ) == gross * 120 // 100
 
 
 @pytest.mark.parametrize(
@@ -68,14 +82,14 @@ def test_legacy_minimum(monkeypatch):
     monkeypatch.setattr(
         payout.secrets, "randbelow", lambda n: 0
     )
-    assert payout.gift_payout(10000) == 0
+    assert payout.gift_payout(10000) == 2000
 
 
 def test_legacy_maximum(monkeypatch):
     monkeypatch.setattr(
         payout.secrets, "randbelow", lambda n: n-1
     )
-    assert payout.gift_payout(10000) == 10000
+    assert payout.gift_payout(10000) == 12000
 
 
 def test_recipient_entitlement(monkeypatch):
@@ -119,7 +133,7 @@ def test_independent_recipients(monkeypatch):
         )
         for uid in ranks
     } == {
-        "normal":0,
+        "normal":2000,
         "kont":6600,
         "duk":6700,
         "kral":7000,

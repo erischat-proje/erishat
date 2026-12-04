@@ -23,7 +23,7 @@ def minimum_random(monkeypatch):
 
 @pytest.mark.parametrize(
     "rank,expected",
-    [(1,0),(2,6600),(3,6700),(4,7000)]
+    [(1,2000),(2,6600),(3,6700),(4,7000)]
 )
 def test_real_membership(engine,rank,expected):
     activate(engine,rank)
@@ -38,7 +38,7 @@ def test_no_membership(engine):
     with Session(engine) as db:
         assert payout.recipient_gift_payout(
             db,"u1",10000
-        ) == 0
+        ) == 2000
 
 
 def test_sender_rank_not_used(engine):
@@ -47,7 +47,7 @@ def test_sender_rank_not_used(engine):
     with Session(engine) as db:
         assert payout.recipient_gift_payout(
             db,"u2",10000
-        ) == 0
+        ) == 2000
 
 
 def test_expired_membership(engine):
@@ -62,7 +62,7 @@ def test_expired_membership(engine):
 
         assert payout.recipient_gift_payout(
             db,"u1",10000
-        ) == 0
+        ) == 2000
 
 
 def test_disabled_system(engine,monkeypatch):
@@ -75,7 +75,7 @@ def test_disabled_system(engine,monkeypatch):
     with Session(engine) as db:
         assert payout.recipient_gift_payout(
             db,"u1",10000
-        ) == 0
+        ) == 2000
 
 
 def test_small_gift_king(engine):
@@ -84,7 +84,7 @@ def test_small_gift_king(engine):
     with Session(engine) as db:
         assert payout.recipient_gift_payout(
             db,"u1",9
-        ) == 0
+        ) == 7
 
 
 def test_multiple_recipients(engine):
@@ -100,4 +100,4 @@ def test_multiple_recipients(engine):
             for uid in ("u1","u2")
         }
 
-        assert results=={"u1":7000,"u2":0}
+        assert results=={"u1":7000,"u2":2000}
