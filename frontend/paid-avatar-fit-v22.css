@@ -209,3 +209,39 @@ html body .visual-portrait
   object-position: center !important;
   border-radius: 50% !important;
 }
+
+
+/* DM PORTRAIT FIT V2.2.7 */
+
+html body .dm-message-portrait:has(
+  > img[src*="/custom-avatar/image/"]
+):not(.visual-portrait) {
+  position: relative !important;
+  aspect-ratio: 1 / 1 !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html body .dm-message-portrait:not(.visual-portrait)
+> img[src*="/custom-avatar/image/"] {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 50% !important;
+  clip-path: circle(50%) !important;
+  display: block !important;
+}
