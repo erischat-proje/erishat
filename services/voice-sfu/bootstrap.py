@@ -113,6 +113,30 @@ def self_test():
     print("PASS: SFU configuration self-test")
 
 
+def bridge_target(public_ip):
+    # Select the actual container IPv4 interface.
+    # UDP connect selects a route without sending data.
+    with socket.socket(
+        socket.AF_INET, socket.SOCK_DGRAM
+    ) as probe:
+        probe.connect((public_ip, 9))
+        address = ipaddress.IPv4Address(
+            probe.getsockname()[0]
+        )
+
+    if (
+        address.is_loopback
+        or address.is_unspecified
+        or address.is_multicast
+        or address.is_link_local
+    ):
+        raise ValueError(
+            "Invalid TCP bridge interface"
+        )
+
+    return str(address)
+
+
 def run():
     cfg, app_port, public_port = config(os.environ)
 
@@ -140,12 +164,19 @@ def run():
 
         try:
             if app_port != public_port:
+                target = bridge_target(
+                    cfg["rtc"]["node_ip"]
+                )
+
+                print(
+                    "ICE bridge: non-loopback IPv4"
+                )
                 children.append(
                     subprocess.Popen([
                         "socat",
                         f"TCP4-LISTEN:{app_port},"
                         "reuseaddr,fork",
-                        f"TCP4:127.0.0.1:{public_port}"
+                        f"TCP4:{target}:{public_port}"
                     ])
                 )
 
