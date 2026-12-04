@@ -18,6 +18,20 @@
     ? 'Reklam ödülleri için uygulama güncellemesi gerekli.'
     : 'Ödüllü reklamlar Android uygulamasında kullanılabilir.';
 
+  function syncRewardLocation(root, originalMarker, viewId) {
+    const host = viewId === 'followEarn'
+      ? document.getElementById('lidyaFollowEarnRewardHost')
+      : null;
+    if (host?.isConnected) {
+      if (root.parentNode !== host) host.appendChild(root);
+      return;
+    }
+    const parent = originalMarker.parentNode;
+    if (parent && root.parentNode !== parent) {
+      parent.insertBefore(root, originalMarker.nextSibling);
+    }
+  }
+
   function mount() {
     const root = document.getElementById('lidyaAdmobRewardMount');
     if (!root || root.dataset.ready === '1') return;
@@ -365,33 +379,30 @@
       }
     });
 
-    // Move the existing card into the Lidya loading modal.
-    // Restore it when the modal closes; never create duplicate cards.
+    // One card for Shop and Follow Earn; never mount it in payment modals.
     const originalParent = root.parentNode;
     const originalMarker = document.createComment('admob-original-position');
     originalParent.insertBefore(originalMarker, root);
+    const sync = () => syncRewardLocation(
+      root, originalMarker,
+      document.getElementById('followEarn')?.classList.contains('show')
+        ? 'followEarn' : 'shop'
+    );
 
+    // Compatibility with older cached callers: ignore external host arguments.
     window.LidyaAdmobReward = {
-      attachTo(host) {
-        if (!host || !host.isConnected) return;
-        host.appendChild(root);
-        refreshStatus();
-      },
-      restore() {
-        if (originalMarker.parentNode) {
-          originalMarker.parentNode.insertBefore(
-            root, originalMarker.nextSibling
-          );
-        }
-      }
+      attachTo() { sync(); },
+      restore() { sync(); }
     };
+    sync();
 
     refreshStatus();
     window.addEventListener('focus', refreshStatus);
 
     window.addEventListener(
       'erischat:view-changed', event=>{
-        if(event.detail?.id==='shop'){
+        sync();
+        if(['shop','followEarn'].includes(event.detail?.id)){
           refreshStatus();
         }
       }
