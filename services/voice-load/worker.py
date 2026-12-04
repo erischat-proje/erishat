@@ -9,11 +9,26 @@ import struct
 import time
 import uuid
 from collections import Counter
+from urllib.parse import urlsplit
 
-URL = (
-    "wss://lidyachat-voice-sfu-staging"
-    ".up.railway.app"
+URL = os.getenv(
+    "LOAD_SFU_URL",
+    "wss://lidyachat-voice-sfu-staging.up.railway.app"
 )
+
+def validate_sfu_url(url):
+    parsed = urlsplit(url)
+    if (
+        parsed.scheme != "wss"
+        or not parsed.hostname
+        or not parsed.hostname.endswith(".up.railway.app")
+        or parsed.netloc != parsed.hostname
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Invalid staging SFU endpoint")
+    return url
 
 ROOMS = int(os.getenv("LOAD_ROOMS", "1"))
 USERS = 10
@@ -73,6 +88,7 @@ async def main():
         print("LOAD DISABLED")
         return
 
+    validate_sfu_url(URL)
     assert 1 <= ROOMS <= 5
     assert 30 <= DURATION <= 300
 

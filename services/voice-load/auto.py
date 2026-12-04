@@ -121,7 +121,16 @@ class Coordinator:
         ):
             self.advance()
 
-    def poll(self, worker):
+    def poll(self, worker, shard):
+
+        if type(shard) is not int or shard not in (0, 1):
+            return {"action": "stop"}
+
+        if (
+            worker in self.workers
+            and self.workers[worker] % 2 != shard
+        ):
+            return {"action": "stop"}
 
         self.tick()
 
@@ -139,7 +148,15 @@ class Coordinator:
             ):
                 return {"action": "stop"}
 
-            self.workers[worker] = len(self.workers)
+            shard_count = sum(
+                rank % 2 == shard
+                for rank in self.workers.values()
+            )
+
+            if shard_count >= TOTAL_WORKERS // 2:
+                return {"action": "stop"}
+
+            self.workers[worker] = 2 * shard_count + shard
 
             emit(
                 "WORKER_REGISTERED",
@@ -310,7 +327,9 @@ def controller():
                     return
 
                 if self.path == "/poll":
-                    result = state.poll(worker)
+                    result = state.poll(
+                        worker, data.get("shard")
+                    )
 
                 elif self.path == "/report":
                     result = state.report(worker, data)
@@ -358,6 +377,11 @@ def worker():
 
     identity = os.environ["RAILWAY_REPLICA_ID"]
 
+    shard = int(os.environ["LOAD_SHARD"])
+
+    if shard not in (0, 1):
+        raise RuntimeError("Invalid SFU shard")
+
     opener = urllib.request.build_opener(
         urllib.request.ProxyHandler({})
     )
@@ -367,6 +391,7 @@ def worker():
         data = json.dumps({
             "run": RUN,
             "worker": identity,
+            "shard": shard,
             **payload
         }).encode()
 
