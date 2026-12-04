@@ -7,12 +7,27 @@ const advance=ms=>{const end=clock+ms;while(true){const pending=[...timers].filt
 let lang='tr';w.LidyaI18n={language:()=>lang};w.eval(fs.readFileSync(path.join(__dirname,'../frontend/room-rain-v1.js'),'utf8'));await new Promise(r=>setTimeout(r,0));const q=s=>d.querySelector(s);assert.equal(q('#lrv-wrap').nextElementSibling.id,'erisRoomGift');assert.equal(q('#lrv-timer').textContent,'');q('#erisLiveSend').click();q('#erisRoomGift').click();assert.equal(sends,1);assert.equal(gifts,1);assert(q('#erisLiveSend').classList.contains('lrv-send'));q('#lrv-open').click();assert.equal(d.querySelectorAll('[data-lrv-choice^="amount-"]').length,4);assert.equal(d.querySelectorAll('[data-lrv-choice^="time-"]').length,2);q('[data-lrv-choice="gift"]').click();q('[data-lrv-choice="amount-9600"]').click();q('[data-lrv-choice="time-15"]').click();assert.equal(q('[data-lrv-choice="gift"]').getAttribute('aria-pressed'),'true');assert.equal(q('[data-lrv-choice="amount-9600"]').getAttribute('aria-pressed'),'true');assert.equal(q('[data-lrv-choice="time-15"]').getAttribute('aria-pressed'),'true');assert(q('[data-lrv-purchase]').disabled);lang='az';w.dispatchEvent(new w.Event('lidyachat:language-change'));assert.equal(q('#lrv-heading').textContent,'Lidya Yağışı');q('.lrv-preview').click();assert.equal(d.querySelectorAll('.lrv-drop').length,2);assert(q('.lrv-drop img').src.endsWith('gift.svg'));assert.equal(q('#lrv-timer').textContent,'');w.dispatchEvent(new w.Event('erischat:room-closed'));assert(!q('.lrv-rain'));assert(!q('.lrv-overlay'));assert.equal(timers.size,0);
 lang='tr';w.dispatchEvent(new w.Event('erischat:room-opened'));await new Promise(r=>setImmediate(r));
 q('#lrv-open').click();q('[data-lrv-choice="amount-960"]').click();q('.lrv-preview').click();
-assert.equal(d.querySelectorAll('button.lrv-drop').length,2);assert(!q('[data-lrv-local-result]'));
+assert.equal(d.querySelectorAll('button.lrv-drop').length,1);assert(!q('[data-lrv-local-result]'));
+q('button.lrv-drop').click();assert.equal(d.querySelectorAll('button.lrv-drop').length,0);assert(!q('[data-lrv-local-result]'));
+advance(180);
 q('button.lrv-drop').click();assert.equal(d.querySelectorAll('button.lrv-drop').length,1);assert(!q('[data-lrv-local-result]'));
-q('button.lrv-drop').click();assert.equal(d.querySelectorAll('button.lrv-drop').length,1);assert(!q('[data-lrv-local-result]'));
-for(let i=0;i<19;i++){advance(500);assert(d.querySelectorAll('.lrv-drop').length<=5);}
+for(let i=0;i<341;i++){advance(20);assert(d.querySelectorAll('.lrv-drop').length<=5);}
 assert(!q('.lrv-rain'));assert.equal(timers.size,0);assert.equal(d.querySelectorAll('[data-lrv-local-result]').length,1);assert.match(q('[data-lrv-local-result]').textContent,/Ön izleme.*960 Coin kazandı/);assert.equal(q('#lrv-timer').textContent,'');
-q('#lrv-open').click();q('.lrv-preview').click();advance(9500);assert(!q('[data-lrv-local-result]'));assert.equal(timers.size,0);
+q('#lrv-open').click();q('.lrv-preview').click();
+const seen=new Set();
+for(let i=0;i<350;i++){
+ for(const drop of d.querySelectorAll('.lrv-drop')){
+  seen.add(drop);
+  const size=parseInt(drop.style.getPropertyValue('--size'),10);
+  assert(size>=27&&size<=35);
+ }
+ assert(d.querySelectorAll('.lrv-drop').length<=5);
+ assert(q('.lrv-rain'));
+ advance(20);
+}
+assert.equal(seen.size,35);
+assert(!q('.lrv-rain'));
+console.log('PASS: Exactly 35 coins in 7000ms, size 27-35px, maximum five simultaneous drops');assert(!q('[data-lrv-local-result]'));assert.equal(timers.size,0);
 q('#lrv-open').click();q('.lrv-preview').click();q('button.lrv-drop').click();w.dispatchEvent(new w.Event('erischat:room-closed'));advance(10000);assert(!q('[data-lrv-local-result]'));assert(!q('.lrv-rain'));assert.equal(timers.size,0);
 console.log('PASS: V1 controls preserved; <=5 drops, silent single click, one local result, no-click and close cleanup, no real purchase');}finally{
   d.getElementById('erisRoomSurface')
