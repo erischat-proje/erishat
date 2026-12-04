@@ -49,7 +49,8 @@ paint(search,searchKey,[],'aria-label');search.oninput=()=>{query=search.value.t
     const refresh=button('Yenile',()=>load());tools.append(refresh);root.append(summary,search,tools,status,list);
     function draw(){
       if(!active())return;list.replaceChildren();paint(summary,type==='blocked'?'{0} engellenen kullanıcı':'{0} oda',[rows.length]);
-      let shown=rows.filter(r=>(filter==='all'||r.role===filter)&&(type!=='rooms'||lock==='all'||Boolean(r.locked)===(lock==='locked'))&&[r.nickname,r.name,r.public_id].filter(Boolean).join(' ').toLocaleLowerCase('tr-TR').includes(query));
+      let shown=rows.filter(r=>(filter==='all'||r.role===filter)&&(type!=='rooms'||lock==='all'||Boolean(r.locked)===(lock==='locked'))&&([r.nickname,r.name,r.public_id].filter(Boolean).join(' ').toLocaleLowerCase('tr-TR').includes(query)
+      ||(type==='rooms'&&window.LidyaRoomUnicode?.matches(r.name,query))));
       if(type==='rooms'){if(sort==='name')shown.sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'tr'));if(sort==='members')shown.sort((a,b)=>Number(b.member_count||0)-Number(a.member_count||0));paint(summary,'{0} oda · {1} sahiplik · {2} moderatörlük · {3} eşleşme',[
       rows.length,
       rows.filter(r=>r.role==='owner').length,
@@ -72,7 +73,9 @@ paint(search,searchKey,[],'aria-label');search.oninput=()=>{query=search.value.t
             });actions.append(confirm,cancel);confirm.focus();
           });actions.append(remove);copy.append(actions);card.append(ava,copy);
         }else{
-          const role=row.role==='owner'?'Oda sahibi':'Moderatör';copy.append(node('b','epl-name',row.name||'Oda'),paint(node('div','epl-meta'),
+          const role=row.role==='owner'?'Oda sahibi':'Moderatör';const roomLabel=node('b','epl-name',row.name||'Oda');
+          if(row.name)window.LidyaRoomUnicode?.mark(roomLabel);
+          copy.append(roomLabel,paint(node('div','epl-meta'),
       row.locked?'{0} · {1} kişi · Kilitli':'{0} · {1} kişi',
       [()=>tr(role),Number(row.member_count||0).toLocaleString('tr-TR')]
     ));

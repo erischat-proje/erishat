@@ -93,6 +93,8 @@
     open.innerHTML='<span class="ava">🎙️<i class="online"></i></span><span class="grow roomText"><b></b><small class="room-meta"></small><small class="room-id"></small></span>';
     const roomName=open.querySelector('b');
     roomName.textContent=name;
+    if(room.name||room.title)
+      window.LidyaRoomUnicode?.mark(roomName);
 
     if(!room.name&&!room.title){
       roomName.replaceChildren();
@@ -823,6 +825,9 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
 
       applyRoomWallpaper();
       document.getElementById('erisLiveTitle').textContent=name||'Oda';
+      window.LidyaRoomUnicode?.mark(
+        document.getElementById('erisLiveTitle')
+      );
       roomSeatText(
         document.getElementById('erisLiveMeta'),
         'Gerçek oda • bağlanıyor…'
@@ -840,6 +845,9 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
       }
       await loadRoomBlocks();if(request!==roomOpenRequest)return;
       document.getElementById('erisLiveTitle').textContent=room.name||name||'Oda';
+      window.LidyaRoomUnicode?.mark(
+        document.getElementById('erisLiveTitle')
+      );
       const liveRoomId=String(room.id||id);
       window.__erisCurrentCoupleId=room.couple_id||null;window.__erisActiveRoomWallpaper=room.wallpaper_asset_path||null;
       window.__lidyaRoomOwnerNobility=
@@ -977,6 +985,9 @@ window.addEventListener('erischat:cosmetics-updated',applyRoomWallpaper);
       window.__erisRoomPermissions={is_owner:!!room.is_owner,is_moderator:!!room.is_moderator,can_manage:!!room.can_manage,current_user_seat:room.current_user_seat,seat_permission:!!room.seat_permission};
       window.__erisCurrentRoomLocked=!!room.locked;window.ErisScreenProtection?.set?.('room',!!room.locked);
       document.getElementById('erisLiveTitle').textContent=room.name;
+      window.LidyaRoomUnicode?.mark(
+        document.getElementById('erisLiveTitle')
+      );
       const levelButton=document.getElementById('erisRoomLevel');
       if(levelButton){
         levelButton.innerHTML='<b></b><small></small>';

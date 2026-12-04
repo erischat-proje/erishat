@@ -208,6 +208,7 @@
       });
     }
     button.append(art);const info=document.createElement('span');info.className='grow roomText';const title=document.createElement('b');title.textContent=(room.locked?'🔒 ':'')+room.name;
+    window.LidyaRoomUnicode?.mark(title);
     const detail=document.createElement('small');roomListText(
       detail,
       '{0} çevrim içi • Bugün {1} Lidya',
@@ -236,7 +237,8 @@
     root.replaceChildren(tools);tools.querySelectorAll('input,select').forEach(el=>el.addEventListener('input',()=>{if(latestSnapshot)render(latestSnapshot)}))}
     let list=root.querySelector('[data-room-list]');if(!list){list=document.createElement('div');list.dataset.roomList='';list.className='list';root.append(list)}
     const text=fold(tools.querySelector('input').value),selects=tools.querySelectorAll('select');
-    rows=rows.filter(r=>(!text||fold(r.name).includes(text)||String(r.public_id||'').includes(text))&&(selects[0].value!=='open'||!r.locked));
+    rows=rows.filter(r=>(!text||(window.LidyaRoomUnicode?.matches(r.name,text)
+      ??fold(r.name).includes(text))||String(r.public_id||'').includes(text))&&(selects[0].value!=='open'||!r.locked));
     if(selects[1].value==='name')rows=[...rows].sort((a,b)=>a.name.localeCompare(b.name,'tr'));
     roomListText(
       tools.querySelector('[data-result]'),

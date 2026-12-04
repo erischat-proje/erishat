@@ -181,7 +181,7 @@
     const body=p.querySelector('#roomV3Body');
 
     body.innerHTML=
-      '<input id="roomV3Name" class="room-v3-input" placeholder="Oda adı" data-l10n-placeholder="Oda adı">'
+      '<input id="roomV3Name" dir="auto" class="room-v3-input" placeholder="Oda adı" data-l10n-placeholder="Oda adı">'
       +'<button class="room-v3-save" id="roomV3NameSave" data-l10n="Kaydet">Kaydet</button>'
       +'<div class="room-v3-note" data-l10n="Oda adı sadece oda sahibi tarafından değiştirilebilir.">Oda adı sadece oda sahibi tarafından değiştirilebilir.</div>'
       +'<div data-room-name-status class="room-v3-note" role="status" aria-live="polite"></div>';
@@ -239,6 +239,8 @@
           title.textContent=
             typeof result?.name==='string'
               ?result.name:next;
+
+        window.LidyaRoomUnicode?.mark(title);
 
         p.classList.remove('show');
 
@@ -1418,9 +1420,10 @@
       '.room-center-identity-text strong'
     );
 
-    if(r.name)
+    if(r.name){
       identity.textContent=r.name;
-    else
+      window.LidyaRoomUnicode?.mark(identity);
+    }else
       roomCenterText(identity,'Oda');
     roomCenterText(
       p.querySelector('.room-center-identity-text small'),
@@ -1853,6 +1856,9 @@
       message.textContent=invite.sender_name+' isimli, takipçisi olduğunuz kullanıcı sizi odasına çağırıyor.';
     }
     modal.querySelector('[data-room]').textContent=invite.room_name;
+    window.LidyaRoomUnicode?.mark(
+      modal.querySelector('[data-room]')
+    );
     document.body.append(modal);
     window.LidyaI18n?.apply(modal);
     const buttons=[...modal.querySelectorAll('button')];
