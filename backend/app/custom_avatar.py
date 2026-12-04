@@ -67,8 +67,7 @@ class CustomAvatarPurchase(Base):
             name="custom_avatar_months_v1",
         ),
         CheckConstraint(
-            "price > 0 AND ad_spent >= 0 "
-            "AND ad_spent <= price",
+            "price > 0 AND ad_spent = 0",
             name="custom_avatar_payment_v1",
         ),
     )
@@ -77,7 +76,6 @@ class CustomAvatarPurchase(Base):
 def purchase(
     db, user_id, months,
     expected_price, request_key,
-    ad_reward_spend=0,
 ):
     """Payment and entitlement share one transaction."""
 
@@ -92,12 +90,6 @@ def purchase(
     ):
         raise HTTPException(409, "Fiyat değişti.")
 
-    if (
-        type(ad_reward_spend) is not int
-        or not 0 <= ad_reward_spend <= price
-    ):
-        raise HTTPException(422, "Geçersiz ödeme.")
-
     try:
         key = str(UUID(request_key))
     except (ValueError, TypeError, AttributeError):
@@ -107,9 +99,6 @@ def purchase(
 
     from .dealer_routes import (
         require_role_cosmetics_unlocked
-    )
-    from .admob_reward_routes import (
-        AdmobRestrictedWallet
     )
     from .vip_spending import record_spend
 
@@ -139,40 +128,19 @@ def purchase(
         if (
             previous.months != months
             or previous.price != price
-            or previous.ad_spent != ad_reward_spend
+            or previous.ad_spent != 0
         ):
             raise HTTPException(
                 409, "İşlem bilgileri değiştirilemez."
             )
         return previous
 
-    normal_spent = price - ad_reward_spend
+    normal_spent = price
 
     if user.lidya < normal_spent:
         raise HTTPException(
             400, "Yeterli Lidya yok."
         )
-
-    wallet = None
-
-    if ad_reward_spend:
-        wallet = db.scalar(
-            select(AdmobRestrictedWallet)
-            .where(
-                AdmobRestrictedWallet.user_id
-                == user_id
-            )
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-
-        if (
-            wallet is None
-            or wallet.balance < ad_reward_spend
-        ):
-            raise HTTPException(
-                400, "Yeterli Reklam Lidya yok."
-            )
 
     lease = db.get(
         CustomAvatarLease,
@@ -199,15 +167,12 @@ def purchase(
 
     user.lidya -= normal_spent
 
-    if wallet is not None:
-        wallet.balance -= ad_reward_spend
-
     receipt = CustomAvatarPurchase(
         user_id=user_id,
         request_key=key,
         months=months,
         price=price,
-        ad_spent=ad_reward_spend,
+        ad_spent=0,
         expires_at=until,
     )
 

@@ -150,7 +150,6 @@
   let previewUrl=null;
   let pendingFile=null;
   let renew=false;
-  let useAds=false;
 
   const shade=element('div','lca-overlay');
   const panel=element('section','lca-panel');
@@ -371,43 +370,10 @@
 
    body.append(element(
     'div','lca-info',
-    `${t('Bakiye')}: ${number(state.total_lidya)} Lidya`
+    `${t('Bakiye')}: ${number(state.lidya)} Lidya`
    ));
 
-   const ads=element('input');
-   ads.type='checkbox';
-   ads.checked=saved?Number(saved.ad_reward_spend)>0:useAds;
-   ads.disabled=!!saved;
-
-   ads.onchange=()=>{
-    useAds=ads.checked;
-    render();
-   };
-
-   const choice=element('label','lca-info');
-   choice.append(
-    ads,
-    label('span','','Reklam Lidya kullan')
-   );
-
-   body.append(choice);
-
-   const adSpend=saved
-    ?Number(saved.ad_reward_spend)
-    :useAds
-     ?Math.min(prices[selected],Number(state.ad_reward_balance)||0)
-     :0;
-
-   const normalSpend=prices[selected]-adSpend;
-
-   body.append(element(
-    'div','lca-info',
-    `${t('Normal Lidya')}: ${number(normalSpend)} · `+
-    `${t('Reklam Lidya')}: ${number(adSpend)}`
-   ));
-
-   const affordable=Number(state.lidya)>=normalSpend&&
-    Number(state.ad_reward_balance)>=adSpend;
+   const affordable=Number(state.lidya)>=prices[selected];
 
    const plans=element('div','lca-plans');
 
@@ -480,10 +446,7 @@
     payload={
      months:selected,
      expected_price:price,
-     request_key:crypto.randomUUID(),
-     ad_reward_spend:useAds?Math.min(
-      price,Number(state.ad_reward_balance)||0
-     ):0
+     request_key:crypto.randomUUID()
     };
 
     requestKeys.set(accountId,payload);

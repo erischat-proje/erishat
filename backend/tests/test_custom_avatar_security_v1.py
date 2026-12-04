@@ -85,10 +85,10 @@ def db():
     engine.dispose()
 
 
-def buy(db, months=1, price=3500, key=None, ads=0):
+def buy(db, months=1, price=3500, key=None):
     return purchase(
         db, UID, months, price,
-        key or str(uuid4()), ads
+        key or str(uuid4())
     )
 
 
@@ -158,19 +158,54 @@ def test_atomic_rollback(db):
     assert db.get(CustomAvatarLease, UID) is None
 
 
-def test_reward_wallet(db):
+def test_reward_wallet_untouched(db):
     db.add(AdmobRestrictedWallet(
         user_id=UID, balance=1000
     ))
     db.commit()
 
-    buy(db, ads=1000)
+    buy(db)
     db.commit()
 
-    assert balance(db) == 97500
+    assert balance(db) == 96500
     assert db.get(
         AdmobRestrictedWallet, UID
-    ).balance == 0
+    ).balance == 1000
+
+
+def test_reward_wallet_cannot_cover_shortfall(db):
+    db.get(User, UID).lidya = 3000
+
+    db.add(AdmobRestrictedWallet(
+        user_id=UID, balance=5000
+    ))
+
+    db.commit()
+
+    with pytest.raises(HTTPException):
+        buy(db)
+
+    db.rollback()
+
+    assert balance(db) == 3000
+
+    assert db.get(
+        AdmobRestrictedWallet, UID
+    ).balance == 5000
+
+    assert db.get(CustomAvatarLease, UID) is None
+
+
+def test_reward_payment_payload_rejected():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        routes.PurchaseRequest(
+            months=1,
+            expected_price=3500,
+            request_key=uuid4(),
+            ad_reward_spend=1000,
+        )
 
 
 def test_staff_identity_locked(db):

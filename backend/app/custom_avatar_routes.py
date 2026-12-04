@@ -29,7 +29,6 @@ from .custom_avatar_image import MAX_BYTES
 from .dealer_routes import (
     DealerInventory, designation,
 )
-from .admob_reward_routes import AdmobRestrictedWallet
 from .moderation import active_ban
 
 
@@ -99,12 +98,6 @@ def status_data(db, user):
         populate_existing=True,
     )
 
-    wallet = db.get(
-        AdmobRestrictedWallet,
-        user.id,
-        populate_existing=True,
-    )
-
     permitted = eligible(db, user)
     permitted = permitted and not active_ban(db, user.id)
 
@@ -119,7 +112,6 @@ def status_data(db, user):
     )
 
     normal = int(user.lidya or 0)
-    reward = int(wallet.balance or 0) if wallet else 0
 
     return {
         "enabled": enabled(),
@@ -140,8 +132,7 @@ def status_data(db, user):
             if asset_id else None
         ),
         "lidya": normal,
-        "ad_reward_balance": reward,
-        "total_lidya": normal + reward,
+        "total_lidya": normal,
         "unlimited_changes": valid,
         "change_price": 0,
     }
@@ -153,7 +144,6 @@ class PurchaseRequest(BaseModel):
     months: StrictInt
     expected_price: StrictInt
     request_key: UUID
-    ad_reward_spend: StrictInt = 0
 
 
 def register_auth(current_user):
@@ -186,7 +176,6 @@ def register_auth(current_user):
                 payload.months,
                 payload.expected_price,
                 str(payload.request_key),
-                payload.ad_reward_spend,
             )
 
             result = {
