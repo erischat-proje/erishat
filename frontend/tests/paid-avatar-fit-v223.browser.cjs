@@ -316,6 +316,8 @@ async function main() {
                 return {
                   width: r.width,
                   height: r.height,
+                  innerWidth: el.clientWidth,
+                  innerHeight: el.clientHeight,
                   x: r.left+r.width/2,
                   y: r.top+r.height/2,
                   clip: css.clipPath,
@@ -382,12 +384,44 @@ async function main() {
               ) <= 1
             );
 
+            const royalExpectedWidth =
+              geometry.royalParent.innerWidth * 0.78;
+
+            const royalExpectedHeight =
+              geometry.royalParent.innerHeight * 0.78;
+
             assert(
               Math.abs(
                 geometry.royalAvatar.width -
-                geometry.royalParent.width * 0.78
-              ) <= 2,
-              'Royal avatar opening changed'
+                royalExpectedWidth
+              ) <= 1,
+              'Royal avatar width: ' +
+              JSON.stringify(geometry)
+            );
+
+            assert(
+              Math.abs(
+                geometry.royalAvatar.height -
+                royalExpectedHeight
+              ) <= 1,
+              'Royal avatar height: ' +
+              JSON.stringify(geometry)
+            );
+
+            assert(
+              Math.abs(
+                geometry.royalAvatar.x -
+                geometry.royalParent.x
+              ) <= 1,
+              'Royal avatar horizontal alignment'
+            );
+
+            assert(
+              Math.abs(
+                geometry.royalAvatar.y -
+                geometry.royalParent.y
+              ) <= 1,
+              'Royal avatar vertical alignment'
             );
 
             assert.equal(
