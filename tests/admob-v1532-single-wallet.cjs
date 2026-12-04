@@ -161,3 +161,57 @@ for(const theme of ['light','dark']){
 console.log('PASS: Follow Earn and shop share the same reward card');
 console.log('PASS: Payment modal no longer contains rewarded ads');
 console.log('PASS: Two themes and TR/AZ label');
+
+// Social Contact V2.1
+for (const url of [
+ "https://www.tiktok.com/@lidyachat",
+ "https://www.instagram.com/lidyachat",
+ "https://t.me/lidyachatsohbet",
+ "https://wa.me/908502418453",
+ "tel:08502418453",
+ "https://www.lidyachat.com"
+]) {
+ assert(feHtml.includes('href="'+url+'"'),url);
+}
+assert(feHtml.includes('id="lidyaHomeContact"'));
+assert(feHtml.includes('id="lidyaContact"'));
+assert(feHtml.includes("showView('lidyaContact')"));
+assert(feHtml.includes('data-l10n="Sosyal Medya"'));
+assert(feCss.includes('.lidya-social-grid'));
+console.log('PASS: Social and contact channels');
+console.log('PASS: Fixed support phone number');
+console.log('PASS: Shared reward card preserved');
+
+
+// Social Reward V2.4 security and entry wiring.
+const socialSource=fs.readFileSync(
+ 'frontend/social-rewards-live.js','utf8'
+);
+
+for(const channel of ['tiktok','instagram','telegram']){
+ assert(feHtml.includes(
+  'data-social-claim="'+channel+'"'
+ ));
+}
+
+assert(feHtml.includes('id="socialRewardTotal"'));
+assert(feHtml.includes('id="socialRewardStatus"'));
+assert(feHtml.includes('social-rewards-live.js?v=1'));
+assert(socialSource.includes('stateAuth !== token()'));
+assert(socialSource.includes('auth !== token()'));
+assert(socialSource.includes("'/claim/'+channel"));
+assert(socialSource.includes('data.amount === 100'));
+
+const socialAndroid=fs.readFileSync(
+ 'android-native/app/src/main/java/com/erischat/app/MainActivity.java',
+ 'utf8'
+);
+
+assert(socialAndroid.includes('Intent.ACTION_DIAL'));
+assert(socialAndroid.includes('request.hasGesture()'));
+assert(socialAndroid.includes('"tel:08502418453".equals(uri.toString())'));
+
+console.log('PASS: Three independent promotional rewards');
+console.log('PASS: Account-bound reward requests');
+console.log('PASS: Server-confirmed reward amount');
+console.log('PASS: Restricted support dialer');

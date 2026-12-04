@@ -4,6 +4,20 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    "100 Lidya al":"100 Lidya al",
+    "Ödül alındı ✓":"Mükafat alındı ✓",
+    "Ödül durumu kontrol ediliyor…":"Mükafat vəziyyəti yoxlanılır…",
+    "Ödül durumu alınamadı. Tekrar dene.":"Mükafat vəziyyəti alınmadı. Yenidən cəhd et.",
+    "Tanıtım ödülleri şu anda kapalı.":"Tanıtım mükafatları hazırda bağlıdır.",
+    "Her tanıtım ödülü bir kez alınabilir.":"Hər tanıtım mükafatı bir dəfə alına bilər.",
+    "100 Lidya kazandın!":"100 Lidya qazandın!",
+
+    "Sosyal Medya":"Sosial Media",
+    "İletişim":"Əlaqə",
+    "İletişim Kanallarımız":"Əlaqə Kanallarımız",
+    "Çağrı Merkezi":"Çağrı Mərkəzi",
+    "Web Sitemiz":"Veb Saytımız",
+
     "Takip Et Kazan":"İzlə, qazan",
     "Reklam durumu kontrol ediliyor…":"Reklam vəziyyəti yoxlanılır…",
     "Reklam gizlilik tercihleri":"Reklam məxfilik seçimləri",
