@@ -1108,5 +1108,14 @@ html body #explore .ec-feed-actions>button:only-child {
       else modal.remove();
     });feedSession=token()}const root=mount();if(root&&document.getElementById('explore')?.classList.contains('show')){if(token())loadFeed(root);else feedState(root.querySelector('[data-feed]'),'Keşfet için giriş yap.')}}
   document.addEventListener('DOMContentLoaded',boot);for(const event of ['erischat:auth','erischat:auth-state','erischat:auth-ready','erischat:auth-state-changed'])window.addEventListener(event,boot);document.addEventListener('visibilitychange',()=>{if(document.hidden)document.querySelectorAll('.ec-social-video').forEach(v=>v.pause());else boot()});
-  document.addEventListener('click',event=>{if(event.target.closest('nav.nav button[onclick*="explore"]'))setTimeout(boot,50)});
+  window.addEventListener(
+    'lidyachat:ad-privacy',event=>{
+      if(event.detail?.status==='updated' &&
+         !document.hidden &&
+         document.getElementById('explore')
+           ?.classList.contains('show')){
+        boot();
+      }
+    }
+  );
 })();

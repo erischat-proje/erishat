@@ -49,3 +49,71 @@ for(const [normal,total,price,expected] of cases){
 }
 
 console.log('PASS: 10 single-wallet payment scenarios');
+
+
+// V15.1 Shop reward mount regression.
+const mountStart=source.indexOf(
+ ' function replaceShopContent('
+);
+const mountEnd=source.indexOf(
+ ' async function render(){',mountStart
+);
+
+assert(mountStart>=0&&mountEnd>mountStart);
+
+const header={id:'header'};
+const body={id:'body'};
+const reward={id:'lidyaAdmobRewardMount'};
+const marker={
+ nodeType:8,
+ data:'admob-original-position'
+};
+
+context.document={
+ createElement(){
+  return {
+   content:{childNodes:[header,body]}
+  };
+ }
+};
+
+vm.runInContext(
+ source.slice(mountStart,mountEnd),
+ context
+);
+
+const root={
+ childNodes:[marker,reward],
+ replaceChildren(...nodes){
+  this.childNodes=nodes;
+ }
+};
+
+context.replaceShopContent(root,'loading');
+
+assert.deepEqual(
+ Array.from(root.childNodes),
+ [header,marker,reward,body]
+);
+
+context.replaceShopContent(root,'loaded');
+
+assert.equal(root.childNodes[2],reward);
+
+root.childNodes=[marker];
+
+context.replaceShopContent(root,'modal');
+
+assert.deepEqual(
+ Array.from(root.childNodes),
+ [header,marker,body]
+);
+
+assert.equal(
+ (source.match(/replaceShopContent\(root,'/g)||[])
+ .length,2
+);
+
+console.log('PASS: Reward card survives shop render');
+console.log('PASS: Reward marker survives modal render');
+console.log('PASS: Loading and loaded states protected');
