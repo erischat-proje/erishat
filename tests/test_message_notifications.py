@@ -113,9 +113,17 @@ def test_inbox_mute_metadata_expires_without_changing_unread(env):
   row=next(r for r in performance_queries.conversation_page(db,'a','inbox',100,0) if r['id']=='dm')
   assert not row['is_muted'] and row['muted_until'] is None and row['unread_count']==1
 
-@pytest.mark.parametrize('kind',['text','media','forward','story','gift','family'])
+@pytest.mark.parametrize('kind,payout',[
+ ('text',None),
+ ('media',None),
+ ('forward',None),
+ ('story',None),
+ ('gift',0),
+ ('gift',100),
+ ('family',None),
+])
 @pytest.mark.parametrize('expired',[False,True])
-def test_actual_send_handlers_respect_mute_and_resume_after_expiry(env,kind,expired):
+def test_actual_send_handlers_respect_mute_and_resume_after_expiry(env,kind,expired,payout,monkeypatch):
  cid='target' if kind=='forward' else 'dm'
  if kind=='family':
   with Session(env[1]) as db:
@@ -130,6 +138,14 @@ def test_actual_send_handlers_respect_mute_and_resume_after_expiry(env,kind,expi
   mid=add(env);r=env[0].post('/v1/message-actions/dm/forward',headers=headers,json={'message_ids':[mid],'target_conversation_id':'target','request_key':'notification_forward_test'})
  elif kind=='story':r=env[0].post('/v1/mute-test/stories/1/reply',headers=headers,data={'text':'Story yanıtı'})
  elif kind=='gift':
+  from app import gift_payout
+  def deterministic_draw(upper):
+   assert upper == 101
+   return payout
+  monkeypatch.setattr(
+   gift_payout,'secrets',
+   SimpleNamespace(randbelow=deterministic_draw)
+  )
   with Session(env[1]) as db:db.get(User,'a').lidya=1000;db.commit()
   r=env[0].post('/v1/mute-test/messages/dm/gifts',headers=headers,json={'gift_key':'rose','quantity':1})
  else:r=env[0].post('/v1/families/fam/chat/messages',headers=headers,json={'text':'Aile mesajı'})
@@ -137,4 +153,13 @@ def test_actual_send_handlers_respect_mute_and_resume_after_expiry(env,kind,expi
  assert len(notifications(env))==(1 if expired else 0)
  with Session(env[1]) as db:
   assert list(db.scalars(select(Message).where(Message.conversation_id==cid,Message.sender_id=='a')))
-  if kind=='gift':assert db.get(User,'a').lidya==900 and db.get(User,'b').lidya>0 and db.scalar(select(DirectMessageGift)) is not None
+  if kind=='gift':
+   gift=db.scalar(select(DirectMessageGift))
+   assert gift is not None
+   assert gift.sender_id=='a'
+   assert gift.recipient_id=='b'
+   assert gift.unit_price==100
+   assert gift.recipient_amount==payout
+   assert 0<=gift.recipient_amount<=100
+   assert db.get(User,'a').lidya==900
+   assert db.get(User,'b').lidya==payout
