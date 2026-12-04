@@ -23,6 +23,9 @@ jobs:
             /frontend/erischat-main.html
             /frontend/assets/lidya-rain-v1/
             /tests/room-rain-v1.dom.cjs
+            /backend/app/__init__.py
+            /backend/app/room_rain_allocation.py
+            /backend/tests/test_room_rain_allocation.py
 
       - uses: actions/setup-node@v5
         with:
@@ -41,3 +44,7 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/rain-test/node_modules"
           node --unhandled-rejections=strict tests/room-rain-v1.dom.cjs
+
+      - name: Coin allocation regression (no wallet effects)
+        run: |
+          PYTHONPATH=backend python3 -m unittest discover -s backend/tests -p test_room_rain_allocation.py -v
