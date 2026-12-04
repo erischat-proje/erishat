@@ -168,8 +168,8 @@ for (const url of [
  "https://www.instagram.com/lidyachat",
  "https://t.me/lidyachatsohbet",
  "https://wa.me/908502418453",
- "tel:08502418453",
- "https://www.lidyachat.com"
+ "https://erischat-api-production.up.railway.app/contact/call",
+ "https://erischat-api-production.up.railway.app/contact/website"
 ]) {
  assert(feHtml.includes('href="'+url+'"'),url);
 }

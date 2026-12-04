@@ -258,3 +258,40 @@ def test_failed_commit_rolls_back(sqlite_db, monkeypatch):
 
     assert db.get(User, "u1").lidya == 0
     assert rewards.status_for(db, "u1")["earned"] == 0
+
+
+def test_public_contact_routes():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from backend.app.contact_public import router
+
+    app = FastAPI()
+    app.include_router(router)
+
+    with TestClient(app) as client:
+        web = client.get(
+            "/contact/website",
+            follow_redirects=False
+        )
+
+        assert web.status_code == 302
+        assert web.headers["location"] == (
+            "https://www.lidyachat.com/"
+        )
+
+        fixed = client.get(
+            "/contact/website?url=https://example.com",
+            follow_redirects=False
+        )
+
+        assert fixed.headers["location"] == (
+            "https://www.lidyachat.com/"
+        )
+
+        phone = client.get("/contact/call")
+
+        assert phone.status_code == 200
+        assert 'href="tel:08502418453"' in phone.text
+        assert "https://wa.me/908502418453" in phone.text
+        assert phone.headers["cache-control"] == "no-store"
+        assert "<script" not in phone.text
