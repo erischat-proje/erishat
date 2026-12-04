@@ -12,6 +12,8 @@ function art(kind){const img=el('img','lrv-art '+(kind==='coin'?'lrv-coin':''));
 function btn(cls,label){const b=el('button',cls,label);b.type='button';b.dataset.lidyaDynamic='1';return b;}
 // Local preview only. No wallet, network or authoritative participation.
 const MAX_DROPS=5, DROP_MS=3300, SPAWN_MS=850, PREVIEW_MS=9500;
+const COIN_COUNT=35, COIN_DROP_MS=860,
+      COIN_SPAWN_MS=180, COIN_PREVIEW_MS=7000;
 function clearResult(){localResult?.remove();localResult=null;}
 function clearRain(){
  const active=session;session=null;
@@ -29,9 +31,9 @@ function showPreviewResult(active){
  list.append(card);localResult=card;if(atBottom)list.scrollTop=list.scrollHeight;
 }
 function spawnDrop(active){
- if(session!==active||!rain||!active.host.classList.contains('show'))return;
+ if(session!==active||!rain||!active.host.classList.contains('show')||active.spawned>=active.limit)return;
  const lanes=[0,1,2,3,4].filter(i=>!active.lanes.has(i));if(!lanes.length||rain.querySelectorAll('.lrv-drop').length>=MAX_DROPS)return;
- const lane=lanes[Math.floor(Math.random()*lanes.length)],size=24+Math.floor(Math.random()*9);
+ const lane=lanes[Math.floor(Math.random()*lanes.length)],size=(active.kind==='coin'?27:24)+Math.floor(Math.random()*9);
  const d=active.kind==='coin'?btn('lrv-drop'):el('div','lrv-drop');
  if(active.kind==='coin'){
   d.setAttribute('aria-label',tr('catchCoin'));
@@ -39,21 +41,27 @@ function spawnDrop(active){
  }else d.setAttribute('aria-hidden','true');
  active.lanes.add(lane);
  d.style.left=`calc(${(lane+.5)*20}% - ${size/2}px)`;
- d.style.setProperty('--size',size+'px');d.style.setProperty('--delay','0s');d.style.setProperty('--dur',DROP_MS+'ms');
+ d.style.setProperty('--size',size+'px');d.style.setProperty('--delay','0s');d.style.setProperty('--dur',active.dropMs+'ms');
  d.style.setProperty('--drift',(Math.random()*24-12)+'px');d.style.setProperty('--static-top',(22+lane*12)+'%');
- d.append(art(active.kind));rain.append(d);
+ d.append(art(active.kind));rain.append(d);active.spawned++;
  let removed=false,timer;
  function remove(){if(removed)return;removed=true;clearTimeout(timer);active.removals.delete(timer);active.lanes.delete(lane);d.remove();}
- d.addEventListener('animationend',remove,{once:true});timer=setTimeout(remove,DROP_MS+80);active.removals.add(timer);
+ d.addEventListener('animationend',remove,{once:true});timer=setTimeout(remove,active.dropMs+(active.kind==='coin'?20:80));active.removals.add(timer);
 }
 function close(restore=true){modal?.remove();modal=null;if(restore&&opener?.isConnected)opener.focus();}
 function preview(){
  close(false);clearRain();clearResult();if(!host?.classList.contains('show'))return;
- const active={host,kind:type,amount,joined:false,lanes:new Set(),removals:new Set(),spawn:null,end:null};session=active;
+ const active={host,kind:type,amount,joined:false,lanes:new Set(),removals:new Set(),spawn:null,end:null,
+ spawned:0,
+ limit:type==='coin'?COIN_COUNT:Infinity,
+ dropMs:type==='coin'?COIN_DROP_MS:DROP_MS,
+ spawnMs:type==='coin'?COIN_SPAWN_MS:SPAWN_MS,
+ previewMs:type==='coin'?COIN_PREVIEW_MS:PREVIEW_MS
+ };session=active;
  rain=el('div','lrv-rain');rain.append(el('div','lrv-demo',tr('demo')));host.append(rain);
- spawnDrop(active);spawnDrop(active);
- active.spawn=setInterval(()=>spawnDrop(active),SPAWN_MS);
- active.end=setTimeout(()=>{if(session!==active)return;clearRain();showPreviewResult(active);},PREVIEW_MS);
+ spawnDrop(active);if(active.kind!=='coin')spawnDrop(active);
+ active.spawn=setInterval(()=>spawnDrop(active),active.spawnMs);
+ active.end=setTimeout(()=>{if(session!==active)return;clearRain();showPreviewResult(active);},active.previewMs);
 }
 
 function render(){if(!modal)return;const old=modal.querySelector('.lrv-sheet');const focused=document.activeElement?.dataset.lrvChoice;const sheet=el('section','lrv-sheet');sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');sheet.setAttribute('aria-labelledby','lrv-heading');
