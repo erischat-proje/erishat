@@ -25,8 +25,8 @@ android {
         applicationId 'com.erischat.app'
         minSdk 26
         targetSdk 36
-        versionCode 29
-        versionName '1.0.18'
+        versionCode 30
+        versionName '1.0.19'
 
         // Production passive advertisement configuration.
         // Keep real delivery disabled until lifecycle verification.
@@ -64,6 +64,8 @@ android {
             }
         }
         release {
+            // V14: Production passive ads remain server gated.
+            buildConfigField 'boolean', 'LIDYA_REAL_PASSIVE_ADS', 'true'
             // V17: Public rewarded ads require UMP and a server claim.
             buildConfigField 'boolean', 'LIDYA_REAL_REWARDED_ADS', 'true'
             if (customSigning) {
