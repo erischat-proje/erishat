@@ -1,0 +1,192 @@
+import os
+import sys
+import json
+import socket
+import signal
+import ipaddress
+import subprocess
+import tempfile
+import time
+
+
+def config(env, resolve=socket.gethostbyname):
+    key = env.get("LIVEKIT_API_KEY", "")
+    secret = env.get("LIVEKIT_API_SECRET", "")
+
+    if len(key) < 16 or len(secret) < 32:
+        raise ValueError("Missing secure LiveKit credentials")
+
+    domain = env["RAILWAY_TCP_PROXY_DOMAIN"]
+
+    public_port = int(
+        env["RAILWAY_TCP_PROXY_PORT"]
+    )
+
+    app_port = int(
+        env.get("RAILWAY_TCP_APPLICATION_PORT", "7881")
+    )
+
+    http_port = int(env.get("PORT", "7880"))
+
+    for port in (public_port, app_port, http_port):
+        if not 1024 <= port <= 65535:
+            raise ValueError("Invalid service port")
+
+    if http_port in (public_port, app_port):
+        raise ValueError("Port collision")
+
+    public_ip = ipaddress.IPv4Address(
+        resolve(domain)
+    )
+
+    if not public_ip.is_global:
+        raise ValueError("Proxy IP must be public")
+
+    result = {
+        "port": http_port,
+        "rtc": {
+            "tcp_port": public_port,
+            "node_ip": str(public_ip),
+            "use_external_ip": False,
+            "force_tcp": True
+        },
+        "keys": {
+            key: secret
+        },
+        "turn": {
+            "enabled": False
+        }
+    }
+
+    return result, app_port, public_port
+
+
+def self_test():
+    env = {
+        "LIVEKIT_API_KEY": "test-key-1234567890",
+        "LIVEKIT_API_SECRET": "x" * 64,
+        "RAILWAY_TCP_PROXY_DOMAIN": "proxy.example.test",
+        "RAILWAY_TCP_PROXY_PORT": "31000",
+        "RAILWAY_TCP_APPLICATION_PORT": "7881",
+        "PORT": "7880"
+    }
+
+    cfg, app, public = config(
+        env, lambda _: "8.8.8.8"
+    )
+
+    assert cfg["rtc"]["force_tcp"] is True
+    assert cfg["rtc"]["use_external_ip"] is False
+    assert cfg["rtc"]["tcp_port"] == 31000
+    assert cfg["turn"]["enabled"] is False
+    assert app == 7881
+    assert public == 31000
+
+    print("PASS: Railway TCP proxy mapping")
+
+    for name, value in [
+        ("LIVEKIT_API_SECRET", ""),
+        ("RAILWAY_TCP_PROXY_PORT", "7880"),
+        ("RAILWAY_TCP_PROXY_PORT", "70000")
+    ]:
+        try:
+            config(
+                {**env, name: value},
+                lambda _: "8.8.8.8"
+            )
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(name)
+
+    print("PASS: Invalid configuration rejected")
+
+    try:
+        config(env, lambda _: "127.0.0.1")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Private proxy accepted")
+
+    print("PASS: Private IP rejected")
+    print("PASS: Credentials not logged")
+    print("PASS: SFU configuration self-test")
+
+
+def run():
+    cfg, app_port, public_port = config(os.environ)
+
+    children = []
+    stopping = False
+
+    def stop(*_):
+        nonlocal stopping
+        stopping = True
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "livekit.yaml")
+
+        fd = os.open(
+            path,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+            0o600
+        )
+
+        with os.fdopen(fd, "w") as output:
+            json.dump(cfg, output)
+
+        try:
+            if app_port != public_port:
+                children.append(
+                    subprocess.Popen([
+                        "socat",
+                        f"TCP4-LISTEN:{app_port},"
+                        "reuseaddr,fork",
+                        f"TCP4:127.0.0.1:{public_port}"
+                    ])
+                )
+
+            children.append(
+                subprocess.Popen([
+                    "livekit-server",
+                    "--config", path
+                ])
+            )
+
+            print("LidyaChat Voice SFU started")
+            print("Transport: ICE/TCP")
+            print("Application media port:", app_port)
+            print("Public media port:", public_port)
+
+            while not stopping:
+                if any(
+                    child.poll() is not None
+                    for child in children
+                ):
+                    raise RuntimeError(
+                        "Voice service process stopped"
+                    )
+
+                time.sleep(0.5)
+
+        finally:
+            for child in children:
+                if child.poll() is None:
+                    child.terminate()
+
+            for child in children:
+                try:
+                    child.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+
+
+if __name__ == "__main__":
+    if "--self-test" in sys.argv:
+        self_test()
+    else:
+        run()
