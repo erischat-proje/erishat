@@ -79,7 +79,20 @@
     const avatar=royal?.avatar||
       owner?.avatar_asset||owner?.avatar||'👤';
     const isAsset=typeof avatar==='string'&&(/^(https?:|\/|data:|\.\.?\/)/.test(avatar)||(/[/.]/.test(avatar)&&/\.(?:png|jpe?g|webp|gif|svg)(?:[?#].*)?$/i.test(avatar)));
-    if(isAsset){const img=document.createElement('img');img.alt='';img.src=window.ErisChatCosmetics?.assetUrl?.(avatar)||avatar;face.append(img)}else if(avatar==='👤')face.innerHTML=window.ErisSocialMedia.icon('people');else face.textContent=avatar;
+    if(isAsset){const img=document.createElement('img');
+img.className='eris-story-avatar-image';
+img.alt='';
+img.draggable=false;
+img.onerror=()=>{
+  if(img.parentNode!==face)return;
+  img.remove();
+  face.insertAdjacentHTML(
+    'afterbegin',
+    window.ErisSocialMedia.icon('people')
+  );
+};
+img.src=window.ErisChatCosmetics?.assetUrl?.(avatar)||avatar;
+face.append(img)}else if(avatar==='👤')face.innerHTML=window.ErisSocialMedia.icon('people');else face.textContent=avatar;
     window.LidyaNobilityAppearance
       ?.appendRoyalFrame?.(face,royal);
 

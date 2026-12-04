@@ -69,7 +69,12 @@
     )
   );
 
-  const royalAvatarOf = room => ownerStaff(room)
+  const royalAvatarOf = room => (
+    ownerStaff(room) ||
+    /\/v1\/custom-avatar\/image\/[0-9a-f-]{36}$/.test(
+      String(room.owner_avatar_asset || '')
+    )
+  )
     ? null
     : window.LidyaNobilityAppearance?.superAvatar(
         room.owner_nobility

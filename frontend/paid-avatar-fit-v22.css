@@ -1,0 +1,247 @@
+/* LidyaChat Paid Avatar Global Fit V2.2.1 */
+
+/* Story circle geometry */
+html body #explore .eris-story-face {
+  position: relative !important;
+  box-sizing: border-box !important;
+  aspect-ratio: 1 / 1 !important;
+  flex-shrink: 0 !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html body #explore
+.eris-story-face:not(.lidya-social-royal-portrait)
+> img:not(.lidya-social-royal-frame) {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: calc(100% - 6px) !important;
+  height: calc(100% - 6px) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform: translate(-50%, -50%) !important;
+  box-sizing: border-box !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  clip-path: circle(50%) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: block !important;
+}
+
+/* Personal avatar image geometry */
+html body img[src*="/custom-avatar/image/"]:is(
+  .eris-follow-avatar-main,
+  .ef-member-avatar-main,
+  .ec-discovery-avatar-img,
+  .eris-chat-avatar,
+  .lgr-avatar,
+  .visual-art-avatar,
+  .eris-profile-avatar
+),
+html body :is(
+  .ec-social-avatar,
+  .ec-comment-avatar,
+  .ec-person-avatar,
+  .eris-mini-portrait,
+  .visual-art-avatar,
+  .lidya-social-royal-portrait,
+  .dm-avatar,
+  .seat-ava,
+  .lca-preview
+) > img[src*="/custom-avatar/image/"] {
+  box-sizing: border-box !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 50% !important;
+  clip-path: circle(50%) !important;
+}
+
+/* Paid avatar upload preview */
+html body .lca-preview {
+  box-sizing: border-box !important;
+  aspect-ratio: 1 / 1 !important;
+  overflow: hidden !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html body .lca-preview > img {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 50% !important;
+}
+
+/* Background-image avatar surfaces */
+html body :is(
+  .seat-ava,
+  .visual-art-avatar,
+  .dm-avatar,
+  .personal-fan-avatar,
+  .user-avatar,
+  [data-user-avatar]
+)[style*="/custom-avatar/image/"] {
+  background-size: cover !important;
+  background-position: center !important;
+  background-repeat: no-repeat !important;
+  border-radius: 50% !important;
+}
+
+
+/* GLOBAL COVERAGE V2.2.2 */
+
+/* Personal image layer only.
+   Do not crop decorative frames or speaking rings. */
+
+html body :is(
+  .eris-story-face,
+  .ec-social-avatar,
+  .ec-comment-avatar,
+  .ec-person-avatar,
+  .ec-room-art,
+  .lhr-avatar,
+  .dm-message-portrait,
+  .personal-fan-avatar,
+  .eris-mini-portrait,
+  .lidya-social-royal-portrait,
+  .visual-portrait
+) > img[src*="/custom-avatar/image/"],
+html body img[src*="/custom-avatar/image/"]:is(
+  .eris-follow-avatar-main,
+  .ef-member-avatar-main,
+  .ec-discovery-avatar-img,
+  .eris-chat-avatar,
+  .lgr-avatar,
+  .eris-profile-avatar,
+  .visual-art-avatar
+) {
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 50% !important;
+  box-sizing: border-box !important;
+  clip-path: circle(50%) !important;
+}
+
+/* Unframed social and discovery portraits */
+
+html body :is(
+  .ec-social-avatar,
+  .ec-comment-avatar,
+  .ec-person-avatar,
+  .ec-room-art
+):not(.lidya-social-royal-portrait):not(.visual-portrait)
+> img[src*="/custom-avatar/image/"] {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: block !important;
+}
+
+/* Background-based avatar renderers */
+
+html body :is(
+  .face,
+  .ava,
+  .seat-ava,
+  .user-avatar,
+  .dm-avatar,
+  .personal-fan-avatar,
+  .visual-art-avatar,
+  .eris-profile-avatar,
+  [data-user-avatar]
+)[style*="/custom-avatar/image/"] {
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  border-radius: 50% !important;
+}
+
+/* Preserve independent portrait layers */
+
+html body :is(
+  .lhr-avatar,
+  .dm-message-portrait,
+  .personal-fan-avatar,
+  .eris-mini-portrait,
+  .eris-follow-avatar,
+  .ef-member-avatar,
+  .lgr-portrait
+):has(> img[src*="/custom-avatar/image/"]) {
+  flex-shrink: 0 !important;
+  aspect-ratio: 1 / 1;
+}
+
+/* Prevent intrinsic image dimensions
+   from expanding the portrait grid. */
+
+html body :is(
+  .eris-story-face,
+  .ec-social-avatar,
+  .ec-comment-avatar,
+  .ec-person-avatar,
+  .eris-mini-portrait,
+  .lhr-avatar,
+  .personal-fan-avatar
+):has(> img[src*="/custom-avatar/image/"]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* Preserve measured frame opening geometry. */
+
+html body .visual-portrait
+> img.visual-art-avatar[src*="/custom-avatar/image/"] {
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 50% !important;
+}
+
+
+/* DM PORTRAIT FIT V2.2.7 */
+
+html body .dm-message-portrait:has(
+  > img[src*="/custom-avatar/image/"]
+):not(.visual-portrait) {
+  position: relative !important;
+  aspect-ratio: 1 / 1 !important;
+  flex-shrink: 0 !important;
+  box-sizing: border-box !important;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+html body .dm-message-portrait:not(.visual-portrait)
+> img[src*="/custom-avatar/image/"] {
+  position: absolute !important;
+  left: 50% !important;
+  top: 50% !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform: translate(-50%, -50%) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  object-fit: cover !important;
+  object-position: center !important;
+  border-radius: 50% !important;
+  clip-path: circle(50%) !important;
+  display: block !important;
+}

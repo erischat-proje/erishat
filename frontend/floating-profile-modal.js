@@ -145,7 +145,10 @@
       idButton.disabled=!/^\d{10,12}$/.test(publicId);
       idButton.onclick=async()=>{try{await navigator.clipboard.writeText(publicId);window.toast?.('Kullanıcı ID kopyalandı.')}catch{window.toast?.('ID: '+publicId)}};
       const portrait=shade.querySelector('.eris-mini-portrait'), avatar=(
-        !window.ErisStaffIdentity?.isStaff(u)
+        !window.ErisStaffIdentity?.isStaff(u) &&
+        !/\/v1\/custom-avatar\/image\/[0-9a-f-]{36}$/.test(
+          String(u.avatar_asset || '')
+        )
         ? window.LidyaNobilityAppearance?.superAvatar(
             u.nobility
           )
