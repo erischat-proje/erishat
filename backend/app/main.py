@@ -663,6 +663,10 @@ app.include_router(contact_public.router)
 app.include_router(dealer_public_center.register_auth(current_user))
 app.include_router(nobility_routes.register_auth(current_user))
 app.include_router(nobility_avatar_routes.register_auth(current_user))
+from . import custom_avatar_routes, custom_avatar_moderation
+app.include_router(custom_avatar_routes.register_auth(current_user))
+app.include_router(custom_avatar_moderation.register_auth(current_user))
+
 support_workflow.register_auth(current_user, lambda user_id: disconnect_support_agent(user_id))
 app.include_router(support_workflow.router)
 register_dm_folder_auth(current_user)

@@ -66,7 +66,15 @@ class User(Base):
 
     @hybrid_property
     def avatar_asset(self):
-        return staff_identity.effective(self, '_avatar_asset', staff_identity.AVATAR)
+        normal = staff_identity.effective(
+            self, '_avatar_asset', staff_identity.AVATAR
+        )
+
+        if staff_identity.role_for(self):
+            return normal
+
+        from .custom_avatar_appearance import effective_avatar
+        return effective_avatar(self, normal)
 
     @avatar_asset.setter
     def avatar_asset(self, value):
@@ -74,7 +82,8 @@ class User(Base):
 
     @avatar_asset.expression
     def avatar_asset(cls):
-        return staff_identity.expression(cls, '_avatar_asset', staff_identity.AVATAR, 'avatar_asset')
+        from .custom_avatar_appearance import sql_avatar
+        return sql_avatar(cls)
 
     @hybrid_property
     def frame_asset(self):
