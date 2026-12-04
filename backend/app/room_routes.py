@@ -116,14 +116,16 @@ def gift_visual(key: str) -> dict:
             "tier": gift.get("tier"), "sound": gift.get("sound"),
             "animation_description": gift.get("animation")}
 
-class RoomCreate(BaseModel): name: str = Field(min_length=1, max_length=16)
+from .room_unicode import validate_room_name
+
+class RoomCreate(BaseModel): name: str = Field(min_length=1, max_length=256)
 class RoomPasswordUpdate(BaseModel):
     password: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$")
     current_password: str | None = Field(default=None, min_length=4, max_length=4, pattern=r"^\d{4}$")
 class RoomWallpaperUpdate(BaseModel): asset_key: str = Field(min_length=1, max_length=255); days: Literal[1, 7, 30]
 class RoomJoinPayload(BaseModel): password: str | None = Field(default=None, max_length=4)
 class RoomChatUpdate(BaseModel): enabled: bool
-class RoomNameUpdate(BaseModel): name: str = Field(min_length=1, max_length=16)
+class RoomNameUpdate(BaseModel): name: str = Field(min_length=1, max_length=256)
 class RoomThemeUpdate(BaseModel): theme: str = Field(min_length=1, max_length=32)
 class RoomSeatCountUpdate(BaseModel): seat_count: int
 class ModeratorUpdate(BaseModel): user_id: str = Field(min_length=1, max_length=64)
@@ -383,9 +385,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         if getattr(route, "path", None) == "/v1/rooms" and getattr(route, "methods", set()) == {"POST"}: router.routes.remove(route)
     @router.post("", status_code=201)
     def create_room(payload: RoomCreate, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
-        name = payload.name.strip()
-        if not name: raise HTTPException(status_code=400, detail="Oda adı boş olamaz")
-        if len(name) > 16: raise HTTPException(status_code=422, detail="Oda adı en fazla 16 karakter olabilir")
+        name = validate_room_name(payload.name)
         # One personal room per user; couple rooms are independent.
         db.scalar(select(User.id).where(
             User.id == user.id
@@ -485,9 +485,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
     def rename_room(room_id: str, payload: RoomNameUpdate, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
         require_owner(db, room, user)
-        name = payload.name.strip()
-        if not name or len(name) > 16:
-            raise HTTPException(status_code=422, detail="Oda adı 1-16 karakter olmalıdır")
+        name = validate_room_name(payload.name)
         old_name = room.name
         room.name = name
         db.commit()

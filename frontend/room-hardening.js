@@ -115,9 +115,12 @@
     if(!p){p=document.createElement('div');p.id='erisDirectRoomSettings';p.className='room-v5-panel show';p.innerHTML='<div class="v5-title"><span data-l10n="⚙️ Oda ayarları">⚙️ Oda ayarları</span> <button class="v5-btn" data-close data-l10n="Kapat">Kapat</button></div><div id="erisDirectRoomSettingsBody"></div>';s.appendChild(p);p.querySelector('[data-close]').onclick=()=>p.classList.remove('show');}
     const body=p.querySelector('#erisDirectRoomSettingsBody'),owner=!!r.is_owner,staff=!!(r.is_owner||r.is_moderator);
     body.innerHTML='<div class="v5-card"><b>'+ (owner?'👑 Oda sahibi':'🛡️ Moderatör') +'</b><div class="v5-note">Yetkin olan ayarlar burada görünür.</div></div>'+
-      (owner?'<div class="v5-card"><b>Oda adı</b><input id="erisDirectRoomName" class="v5-btn" style="width:100%;margin-top:7px;text-align:left" maxlength="16" value="'+String(r.name||'').replace(/"/g,'&quot;')+'"><button class="v5-btn primary" id="erisDirectRename" style="width:100%;margin-top:7px">Kaydet</button></div>':'')+
+      (owner?'<div class="v5-card"><b>Oda adı</b><input id="erisDirectRoomName" class="v5-btn" style="width:100%;margin-top:7px;text-align:left" value=""><button class="v5-btn primary" id="erisDirectRename" style="width:100%;margin-top:7px">Kaydet</button></div>':'')+
       (staff?'<div class="v5-card"><div class="v5-grid"><button class="v5-btn" id="erisDirectLock">'+(r.locked?'🔓 Kilidi aç':'🔒 Odayı kilitle')+'</button><button class="v5-btn" id="erisDirectChat">'+(r.chat_enabled===false?'💬 Sohbeti aç':'💬 Sohbeti kapat')+'</button></div>'+
       (owner?'<input id="erisDirectPass" class="v5-btn" inputmode="numeric" maxlength="4" placeholder="4 haneli şifre" data-l10n-placeholder="4 haneli şifre"><button class="v5-btn" id="erisDirectPassSet" style="width:100%;margin-top:7px">🔐 '+((r.password_set||r.locked)?'Şifreyi değiştir':'Şifreyi kaydet')+'</button>':'')+'</div>':'');
+    const roomNameInput=body.querySelector('#erisDirectRoomName');
+    if(roomNameInput)roomNameInput.value=String(r.name||'');
+
     for(const node of body.querySelectorAll(
       '.v5-card b,.v5-note,button'
     )){

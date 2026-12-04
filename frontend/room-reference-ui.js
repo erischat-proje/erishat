@@ -181,7 +181,7 @@
     const body=p.querySelector('#roomV3Body');
 
     body.innerHTML=
-      '<input id="roomV3Name" class="room-v3-input" maxlength="40" placeholder="Oda adı" data-l10n-placeholder="Oda adı">'
+      '<input id="roomV3Name" class="room-v3-input" placeholder="Oda adı" data-l10n-placeholder="Oda adı">'
       +'<button class="room-v3-save" id="roomV3NameSave" data-l10n="Kaydet">Kaydet</button>'
       +'<div class="room-v3-note" data-l10n="Oda adı sadece oda sahibi tarafından değiştirilebilir.">Oda adı sadece oda sahibi tarafından değiştirilebilir.</div>'
       +'<div data-room-name-status class="room-v3-note" role="status" aria-live="polite"></div>';
@@ -207,7 +207,7 @@
 
       const next=input.value.trim();
 
-      if(!next||next.length>40){
+      if(!next||Array.from(next).length>256){
         roomNameText(
           status,'Oda adı 1–40 karakter olmalı.'
         );
