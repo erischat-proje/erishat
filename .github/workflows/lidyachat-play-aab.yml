@@ -138,6 +138,8 @@ jobs:
               "renewLidyaBannerV4",
               "releaseLidyaBannerV4",
               "supportsLidyaLiveBannerV11",
+              "supportsLidyaLiveNativeV12",
+              "requestLidyaNativeAdV12",
               "requestLidyaBannerV11",
               "measureLidyaNativeInlineV11",
               "positionLidyaNativeInlineV11",
@@ -282,7 +284,7 @@ jobs:
           assert set(found) == expected, expected - set(found)
           assert len(found) == len(expected), "Duplicate bridge methods"
 
-          print("PASS: All 12 compiled Android ad bridges")
+          print("PASS: All 14 compiled Android ad bridges")
           PYDEX
 
       - name: Verify release optimization output
