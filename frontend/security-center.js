@@ -57,7 +57,7 @@
         '♛ Kral Animasyon Tanımlama',
         nobilityAvatarGrant
        ));
-       a.append(button(avatarAdminText('Özel Avatar Onayları'),()=>customAvatarAdmin()));
+       a.append(button(avatarAdminText('Özel Avatar Denetimi'),()=>customAvatarAdmin()));
        a.append(button('Güvenlik oturumunu kapat',async()=>{await req('/revoke','POST');await render()}));
      }
    }
@@ -66,7 +66,7 @@
 
 
 
- const avatarAdminLabels={"Özel Avatar Onayları": "Xüsusi avatar təsdiqləri", "Özel avatar yönetimi": "Xüsusi avatar idarəetməsi", "Aktif güvenlik oturumu gerekli.": "Aktiv təhlükəsizlik sessiyası tələb olunur.", "Oturum değişti.": "Sessiya dəyişdi.", "Avatar işlemi başarısız.": "Avatar əməliyyatı uğursuz oldu.", "İncelenecek avatar": "Yoxlanılacaq avatar", "Yenile": "Yenilə", "Kullanıcı ID": "İstifadəçi ID", "Onaylı avatarı sorgula": "Təsdiqlənmiş avatarı yoxla", "Geçerli kullanıcı ID girin.": "Etibarlı istifadəçi ID daxil edin.", "Avatarı kaldır": "Avatarı sil", "Kaldırma nedeni:": "Silinmə səbəbi:", "Bekleyen görseller": "Gözləyən şəkillər", "Bekleyen görsel yok.": "Gözləyən şəkil yoxdur.", "Görseli incele": "Şəkli yoxla", "Ret nedeni:": "Rədd səbəbi:", "Bu avatarı onaylıyor musunuz?": "Bu avatarı təsdiqləyirsiniz?", "Onayla": "Təsdiqlə", "Reddet": "Rədd et", "Önceki sayfa": "Əvvəlki səhifə", "Sonraki sayfa": "Növbəti səhifə"};
+ const avatarAdminLabels={"Özel Avatar Denetimi": "Xüsusi avatar nəzarəti", "Özel avatar yönetimi": "Xüsusi avatar idarəetməsi", "Aktif güvenlik oturumu gerekli.": "Aktiv təhlükəsizlik sessiyası tələb olunur.", "Oturum değişti.": "Sessiya dəyişdi.", "Avatar işlemi başarısız.": "Avatar əməliyyatı uğursuz oldu.", "İncelenecek avatar": "Yoxlanılacaq avatar", "Yenile": "Yenilə", "Kullanıcı ID": "İstifadəçi ID", "Avatarı sorgula": "Avatarı yoxla", "Geçerli kullanıcı ID girin.": "Etibarlı istifadəçi ID daxil edin.", "Avatarı kaldır": "Avatarı sil", "Kaldırma nedeni:": "Silinmə səbəbi:", "Bekleyen görseller": "Gözləyən şəkillər", "Bekleyen görsel yok.": "Gözləyən şəkil yoxdur.", "Görseli incele": "Şəkli yoxla", "Ret nedeni:": "Rədd səbəbi:", "Bu avatarı onaylıyor musunuz?": "Bu avatarı təsdiqləyirsiniz?", "Onayla": "Təsdiqlə", "Reddet": "Rədd et", "Önceki sayfa": "Əvvəlki səhifə", "Sonraki sayfa": "Növbəti səhifə"};
  const avatarAdminText=k=>window.LidyaI18n?.language?.()==='az'?avatarAdminLabels[k]||k:k;
 
  async function customAvatarAdmin(offset=0){
@@ -75,7 +75,7 @@
      throw Error(avatarAdminText('Aktif güvenlik oturumu gerekli.'));
    }
 
-   reset(avatarAdminText('Özel Avatar Onayları'));
+   reset(avatarAdminText('Özel Avatar Denetimi'));
 
    const openedBody=body;
    const session=provider();
@@ -141,7 +141,7 @@
 
    screen.append(
      lookup,
-     button(avatarAdminText('Onaylı avatarı sorgula'),async()=>{
+     button(avatarAdminText('Avatarı sorgula'),async()=>{
        const id=lookup.value.trim();
 
        if(!/^[0-9]{10,12}$/.test(id)){
@@ -178,70 +178,6 @@
      }),
      result
    );
-
-   const queue=await call('/pending?limit=10&offset='+offset);
-   if(!valid())return;
-
-   screen.append(el('h4',avatarAdminText('Bekleyen görseller')));
-
-   if(!queue.items.length){
-     screen.append(el('p',avatarAdminText('Bekleyen görsel yok.')));
-   }
-
-   for(const row of queue.items){
-     const card=el('article',undefined,'eris-admin-card');
-     card.append(el('b',row.nickname+' · '+row.public_id));
-     screen.append(card);
-
-     card.append(button(avatarAdminText('Görseli incele'),async()=>{
-       if(card.querySelector('img'))return;
-
-       await picture(
-         card,
-         '/pending/'+encodeURIComponent(row.pending_id)+'/image'
-       );
-
-       if(!valid())return;
-
-       const decide=async approve=>{
-         const reason=approve?'':prompt(avatarAdminText('Ret nedeni:'));
-
-         if(!approve&&!reason?.trim())return;
-
-         if(approve&&!confirm(avatarAdminText('Bu avatarı onaylıyor musunuz?')))return;
-
-         await call(
-           '/'+encodeURIComponent(row.user_id)+'/review',
-           {
-             pending_id:row.pending_id,
-             approve,
-             reason:reason.trim()
-           }
-         );
-
-         if(valid())await customAvatarAdmin(offset);
-       };
-
-       card.append(
-         button(avatarAdminText('Onayla'),()=>decide(true)),
-         button(avatarAdminText('Reddet'),()=>decide(false))
-       );
-     }));
-   }
-
-   if(offset>0){
-     screen.append(button(
-       avatarAdminText('Önceki sayfa'),
-       ()=>customAvatarAdmin(Math.max(0,offset-10))
-     ));
-   }
-
-   if(queue.has_more){
-     screen.append(button(
-       avatarAdminText('Sonraki sayfa'),
-       ()=>customAvatarAdmin(offset+10)
-     ));
-   }
 
    nav();
  }
