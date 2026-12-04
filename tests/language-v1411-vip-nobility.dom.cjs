@@ -21,8 +21,12 @@ test('AZ/TR nobility ranks and all privilege labels preserve rank ids and select
   assert.equal(q('[data-rank="0"]').textContent.trim(),w.LidyaI18n.t('Şövalye'));
   q('[data-rank="2"]').click();q('[data-privilege="gift_bonus"]').click();
   const panel=q('.ln-detail');assert(!panel.hidden);assert.equal(q('.ln-detail-title').textContent,w.LidyaI18n.t('Hediye İade Bonusu'));
-  assert(q('.ln-detail-text').textContent.includes('%')||q('.ln-detail-text').textContent.includes('66'));
-  w.LidyaI18n.setLanguage('tr');assert.equal(q('.ln-detail'),panel);assert.equal(q('[data-rank="2"]').getAttribute('aria-selected'),'true');assert.equal(q('.ln-detail-title').textContent,'Hediye İade Bonusu');assert(q('.ln-detail-text').textContent.includes('%66'));assert.equal(q('[data-nobility-action]').disabled,true);
+  assert(q('.ln-detail-text').textContent.includes('20%'));
+  assert(q('.ln-detail-text').textContent.includes('120%'));
+  w.LidyaI18n.setLanguage('tr');assert.equal(q('.ln-detail'),panel);assert.equal(q('[data-rank="2"]').getAttribute('aria-selected'),'true');assert.equal(q('.ln-detail-title').textContent,'Hediye İade Bonusu');assert(q('.ln-detail-text').textContent.includes('%66'));
+  assert(q('.ln-detail-text').textContent.includes('%20'));
+  assert(q('.ln-detail-text').textContent.includes('%120'));
+assert.equal(q('[data-nobility-action]').disabled,true);
   assert.deepEqual(Array.from(w.LidyaNobilityCatalog.ranks,x=>x.id),[1,2,3,4]);
   w.LidyaNobility.close();assert.equal(q('.ln-screen'),null);
  }finally{h.close()}

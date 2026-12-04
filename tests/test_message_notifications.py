@@ -118,8 +118,8 @@ def test_inbox_mute_metadata_expires_without_changing_unread(env):
  ('media',None),
  ('forward',None),
  ('story',None),
- ('gift',0),
- ('gift',100),
+ ('gift',20),
+ ('gift',120),
  ('family',None),
 ])
 @pytest.mark.parametrize('expired',[False,True])
@@ -141,7 +141,7 @@ def test_actual_send_handlers_respect_mute_and_resume_after_expiry(env,kind,expi
   from app import gift_payout
   def deterministic_draw(upper):
    assert upper == 101
-   return payout
+   return payout-20
   monkeypatch.setattr(
    gift_payout,'secrets',
    SimpleNamespace(randbelow=deterministic_draw)
@@ -160,6 +160,6 @@ def test_actual_send_handlers_respect_mute_and_resume_after_expiry(env,kind,expi
    assert gift.recipient_id=='b'
    assert gift.unit_price==100
    assert gift.recipient_amount==payout
-   assert 0<=gift.recipient_amount<=100
+   assert 20<=gift.recipient_amount<=120
    assert db.get(User,'a').lidya==900
    assert db.get(User,'b').lidya==payout

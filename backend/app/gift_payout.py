@@ -4,9 +4,11 @@ import secrets
 from datetime import datetime, timezone
 from types import MappingProxyType
 
+MAXIMUM_PERCENT = 120
+
 MINIMUM_PERCENT = MappingProxyType({
-    0: 0,
-    1: 0,
+    0: 20,
+    1: 20,
     2: 66,
     3: 67,
     4: 70,
@@ -22,7 +24,7 @@ def gift_payout(gross: int, *, rank: int = 0) -> int:
     if type(rank) is not int or rank not in MINIMUM_PERCENT:
         raise ValueError("Invalid nobility rank")
 
-    if gross < 10:
+    if gross == 0:
         return 0
 
     percent = MINIMUM_PERCENT[rank]
@@ -30,8 +32,11 @@ def gift_payout(gross: int, *, rank: int = 0) -> int:
     # Ceiling division guarantees the minimum percentage.
     minimum = (gross * percent + 99) // 100
 
+    # Never exceed the authorized maximum.
+    maximum = gross * MAXIMUM_PERCENT // 100
+
     return minimum + secrets.randbelow(
-        gross - minimum + 1
+        maximum - minimum + 1
     )
 
 
@@ -43,7 +48,7 @@ def recipient_gift_payout(db, recipient_id, gross, *, at=None):
     if type(gross) is not int or gross < 0:
         raise ValueError("Invalid gift amount")
 
-    if gross < 10:
+    if gross == 0:
         return 0
 
     at = at if at is not None else datetime.now(timezone.utc)

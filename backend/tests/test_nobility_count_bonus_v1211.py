@@ -31,19 +31,31 @@ def test_count_maximum(monkeypatch, gross):
 
     assert payout.gift_payout(
         gross, rank=2
-    ) == gross
+    ) == gross * 120 // 100
 
 
 @pytest.mark.parametrize("gross", range(10))
-def test_small_gifts_no_payout(gross):
+def test_small_gifts_boundaries(gross, monkeypatch):
+    monkeypatch.setattr(
+        payout.secrets, "randbelow", lambda n: 0
+    )
+
     assert payout.gift_payout(
         gross, rank=2
-    ) == 0
+    ) == (gross * 66 + 99) // 100
+
+    monkeypatch.setattr(
+        payout.secrets, "randbelow", lambda n: n-1
+    )
+
+    assert payout.gift_payout(
+        gross, rank=2
+    ) == gross * 120 // 100
 
 
 @pytest.mark.parametrize("rank,minimum", [
-    (0, 0),
-    (1, 0),
+    (0, 20),
+    (1, 20),
     (2, 66),
     (3, 67),
     (4, 70)
@@ -108,7 +120,7 @@ def test_expired_recipient_no_bonus(monkeypatch):
 
     assert payout.recipient_gift_payout(
         None, "expired-count", 1000
-    ) == 0
+    ) == 200
 
 
 def test_multiple_recipients_no_excess(monkeypatch):
@@ -124,4 +136,4 @@ def test_multiple_recipients_no_excess(monkeypatch):
         for rank in ranks
     )
 
-    assert total <= gross * len(ranks)
+    assert total == (gross * 120 // 100) * len(ranks)
