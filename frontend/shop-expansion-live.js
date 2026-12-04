@@ -82,13 +82,36 @@ shade.innerHTML='<section role="dialog" aria-modal="true" aria-label="Tasarım �
    ));uiText(b,coupon?.percent?'{0} ay · {1} 🪙 Lidya · VIP %{2} · Kirala':'{0} ay · {1} 🪙 Lidya · Kirala',[m,price.toLocaleString('tr-TR'),coupon?.percent]);b.disabled=!payment;shade.querySelector('.shop-rent-options').append(b)}
   document.body.append(shade);uiApply(shade);shade.querySelector('[data-close]').focus();
  })}
+
+ function replaceShopContent(root, html){
+   const preserved = Array.from(root.childNodes)
+     .filter(node =>
+       node.id === 'lidyaAdmobRewardMount' ||
+       (node.nodeType === 8 &&
+        node.data === 'admob-original-position')
+     );
+
+   const template = document.createElement('template');
+   template.innerHTML = html;
+
+   const children = Array.from(
+     template.content.childNodes
+   );
+
+   root.replaceChildren(
+     ...children.slice(0,1),
+     ...preserved,
+     ...children.slice(1)
+   );
+ }
+
  async function render(){
-  const root=document.getElementById('shop');if(!root||!window.ErisPlatform)return;const ticket=++epoch;style();root.innerHTML='<h1 data-l10n="Lidya mağazası">Lidya mağazası</h1><p class="shop-note" data-l10n="Tasarım koleksiyonu yükleniyor…">Tasarım koleksiyonu yükleniyor…</p>';window.LidyaI18n?.apply?.(root);
+  const root=document.getElementById('shop');if(!root||!window.ErisPlatform)return;const ticket=++epoch;style();replaceShopContent(root,'<h1 data-l10n="Lidya mağazası">Lidya mağazası</h1><p class="shop-note" data-l10n="Tasarım koleksiyonu yükleniyor…">Tasarım koleksiyonu yükleniyor…</p>');window.LidyaI18n?.apply?.(root);
   try{const [catalog,owned,me,walls,coupon]=await Promise.all([api('/cosmetics'),api('/me/cosmetics'),api('/me'),api('/wallpapers'),api('/me/vip/benefits/coupon')]);if(ticket!==epoch)return;const items=[...list(catalog).filter(x=>!x.vip),...list(walls).filter(x=>x.room_only).map(x=>({...x,type:'wallpaper',asset_key:x.key}))],keys=new Set(list(owned).map(x=>(x.cosmetic_type||x.type)+':'+x.asset_key));const rentals=new Map(list(owned)
     .filter(x=>x.rental&&x.expires_at)
     .map(x=>[(x.cosmetic_type||x.type)+':'+x.asset_key,x]));
     state.gender??=me.gender==='male'?'male':'female';
-   root.innerHTML='<header class="shop-hero"><div><span class="shop-kicker" data-l10n="SARDİS KOLEKSİYONU">SARDİS KOLEKSİYONU</span><h1 data-l10n="Lidya mağazası">Lidya mağazası</h1><p class="shop-note" data-l10n="Aslan mühürleri, palmetler ve antik işçilik. Tarzını önizle, koleksiyonuna ekle.">Aslan mühürleri, palmetler ve antik işçilik. Tarzını önizle, koleksiyonuna ekle.</p></div><div class="shop-balance"><small data-l10n="Bakiyen">Bakiyen</small><strong data-balance></strong><span>Lidya</span></div></header><div class="shop-nav" data-genders></div><div class="shop-nav" data-categories></div><div class="shop-tools"><input type="search" aria-label="Tasarım ara" placeholder="Tasarım ara…" data-l10n-aria-label="Tasarım ara" data-l10n-placeholder="Tasarım ara…"></div><div class="shop-count" role="status"></div><div class="liveShopGrid"></div><div class="shop-pages"></div>';
+   replaceShopContent(root,'<header class="shop-hero"><div><span class="shop-kicker" data-l10n="SARDİS KOLEKSİYONU">SARDİS KOLEKSİYONU</span><h1 data-l10n="Lidya mağazası">Lidya mağazası</h1><p class="shop-note" data-l10n="Aslan mühürleri, palmetler ve antik işçilik. Tarzını önizle, koleksiyonuna ekle.">Aslan mühürleri, palmetler ve antik işçilik. Tarzını önizle, koleksiyonuna ekle.</p></div><div class="shop-balance"><small data-l10n="Bakiyen">Bakiyen</small><strong data-balance></strong><span>Lidya</span></div></header><div class="shop-nav" data-genders></div><div class="shop-nav" data-categories></div><div class="shop-tools"><input type="search" aria-label="Tasarım ara" placeholder="Tasarım ara…" data-l10n-aria-label="Tasarım ara" data-l10n-placeholder="Tasarım ara…"></div><div class="shop-count" role="status"></div><div class="liveShopGrid"></div><div class="shop-pages"></div>');
    root.querySelector('[data-balance]').textContent=
      Number(me.total_lidya??me.lidya??0).toLocaleString('tr-TR');for(const [key,name] of [['female','Kadın koleksiyonu'],['male','Erkek koleksiyonu']]){const b=button(name,()=>{state.gender=key;state.page=0;draw()});shopText(b,name);b.dataset.gender=key;b.setAttribute('aria-pressed',String(key===state.gender));root.querySelector('[data-genders]').append(b)}for(const [key,name] of Object.entries(labels)){const b=button(name,()=>{state.kind=key;state.page=0;draw()});shopText(b,name);b.dataset.kind=key;root.querySelector('[data-categories]').append(b)}const search=root.querySelector('input');search.value=state.search;search.oninput=e=>{state.search=e.target.value;state.page=0;draw()};const ownedButton=button('Koleksiyonum',()=>{state.owned=!state.owned;state.page=0;draw()});shopText(ownedButton,'Koleksiyonum');root.querySelector('.shop-tools').append(ownedButton);window.LidyaI18n?.apply?.(root);
    function draw(){if(ticket!==epoch)return;root.querySelectorAll('[data-gender]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.gender===state.gender)));root.querySelectorAll('[data-categories] [data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===state.kind)));ownedButton.setAttribute('aria-pressed',String(state.owned));const kind=state.kind.replace('vip-',''),isVip=state.kind.startsWith('vip-'),filtered=items.filter(x=>x.type===kind&&!!x.vip===isVip&&(!x.gender||x.gender===state.gender)&&(state.owned?keys.has(kind+':'+x.asset_key):!keys.has(kind+':'+x.asset_key))&&String(x.name||x.asset_key).toLocaleLowerCase('tr-TR').includes(state.search.toLocaleLowerCase('tr-TR'))).sort((a,b)=>Number(!!window.ErisLidyaPremium?.describe(b.asset_key))-Number(!!window.ErisLidyaPremium?.describe(a.asset_key)));const pages=Math.max(1,Math.ceil(filtered.length/18));state.page=Math.min(state.page,pages-1);shopText(root.querySelector('.shop-count'),'{0} tasarım · {1} / {2}',[filtered.length,state.page+1,pages]);const grid=root.querySelector('.liveShopGrid');grid.replaceChildren();

@@ -202,6 +202,50 @@ async function run(){
 
   console.log('PASS: Policy mode change releases live session');
 
+  policy={...policy,mode:'live'};
+  await service.refresh(context);
+
+  const before=count('requestLidyaNativeAdV12');
+
+  await tick();
+  await flush();
+
+  assert.equal(
+    count('requestLidyaNativeAdV12'),before+1
+  );
+
+  event('unavailable');
+
+  now+=59000;
+  await tick();
+  await flush();
+
+  assert.equal(
+    count('requestLidyaNativeAdV12'),before+1
+  );
+
+  now+=1000;
+  await tick();
+  await flush();
+
+  assert.equal(
+    count('requestLidyaNativeAdV12'),before+2
+  );
+
+  event('unavailable');
+
+  now+=120000;
+  await tick();
+  await flush();
+
+  assert.equal(
+    count('requestLidyaNativeAdV12'),before+2
+  );
+
+  service.reset();
+
+  console.log('PASS: Bounded live native retry');
+
 }
 
 run().catch(e=>{

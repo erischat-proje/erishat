@@ -386,6 +386,158 @@ async function showAdmobCenter(p,me){
      ?T('Açık','Açıq'):T('Kapalı','Bağlı')),state);
 
  node('p',
+   T('Tüm kullanıcılara ödüllü reklam: ',
+     'Bütün istifadəçilərə mükafatlı reklam: ')+
+   (data.public_enabled===true
+     ?T('Açık','Açıq'):T('Kapalı','Bağlı')),
+   state
+ );
+
+ const diagnostic=node(
+   'div','',root,'eris-admin-card'
+ );
+
+ node('h3',T(
+   'Hesaba özel reklam teşhisi',
+   'Hesaba xüsusi reklam diaqnostikası'
+ ),diagnostic);
+
+ const diagButton=node('button',T(
+   'Reklam izinlerini kontrol et',
+   'Reklam icazələrini yoxla'
+ ),diagnostic);
+
+ diagButton.type='button';
+ diagButton.dataset.ad8Icon='settings';
+
+ const diagOutput=node('div','',diagnostic);
+
+ diagButton.onclick=async()=>{
+   if(session!==token() ||
+      !diagnostic.isConnected)return;
+
+   diagButton.disabled=true;
+   diagOutput.replaceChildren();
+
+   const bridge=window.ErisChatAndroid;
+
+   const entries=[
+     ['Ödüllü video','Mükafatlı video',
+       '/v1/admob/status'],
+     ['Native','Native',
+       '/v1/admob/native/policy/v11'],
+     ['Banner','Banner',
+       '/v1/admob/banner/policy/v11']
+   ];
+
+   const reasons={
+     vip_exempt:T('VIP muafiyeti','VIP azadolması'),
+     nobility_exempt:T(
+       'Asalet muafiyeti','Əsilzadəlik azadolması'),
+     membership_unavailable:T(
+       'Üyelik doğrulanamadı','Üzvlük təsdiqlənmədi'),
+     configuration_invalid:T(
+       'Geçersiz ayar','Yanlış parametr'),
+     inactive_account:T(
+       'Hesap pasif','Hesab passivdir'),
+     center_disabled:T(
+       'Reklam merkezi kapalı','Reklam mərkəzi bağlıdır'),
+     center_paused:T(
+       'Yönetim izni kapalı','İdarəetmə icazəsi bağlıdır')
+   };
+
+   try{
+     const results=await Promise.allSettled(
+       entries.map(async entry=>{
+         let timer;
+         try{
+           return await Promise.race([
+             req(entry[2]),
+             new Promise((_,reject)=>{
+               timer=setTimeout(
+                 ()=>reject(Error('timeout')),8000
+               );
+             })
+           ]);
+         }finally{
+           clearTimeout(timer);
+         }
+       })
+     );
+
+     if(session!==token() ||
+        !diagnostic.isConnected)return;
+
+     results.forEach((result,i)=>{
+       const label=T(entries[i][0],entries[i][1]);
+
+       if(result.status!=='fulfilled'){
+         node('p',label+' · '+T(
+           'Sunucu sorgusu başarısız',
+           'Server sorğusu uğursuzdur'
+         ),diagOutput);
+         return;
+       }
+
+       const value=result.value||{};
+
+       const mode={
+         live:T('Canlı','Real'),
+         test:T('Test','Test'),
+         preview:T('Önizleme','Önizləmə'),
+         disabled:T('Kapalı','Bağlı')
+       }[value.mode]||T('Bilinmiyor','Naməlum');
+
+       node('p',label+' · '+mode,diagOutput);
+
+       if(reasons[value.reason]){
+         node('p',reasons[value.reason],diagOutput);
+       }
+
+       if(i===0){
+         node('p',T(
+           'Günlük kalan ödül hakkı: ',
+           'Gündəlik qalan mükafat haqqı: '
+         )+String(value.daily_remaining??'-'),
+         diagOutput);
+       }
+     });
+
+     for(const [label,method] of [
+       ['Native','supportsLidyaLiveNativeV12'],
+       ['Banner','supportsLidyaLiveBannerV11']
+     ]){
+       let supported=false;
+       try{
+         supported=bridge?.[method]?.()===true;
+       }catch(_){}
+
+       node('p',label+' · Android: '+(
+         supported?T('Hazır','Hazır'):
+           T('Destek yok','Dəstək yoxdur')
+       ),diagOutput);
+     }
+
+     node('p',T(
+       'Ödüllü video Android desteği: ',
+       'Mükafatlı video Android dəstəyi: '
+     )+(
+       typeof bridge?.showLidyaRewardedAdV15==='function'
+         ?T('Var','Var'):T('Yok','Yox')
+     ),diagOutput);
+
+     node('p',T(
+       'Sunucu izni gerçek gösterim garantisi değildir.',
+       'Server icazəsi real göstəriş zəmanəti deyil.'
+     ),diagOutput);
+
+   }finally{
+     if(diagnostic.isConnected)
+       diagButton.disabled=false;
+   }
+ };
+
+ node('p',
    T('Ödül: ','Mükafat: ')+data.reward_amount+
    ' Lidya · '+T('Günlük limit: ','Gündəlik limit: ')+
    data.daily_limit,state);

@@ -388,6 +388,14 @@
 
     refreshStatus();
     window.addEventListener('focus', refreshStatus);
+
+    window.addEventListener(
+      'erischat:view-changed', event=>{
+        if(event.detail?.id==='shop'){
+          refreshStatus();
+        }
+      }
+    );
     window.addEventListener(
       'erischat:auth',()=>{
         if(activeReward &&

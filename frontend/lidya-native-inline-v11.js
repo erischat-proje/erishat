@@ -127,12 +127,16 @@
         'box-sizing:border-box;flex-shrink:0';
 
       post.after(node);
-      slots.set(id,{node,attempted:false});
+      slots.set(id,{
+        node,attempted:false,
+        retries:0,retryAt:0
+      });
     }
   }
 
   async function start(slot){
-    if(active || slot.attempted)return;
+    if(active || slot.attempted ||
+       Date.now()<slot.retryAt)return;
     slot.attempted=true;
 
     const selected=context;
@@ -217,6 +221,7 @@
         const r=slot.node.getBoundingClientRect();
 
         if(!slot.attempted &&
+           Date.now()>=slot.retryAt &&
            slot.node.isConnected &&
            r.top>=0 &&
            r.top<root.innerHeight-140){
@@ -345,6 +350,16 @@
         s.slot.node.style.height=h+'px';
         s.ready=true;
         return;
+      }
+
+      if(status==='unavailable' &&
+         s.mode==='live' &&
+         !s.ready && !s.shown &&
+         s.slot.retries<1 &&
+         scope(context)){
+        s.slot.retries++;
+        s.slot.retryAt=Date.now()+60000;
+        s.slot.attempted=false;
       }
 
       stop();
