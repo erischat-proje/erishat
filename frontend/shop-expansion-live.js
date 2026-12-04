@@ -20,7 +20,7 @@
   if(attr==='textContent')node.textContent=value;else node.setAttribute(attr,value);
  }
  function shopRaw(node,value){if(window.LidyaI18n?.rawText)window.LidyaI18n.rawText(node,value);else node.textContent=value}
- const state={gender:null,kind:'avatar',page:0,search:'',owned:false};let epoch=0;const busy=new Set();
+ const state={account:null,gender:null,kind:'avatar',page:0,search:'',owned:false};let epoch=0;const busy=new Set();
  const labels={avatar:'Avatar',frame:'Çerçeve',bubble:'Sohbet balonu',entrance:'Oda girişi',profile:'Profil görünümü'};
  const button=(text,fn)=>{const b=document.createElement('button');b.type='button';uiText(b,text);b.onclick=fn;return b};
  function style(){}
@@ -106,15 +106,28 @@ shade.innerHTML='<section role="dialog" aria-modal="true" aria-label="Tasarım �
  }
 
  async function render(){
-  const root=document.getElementById('shop');if(!root||!window.ErisPlatform)return;const ticket=++epoch;style();replaceShopContent(root,'<h1 data-l10n="Lidya mağazası">Lidya mağazası</h1><p class="shop-note" data-l10n="Tasarım koleksiyonu yükleniyor…">Tasarım koleksiyonu yükleniyor…</p>');window.LidyaI18n?.apply?.(root);
-  try{const [catalog,owned,me,walls,coupon]=await Promise.all([api('/cosmetics'),api('/me/cosmetics'),api('/me'),api('/wallpapers'),api('/me/vip/benefits/coupon')]);if(ticket!==epoch)return;const items=[...list(catalog).filter(x=>!x.vip),...list(walls).filter(x=>x.room_only).map(x=>({...x,type:'wallpaper',asset_key:x.key}))],keys=new Set(list(owned).map(x=>(x.cosmetic_type||x.type)+':'+x.asset_key));const rentals=new Map(list(owned)
+  const root=document.getElementById('shop');if(!root||!window.ErisPlatform)return;const ticket=++epoch;
+    const session=window.ErisPlatform.getAccessToken?.();
+    const sameSession=()=>session===window.ErisPlatform.getAccessToken?.();
+    style();replaceShopContent(root,'<h1 data-l10n="Lidya mağazası">Lidya mağazası</h1><p class="shop-note" data-l10n="Tasarım koleksiyonu yükleniyor…">Tasarım koleksiyonu yükleniyor…</p>');window.LidyaI18n?.apply?.(root);
+  try{const [catalog,owned,me,walls,coupon]=await Promise.all([api('/cosmetics'),api('/me/cosmetics'),api('/me'),api('/wallpapers').catch(()=>({items:[]})),
+    api('/me/vip/benefits/coupon').catch(()=>null)]);
+    if(ticket!==epoch||!sameSession())return;const items=[...list(catalog).filter(x=>!x.vip),...list(walls).filter(x=>x.room_only).map(x=>({...x,type:'wallpaper',asset_key:x.key}))],keys=new Set(list(owned).map(x=>(x.cosmetic_type||x.type)+':'+x.asset_key));const rentals=new Map(list(owned)
     .filter(x=>x.rental&&x.expires_at)
     .map(x=>[(x.cosmetic_type||x.type)+':'+x.asset_key,x]));
-    state.gender??=me.gender==='male'?'male':'female';
+    const account=JSON.stringify([session,me.id,me.gender]);
+    if(state.account!==account){
+      state.account=account;
+      state.gender=me.gender==='male'?'male':'female';
+      state.kind='avatar';
+      state.page=0;
+      state.search='';
+      state.owned=false;
+    }
    replaceShopContent(root,'<header class="shop-hero"><div><span class="shop-kicker" data-l10n="SARDİS KOLEKSİYONU">SARDİS KOLEKSİYONU</span><h1 data-l10n="Lidya mağazası">Lidya mağazası</h1><p class="shop-note" data-l10n="Aslan mühürleri, palmetler ve antik işçilik. Tarzını önizle, koleksiyonuna ekle.">Aslan mühürleri, palmetler ve antik işçilik. Tarzını önizle, koleksiyonuna ekle.</p></div><div class="shop-balance"><small data-l10n="Bakiyen">Bakiyen</small><strong data-balance></strong><span>Lidya</span></div></header><div class="shop-nav" data-genders></div><div class="shop-nav" data-categories></div><div class="shop-tools"><input type="search" aria-label="Tasarım ara" placeholder="Tasarım ara…" data-l10n-aria-label="Tasarım ara" data-l10n-placeholder="Tasarım ara…"></div><div class="shop-count" role="status"></div><div class="liveShopGrid"></div><div class="shop-pages"></div>');
    root.querySelector('[data-balance]').textContent=
      Number(me.total_lidya??me.lidya??0).toLocaleString('tr-TR');for(const [key,name] of [['female','Kadın koleksiyonu'],['male','Erkek koleksiyonu']]){const b=button(name,()=>{state.gender=key;state.page=0;draw()});shopText(b,name);b.dataset.gender=key;b.setAttribute('aria-pressed',String(key===state.gender));root.querySelector('[data-genders]').append(b)}for(const [key,name] of Object.entries(labels)){const b=button(name,()=>{state.kind=key;state.page=0;draw()});shopText(b,name);b.dataset.kind=key;root.querySelector('[data-categories]').append(b)}const search=root.querySelector('input');search.value=state.search;search.oninput=e=>{state.search=e.target.value;state.page=0;draw()};const ownedButton=button('Koleksiyonum',()=>{state.owned=!state.owned;state.page=0;draw()});shopText(ownedButton,'Koleksiyonum');root.querySelector('.shop-tools').append(ownedButton);window.LidyaI18n?.apply?.(root);
-   function draw(){if(ticket!==epoch)return;root.querySelectorAll('[data-gender]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.gender===state.gender)));root.querySelectorAll('[data-categories] [data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===state.kind)));ownedButton.setAttribute('aria-pressed',String(state.owned));const kind=state.kind.replace('vip-',''),isVip=state.kind.startsWith('vip-'),filtered=items.filter(x=>x.type===kind&&!!x.vip===isVip&&(!x.gender||x.gender===state.gender)&&(state.owned?keys.has(kind+':'+x.asset_key):!keys.has(kind+':'+x.asset_key))&&String(x.name||x.asset_key).toLocaleLowerCase('tr-TR').includes(state.search.toLocaleLowerCase('tr-TR'))).sort((a,b)=>Number(!!window.ErisLidyaPremium?.describe(b.asset_key))-Number(!!window.ErisLidyaPremium?.describe(a.asset_key)));const pages=Math.max(1,Math.ceil(filtered.length/18));state.page=Math.min(state.page,pages-1);shopText(root.querySelector('.shop-count'),'{0} tasarım · {1} / {2}',[filtered.length,state.page+1,pages]);const grid=root.querySelector('.liveShopGrid');grid.replaceChildren();
+   function draw(){if(ticket!==epoch||!sameSession())return;root.querySelectorAll('[data-gender]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.gender===state.gender)));root.querySelectorAll('[data-categories] [data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind===state.kind)));ownedButton.setAttribute('aria-pressed',String(state.owned));const kind=state.kind.replace('vip-',''),isVip=state.kind.startsWith('vip-'),filtered=items.filter(x=>x.type===kind&&!!x.vip===isVip&&(!x.gender||x.gender===state.gender)&&(state.owned?keys.has(kind+':'+x.asset_key):!keys.has(kind+':'+x.asset_key))&&String(x.name||x.asset_key).toLocaleLowerCase('tr-TR').includes(state.search.toLocaleLowerCase('tr-TR'))).sort((a,b)=>Number(!!window.ErisLidyaPremium?.describe(b.asset_key))-Number(!!window.ErisLidyaPremium?.describe(a.asset_key)));const pages=Math.max(1,Math.ceil(filtered.length/18));state.page=Math.min(state.page,pages-1);shopText(root.querySelector('.shop-count'),'{0} tasarım · {1} / {2}',[filtered.length,state.page+1,pages]);const grid=root.querySelector('.liveShopGrid');grid.replaceChildren();
     for(const [i,item] of filtered.slice(state.page*18,state.page*18+18).entries()){
      const key=item.asset_key,owned=keys.has(kind+':'+key),rentable=!!catalog.rental_prices?.[kind]&&!item.free&&!item.vip&&!item.task_only&&!item.relationship,compatible=!item.gender||item.gender===me.gender,unlocked=true,card=document.createElement('article');card.className='liveShopCard';const art=button('',()=>preview(item));art.className='liveShopPreview';art.dataset.kind=kind;uiText(art,item.name?'{0} önizle':'Tasarımı önizle',[()=>{const key=titleNameKey(item);return key?(window.LidyaI18n?.catalogText?.(key)??uiTr(key)):item.name}],'aria-label');const img=document.createElement('img');img.src=url(item.asset_url||item.asset||key);img.alt='';img.loading='lazy';img.decoding='async';art.append(img);const name=document.createElement('b');name.className='liveShopName';if(item.name)titleName(name,item);else uiText(name,'Avatar {0}',[state.page*18+i+1]);const meta=document.createElement('div');meta.className='liveShopMeta';if(item.room_only)uiText(meta,'1 gün: {0} Lidya · 7 / 30 gün seçenekleri',[Number(item.price).toLocaleString('tr-TR')]);else if(item.task_only)uiText(meta,'Görev ödülü');else if(item.vip)uiRaw(meta,'VIP '+item.vip_level);else if(item.free)uiText(meta,'Ücretsiz');else if(rentable)uiText(meta,'1 ay · {0} 🪙 Lidya',[Number(catalog.rental_prices[kind][1]).toLocaleString('tr-TR')]);else uiRaw(meta,Number(item.price).toLocaleString('tr-TR')+' Lidya');
      const rental=rentals.get(kind+':'+key);
@@ -124,7 +137,7 @@ shade.innerHTML='<section role="dialog" aria-modal="true" aria-label="Tasarım �
        uiText(meta,'Kalan süre: {0} gün · Bitiş: {1}',[days,uiDate(expiry)]);
      }
      const action=button(item.room_only?'Odada kirala':item.task_only?(owned?'Uygula':'Görevleri aç'):!compatible?'Diğer koleksiyon':item.vip&&!unlocked?'VIP '+item.vip_level+' gerekli':item.free||owned||item.vip?'Uygula':rentable?'Kirala':'Satın al',async()=>{
-      if(item.room_only){window.showView?.('explore');window.toast?.(uiTr('Kendi odanda Duvar bölümünden süre seçebilirsin.'));return}if(item.task_only&&!owned){window.showView?.('profile');window.ErisProfileHub.show('tasks');return}const lock=kind+':'+key;if(busy.has(lock))return;busy.add(lock);action.disabled=true;
+      if(!sameSession()||!compatible)return;if(item.room_only){window.showView?.('explore');window.toast?.(uiTr('Kendi odanda Duvar bölümünden süre seçebilirsin.'));return}if(item.task_only&&!owned){window.showView?.('profile');window.ErisProfileHub.show('tasks');return}const lock=kind+':'+key;if(busy.has(lock))return;busy.add(lock);action.disabled=true;
       try{if(rentable&&!owned){const quote=await chooseRental(item,catalog.rental_prices[kind],me,coupon);if(!quote||quote.sessionToken!==window.ErisPlatform.getAccessToken()){
        action.disabled=false;return
       }await api('/me/cosmetics/rent',{method:'POST',body:JSON.stringify({cosmetic_type:kind,asset_key:key,months:quote.months,
@@ -132,10 +145,11 @@ shade.innerHTML='<section role="dialog" aria-modal="true" aria-label="Tasarım �
       ...(quote.ad_reward_spend>0
         ?{ad_reward_spend:quote.ad_reward_spend}
         :{})})});busy.delete(lock);await window.ErisChatCosmetics.load();await render();window.ErisProfile?.refresh?.()?.catch?.(()=>{});
-    window.toast?.(uiTr('Kiralama tamamlandı.'));return}if(!owned&&!item.free&&!item.vip&&!await confirmPurchase(item,me)){action.disabled=false;return}await api(kind==='entrance'&&(owned||item.free)?'/me/vip/entrance/equip':owned||item.free||item.vip?'/me/cosmetics/apply':'/me/cosmetics/purchase',{method:'POST',body:JSON.stringify({cosmetic_type:kind,asset_key:key})});busy.delete(lock);await window.ErisChatCosmetics.load();await render();window.toast?.(uiTr(owned||item.free||item.vip?'Görünüm uygulandı.':'Koleksiyonuna eklendi.'))}catch(e){action.disabled=false;window.toast?.(e.message);if(e.message?.includes('Kiralama fiyatı değişti')){busy.delete(lock);await render()}}finally{busy.delete(lock)}
+    window.toast?.(uiTr('Kiralama tamamlandı.'));return}if(!owned&&!item.free&&!item.vip&&!await confirmPurchase(item,me)){action.disabled=false;return}if(!sameSession())return;await api(kind==='entrance'&&(owned||item.free)?'/me/vip/entrance/equip':owned||item.free||item.vip?'/me/cosmetics/apply':'/me/cosmetics/purchase',{method:'POST',body:JSON.stringify({cosmetic_type:kind,asset_key:key})});busy.delete(lock);await window.ErisChatCosmetics.load();await render();window.toast?.(uiTr(owned||item.free||item.vip?'Görünüm uygulandı.':'Koleksiyonuna eklendi.'))}catch(e){action.disabled=false;window.toast?.(e.message);if(e.message?.includes('Kiralama fiyatı değişti')){busy.delete(lock);await render()}}finally{busy.delete(lock)}
      });action.className='liveShopAction';action.disabled=!compatible||item.vip&&!unlocked||busy.has(kind+':'+key);card.append(art,name,meta,action);
      if(rental&&rentable&&compatible){
        const renew=button('Süreyi uzat',async()=>{
+    if(!sameSession()||!compatible)return;
          const lock=kind+':'+key;
          if(busy.has(lock))return;
          busy.add(lock);
@@ -147,7 +161,7 @@ shade.innerHTML='<section role="dialog" aria-modal="true" aria-label="Tasarım �
              api('/me/vip/benefits/coupon')
            ]);
            const quote=await chooseRental(
-             item,catalog.rental_prices[kind],freshMe,freshCoupon
+             item,catalog.rental_prices[kind],me,freshCoupon
            );
            if(!quote||
               quote.sessionToken!==window.ErisPlatform.getAccessToken())
@@ -187,7 +201,7 @@ shade.innerHTML='<section role="dialog" aria-modal="true" aria-label="Tasarım �
      grid.append(card);
     }if(!filtered.length)grid.innerHTML='<div class="shop-empty" data-l10n="Bu seçimde ürün bulunamadı. Kategori veya aramayı değiştir.">Bu seçimde ürün bulunamadı. Kategori veya aramayı değiştir.</div>';const pager=root.querySelector('.shop-pages');pager.replaceChildren();for(const [name,step] of [['Önceki',-1],['Sonraki',1]]){const b=button(name,()=>{state.page+=step;draw()});shopText(b,name);b.disabled=step<0?state.page===0:state.page>=pages-1;pager.append(b)}
    }draw();
-  }catch(e){if(ticket===epoch){const note=root.querySelector('.shop-note');note.removeAttribute('data-l10n');if(e.message)shopRaw(note,e.message);else shopText(note,'Mağaza yüklenemedi.');const retry=button('Tekrar dene',render);shopText(retry,'Tekrar dene');root.append(retry)}}
+  }catch(e){if(ticket===epoch&&sameSession()){const note=root.querySelector('.shop-note');note.removeAttribute('data-l10n');if(e.message)shopRaw(note,e.message);else shopText(note,'Mağaza yüklenemedi.');const retry=button('Tekrar dene',render);shopText(retry,'Tekrar dene');root.append(retry)}}
  }
  window.ErisChatLiveShop={render,preview};window.addEventListener('erischat:cosmetics-updated',render);window.addEventListener('erischat:auth',e=>{if(e.detail?.state==='ready')render()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render,{once:true});else render();
 })();
