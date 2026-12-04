@@ -173,3 +173,68 @@ def validate_room_name(value):
 
     # No normalization: preserve the decorative spelling.
     return name
+
+
+# Search-only folding. Never use this for identity,
+# permission checks or rewriting displayed room names.
+import unicodedata
+
+SMALL_CAPS = str.maketrans(
+    "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡʏᴢı",
+    "abcdefghijklmnopqrstuvwyzi"
+)
+
+
+def room_search_key(value):
+    source = str(value or "")
+
+    # Enclosed negative-square letters lack a standard
+    # compatibility decomposition on some runtimes.
+    source = "".join(
+        chr(ord(c) - 0x1F170 + ord("A"))
+        if 0x1F170 <= ord(c) <= 0x1F189
+        else chr(ord(c) - 0x1F130 + ord("A"))
+        if 0x1F130 <= ord(c) <= 0x1F149
+        else c
+        for c in source
+    )
+
+    folded = unicodedata.normalize("NFKD", source)
+    folded = folded.translate(SMALL_CAPS).casefold()
+    folded = folded.replace("ə", "e")
+
+    return "".join(
+        c for c in folded
+        if c.isalnum()
+        and c not in FILLERS
+        and not IGNORABLE.fullmatch(c)
+    )
+
+
+def backfill_room_search_keys(conn):
+    from sqlalchemy import text
+
+    count = 0
+
+    while True:
+        rows = conn.execute(text(
+            "SELECT id, name FROM rooms "
+            "WHERE name_search_key IS NULL "
+            "ORDER BY id LIMIT 500"
+        )).all()
+
+        if not rows:
+            return count
+
+        conn.execute(text(
+            "UPDATE rooms SET name_search_key=:key "
+            "WHERE id=:id AND name_search_key IS NULL"
+        ), [
+            {
+                "id": rid,
+                "key": room_search_key(name)
+            }
+            for rid, name in rows
+        ])
+
+        count += len(rows)

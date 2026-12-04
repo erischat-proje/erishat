@@ -220,6 +220,15 @@ def ensure_system_data_columns() -> None:
 
         if room_name_length is not None and room_name_length < 256:
             conn.execute(text("ALTER TABLE rooms ALTER COLUMN name TYPE VARCHAR(256)"))
+
+        conn.execute(text(
+            "ALTER TABLE rooms ADD COLUMN IF NOT EXISTS "
+            "name_search_key TEXT"
+        ))
+
+        from .room_unicode import backfill_room_search_keys
+        backfill_room_search_keys(conn)
+
         conn.execute(text("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS level INTEGER NOT NULL DEFAULT 1"))
         conn.execute(text("ALTER TABLE rooms ADD COLUMN IF NOT EXISTS seat_count INTEGER NOT NULL DEFAULT 12"))
         conn.execute(text("ALTER TABLE rooms ALTER COLUMN seat_count SET DEFAULT 12"))

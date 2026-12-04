@@ -76,3 +76,53 @@ def test_trim_and_preserve():
     assert validate_room_name(
         "  ꧁𝓛𝓲𝓭𝔂𝓪꧂  "
     ) == "꧁𝓛𝓲𝓭𝔂𝓪꧂"
+
+
+@pytest.mark.parametrize("name, expected", [
+    ("꧁𝓛𝓲𝓭𝔂𝓪꧂", "lidya"),
+    ("♛ 𝕶𝖗𝖆𝖑𝖑ı𝖐 ♛", "krallik"),
+    ("『𝐕𝐈𝐏』", "vip"),
+    ("Ｓｏｈｂｅｔ", "sohbet"),
+    ("♬ M̲ü̲z̲i̲k̲ ♬", "muzik"),
+    ("Ⓔⓕⓢⓐⓝⓔ", "efsane"),
+    ("🅻🅸🅳🆈🅰", "lidya"),
+    ("ʟɪᴅʏᴀ", "lidya"),
+    ("İstanbul", "istanbul"),
+    ("Azərbaycan", "azerbaycan"),
+    ("👑💎", ""),
+])
+def test_decorative_search_key(name, expected):
+    from backend.app.room_unicode import room_search_key
+    assert room_search_key(name) == expected
+
+
+def test_room_search_migration():
+    from sqlalchemy import create_engine, text
+    from backend.app.room_unicode import backfill_room_search_keys
+
+    engine = create_engine("sqlite://")
+
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE rooms ("
+            "id TEXT PRIMARY KEY, name TEXT, "
+            "name_search_key TEXT)"
+        ))
+
+        original = "꧁𝓛𝓲𝓭𝔂𝓪꧂"
+
+        conn.execute(text(
+            "INSERT INTO rooms (id,name) "
+            "VALUES ('r1',:name)"
+        ), {"name": original})
+
+        assert backfill_room_search_keys(conn) == 1
+        assert backfill_room_search_keys(conn) == 0
+
+        result = conn.execute(text(
+            "SELECT name,name_search_key FROM rooms"
+        )).one()
+
+        assert tuple(result) == (original, "lidya")
+
+    engine.dispose()
