@@ -254,9 +254,15 @@ async def main():
             "users", ROOMS * USERS
         )
 
+        join_at = float(os.getenv(
+            "LOAD_JOIN_EPOCH", str(start - 120)
+        ))
+
+        if not start - 180 <= join_at < start:
+            raise RuntimeError("Invalid join schedule")
+
         delay = max(
-            0,
-            start - 120 - time.time()
+            0, join_at - time.time()
         )
 
         await asyncio.sleep(delay)

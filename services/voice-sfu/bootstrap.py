@@ -137,6 +137,28 @@ def bridge_target(public_ip):
     return str(address)
 
 
+def bridge_config(app_port, target, public_port):
+    return f"""
+global
+    maxconn 8192
+    nbthread 2
+
+defaults
+    mode tcp
+    timeout connect 10s
+    timeout client 5m
+    timeout server 5m
+    retries 0
+
+frontend media_in
+    bind 0.0.0.0:{app_port}
+    default_backend media_out
+
+backend media_out
+    server livekit {target}:{public_port}
+"""
+
+
 def run():
     cfg, app_port, public_port = config(os.environ)
 
@@ -171,14 +193,26 @@ def run():
                 print(
                     "ICE bridge: non-loopback IPv4"
                 )
+                bridge_path = os.path.join(
+                    directory, "haproxy.cfg"
+                )
+
+                with open(bridge_path, "w") as output:
+                    output.write(bridge_config(
+                        app_port, target, public_port
+                    ))
+
+                subprocess.run([
+                    "haproxy", "-c", "-f", bridge_path
+                ], check=True)
+
                 children.append(
                     subprocess.Popen([
-                        "socat",
-                        f"TCP4-LISTEN:{app_port},"
-                        "reuseaddr,fork",
-                        f"TCP4:{target}:{public_port}"
+                        "haproxy", "-db", "-f", bridge_path
                     ])
                 )
+
+                print("ICE BRIDGE HAPROXY READY")
 
             children.append(
                 subprocess.Popen([

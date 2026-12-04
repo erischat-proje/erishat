@@ -56,6 +56,7 @@ class Coordinator:
         self.reports = {}
         self.index = -1
         self.start = 0
+        self.join_start = 0
         self.deadline = time.time() + 720
         self.terminal = None
         self.finished = 0
@@ -74,7 +75,7 @@ class Coordinator:
             passed=passed,
             reason=reason,
             completed_stages=max(
-                0, self.index + int(passed)
+                0, min(len(STAGES), self.index)
             )
         )
 
@@ -87,7 +88,11 @@ class Coordinator:
             return
 
         self.reports = {}
-        self.start = int(time.time()) + 75
+        self.join_start = int(time.time())
+        warmup = max(
+            75, 2 * (STAGES[self.index] - 1) + 60
+        )
+        self.start = self.join_start + warmup
         self.deadline = self.start + 190
 
         emit(
@@ -156,7 +161,11 @@ class Coordinator:
         return {
             "action": "run",
             "stage": self.index,
-            "start": self.start
+            "start": self.start,
+            "join_at": (
+                self.join_start
+                + 2 * self.workers[worker]
+            )
         }
 
     def report(self, worker, data):
@@ -406,7 +415,8 @@ def worker():
             "LOAD_ROOMS": "1",
             "LOAD_DURATION": str(DURATION),
             "LOAD_RUN_ID": RUN + "-" + str(job["stage"]),
-            "LOAD_START_EPOCH": str(job["start"])
+            "LOAD_START_EPOCH": str(job["start"]),
+            "LOAD_JOIN_EPOCH": str(job["join_at"])
         })
 
         state = {
