@@ -83,6 +83,10 @@ jobs:
             /android-native/app/src/main/java/com/erischat/app/MainActivity.java
             /android-native/app/src/main/java/com/erischat/app/LidyaRewardedAds.java
             /frontend/admob-rewards-v2.js
+            /frontend/payment-assistance.js
+            /frontend/follow-earn.css
+            /frontend/assets/lidya-follow-earn/light.webp
+            /frontend/assets/lidya-follow-earn/dark.webp
             /frontend/admin-live.js
             /frontend/shop-expansion-live.js
             /frontend/lidya-i18n.js
