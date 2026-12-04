@@ -4,7 +4,7 @@ WORKDIR /app
 
 RUN pip install --no-cache-dir livekit==1.3.0
 
-COPY worker.py /app/worker.py
+COPY worker.py auto.py /app/
 
 ENV PYTHONUNBUFFERED=1
 
