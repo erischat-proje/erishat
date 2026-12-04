@@ -32,7 +32,6 @@ from backend.app.custom_avatar import (
 from backend.app.custom_avatar_media import (
     CustomAvatarMedia, submit_image,
 )
-from backend.app.custom_avatar_moderation import review
 from backend.app import custom_avatar_routes as routes
 
 TABLES = [
@@ -259,7 +258,27 @@ def test_unlimited_changes_preserve_expiry(db):
     ).expires_at == until
 
 
-def test_stale_approval_rejected(db):
+def test_direct_avatar_activation(db):
+    buy(db)
+    db.commit()
+
+    result = submit_image(
+        db, UID, image_bytes("gold")
+    )
+    db.commit()
+
+    row = db.get(CustomAvatarMedia, UID)
+
+    assert result["status"] == "active"
+    assert result["spent"] == 0
+    assert row.approved_id == result["approved_id"]
+    assert row.approved_image is not None
+    assert row.pending_id is None
+    assert row.pending_image is None
+    assert balance(db) == 96500
+
+
+def test_direct_avatar_replacement(db):
     buy(db)
     db.commit()
 
@@ -268,52 +287,60 @@ def test_stale_approval_rejected(db):
     )
     db.commit()
 
-    submit_image(
+    second = submit_image(
         db, UID, image_bytes("blue")
     )
     db.commit()
 
-    with pytest.raises(HTTPException) as error:
-        review(
-            db, UID,
-            first["pending_id"],
-            True, ""
-        )
+    row = db.get(CustomAvatarMedia, UID)
 
-    assert error.value.status_code == 409
+    assert first["approved_id"] != second["approved_id"]
+    assert row.approved_id == second["approved_id"]
+    assert row.pending_id is None
+    assert balance(db) == 96500
 
 
-def test_rejected_image_preserves_old_avatar(db):
+def test_invalid_image_preserves_avatar(db):
     buy(db)
     db.commit()
 
     first = submit_image(
         db, UID, image_bytes("gold")
     )
-
-    review(
-        db, UID,
-        first["pending_id"],
-        True, ""
-    )
     db.commit()
 
-    second = submit_image(
-        db, UID, image_bytes("blue")
-    )
+    with pytest.raises(HTTPException):
+        submit_image(db, UID, b"invalid-image")
 
-    review(
-        db, UID,
-        second["pending_id"],
-        False, "Test rejection"
+    db.rollback()
+
+    row = db.get(CustomAvatarMedia, UID)
+
+    assert row.approved_id == first["approved_id"]
+    assert balance(db) == 96500
+
+
+def test_legacy_pending_cleared_on_upload(db):
+    buy(db)
+    db.commit()
+
+    db.add(CustomAvatarMedia(
+        user_id=UID,
+        pending_id=str(uuid4()),
+        pending_image=image_bytes("red"),
+    ))
+    db.commit()
+
+    result = submit_image(
+        db, UID, image_bytes("blue")
     )
     db.commit()
 
     row = db.get(CustomAvatarMedia, UID)
 
-    assert row.approved_id == first["pending_id"]
+    assert row.pending_id is None
     assert row.pending_image is None
-    assert balance(db) == 96500
+    assert row.approved_id == result["approved_id"]
 
 
 def test_expired_upload_denied(db):

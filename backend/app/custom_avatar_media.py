@@ -81,7 +81,7 @@ def lock_owner(db, user_id):
 
 
 def submit_image(db, user_id, data):
-    """Replace pending image without charging or extending."""
+    """Activate validated image without charging or extending."""
 
     if len(data) > MAX_BYTES:
         raise HTTPException(
@@ -109,17 +109,20 @@ def submit_image(db, user_id, data):
         row = CustomAvatarMedia(user_id=user_id)
         db.add(row)
 
-    row.pending_id = str(uuid4())
-    row.pending_image = normalized
+    row.approved_id = str(uuid4())
+    row.approved_image = normalized
+    row.pending_id = None
+    row.pending_image = None
     row.submitted_at = datetime.now(timezone.utc)
+    row.reviewed_at = None
     row.rejection_reason = None
 
     db.flush()
 
     return {
         "ok": True,
-        "status": "pending",
-        "pending_id": row.pending_id,
+        "status": "active",
+        "approved_id": row.approved_id,
         "expires_at": lease.expires_at.isoformat(),
         "spent": 0,
     }

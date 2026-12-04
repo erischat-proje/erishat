@@ -123,7 +123,8 @@ def status_data(db, user):
             if lease else None
         ),
         "approved_id": asset_id,
-        "pending": bool(media and media.pending_id),
+        "pending": False,
+        "legacy_pending": bool(media and media.pending_id),
         "rejection_reason": (
             media.rejection_reason if media else None
         ),

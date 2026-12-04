@@ -17,12 +17,12 @@
   'Satın al':'Satın al',
   'Süreyi uzat':'Müddəti uzat',
   'Avatarımı değiştir':'Avatarımı dəyişdir',
-  'Görseli gönder':'Şəkli göndər',
+  'Avatarı kaydet':'Avatarı yadda saxla',
   'Kalan süre':'Qalan müddət',
   'Gün':'Gün',
   'Sınırsız değişim':'Məhdudiyyətsiz dəyişiklik',
-  'Onay bekliyor':'Təsdiq gözləyir',
-  'Onaylandı':'Təsdiqləndi',
+  'Görselini yeniden yükle':'Şəklini yenidən yüklə',
+  'Avatar aktif':'Avatar aktivdir',
   'Ret nedeni':'Rədd səbəbi',
   'Bakiye':'Balans',
   'Yetersiz bakiye':'Balans kifayət deyil',
@@ -32,8 +32,8 @@
    'Bu funksiya hesabınızda istifadə edilə bilməz.',
   'Ödemeyi onayla':'Ödənişi təsdiqlə',
   'Ödeme başarılı.':'Ödəniş uğurludur.',
-  'Görsel onaya gönderildi.':
-   'Şəkil təsdiqə göndərildi.',
+  'Avatarın başarıyla güncellendi.':
+   'Avatarınız uğurla yeniləndi.',
   'Tekrar dene':'Yenidən cəhd et',
   'İşlem doğrulanamadı. Aynı işlemi tekrar deneyin.':
    'Əməliyyat təsdiqlənmədi. Eyni əməliyyatı yenidən sınayın.',
@@ -299,10 +299,10 @@
      `${t('Sınırsız değişim')} · 0 Lidya`
     ));
 
-    if(state.pending){
-     body.append(label('div','lca-info','Onay bekliyor'));
+    if(state.legacy_pending){
+     body.append(label('div','lca-info','Görselini yeniden yükle'));
     }else if(state.approved_id){
-     body.append(label('div','lca-info','Onaylandı'));
+     body.append(label('div','lca-info','Avatar aktif'));
     }
 
     if(state.rejection_reason){
@@ -346,7 +346,7 @@
 
     if(pendingFile){
      body.append(button(
-      'Görseli gönder',upload,'lca-primary','✓'
+      'Avatarı kaydet',upload,'lca-primary','✓'
      ));
     }
 
@@ -521,7 +521,11 @@
 
     await load();
 
-    if(valid())notice('Görsel onaya gönderildi.');
+    if(valid()){
+     notice('Avatarın başarıyla güncellendi.');
+     window.ErisChatCosmetics?.load?.();
+     window.ErisProfile?.refresh?.();
+    }
 
    }catch(e){
     if(valid())message.textContent=e.message;
