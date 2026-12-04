@@ -3,7 +3,11 @@ FROM livekit/livekit-server:v1.13.11
 USER root
 
 RUN apk add --no-cache python3 socat \
-    && command -v livekit-server
+    && if [ -x /livekit-server ]; then \
+         ln -sf /livekit-server /usr/local/bin/livekit-server; \
+       else \
+         command -v livekit-server; \
+       fi
 
 COPY bootstrap.py /opt/lidya/bootstrap.py
 
