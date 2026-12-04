@@ -13,10 +13,12 @@ from backend.app import social_reward_routes as rewards
 from backend.app import system_data
 from backend.app.db import Base
 from backend.app.models import User
+from backend.app.admin_models import AdminRole
 from backend.app.system_data import LidyaLedger
 
 TABLES = [
     User.__table__,
+    AdminRole.__table__,
     LidyaLedger.__table__,
     rewards.SocialRewardClaim.__table__
 ]
