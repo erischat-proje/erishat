@@ -204,7 +204,53 @@ async def main():
         return
 
     validate_sfu_url(URL)
-    validate_capacity(ROOMS, USERS, SPEAKERS)
+    shared = json.loads(
+        os.getenv("LOAD_MEMBERS", "null")
+    )
+
+    if shared is not None:
+
+        validate_capacity(1, USERS, SPEAKERS)
+
+        if (
+            not isinstance(shared, list)
+            or not 1 <= len(shared) <= 20
+            or any(
+                not isinstance(pair, list)
+                or len(pair) != 2
+                or type(pair[0]) is not int
+                or type(pair[1]) is not int
+                or pair[0] < 0
+                or not 0 <= pair[1] < USERS
+                for pair in shared
+            )
+        ):
+            raise RuntimeError("Invalid shared membership")
+
+        if (
+            len(set(map(tuple, shared))) != len(shared)
+            or ROOMS != sum(u == 0 for _, u in shared)
+        ):
+            raise RuntimeError("Invalid shared room ownership")
+
+        members = shared
+
+    else:
+
+        validate_capacity(ROOMS, USERS, SPEAKERS)
+
+        members = [
+            [r, u]
+            for r in range(ROOMS)
+            for u in range(USERS)
+        ]
+
+    local_users = len(members)
+
+    local_speakers = sum(
+        member < SPEAKERS
+        for _, member in members
+    )
     if not (
         (
             30 <= DURATION <= 300
@@ -227,11 +273,15 @@ async def main():
         raise RuntimeError("Invalid start time")
 
     prefix = "lidya-v5-" + hashlib.sha256(
-        (run + WORKER).encode()
+        (
+            os.environ["LOAD_SHARED_ROOM_SCOPE"]
+            if shared is not None
+            else run + WORKER
+        ).encode()
     ).hexdigest()[:20]
 
-    expected = validate_capacity(
-        ROOMS, USERS, SPEAKERS
+    expected = (
+        local_users * SPEAKERS - local_speakers
     )
 
     clients = []
@@ -315,7 +365,7 @@ async def main():
         )
 
         phase_seed = hashlib.sha256(
-            f"{prefix}:{source_index}".encode()
+            f"{prefix}:{WORKER}:{source_index}".encode()
         ).digest()
 
         phase_offset = (
@@ -406,7 +456,7 @@ async def main():
             "WORKER_READY",
             WORKER,
             "rooms", ROOMS,
-            "users", ROOMS * USERS
+            "users", local_users
         )
 
         join_at = float(os.getenv(
@@ -425,8 +475,7 @@ async def main():
         connections = await asyncio.wait_for(
             asyncio.gather(*[
                 join(r, u)
-                for r in range(ROOMS)
-                for u in range(USERS)
+                for r, u in members
             ], return_exceptions=True),
             timeout=85
         )
@@ -523,7 +572,7 @@ async def main():
             subscription_deadline = min(
                 ready_deadline,
                 time.time() + (
-                    40 if expected >= 200 else 25
+                    40 if shared is not None or expected >= 200 else 25
                 )
             )
 
@@ -542,8 +591,8 @@ async def main():
                 await asyncio.sleep(0.25)
 
             if (
-                state["connected"] != ROOMS * USERS
-                or state["published"] != ROOMS * SPEAKERS
+                state["connected"] != local_users
+                or state["published"] != local_speakers
                 or state["disconnects"]
                 or state["reconnects"]
                 or any(t.done() for t in tasks)
@@ -607,8 +656,8 @@ async def main():
 
             if (
                 len(remote_tracks) != expected
-                or state["connected"] != ROOMS * USERS
-                or state["published"] != ROOMS * SPEAKERS
+                or state["connected"] != local_users
+                or state["published"] != local_speakers
                 or state["reconnects"]
                 or state["disconnects"]
                 or any(t.done() for t in tasks)
@@ -634,6 +683,7 @@ async def main():
 
             temporary.write_text(json.dumps({
                 "timestamp": ready_stamp,
+                "members": shared,
                 "connected": state["connected"],
                 "published": state["published"],
                 "observed": len(remote_tracks),
@@ -688,8 +738,8 @@ async def main():
 
         if (
             len(remote_tracks) != expected
-            or state["connected"] != ROOMS * USERS
-            or state["published"] != ROOMS * SPEAKERS
+            or state["connected"] != local_users
+            or state["published"] != local_speakers
             or state["reconnects"]
             or state["disconnects"]
             or any(t.done() for t in tasks)
@@ -710,8 +760,8 @@ async def main():
 
         healthy = (
             len(before) == expected
-            and state["connected"] == ROOMS * USERS
-            and state["published"] == ROOMS * SPEAKERS
+            and state["connected"] == local_users
+            and state["published"] == local_speakers
         )
 
         print(
@@ -845,6 +895,7 @@ async def main():
 
         result = {
             "worker": WORKER,
+            "members": shared,
             "rooms": ROOMS,
             "users_per_room": USERS,
             "speakers_per_room": SPEAKERS,
@@ -866,7 +917,34 @@ async def main():
             "pass": healthy
         }
 
-        print("LOAD_RESULT", json.dumps(result))
+        print(
+            "LOAD_RESULT", json.dumps(result),
+            flush=True
+        )
+
+        if shared is not None and step + 1 == DURATION // INTERVAL:
+
+            release = Path(
+                os.environ["LOAD_RELEASE_FILE"]
+            )
+
+            deadline = start + DURATION + 70
+
+            while not release.exists():
+
+                if (
+                    time.time() >= deadline
+                    or state["reconnects"]
+                    or state["disconnects"]
+                    or any(t.done() for t in tasks)
+                ):
+                    raise RuntimeError(
+                        "Shared room release barrier failed"
+                    )
+
+                await asyncio.sleep(0.2)
+
+            print("SHARED_ROOM_RELEASED", flush=True)
 
         if not healthy:
             raise RuntimeError("Media test failed")

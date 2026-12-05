@@ -82,6 +82,7 @@ def read_readiness(path, job, cutoff):
             type(stamp) in (int, float)
             and job["join_at"] <= stamp <= cutoff
             and stamp <= time.time() + 2
+            and data.get("members") == job.get("members")
             and data["connected"] == job["users"]
             and data["published"] == job["speakers"]
             and data["observed"] == job["streams"]
@@ -99,7 +100,7 @@ def preparation_cutoff(job, now):
 
     limit = (
         HEAVY_PREPARATION_LIMIT
-        if job.get("streams", 0) >= 200
+        if job.get("members") or job.get("streams", 0) >= 200
         else PREPARATION_LIMIT
     )
 
@@ -182,6 +183,7 @@ class Coordinator:
         self.reports = {}
         self.failed_workers = set()
         self.ready_workers = set()
+        self.measured_workers = set()
         self.prepare_deadline = 0
         self.index = -1
         self.start = 0
@@ -219,6 +221,7 @@ class Coordinator:
         self.reports = {}
         self.failed_workers = set()
         self.ready_workers = set()
+        self.measured_workers = set()
         self.assigned_ranks = set()
         self.join_start = int(time.time())
         self.start = 0
@@ -294,7 +297,7 @@ class Coordinator:
 
     def poll(
         self, worker, shard,
-        ready_stage=None
+        ready_stage=None, measured_stage=None
     ):
 
         if type(shard) is not int or not 0 <= shard < SHARDS:
@@ -405,8 +408,24 @@ class Coordinator:
                     )
                 )
 
+        if (
+            job.get("members")
+            and self.start
+            and worker in self.ready_workers
+            and type(measured_stage) is int
+            and measured_stage == self.index
+            and time.time() >= self.start + DURATION
+        ):
+            self.measured_workers.add(worker)
+
+        release = (
+            len(self.measured_workers)
+            == len(STAGES[self.index])
+        )
+
         return {
             "action": "run",
+            "release": release,
             "stage": self.index,
             "profile": PROFILE_NAMES[self.index],
             "start": self.start,
@@ -479,6 +498,12 @@ class Coordinator:
             and data.get("exit_ready") is True
             and data.get("watchdog", False) is False
             and result.get("pass") is True
+            and result.get("members") == job.get("members")
+            and (
+                not job.get("members")
+                or len(self.measured_workers)
+                    == len(STAGES[self.index])
+            )
             and result.get("rooms") == job["rooms"]
             and result.get("users_per_room") == (
                 job["users_per_room"]
@@ -527,7 +552,11 @@ class Coordinator:
                 self.workers[worker]
             )
 
-            if not self.start:
+            if not self.start or (
+                job.get("members")
+                and len(self.measured_workers)
+                    != len(STAGES[self.index])
+            ):
                 self.stop(False, "WORKER_MEDIA_FAILURE")
                 return {"action": "accepted"}
 
@@ -653,7 +682,8 @@ def controller():
                     result = state.poll(
                         worker,
                         data.get("shard"),
-                        data.get("ready_stage")
+                        data.get("ready_stage"),
+                        data.get("measured_stage")
                     )
 
                 elif self.path == "/report":
@@ -778,6 +808,10 @@ def worker():
             tempdir.name
         ) / "ready.json"
 
+        release_file = Path(
+            tempdir.name
+        ) / "release"
+
         measure_start = 0
 
         cutoff = preparation_cutoff(
@@ -815,7 +849,13 @@ def worker():
             "LOAD_START_EPOCH": str(
                 job["prepare_deadline"]
             ),
-            "LOAD_JOIN_EPOCH": str(job["join_at"])
+            "LOAD_JOIN_EPOCH": str(job["join_at"]),
+            "LOAD_MEMBERS": json.dumps(job.get("members")),
+            "LOAD_SHARED_ROOM_SCOPE": (
+                RUN + ":" + str(job["stage"])
+                + ":" + str(shard)
+            ),
+            "LOAD_RELEASE_FILE": str(release_file)
         })
 
         state = {
@@ -988,6 +1028,17 @@ def worker():
                         ready_stage=(
                             job["stage"]
                             if state["ready"] else None
+                        ),
+                        measured_stage=(
+                            job["stage"]
+                            if (
+                                job.get("members")
+                                and state["ready"]
+                                and state["result"]
+                                and state["windows"]
+                                    == DURATION // INTERVAL
+                            )
+                            else None
                         )
                     )
 
@@ -995,6 +1046,17 @@ def worker():
 
                     if reply["action"] == "stop":
                         break
+
+                    if (
+                        reply.get("release") is True
+                        and reply.get("stage") == job["stage"]
+                        and not release_file.exists()
+                    ):
+                        temporary = release_file.with_suffix(
+                            ".tmp"
+                        )
+                        temporary.write_text("released")
+                        temporary.replace(release_file)
 
                     if (
                         reply["action"] == "run"

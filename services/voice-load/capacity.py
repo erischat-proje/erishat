@@ -13,6 +13,69 @@ PROFILES = {
     "silent": (100, 20, 0),
 }
 
+def distributed_plan(rooms, users, speakers, shards):
+
+    jobs = []
+
+    for shard in range(shards):
+
+        members = [
+            [room, member]
+            for room in range(shard, rooms, shards)
+            for member in range(users)
+        ]
+
+        base, extra = divmod(
+            len(members), WORKERS_PER_SHARD
+        )
+
+        offset = 0
+
+        for slot in range(WORKERS_PER_SHARD):
+
+            count = base + int(slot < extra)
+
+            assigned = members[offset:offset + count]
+            offset += count
+
+            assert 0 < count <= 20
+
+            published = sum(
+                member < speakers
+                for _, member in assigned
+            )
+
+            jobs.append({
+                "rank": slot * shards + shard,
+                "shard": shard,
+                "rooms": sum(
+                    member == 0
+                    for _, member in assigned
+                ),
+                "users_per_room": users,
+                "speakers_per_room": speakers,
+                "users": count,
+                "speakers": published,
+                "streams": count * speakers - published,
+                "members": assigned,
+            })
+
+        assert offset == len(members)
+
+    assert sum(j["rooms"] for j in jobs) == rooms
+    assert sum(j["users"] for j in jobs) == rooms * users
+
+    assert sum(j["speakers"] for j in jobs) == (
+        rooms * speakers
+    )
+
+    assert sum(j["streams"] for j in jobs) == (
+        rooms * speakers * (users - 1)
+    )
+
+    return sorted(jobs, key=lambda j: j["rank"])
+
+
 def build_plan(profile, shards=SHARDS):
 
     if shards not in (2, 4, 8):
@@ -27,6 +90,11 @@ def build_plan(profile, shards=SHARDS):
 
     if remainder:
         raise ValueError("Invalid profile distribution")
+
+    if users == 20:
+        return distributed_plan(
+            rooms, users, speakers, shards
+        )
 
     base, remainder = divmod(
         rooms, total_workers
