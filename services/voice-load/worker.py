@@ -463,7 +463,7 @@ async def main():
             "LOAD_JOIN_EPOCH", str(start - 120)
         ))
 
-        if not start - 240 <= join_at < start:
+        if not start - 300 <= join_at < start:
             raise RuntimeError("Invalid join schedule")
 
         delay = max(
@@ -576,6 +576,11 @@ async def main():
                 )
             )
 
+            if shared is not None:
+                subscription_deadline = (
+                    ready_deadline - 25
+                )
+
             while len(remote_tracks) != expected:
 
                 if (
@@ -598,6 +603,63 @@ async def main():
                 or any(t.done() for t in tasks)
             ):
                 raise RuntimeError("Invalid readiness")
+
+            if shared is not None:
+
+                topology_path = Path(
+                    os.environ["LOAD_TOPOLOGY_FILE"]
+                )
+
+                temporary = topology_path.with_suffix(
+                    ".tmp"
+                )
+
+                temporary.write_text(json.dumps({
+                    "timestamp": time.time(),
+                    "members": shared,
+                    "connected": state["connected"],
+                    "published": state["published"],
+                    "observed": len(remote_tracks),
+                    "reconnects": state["reconnects"],
+                    "disconnects": state["disconnects"]
+                }))
+
+                temporary.replace(topology_path)
+
+                stabilize_path = Path(
+                    os.environ["LOAD_STABILIZE_FILE"]
+                )
+
+                while not stabilize_path.exists():
+
+                    if (
+                        time.time() >= ready_deadline - 15
+                        or len(remote_tracks) != expected
+                        or state["reconnects"]
+                        or state["disconnects"]
+                        or any(t.done() for t in tasks)
+                    ):
+                        raise RuntimeError(
+                            "Shared topology barrier failed"
+                        )
+
+                    await asyncio.sleep(0.25)
+
+                # Spread expensive statistics requests.
+
+                seed = hashlib.sha256(
+                    WORKER.encode()
+                ).digest()
+
+                await asyncio.sleep(
+                    int.from_bytes(seed[:2], "big")
+                    / 65536 * 2
+                )
+
+                print(
+                    "SHARED_TOPOLOGY_READY",
+                    flush=True
+                )
 
             # Validate actual RTP flow before readiness.
             # Preparation is separate from measured windows.

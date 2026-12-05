@@ -59,7 +59,7 @@ if MODE not in MODES:
 
 DURATION, INTERVAL = MODES[MODE]
 
-WARMUP = 240
+WARMUP = 300
 START_LEAD = 15
 
 MAX_ATTEMPTS = 3
@@ -98,6 +98,15 @@ def read_readiness(path, job, cutoff):
 
 def preparation_cutoff(job, now):
 
+    if job.get("members"):
+        return (
+            job["prepare_deadline"]
+            - CLEANUP_GRACE
+            - REPORT_RESERVE
+            - READY_GRACE
+        )
+
+
     limit = (
         HEAVY_PREPARATION_LIMIT
         if job.get("members") or job.get("streams", 0) >= 200
@@ -122,7 +131,8 @@ def watchdog_expired(state, cutoff, now):
 def retry_allowed(report, job, attempt, now):
 
     return (
-        attempt < MAX_ATTEMPTS
+        not job.get("members")
+        and attempt < MAX_ATTEMPTS
         and report.get("exit_code") != 0
         and report.get("ready") is False
         and report.get("cleanup") is True
@@ -183,6 +193,7 @@ class Coordinator:
         self.reports = {}
         self.failed_workers = set()
         self.ready_workers = set()
+        self.topology_workers = set()
         self.measured_workers = set()
         self.prepare_deadline = 0
         self.index = -1
@@ -221,6 +232,7 @@ class Coordinator:
         self.reports = {}
         self.failed_workers = set()
         self.ready_workers = set()
+        self.topology_workers = set()
         self.measured_workers = set()
         self.assigned_ranks = set()
         self.join_start = int(time.time())
@@ -297,7 +309,8 @@ class Coordinator:
 
     def poll(
         self, worker, shard,
-        ready_stage=None, measured_stage=None
+        ready_stage=None, measured_stage=None,
+        topology_stage=None
     ):
 
         if type(shard) is not int or not 0 <= shard < SHARDS:
@@ -369,7 +382,29 @@ class Coordinator:
             )
 
         if (
-            type(ready_stage) is int
+            job.get("members")
+            and type(topology_stage) is int
+            and topology_stage == self.index
+            and worker not in self.topology_workers
+        ):
+            self.topology_workers.add(worker)
+
+            emit(
+                "TOPOLOGY_WORKER_READY",
+                stage=self.index + 1,
+                ready=len(self.topology_workers),
+                expected=len(STAGES[self.index])
+            )
+
+        topology_ready = (
+            not job.get("members")
+            or len(self.topology_workers)
+                == len(STAGES[self.index])
+        )
+
+        if (
+            topology_ready
+            and type(ready_stage) is int
             and ready_stage == self.index
         ):
             if worker not in self.ready_workers:
@@ -426,13 +461,15 @@ class Coordinator:
         return {
             "action": "run",
             "release": release,
+            "topology_ready": topology_ready,
             "stage": self.index,
             "profile": PROFILE_NAMES[self.index],
             "start": self.start,
             "prepare_deadline": self.prepare_deadline,
             "join_at": (
                 self.join_start
-                + 2 * (rank // SHARDS)
+                + (3 if job.get("members") else 2)
+                * (rank // SHARDS)
                 + rank % SHARDS
             ),
             **job
@@ -683,7 +720,8 @@ def controller():
                         worker,
                         data.get("shard"),
                         data.get("ready_stage"),
-                        data.get("measured_stage")
+                        data.get("measured_stage"),
+                        data.get("topology_stage")
                     )
 
                 elif self.path == "/report":
@@ -812,6 +850,14 @@ def worker():
             tempdir.name
         ) / "release"
 
+        topology_file = Path(
+            tempdir.name
+        ) / "topology.json"
+
+        stabilize_file = Path(
+            tempdir.name
+        ) / "stabilize"
+
         measure_start = 0
 
         cutoff = preparation_cutoff(
@@ -855,12 +901,15 @@ def worker():
                 RUN + ":" + str(job["stage"])
                 + ":" + str(shard)
             ),
-            "LOAD_RELEASE_FILE": str(release_file)
+            "LOAD_RELEASE_FILE": str(release_file),
+            "LOAD_TOPOLOGY_FILE": str(topology_file),
+            "LOAD_STABILIZE_FILE": str(stabilize_file)
         })
 
         state = {
             "windows": 0,
             "ready": False,
+            "topology": False,
             "watchdog": False,
             "failure_phase": None,
             "result": {},
@@ -956,6 +1005,7 @@ def worker():
                 elif line.startswith((
                     "CONNECTED ",
                     "PUBLISHED ",
+                    "SHARED_TOPOLOGY_READY",
                     "RTP_PREPARATION ",
                     "RTP_BASELINE ",
                     "MEASUREMENT_START "
@@ -1022,12 +1072,25 @@ def worker():
 
                 refresh_readiness()
 
+                if (
+                    job.get("members")
+                    and not state["topology"]
+                    and read_readiness(
+                        topology_file, job, cutoff
+                    )
+                ):
+                    state["topology"] = True
+
                 try:
                     reply = call(
                         "/poll",
                         ready_stage=(
                             job["stage"]
                             if state["ready"] else None
+                        ),
+                        topology_stage=(
+                            job["stage"]
+                            if state["topology"] else None
                         ),
                         measured_stage=(
                             job["stage"]
@@ -1046,6 +1109,19 @@ def worker():
 
                     if reply["action"] == "stop":
                         break
+
+                    if (
+                        reply.get("topology_ready") is True
+                        and job.get("members")
+                        and state["topology"]
+                        and reply.get("stage") == job["stage"]
+                        and not stabilize_file.exists()
+                    ):
+                        temporary = stabilize_file.with_suffix(
+                            ".tmp"
+                        )
+                        temporary.write_text("ready")
+                        temporary.replace(stabilize_file)
 
                     if (
                         reply.get("release") is True
