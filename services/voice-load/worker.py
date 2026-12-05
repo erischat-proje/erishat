@@ -121,6 +121,32 @@ async def close_batches(items, operation, size=5):
     return results
 
 
+async def pace_audio(
+    capture, should_stop, phase,
+    clock=None, sleep=asyncio.sleep
+):
+    if clock is None:
+        clock = asyncio.get_running_loop().time
+
+    deadline = clock() + phase
+
+    while not should_stop():
+
+        await sleep(max(0.0, deadline - clock()))
+
+        if should_stop():
+            break
+
+        started = clock()
+
+        await capture()
+
+        deadline = max(
+            deadline + 0.020,
+            started + 0.010
+        )
+
+
 async def main():
 
     from livekit import rtc
@@ -167,6 +193,7 @@ async def main():
     sources = []
     tasks = []
     remote_tracks = {}
+    sender_frames = Counter()
 
     total_packets = 0
     total_bytes = 0
@@ -220,7 +247,7 @@ async def main():
 
         return result
 
-    async def send_audio(source, frequency):
+    async def send_audio(source, frequency, source_index):
 
         samples = 960
 
@@ -242,11 +269,22 @@ async def main():
             samples_per_channel=samples
         )
 
-        while not stopping:
+        phase_seed = hashlib.sha256(
+            f"{prefix}:{source_index}".encode()
+        ).digest()
 
+        phase_offset = (
+            int.from_bytes(phase_seed[:2], "big")
+            / 65536 * 0.020
+        )
+
+        async def capture():
             await source.capture_frame(frame)
+            sender_frames[source_index] += 1
 
-            await asyncio.sleep(0)
+        await pace_audio(
+            capture, lambda: stopping, phase_offset
+        )
 
     async def join(room_number, member):
 
@@ -367,7 +405,9 @@ async def main():
                     queue_size_ms=200
                 )
 
+                source_index = len(sources)
                 sources.append(source)
+                sender_frames[source_index] = 0
 
                 track = (
                     rtc.LocalAudioTrack
@@ -391,7 +431,8 @@ async def main():
                 tasks.append(asyncio.create_task(
                     send_audio(
                         source,
-                        400 + member * 50
+                        400 + member * 50,
+                        source_index
                     )
                 ))
 
@@ -552,6 +593,8 @@ async def main():
         )
 
         before = await snapshot()
+        sender_before = dict(sender_frames)
+        sender_time = time.monotonic()
 
         healthy = (
             len(before) == expected
@@ -570,6 +613,30 @@ async def main():
             await asyncio.sleep(INTERVAL)
 
             after = await snapshot()
+
+            sender_now = time.monotonic()
+            sender_elapsed = max(
+                0.001, sender_now - sender_time
+            )
+
+            sender_rates = [
+                (count - sender_before.get(index, 0))
+                / sender_elapsed
+                for index, count in sender_frames.items()
+            ]
+
+            print(
+                "SENDER_WINDOW", step + 1,
+                "sources", len(sender_rates),
+                "min_frames_sec",
+                round(min(sender_rates, default=0.0), 2),
+                "max_frames_sec",
+                round(max(sender_rates, default=0.0), 2),
+                flush=True
+            )
+
+            sender_before = dict(sender_frames)
+            sender_time = sender_now
 
             active = 0
             packets = 0
@@ -657,7 +724,11 @@ async def main():
 
             before = after
 
-            if not healthy:
+            if (
+                state["reconnects"]
+                or state["disconnects"]
+                or any(t.done() for t in tasks)
+            ):
                 break
 
         result = {

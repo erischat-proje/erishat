@@ -180,6 +180,7 @@ class Coordinator:
         self.accepted_reports = set()
         self.assigned_ranks = set()
         self.reports = {}
+        self.failed_workers = set()
         self.ready_workers = set()
         self.prepare_deadline = 0
         self.index = -1
@@ -216,6 +217,7 @@ class Coordinator:
             return
 
         self.reports = {}
+        self.failed_workers = set()
         self.ready_workers = set()
         self.assigned_ranks = set()
         self.join_start = int(time.time())
@@ -521,9 +523,28 @@ class Coordinator:
         )
 
         if not passed:
-            self.stop(False, "WORKER_MEDIA_FAILURE")
+            self.failed_workers.add(
+                self.workers[worker]
+            )
 
-        elif len(self.reports) == len(STAGES[self.index]):
+            if not self.start:
+                self.stop(False, "WORKER_MEDIA_FAILURE")
+                return {"action": "accepted"}
+
+        if len(self.reports) == len(STAGES[self.index]):
+
+            if self.failed_workers:
+
+                emit(
+                    "STAGE_FAILED",
+                    stage=self.index + 1,
+                    completed=len(self.reports),
+                    failed_ranks=sorted(self.failed_workers)
+                )
+
+                self.stop(False, "WORKER_MEDIA_FAILURE")
+
+                return {"action": "accepted"}
 
             results = [
                 x["result"]
@@ -824,7 +845,22 @@ def worker():
 
                 if line.startswith("WINDOW "):
                     state["windows"] += 1
-                    print(line, flush=True)
+
+                    print(
+                        line,
+                        "rank", job["rank"],
+                        "shard", shard,
+                        flush=True
+                    )
+
+                elif line.startswith("SENDER_WINDOW "):
+
+                    print(
+                        line,
+                        "rank", job["rank"],
+                        "shard", shard,
+                        flush=True
+                    )
 
                 elif line.startswith("LOAD_FAILURE "):
 
