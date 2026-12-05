@@ -64,8 +64,8 @@ START_LEAD = 15
 
 MAX_ATTEMPTS = 3
 
-PREPARATION_LIMIT = 60
-HEAVY_PREPARATION_LIMIT = 100
+PREPARATION_LIMIT = 85
+HEAVY_PREPARATION_LIMIT = 125
 READY_GRACE = 8
 CLEANUP_GRACE = 18
 REPORT_RESERVE = 7
@@ -916,6 +916,7 @@ def worker():
                 elif line.startswith((
                     "CONNECTED ",
                     "PUBLISHED ",
+                    "RTP_PREPARATION ",
                     "RTP_BASELINE ",
                     "MEASUREMENT_START "
                 )):

@@ -147,6 +147,51 @@ async def pace_audio(
         )
 
 
+def stable_rtp_window(before, after, expected):
+
+    if len(before) != expected or len(after) != expected:
+        return False
+
+    if before.keys() != after.keys():
+        return False
+
+    received = 0
+    lost = 0
+
+    for identity, current in after.items():
+
+        previous = before[identity]
+
+        if current[5:] != previous[5:]:
+            return False
+
+        elapsed = current[4] - previous[4]
+        packets = current[0] - previous[0]
+        byte_count = current[1] - previous[1]
+
+        if (
+            elapsed <= 0
+            or packets <= 0
+            or byte_count <= 0
+            or not math.isfinite(current[3])
+            or current[3] > 100
+        ):
+            return False
+
+        rate = packets / elapsed
+
+        if not 35 <= rate <= 65:
+            return False
+
+        received += packets
+        lost += max(0, current[2] - previous[2])
+
+    return (
+        expected == 0
+        or 100 * lost / max(1, received + lost) <= 1
+    )
+
+
 async def main():
 
     from livekit import rtc
@@ -504,6 +549,73 @@ async def main():
                 or any(t.done() for t in tasks)
             ):
                 raise RuntimeError("Invalid readiness")
+
+            # Validate actual RTP flow before readiness.
+            # Preparation is separate from measured windows.
+            if expected:
+
+                stable_windows = 0
+
+                async def preparation_snapshot():
+
+                    if (
+                        time.time() >= ready_deadline
+                        or state["disconnects"]
+                        or state["reconnects"]
+                        or any(t.done() for t in tasks)
+                    ):
+                        raise RuntimeError(
+                            "Unstable media preparation"
+                        )
+
+                    return await asyncio.wait_for(
+                        snapshot(),
+                        timeout=max(
+                            0.001,
+                            ready_deadline - time.time()
+                        )
+                    )
+
+                previous = await preparation_snapshot()
+
+                while stable_windows < 2:
+
+                    if time.time() + 4 >= ready_deadline:
+                        raise RuntimeError(
+                            "RTP stability deadline exceeded"
+                        )
+
+                    await asyncio.sleep(4)
+
+                    current = await preparation_snapshot()
+
+                    if stable_rtp_window(
+                        previous, current, expected
+                    ):
+                        stable_windows += 1
+                    else:
+                        stable_windows = 0
+
+                    print(
+                        "RTP_PREPARATION",
+                        stable_windows,
+                        "required", 2,
+                        flush=True
+                    )
+
+                    previous = current
+
+            if (
+                len(remote_tracks) != expected
+                or state["connected"] != ROOMS * USERS
+                or state["published"] != ROOMS * SPEAKERS
+                or state["reconnects"]
+                or state["disconnects"]
+                or any(t.done() for t in tasks)
+            ):
+                raise RuntimeError(
+                    "Media changed during preparation"
+                )
 
             ready_path = Path(
                 os.environ["LOAD_READY_FILE"]
