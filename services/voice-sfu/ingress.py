@@ -13,6 +13,39 @@ from aiohttp import (
 )
 
 
+UPSTREAM_CONNECT_TIMEOUT = 8
+SOCKET_CLOSE_TIMEOUT = 3
+
+VALID_CLOSE_CODES = {
+    1000, 1001, 1002, 1003,
+    1007, 1008, 1009, 1010,
+    1011, 1012, 1013, 1014
+}
+
+
+def safe_close_code(code):
+
+    if type(code) is int and (
+        code in VALID_CLOSE_CODES
+        or 3000 <= code <= 4999
+    ):
+        return code
+
+    return 1011
+
+
+async def bounded_close(socket, code=1000):
+
+    try:
+        await asyncio.wait_for(
+            socket.close(code=code),
+            timeout=SOCKET_CLOSE_TIMEOUT
+        )
+
+    except Exception:
+        pass
+
+
 SIGNAL_PATHS = {
     "/rtc", "/rtc/v1"
 }
@@ -168,13 +201,16 @@ async def signaling(request):
 
     try:
 
-        upstream = await request.app["client"].ws_connect(
-            "http://127.0.0.1:17880" + request.path,
-            params=params,
-            headers=headers,
-            heartbeat=30,
-            compress=0,
-            max_msg_size=1048576
+        upstream = await asyncio.wait_for(
+            request.app["client"].ws_connect(
+                "http://127.0.0.1:17880" + request.path,
+                params=params,
+                headers=headers,
+                heartbeat=30,
+                compress=0,
+                max_msg_size=1048576
+            ),
+            timeout=UPSTREAM_CONNECT_TIMEOUT
         )
 
     except Exception:
@@ -188,6 +224,8 @@ async def signaling(request):
     )
 
     jobs = []
+    downstream_code = 1011
+    upstream_code = 1000
 
     try:
 
@@ -202,10 +240,33 @@ async def signaling(request):
             )
         ]
 
-        await asyncio.wait(
+        done, _ = await asyncio.wait(
             jobs,
             return_when=asyncio.FIRST_COMPLETED
         )
+
+        if jobs[0] in done:
+
+            if (
+                not jobs[0].cancelled()
+                and jobs[0].exception() is None
+            ):
+                downstream_code = safe_close_code(
+                    upstream.close_code
+                )
+
+        elif jobs[1] in done:
+
+            if (
+                not jobs[1].cancelled()
+                and jobs[1].exception() is None
+            ):
+                upstream_code = safe_close_code(
+                    downstream.close_code
+                )
+
+            else:
+                upstream_code = 1011
 
     finally:
 
@@ -216,8 +277,15 @@ async def signaling(request):
             *jobs, return_exceptions=True
         )
 
-        await upstream.close()
-        await downstream.close()
+        await asyncio.gather(
+            bounded_close(
+                upstream, upstream_code
+            ),
+            bounded_close(
+                downstream, downstream_code
+            ),
+            return_exceptions=True
+        )
 
     return downstream
 
