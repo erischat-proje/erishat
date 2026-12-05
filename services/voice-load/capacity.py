@@ -13,17 +13,28 @@ PROFILES = {
     "silent": (100, 20, 0),
 }
 
-def build_plan(profile):
+def build_plan(profile, shards=SHARDS):
 
-    rooms, users, speakers = PROFILES[profile]
+    if shards not in (2, 4, 8):
+        raise ValueError("Invalid SFU count")
+
+    total_workers = shards * WORKERS_PER_SHARD
+    target_users = shards * 250
+
+    _, users, speakers = PROFILES[profile]
+
+    rooms, remainder = divmod(target_users, users)
+
+    if remainder:
+        raise ValueError("Invalid profile distribution")
 
     base, remainder = divmod(
-        rooms, TOTAL_WORKERS
+        rooms, total_workers
     )
 
     jobs = []
 
-    for rank in range(TOTAL_WORKERS):
+    for rank in range(total_workers):
 
         count = base + int(rank < remainder)
 
@@ -35,7 +46,7 @@ def build_plan(profile):
 
         jobs.append({
             "rank": rank,
-            "shard": rank % SHARDS,
+            "shard": rank % shards,
             "rooms": count,
             "users_per_room": users,
             "speakers_per_room": speakers,
@@ -46,7 +57,7 @@ def build_plan(profile):
 
     assert sum(j["rooms"] for j in jobs) == rooms
 
-    assert sum(j["users"] for j in jobs) == TARGET_USERS
+    assert sum(j["users"] for j in jobs) == target_users
 
     assert sum(j["streams"] for j in jobs) == (
         rooms * speakers * (users - 1)

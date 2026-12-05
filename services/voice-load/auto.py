@@ -12,9 +12,51 @@ import time
 import urllib.request
 from pathlib import Path
 
-STAGES = (1, 5, 10, 25, 50)
-TOTAL_WORKERS = 50
-DURATION = 120
+from capacity import build_plan, PROFILES
+
+SHARDS = int(os.getenv("LOAD_SHARD_COUNT", "2"))
+
+if SHARDS not in (2, 4, 8):
+    raise ValueError("Invalid SFU count")
+
+TOTAL_WORKERS = SHARDS * 25
+
+PROFILE_NAMES = tuple(
+    os.getenv(
+        "LOAD_PROFILES", "normal"
+    ).split(",")
+)
+
+if (
+    not PROFILE_NAMES
+    or len(PROFILE_NAMES) > len(PROFILES)
+    or len(set(PROFILE_NAMES)) != len(PROFILE_NAMES)
+    or any(p not in PROFILES for p in PROFILE_NAMES)
+):
+    raise ValueError("Invalid load profiles")
+
+STAGES = tuple(
+    {
+        job["rank"]: job
+        for job in build_plan(profile, SHARDS)
+    }
+    for profile in PROFILE_NAMES
+)
+
+DURATION = int(os.getenv("LOAD_DURATION", "120"))
+
+if not (
+    120 <= DURATION <= 300
+    and DURATION % 10 == 0
+):
+    raise ValueError("Invalid duration")
+
+WARMUP = 180
+HARD_TIMEOUT = (
+    720 + len(STAGES) *
+    (WARMUP + DURATION + 90) + 120
+)
+
 PORT = 8090
 
 assert os.getenv(
@@ -60,7 +102,7 @@ class Coordinator:
         self.deadline = time.time() + 720
         self.terminal = None
         self.finished = 0
-        self.hard_deadline = time.time() + 2700
+        self.hard_deadline = time.time() + HARD_TIMEOUT
 
     def stop(self, passed, reason):
 
@@ -89,18 +131,29 @@ class Coordinator:
 
         self.reports = {}
         self.join_start = int(time.time())
-        warmup = max(
-            75, 2 * (STAGES[self.index] - 1) + 60
-        )
-        self.start = self.join_start + warmup
-        self.deadline = self.start + 190
+        self.start = self.join_start + WARMUP
+        self.deadline = self.start + DURATION + 90
 
         emit(
             "STAGE_START",
             stage=self.index + 1,
-            rooms=STAGES[self.index],
-            users=STAGES[self.index] * 10,
-            streams=STAGES[self.index] * 90,
+            profile=PROFILE_NAMES[self.index],
+            rooms=sum(
+                j["rooms"]
+                for j in STAGES[self.index].values()
+            ),
+            users=sum(
+                j["users"]
+                for j in STAGES[self.index].values()
+            ),
+            speakers=sum(
+                j["speakers"]
+                for j in STAGES[self.index].values()
+            ),
+            streams=sum(
+                j["streams"]
+                for j in STAGES[self.index].values()
+            ),
             start=self.start
         )
 
@@ -123,12 +176,12 @@ class Coordinator:
 
     def poll(self, worker, shard):
 
-        if type(shard) is not int or shard not in (0, 1):
+        if type(shard) is not int or not 0 <= shard < SHARDS:
             return {"action": "stop"}
 
         if (
             worker in self.workers
-            and self.workers[worker] % 2 != shard
+            and self.workers[worker] % SHARDS != shard
         ):
             return {"action": "stop"}
 
@@ -149,14 +202,14 @@ class Coordinator:
                 return {"action": "stop"}
 
             shard_count = sum(
-                rank % 2 == shard
+                rank % SHARDS == shard
                 for rank in self.workers.values()
             )
 
-            if shard_count >= TOTAL_WORKERS // 2:
+            if shard_count >= TOTAL_WORKERS // SHARDS:
                 return {"action": "stop"}
 
-            self.workers[worker] = 2 * shard_count + shard
+            self.workers[worker] = SHARDS * shard_count + shard
 
             emit(
                 "WORKER_REGISTERED",
@@ -170,19 +223,25 @@ class Coordinator:
             return {"action": "idle"}
 
         if (
-            self.workers[worker] >= STAGES[self.index]
+            self.workers[worker] not in STAGES[self.index]
             or worker in self.reports
         ):
             return {"action": "idle"}
 
+        rank = self.workers[worker]
+        job = STAGES[self.index][rank]
+
         return {
             "action": "run",
             "stage": self.index,
+            "profile": PROFILE_NAMES[self.index],
             "start": self.start,
             "join_at": (
                 self.join_start
-                + 2 * self.workers[worker]
-            )
+                + 2 * (rank // SHARDS)
+                + rank % SHARDS
+            ),
+            **job
         }
 
     def report(self, worker, data):
@@ -196,7 +255,10 @@ class Coordinator:
             worker not in self.workers
             or self.index < 0
             or data.get("stage") != self.index
-            or self.workers[worker] >= STAGES[self.index]
+            or data.get("shard") != (
+                self.workers[worker] % SHARDS
+            )
+            or self.workers[worker] not in STAGES[self.index]
         ):
             return {"action": "reject"}
 
@@ -205,19 +267,39 @@ class Coordinator:
 
         result = data.get("result") or {}
 
+        job = STAGES[self.index][self.workers[worker]]
+
+        streams = job["streams"]
+
+        media_ok = (
+            result.get("packets_received", 0) > 0
+            and result.get("bytes_received", 0) > 0
+            if streams else (
+                result.get("packets_received") == 0
+                and result.get("bytes_received") == 0
+                and result.get("packets_lost") == 0
+            )
+        )
+
         passed = (
             data.get("exit_code") == 0
-            and data.get("windows") == 12
+            and data.get("windows") == DURATION // 10
             and data.get("cleanup") is True
             and result.get("pass") is True
-            and result.get("connected") == 10
-            and result.get("published") == 10
-            and result.get("observed_streams") == 90
-            and result.get("expected_streams") == 90
+            and result.get("rooms") == job["rooms"]
+            and result.get("users_per_room") == (
+                job["users_per_room"]
+            )
+            and result.get("speakers_per_room") == (
+                job["speakers_per_room"]
+            )
+            and result.get("connected") == job["users"]
+            and result.get("published") == job["speakers"]
+            and result.get("observed_streams") == streams
+            and result.get("expected_streams") == streams
             and result.get("reconnects") == 0
             and result.get("disconnects") == 0
-            and result.get("packets_received", 0) > 0
-            and result.get("bytes_received", 0) > 0
+            and media_ok
             and 0 <= result.get("loss_pct", 101) <= 1
             and 0 <= result.get(
                 "max_jitter_ms", 999
@@ -231,7 +313,7 @@ class Coordinator:
             stage=self.index + 1,
             passed=passed,
             completed=len(self.reports),
-            expected=STAGES[self.index],
+            expected=len(STAGES[self.index]),
             cpu_peak=data.get("cpu_peak"),
             memory_mb=data.get("memory_mb")
         )
@@ -239,7 +321,7 @@ class Coordinator:
         if not passed:
             self.stop(False, "WORKER_MEDIA_FAILURE")
 
-        elif len(self.reports) == STAGES[self.index]:
+        elif len(self.reports) == len(STAGES[self.index]):
 
             results = [
                 x["result"]
@@ -256,9 +338,23 @@ class Coordinator:
 
             emit(
                 "STAGE_PASS",
-                rooms=STAGES[self.index],
-                users=STAGES[self.index] * 10,
-                streams=STAGES[self.index] * 90,
+                profile=PROFILE_NAMES[self.index],
+                rooms=sum(
+                    j["rooms"]
+                    for j in STAGES[self.index].values()
+                ),
+                users=sum(
+                    j["users"]
+                    for j in STAGES[self.index].values()
+                ),
+                speakers=sum(
+                    j["speakers"]
+                    for j in STAGES[self.index].values()
+                ),
+                streams=sum(
+                    j["streams"]
+                    for j in STAGES[self.index].values()
+                ),
                 packets=packets,
                 loss_pct=round(
                     100 * lost / max(1, packets + lost),
@@ -356,7 +452,12 @@ def controller():
     server = Server(("::", PORT), Handler)
     server.timeout = 1
 
-    emit("COORDINATOR_READY", workers=TOTAL_WORKERS)
+    emit(
+        "COORDINATOR_READY",
+        workers=TOTAL_WORKERS,
+        shards=SHARDS,
+        profiles=PROFILE_NAMES
+    )
 
     while True:
 
@@ -379,7 +480,7 @@ def worker():
 
     shard = int(os.environ["LOAD_SHARD"])
 
-    if shard not in (0, 1):
+    if not 0 <= shard < SHARDS:
         raise RuntimeError("Invalid SFU shard")
 
     opener = urllib.request.build_opener(
@@ -437,7 +538,11 @@ def worker():
 
         env.update({
             "LOAD_ENABLED": "true",
-            "LOAD_ROOMS": "1",
+            "LOAD_ROOMS": str(job["rooms"]),
+            "LOAD_USERS": str(job["users_per_room"]),
+            "LOAD_SPEAKERS": str(
+                job["speakers_per_room"]
+            ),
             "LOAD_DURATION": str(DURATION),
             "LOAD_RUN_ID": RUN + "-" + str(job["stage"]),
             "LOAD_START_EPOCH": str(job["start"]),
@@ -539,7 +644,7 @@ def worker():
 
                 if (
                     time.monotonic() - last_contact > 25
-                    or time.time() > job["start"] + 180
+                    or time.time() > job["start"] + DURATION + 75
                 ):
                     break
 
@@ -566,7 +671,7 @@ def worker():
             **state
         }
 
-    deadline = time.monotonic() + 2850
+    deadline = time.monotonic() + HARD_TIMEOUT + 150
     completed = set()
 
     while time.monotonic() < deadline:
