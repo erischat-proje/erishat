@@ -1,0 +1,198 @@
+import unittest
+
+from collections import Counter
+
+from capacity import (
+    PROFILES,
+    build_plan,
+)
+
+
+SHARDS = 4
+USERS = 1000
+WORKERS = 16
+
+
+class ProductionCapacityTests(unittest.TestCase):
+
+    def test_all_profiles(self):
+
+        for profile in PROFILES:
+
+            with self.subTest(profile=profile):
+
+                jobs = build_plan(
+                    profile,
+                    SHARDS,
+                    USERS,
+                    WORKERS
+                )
+
+                _, room_size, speakers = (
+                    PROFILES[profile]
+                )
+
+                self.assertEqual(
+                    len(jobs),
+                    SHARDS * WORKERS
+                )
+
+                self.assertEqual(
+                    len({
+                        j["rank"]
+                        for j in jobs
+                    }),
+                    SHARDS * WORKERS
+                )
+
+                self.assertEqual(
+                    sum(j["users"] for j in jobs),
+                    USERS
+                )
+
+                self.assertEqual(
+                    sum(j["rooms"] for j in jobs),
+                    USERS // room_size
+                )
+
+                self.assertEqual(
+                    sum(j["speakers"] for j in jobs),
+                    USERS // room_size * speakers
+                )
+
+                expected_streams = (
+                    USERS // room_size
+                    * speakers
+                    * (room_size - 1)
+                )
+
+                self.assertEqual(
+                    sum(j["streams"] for j in jobs),
+                    expected_streams
+                )
+
+                shard_users = Counter()
+
+                shard_workers = Counter()
+
+                for job in jobs:
+
+                    self.assertIn(
+                        job["shard"],
+                        range(SHARDS)
+                    )
+
+                    self.assertTrue(
+                        1 <= job["users"] <= 20
+                    )
+
+                    shard_users[
+                        job["shard"]
+                    ] += job["users"]
+
+                    shard_workers[
+                        job["shard"]
+                    ] += 1
+
+                self.assertEqual(
+                    set(shard_users),
+                    set(range(SHARDS))
+                )
+
+                for shard in range(SHARDS):
+
+                    self.assertEqual(
+                        shard_workers[shard],
+                        WORKERS
+                    )
+
+                    self.assertTrue(
+                        240 <= shard_users[shard] <= 260
+                    )
+
+                if room_size == 20:
+
+                    members = [
+                        tuple(member)
+                        for job in jobs
+                        for member in job["members"]
+                    ]
+
+                    self.assertEqual(
+                        len(members),
+                        USERS
+                    )
+
+                    self.assertEqual(
+                        len(set(members)),
+                        USERS
+                    )
+
+                    self.assertEqual(
+                        set(members),
+                        {
+                            (room, member)
+                            for room in range(
+                                USERS // room_size
+                            )
+                            for member in range(
+                                room_size
+                            )
+                        }
+                    )
+
+                    for job in jobs:
+
+                        for room, member in (
+                            job["members"]
+                        ):
+
+                            self.assertEqual(
+                                room % SHARDS,
+                                job["shard"]
+                            )
+
+                print(
+                    "CAPACITY_PLAN_PASS",
+                    profile,
+                    "users=", USERS,
+                    "workers=", len(jobs),
+                    "streams=", expected_streams,
+                    "shard_users=",
+                    dict(sorted(shard_users.items()))
+                )
+
+    def test_invalid_capacity(self):
+
+        for profile in PROFILES:
+
+            with self.assertRaises(ValueError):
+
+                build_plan(
+                    profile,
+                    SHARDS,
+                    2000,
+                    WORKERS
+                )
+
+    def test_no_extra_workers(self):
+
+        jobs = build_plan(
+            "crowded",
+            SHARDS,
+            USERS,
+            WORKERS
+        )
+
+        self.assertEqual(
+            len(jobs), 64
+        )
+
+        self.assertEqual(
+            sum(j["streams"] for j in jobs),
+            15200
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
