@@ -474,6 +474,7 @@ class Coordinator:
                 DURATION // INTERVAL
             )
             and data.get("cleanup") is True
+            and data.get("exit_ready") is True
             and data.get("watchdog", False) is False
             and result.get("pass") is True
             and result.get("rooms") == job["rooms"]
@@ -514,6 +515,7 @@ class Coordinator:
             failure_phase=data.get("failure_phase"),
             watchdog=data.get("watchdog", False),
             cleanup=data.get("cleanup", False),
+            exit_ready=data.get("exit_ready", False),
             cpu_peak=data.get("cpu_peak"),
             memory_mb=data.get("memory_mb")
         )
@@ -801,7 +803,8 @@ def worker():
             "watchdog": False,
             "failure_phase": None,
             "result": {},
-            "cleanup": False
+            "cleanup": False,
+            "exit_ready": False
         }
 
         process = subprocess.Popen(
@@ -870,6 +873,9 @@ def worker():
 
                 elif line == "WORKER_CLEANUP_COMPLETE":
                     state["cleanup"] = True
+
+                elif line == "WORKER_EXIT_READY":
+                    state["exit_ready"] = True
 
                 elif line.startswith((
                     "CONNECTED ",
@@ -1049,6 +1055,7 @@ def worker():
                 exit_code=process.returncode,
                 ready=state["ready"],
                 cleanup=state["cleanup"],
+                exit_ready=state["exit_ready"],
                 watchdog=state["watchdog"],
                 windows=state["windows"],
                 phase=state["failure_phase"]

@@ -1,4 +1,6 @@
 import asyncio
+import gc
+import faulthandler
 import base64
 import hashlib
 import hmac
@@ -102,6 +104,22 @@ def token(
     ).digest())
 
     return body + "." + signature
+
+async def close_batches(items, operation, size=5):
+
+    results = []
+
+    for offset in range(0, len(items), size):
+
+        results.extend(await asyncio.gather(*[
+            operation(item)
+            for item in items[offset:offset + size]
+        ], return_exceptions=True))
+
+        await asyncio.sleep(0)
+
+    return results
+
 
 async def main():
 
@@ -698,15 +716,21 @@ async def main():
             return_exceptions=True
         )
 
-        disconnected = await asyncio.gather(*[
-            room.disconnect()
-            for room in clients
-        ], return_exceptions=True)
+        disconnected = await close_batches(
+            clients, lambda room: room.disconnect()
+        )
 
-        closed = await asyncio.gather(*[
-            source.aclose()
-            for source in sources
-        ], return_exceptions=True)
+        remote_tracks.clear()
+
+        closed = await close_batches(
+            sources, lambda source: source.aclose()
+        )
+
+        tasks.clear()
+        sources.clear()
+        clients.clear()
+
+        await asyncio.sleep(0)
 
         if any(
             isinstance(x, BaseException)
@@ -749,5 +773,20 @@ async def supervised_main(entry=main):
             signal.SIGTERM
         )
 
+    del task
+
+    gc.collect()
+
+    await asyncio.sleep(0.25)
+
+    gc.collect()
+
+    await asyncio.sleep(0.25)
+
+
 if __name__ == "__main__":
+    faulthandler.enable()
+
     asyncio.run(supervised_main())
+
+    print("WORKER_EXIT_READY", flush=True)
