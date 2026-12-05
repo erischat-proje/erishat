@@ -51,9 +51,14 @@ def api(monkeypatch):
     assert url.database=="lidyachat_voice_test"
     assert url.drivername.startswith("postgresql")
 
-    engine=create_engine(raw)
-
     schema="voice_"+uuid.uuid4().hex[:12]
+
+    engine=create_engine(
+        raw,
+        connect_args={
+            "options":f"-c search_path={schema}"
+        }
+    )
 
     with engine.begin() as conn:
         conn.execute(text(
