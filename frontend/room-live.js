@@ -613,7 +613,16 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
     const token=window.ErisPlatform.getAccessToken?.(); if(!token){list.innerHTML="<div style=\"color:var(--ui-danger);font-size:9px\" data-l10n=\"Giriş yapınca canlı oda sohbeti burada çalışır.\">Giriş yapınca canlı oda sohbeti burada çalışır.</div>";return;}
     stopRoomHeartbeat();
     const oldSocket=window.__erisRoomSocket;window.__erisRoomSocket=null;oldSocket?.close?.();
-    const socket=new WebSocket(window.ErisPlatform.getRealtimeUrl('/ws/rooms/'+encodeURIComponent(roomId)),['erischat','token.'+token]);window.__erisRoomSocket=socket;socket.__erisRoomId=String(roomId);window.connectRoomGiftSocket?.(roomId);
+    window.ErisRoomRTC?.prepareVoice?.(roomId);
+
+    const voiceProtocol=(
+      window.ErisRoomRTC?.prepareVoice&&
+      window.LivekitClient?.Room&&
+      window.LidyaSFUClient?.createClient&&
+      window.LidyaSFUMicrophone?.createMicrophone
+    )?'?voice=sfu-v1':'';
+
+    const socket=new WebSocket(window.ErisPlatform.getRealtimeUrl('/ws/rooms/'+encodeURIComponent(roomId)+voiceProtocol),['erischat','token.'+token]);window.__erisRoomSocket=socket;socket.__erisRoomId=String(roomId);window.connectRoomGiftSocket?.(roomId);
     if(list.dataset.roomId!==String(roomId)){list.replaceChildren();list.dataset.roomId=String(roomId)}
     // Reading history must not be interrupted by another person's message.
     let following=list.scrollHeight-list.clientHeight-list.scrollTop<24,unread=0;
@@ -705,7 +714,7 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
         try{socket.send(JSON.stringify({type:'ping',rtc_roster:true,mic_on:window.ErisRoomRTC?.microphoneOn?.()}))}catch{socket.close()}
       },20000);
     };
-    socket.onclose=event=>{for(const nonce of pendingChat.keys())markPending(nonce,'Bağlantı kesildi; teslim durumu belirsiz');clearInterval(heartbeat);if(window.__erisRoomSocket!==socket)return;state.dataset.connectionStatus='disconnected';if([1000,1008,4401,4403].includes(event.code)){window.ErisRoomRTC?.stop?.();return;}const attempts=Math.min(5,(Number(state.dataset.retryAttempt)||0)+1);state.dataset.retryAttempt=String(attempts);retryTimer=setTimeout(reconnect,Math.min(30000,1000*2**attempts));};
+    socket.onclose=event=>{for(const nonce of pendingChat.keys())markPending(nonce,'Bağlantı kesildi; teslim durumu belirsiz');clearInterval(heartbeat);if(window.__erisRoomSocket!==socket)return;state.dataset.connectionStatus='disconnected';window.ErisRoomRTC?.transportClosed?.([1000,1008,4401,4403].includes(event.code));if([1000,1008,4401,4403].includes(event.code)){window.ErisRoomRTC?.stop?.();return;}const attempts=Math.min(5,(Number(state.dataset.retryAttempt)||0)+1);state.dataset.retryAttempt=String(attempts);retryTimer=setTimeout(reconnect,Math.min(30000,1000*2**attempts));};
     socket.onerror=()=>{state.dataset.connectionStatus='error';};
     let historyReady=false,loadingOlder=false;const livePending=[];list.parentElement.querySelector('[data-history-more]')?.remove();const older=document.createElement('button');older.type='button';older.dataset.historyMore='';older.hidden=true;chatText(older,'Geçmiş');
     chatText(

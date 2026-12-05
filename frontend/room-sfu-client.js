@@ -44,7 +44,8 @@
     isBlocked = () => false,
     onState = () => {},
     outputEnabled = true,
-    microphoneFactory = null
+    microphoneFactory = null,
+    onSpeakers = () => {}
   }) {
 
     let generation = 0;
@@ -60,6 +61,9 @@
         onState({
           status,
           output,
+          blocked: Boolean(
+            output && current?.blocked.size
+          ),
           microphone:
             current?.microphone?.state()
               .microphone === true,
@@ -84,6 +88,7 @@
       if (!item) return;
 
       session.audio.delete(track);
+      session.blocked.delete(item.element);
 
       try { item.element.muted = true; } catch {}
       try { item.element.pause(); } catch {}
@@ -103,9 +108,30 @@
         );
 
         if (!item.element.muted) {
-          Promise.resolve(
-            item.element.play()
-          ).catch(() => {});
+          Promise.resolve()
+            .then(() => {
+              if (
+                valid(session) &&
+                !item.element.muted &&
+                session.audio.get(item.track) === item
+              ) return item.element.play();
+            })
+            .then(() => {
+              if (
+                valid(session) &&
+                session.blocked.delete(item.element)
+              ) notify(status);
+            })
+            .catch(() => {
+              if (
+                valid(session) &&
+                !item.element.muted &&
+                session.audio.get(item.track) === item
+              ) {
+                session.blocked.add(item.element);
+                notify(status);
+              }
+            });
         }
       }
     }
@@ -185,7 +211,8 @@
           room,
           id,
           generation: ticket,
-          audio: new Map()
+          audio: new Map(),
+          blocked: new Set()
         };
 
         current = session;
@@ -211,6 +238,24 @@
 
         const events = sdk.RoomEvent;
 
+        if (events.ActiveSpeakersChanged) {
+
+          room.on(
+            events.ActiveSpeakersChanged,
+            speakers => {
+
+              if (!valid(session)) return;
+
+              onSpeakers(
+                speakers.map(person => ({
+                  identity: String(person.identity),
+                  level: Number(person.audioLevel) || 0
+                }))
+              );
+            }
+          );
+        }
+
         room.on(
           events.TrackSubscribed,
           (track, publication, participant) => {
@@ -230,6 +275,7 @@
 
             session.audio.set(track, {
               element,
+              track,
               identity: String(participant.identity)
             });
 
@@ -274,6 +320,7 @@
           events.Reconnecting,
           () => {
             if (valid(session)) {
+              onSpeakers([]);
               notify('reconnecting');
 
               session.microphone?.stop()
@@ -305,6 +352,7 @@
               current = null;
               generation++;
 
+              onSpeakers([]);
               notify('disconnected');
             }
           }
@@ -422,6 +470,9 @@
       state: () => ({
         status,
         output,
+        blocked: Boolean(
+          output && current?.blocked.size
+        ),
         microphone:
           current?.microphone?.state()
             .microphone === true,
