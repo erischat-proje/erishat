@@ -158,6 +158,7 @@ async def main():
     gate = asyncio.Semaphore(5)
 
     stopping = False
+    phase = "CONNECT"
 
     async def snapshot():
 
@@ -336,6 +337,8 @@ async def main():
 
         print("CONNECTED", state["connected"])
 
+        phase = "PUBLISH"
+
         async def publish(room, member):
 
             async with gate:
@@ -392,16 +395,23 @@ async def main():
 
         print("PUBLISHED", state["published"])
 
+        phase = "SUBSCRIBE"
+
         start_path = os.getenv("LOAD_START_FILE")
 
         if start_path:
 
             preparation_deadline = start
 
+            subscription_deadline = min(
+                preparation_deadline,
+                time.time() + 25
+            )
+
             while len(remote_tracks) != expected:
 
                 if (
-                    time.time() >= preparation_deadline
+                    time.time() >= subscription_deadline
                     or state["disconnects"]
                     or state["reconnects"]
                     or any(t.done() for t in tasks)
@@ -411,6 +421,17 @@ async def main():
                     )
 
                 await asyncio.sleep(0.25)
+
+            if (
+                state["connected"] != ROOMS * USERS
+                or state["published"] != ROOMS * SPEAKERS
+                or state["disconnects"]
+                or state["reconnects"]
+                or any(t.done() for t in tasks)
+            ):
+                raise RuntimeError("Invalid readiness")
+
+            phase = "BARRIER"
 
             print("MEDIA_READY", flush=True)
 
@@ -450,6 +471,8 @@ async def main():
         await asyncio.sleep(
             max(0, start - time.time())
         )
+
+        phase = "MEASURE"
 
         print(
             "MEASUREMENT_START",
@@ -594,6 +617,22 @@ async def main():
         if not healthy:
             raise RuntimeError("Media test failed")
 
+    except Exception:
+
+        print(
+            "LOAD_FAILURE",
+            phase,
+            "connected", state["connected"],
+            "published", state["published"],
+            "observed", len(remote_tracks),
+            "expected", expected,
+            "reconnects", state["reconnects"],
+            "disconnects", state["disconnects"],
+            flush=True
+        )
+
+        raise
+
     finally:
 
         stopping = True
@@ -606,17 +645,24 @@ async def main():
             return_exceptions=True
         )
 
-        await asyncio.gather(*[
+        disconnected = await asyncio.gather(*[
             room.disconnect()
             for room in clients
         ], return_exceptions=True)
 
-        await asyncio.gather(*[
+        closed = await asyncio.gather(*[
             source.aclose()
             for source in sources
         ], return_exceptions=True)
 
-        print("WORKER_CLEANUP_COMPLETE")
+        if any(
+            isinstance(x, BaseException)
+            for x in disconnected + closed
+        ):
+            print("WORKER_CLEANUP_FAILED", flush=True)
+            raise RuntimeError("Cleanup failed")
+
+        print("WORKER_CLEANUP_COMPLETE", flush=True)
 
 if __name__ == "__main__":
     asyncio.run(asyncio.wait_for(

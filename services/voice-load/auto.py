@@ -62,6 +62,23 @@ DURATION, INTERVAL = MODES[MODE]
 WARMUP = 180
 START_LEAD = 10
 
+MAX_ATTEMPTS = 3
+
+def retry_allowed(report, job, attempt, now):
+
+    return (
+        attempt < MAX_ATTEMPTS
+        and report.get("exit_code") != 0
+        and report.get("ready") is False
+        and report.get("cleanup") is True
+        and report.get("windows") == 0
+        and report.get("failure_phase") in (
+            "CONNECT", "PUBLISH", "SUBSCRIBE"
+        )
+        and not job.get("start")
+        and now + 20 < job["prepare_deadline"]
+    )
+
 HARD_TIMEOUT = (
     720 + len(STAGES) *
     (WARMUP + START_LEAD + DURATION + 90)
@@ -186,6 +203,24 @@ class Coordinator:
             self.stop(False, "HARD_TIMEOUT")
 
         elif time.time() > self.deadline:
+
+            if self.index >= 0 and not self.start:
+
+                missing = sorted(
+                    rank
+                    for worker, rank in self.workers.items()
+                    if rank in STAGES[self.index]
+                    and worker not in self.ready_workers
+                )
+
+                emit(
+                    "READINESS_TIMEOUT",
+                    stage=self.index + 1,
+                    missing_ranks=missing,
+                    ready=len(self.ready_workers),
+                    expected=len(STAGES[self.index])
+                )
+
             self.stop(False, "STAGE_TIMEOUT")
 
         elif (
@@ -382,6 +417,10 @@ class Coordinator:
             passed=passed,
             completed=len(self.reports),
             expected=len(STAGES[self.index]),
+            rank=self.workers[worker],
+            shard=self.workers[worker] % SHARDS,
+            attempts=data.get("attempts", 1),
+            failure_phase=data.get("failure_phase"),
             cpu_peak=data.get("cpu_peak"),
             memory_mb=data.get("memory_mb")
         )
@@ -424,6 +463,10 @@ class Coordinator:
                     for j in STAGES[self.index].values()
                 ),
                 packets=packets,
+                preparation_retries=sum(
+                    max(0, x.get("attempts", 1) - 1)
+                    for x in self.reports.values()
+                ),
                 loss_pct=round(
                     100 * lost / max(1, packets + lost),
                     4
@@ -605,7 +648,7 @@ def worker():
         except (OSError, ValueError, KeyError):
             return None
 
-    def run_stage(job):
+    def run_stage(job, attempt):
 
         tempdir = tempfile.TemporaryDirectory(
             prefix="lidya-load-"
@@ -629,7 +672,10 @@ def worker():
             "LOAD_DURATION": str(DURATION),
             "LOAD_INTERVAL": str(INTERVAL),
             "LOAD_START_FILE": str(start_file),
-            "LOAD_RUN_ID": RUN + "-" + str(job["stage"]),
+            "LOAD_RUN_ID": (
+                RUN + "-" + str(job["stage"])
+                + "-a" + str(attempt)
+            ),
             "LOAD_START_EPOCH": str(
                 job["prepare_deadline"]
             ),
@@ -639,6 +685,7 @@ def worker():
         state = {
             "windows": 0,
             "ready": False,
+            "failure_phase": None,
             "result": {},
             "cleanup": False
         }
@@ -662,8 +709,49 @@ def worker():
                     state["windows"] += 1
                     print(line, flush=True)
 
+                elif line.startswith("LOAD_FAILURE "):
+
+                    match = re.fullmatch(
+                        r"LOAD_FAILURE "
+                        r"(CONNECT|PUBLISH|SUBSCRIBE|BARRIER|MEASURE)"
+                        r" connected (\d+)"
+                        r" published (\d+)"
+                        r" observed (\d+)"
+                        r" expected (\d+)"
+                        r" reconnects (\d+)"
+                        r" disconnects (\d+)",
+                        line
+                    )
+
+                    if match:
+
+                        state["failure_phase"] = match[1]
+
+                        emit(
+                            "WORKER_FAILURE",
+                            rank=job["rank"],
+                            shard=shard,
+                            stage=job["stage"] + 1,
+                            attempt=attempt,
+                            phase=match[1],
+                            connected=int(match[2]),
+                            published=int(match[3]),
+                            observed=int(match[4]),
+                            expected=int(match[5]),
+                            reconnects=int(match[6]),
+                            disconnects=int(match[7])
+                        )
+
                 elif line == "MEDIA_READY":
                     state["ready"] = True
+
+                    emit(
+                        "WORKER_MEDIA_READY",
+                        rank=job["rank"],
+                        shard=shard,
+                        stage=job["stage"] + 1,
+                        attempt=attempt
+                    )
 
                 elif line.startswith("LOAD_RESULT "):
 
@@ -785,6 +873,7 @@ def worker():
 
         return {
             "stage": job["stage"],
+            "attempts": attempt,
             "exit_code": process.returncode,
             "cpu_peak": round(peak_cpu, 3),
             "memory_mb": round(
@@ -815,7 +904,43 @@ def worker():
             and job["stage"] not in completed
         ):
 
-            report = run_stage(job)
+            attempt = 1
+
+            report = run_stage(job, attempt)
+
+            while retry_allowed(
+                report, job, attempt, time.time()
+            ):
+
+                time.sleep(2)
+
+                try:
+                    fresh = call("/poll")
+                except Exception:
+                    break
+
+                if (
+                    fresh.get("action") != "run"
+                    or fresh.get("stage") != job["stage"]
+                    or fresh.get("start")
+                    or not retry_allowed(
+                        report, fresh, attempt, time.time()
+                    )
+                ):
+                    break
+
+                job = fresh
+                attempt += 1
+
+                emit(
+                    "WORKER_PREP_RETRY",
+                    rank=job["rank"],
+                    shard=shard,
+                    stage=job["stage"] + 1,
+                    attempt=attempt
+                )
+
+                report = run_stage(job, attempt)
 
             acknowledged = False
 
