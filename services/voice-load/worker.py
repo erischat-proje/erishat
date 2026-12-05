@@ -510,14 +510,18 @@ async def main():
                     )
                 )
 
+                # Optimized TCP speech profile.
+                options = rtc.TrackPublishOptions(
+                    source=rtc.TrackSource.SOURCE_MICROPHONE,
+                    dtx=False,
+                    red=False
+                )
+
+                options.audio_encoding.max_bitrate = 32000
+
                 await asyncio.wait_for(
                     room.local_participant.publish_track(
-                        track,
-                        rtc.TrackPublishOptions(
-                            source=rtc.TrackSource
-                            .SOURCE_MICROPHONE,
-                            dtx=False
-                        )
+                        track, options
                     ),
                     timeout=25
                 )
