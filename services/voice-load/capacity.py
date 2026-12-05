@@ -28,7 +28,7 @@ def distributed_plan(
         and users == 20
         and workers == 16
     ):
-        counts = (12, 12, 11, 15)
+        counts = (13, 12, 12, 13)
         assignments = []
         first = 0
 

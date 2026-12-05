@@ -639,7 +639,7 @@ async def main():
                 state["published"] += 1
 
                 if shared is not None:
-                    await asyncio.sleep(0.25)
+                    await asyncio.sleep(0.5)
 
         results = await asyncio.wait_for(
             asyncio.gather(*[
