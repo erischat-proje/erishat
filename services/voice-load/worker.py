@@ -312,7 +312,7 @@ async def main():
             "LOAD_JOIN_EPOCH", str(start - 120)
         ))
 
-        if not start - 180 <= join_at < start:
+        if not start - 240 <= join_at < start:
             raise RuntimeError("Invalid join schedule")
 
         delay = max(
@@ -404,9 +404,23 @@ async def main():
 
             preparation_deadline = start
 
+            ready_deadline = float(
+                os.environ["LOAD_READY_DEADLINE"]
+            )
+
+            if not (
+                time.time() < ready_deadline
+                <= preparation_deadline
+            ):
+                raise RuntimeError(
+                    "Invalid readiness deadline"
+                )
+
             subscription_deadline = min(
-                preparation_deadline,
-                time.time() + 25
+                ready_deadline,
+                time.time() + (
+                    40 if expected >= 200 else 25
+                )
             )
 
             while len(remote_tracks) != expected:
@@ -431,6 +445,32 @@ async def main():
                 or any(t.done() for t in tasks)
             ):
                 raise RuntimeError("Invalid readiness")
+
+            ready_path = Path(
+                os.environ["LOAD_READY_FILE"]
+            )
+
+            ready_stamp = time.time()
+
+            if ready_stamp > ready_deadline:
+                raise RuntimeError(
+                    "Readiness deadline exceeded"
+                )
+
+            temporary = ready_path.with_suffix(
+                ".tmp"
+            )
+
+            temporary.write_text(json.dumps({
+                "timestamp": ready_stamp,
+                "connected": state["connected"],
+                "published": state["published"],
+                "observed": len(remote_tracks),
+                "reconnects": state["reconnects"],
+                "disconnects": state["disconnects"]
+            }))
+
+            temporary.replace(ready_path)
 
             phase = "BARRIER"
 
@@ -474,6 +514,18 @@ async def main():
         )
 
         phase = "MEASURE"
+
+        if (
+            len(remote_tracks) != expected
+            or state["connected"] != ROOMS * USERS
+            or state["published"] != ROOMS * SPEAKERS
+            or state["reconnects"]
+            or state["disconnects"]
+            or any(t.done() for t in tasks)
+        ):
+            raise RuntimeError(
+                "Media changed before measurement"
+            )
 
         print(
             "MEASUREMENT_START",

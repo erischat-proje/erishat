@@ -59,30 +59,63 @@ if MODE not in MODES:
 
 DURATION, INTERVAL = MODES[MODE]
 
-WARMUP = 180
-START_LEAD = 10
+WARMUP = 240
+START_LEAD = 15
 
 MAX_ATTEMPTS = 3
 
 PREPARATION_LIMIT = 60
+HEAVY_PREPARATION_LIMIT = 100
+READY_GRACE = 8
 CLEANUP_GRACE = 18
 REPORT_RESERVE = 7
 
+def read_readiness(path, job, cutoff):
+
+    try:
+
+        data = json.loads(path.read_text())
+
+        stamp = data["timestamp"]
+
+        return (
+            type(stamp) in (int, float)
+            and job["join_at"] <= stamp <= cutoff
+            and stamp <= time.time() + 2
+            and data["connected"] == job["users"]
+            and data["published"] == job["speakers"]
+            and data["observed"] == job["streams"]
+            and data["reconnects"] == 0
+            and data["disconnects"] == 0
+        )
+
+    except (
+        OSError, ValueError,
+        KeyError, TypeError
+    ):
+        return False
+
 def preparation_cutoff(job, now):
 
+    limit = (
+        HEAVY_PREPARATION_LIMIT
+        if job.get("streams", 0) >= 200
+        else PREPARATION_LIMIT
+    )
+
     return min(
-        max(now, job["join_at"])
-        + PREPARATION_LIMIT,
+        max(now, job["join_at"]) + limit,
         job["prepare_deadline"]
         - CLEANUP_GRACE
         - REPORT_RESERVE
+        - READY_GRACE
     )
 
 def watchdog_expired(state, cutoff, now):
 
     return (
         not state.get("ready")
-        and now >= cutoff
+        and now >= cutoff + READY_GRACE
     )
 
 def retry_allowed(report, job, attempt, now):
@@ -441,6 +474,7 @@ class Coordinator:
                 DURATION // INTERVAL
             )
             and data.get("cleanup") is True
+            and data.get("watchdog", False) is False
             and result.get("pass") is True
             and result.get("rooms") == job["rooms"]
             and result.get("users_per_room") == (
@@ -717,6 +751,10 @@ def worker():
             tempdir.name
         ) / "start"
 
+        ready_file = Path(
+            tempdir.name
+        ) / "ready.json"
+
         measure_start = 0
 
         cutoff = preparation_cutoff(
@@ -745,6 +783,8 @@ def worker():
             "LOAD_DURATION": str(DURATION),
             "LOAD_INTERVAL": str(INTERVAL),
             "LOAD_START_FILE": str(start_file),
+            "LOAD_READY_FILE": str(ready_file),
+            "LOAD_READY_DEADLINE": str(cutoff),
             "LOAD_RUN_ID": (
                 RUN + "-" + str(job["stage"])
                 + "-a" + str(attempt)
@@ -817,15 +857,7 @@ def worker():
                         )
 
                 elif line == "MEDIA_READY":
-                    state["ready"] = True
-
-                    emit(
-                        "WORKER_MEDIA_READY",
-                        rank=job["rank"],
-                        shard=shard,
-                        stage=job["stage"] + 1,
-                        attempt=attempt
-                    )
+                    pass
 
                 elif line.startswith("LOAD_RESULT "):
 
@@ -852,6 +884,26 @@ def worker():
         )
 
         reader.start()
+
+        def refresh_readiness():
+
+            if state["ready"]:
+                return
+
+            if read_readiness(
+                ready_file, job, cutoff
+            ):
+
+                state["ready"] = True
+
+                emit(
+                    "WORKER_MEDIA_READY",
+                    rank=job["rank"],
+                    shard=shard,
+                    stage=job["stage"] + 1,
+                    attempt=attempt,
+                    source="atomic_file"
+                )
 
         previous = resource_sample()
         peak_cpu = 0.0
@@ -884,6 +936,8 @@ def worker():
                             )
 
                     previous = current
+
+                refresh_readiness()
 
                 try:
                     reply = call(
@@ -920,6 +974,8 @@ def worker():
 
                 except Exception:
                     pass
+
+                refresh_readiness()
 
                 if (
                     not measure_start
@@ -975,6 +1031,8 @@ def worker():
                     )
 
             reader.join(timeout=5)
+
+            refresh_readiness()
 
             if (
                 reader.is_alive()
