@@ -380,14 +380,30 @@ def personal_room_filter():
     )
 
 
+def require_legacy_voice(room_id):
+
+    from .room_sfu_mode import (
+        legacy_signaling_allowed
+    )
+
+    if not legacy_signaling_allowed(room_id):
+        raise HTTPException(
+            409, detail="Voice transport mismatch"
+        )
+
+
 def require_sfu_reconciliation(db, room_id):
 
     from .room_sfu_reconcile import (
         reconciliation_configured
     )
+    from .room_sfu_mode import (
+        voice_provider, SFU
+    )
 
     if (
-        not reconciliation_configured(room_id)
+        voice_provider(room_id) != SFU
+        or not reconciliation_configured(room_id)
         or db.get_bind().dialect.name != "postgresql"
     ):
 
@@ -1704,13 +1720,34 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 "muted": bool(seat.muted) if seat else False,
             }
 
+        from .room_sfu_mode import voice_provider, SFU
+        from .room_sfu import pilot_allowed
+
+        provider = voice_provider(room.id)
+
+        if provider == SFU:
+
+            if not pilot_allowed(room.id, user.id):
+                raise HTTPException(
+                    403, detail="Voice access denied"
+                )
+
+            require_sfu_reconciliation(db, room.id)
+            require_sfu_member(db, room, user)
+
+            return {
+                "voice_provider": provider,
+                "ice_servers": [],
+                **seat_status()
+            }
+
         raw = os.getenv("ERIS_WEBRTC_ICE_SERVERS_JSON", "").strip()
         if raw:
             try: value = json.loads(raw)
             except json.JSONDecodeError: raise HTTPException(status_code=500, detail="WebRTC ICE yapılandırması geçersiz")
             if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
                 raise HTTPException(status_code=500, detail="WebRTC ICE yapılandırması geçersiz")
-            return {"ice_servers": value, **seat_status()}
+            return {"voice_provider": provider, "ice_servers": value, **seat_status()}
         from .config import settings
         servers = [{"urls": ["stun:stun.l.google.com:19302"]}]
         turn_url = settings.rtc_turn_url or os.getenv("ERISCHAT_TURN_URL", "")
@@ -1718,11 +1755,12 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         turn_password = settings.rtc_turn_credential or os.getenv("ERISCHAT_TURN_PASSWORD", "")
         if turn_url and turn_user and turn_password:
             servers.append({"urls":[turn_url],"username":turn_user,"credential":turn_password})
-        return {"ice_servers": servers, **seat_status()}
+        return {"voice_provider": provider, "ice_servers": servers, **seat_status()}
 
     @router.post("/{room_id}/rtc-signals")
     def send_rtc_signal(room_id: str, payload: RTCSignal, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
+        require_legacy_voice(room.id)
         if not is_member(db, room.id, user.id):
             raise HTTPException(status_code=403, detail="Odaya katılmalısınız")
         if payload.target_id == user.id:
@@ -1736,6 +1774,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
     @router.get("/{room_id}/rtc-signals")
     def receive_rtc_signals(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
+        require_legacy_voice(room.id)
         if not is_member(db, room.id, user.id):
             raise HTTPException(status_code=403, detail="Odaya katılmalısınız")
         queue = _prune_rtc_signals(room.id)

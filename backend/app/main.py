@@ -3432,6 +3432,39 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
     except HTTPException as exc:
         await websocket.close(code=1008, reason=str(exc.detail))
         return
+    from .room_sfu_mode import (
+        voice_provider,
+        client_allowed,
+        legacy_signaling_allowed,
+        SFU
+    )
+
+    provider = voice_provider(
+        internal_room_id
+    )
+
+    protocol = websocket.query_params.get(
+        "voice"
+    )
+
+    if not client_allowed(
+        internal_room_id,
+        user.id,
+        protocol
+    ):
+        await websocket.close(
+            code=1008,
+            reason="Voice client unavailable"
+        )
+        return
+
+    if provider == SFU and member.ghost:
+        await websocket.close(
+            code=1008,
+            reason="Voice access denied"
+        )
+        return
+
     await websocket.accept(subprotocol="erischat")
     try:
         already_connected=any(room_uid==(internal_room_id,str(user.id)) for room_uid in room_socket_users.values())
@@ -3475,7 +3508,9 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
             except Exception:
                 pass
         await websocket.send_json({"type":"room_history","messages":history_payload})
-        await websocket.send_json({"type":"rtc_ready","user_id":str(user.id),"room_id":internal_room_id,"peers":existing_peers,
+        await websocket.send_json({"type":"rtc_ready","user_id":str(user.id),"room_id":internal_room_id,
+                                   "voice_provider":provider,
+                                   "peers":existing_peers if provider != SFU else [],
                                    "mic_states":_room_mic_snapshot(internal_room_id)})
         for peer_ws in (list(room_rtc_users.get(internal_room_id, {})) if not member.ghost else []):
             if peer_ws is not websocket:
@@ -3493,6 +3528,22 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
 
             if not await run_in_threadpool(websocket_session_active, token):
                 await websocket.close(code=1008, reason="oturum sona erdi")
+                return
+
+            if (
+                voice_provider(
+                    internal_room_id
+                ) != provider
+                or not client_allowed(
+                    internal_room_id,
+                    user.id,
+                    protocol
+                )
+            ):
+                await websocket.close(
+                    code=1008,
+                    reason="Voice transport changed"
+                )
                 return
 
             if data is None:
@@ -3562,6 +3613,11 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
                     await _broadcast_room_event(internal_room_id, result["payload"])
                 continue
             if data.get("type") in {"rtc_offer", "rtc_answer", "rtc_ice", "rtc_leave", "rtc_reconnect"}:
+                if not legacy_signaling_allowed(
+                    internal_room_id
+                ):
+                    continue
+
                 if websocket not in room_rtc_users.get(internal_room_id, {}):
                     continue
                 target = str(data.get("to_user_id") or "").strip()
