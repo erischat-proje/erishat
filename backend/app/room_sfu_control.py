@@ -146,7 +146,8 @@ def rpc(node, room_id, method, payload):
             and method in {
                 "GetParticipant",
                 "UpdateParticipant",
-                "RemoveParticipant"
+                "RemoveParticipant",
+                "ListParticipants"
             }
         ):
             try:

@@ -380,6 +380,23 @@ def personal_room_filter():
     )
 
 
+def require_sfu_reconciliation(db, room_id):
+
+    from .room_sfu_reconcile import (
+        reconciliation_configured
+    )
+
+    if (
+        not reconciliation_configured(room_id)
+        or db.get_bind().dialect.name != "postgresql"
+    ):
+
+        raise HTTPException(
+            503,
+            detail="Voice service unavailable"
+        )
+
+
 def require_sfu_member(db, room, user):
     from .moderation import active_ban
     from . import ban_workflow, support_workflow
@@ -1517,6 +1534,10 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 403, detail="Connection denied"
             ) from None
 
+        require_sfu_reconciliation(
+            db, room_id
+        )
+
         room = db.get(Room, room_id)
         user = db.get(User, user_id)
 
@@ -1546,6 +1567,10 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
 
         if not pilot_allowed(room.id, user.id):
             raise HTTPException(404, detail="Unavailable")
+
+        require_sfu_reconciliation(
+            db, room.id
+        )
 
         require_sfu_member(db, room, user)
 
@@ -1605,6 +1630,10 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
 
         user = db.get(
             User, user.id, populate_existing=True
+        )
+
+        require_sfu_reconciliation(
+            db, room.id
         )
 
         require_sfu_member(db, room, user)

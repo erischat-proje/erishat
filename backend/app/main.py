@@ -395,6 +395,48 @@ async def startup() -> None:
 
 
 @app.on_event("startup")
+async def start_sfu_reconciliation():
+
+    from .room_sfu_reconcile import (
+        configured_rooms,
+        reconciliation_loop
+    )
+
+    if configured_rooms():
+
+        if engine.dialect.name != "postgresql":
+            raise RuntimeError(
+                "SFU reconciliation requires PostgreSQL"
+            )
+
+        app.state.sfu_reconciliation_task = (
+            asyncio.create_task(
+                reconciliation_loop()
+            )
+        )
+
+
+@app.on_event("shutdown")
+async def stop_sfu_reconciliation():
+
+    task = getattr(
+        app.state,
+        "sfu_reconciliation_task",
+        None
+    )
+
+    if task:
+
+        task.cancel()
+
+        try:
+            await task
+
+        except asyncio.CancelledError:
+            pass
+
+
+@app.on_event("startup")
 async def start_support_router():
     bind_live_loop()
     app.state.vip_renewal_task = asyncio.create_task(vip_membership.renewal_loop(engine))
