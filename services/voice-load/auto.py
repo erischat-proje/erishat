@@ -20,7 +20,18 @@ SHARDS = int(os.getenv("LOAD_SHARD_COUNT", "2"))
 if SHARDS not in (2, 4, 8):
     raise ValueError("Invalid SFU count")
 
-TOTAL_WORKERS = SHARDS * 25
+WORKERS_PER_SFU = int(os.getenv(
+    "LOAD_WORKERS_PER_SHARD", "25"
+))
+
+TARGET_USERS = int(os.getenv(
+    "LOAD_TARGET_USERS", str(SHARDS * 250)
+))
+
+if not 1 <= WORKERS_PER_SFU <= 25:
+    raise ValueError("Invalid worker count")
+
+TOTAL_WORKERS = SHARDS * WORKERS_PER_SFU
 
 PROFILE_NAMES = tuple(
     os.getenv(
@@ -39,7 +50,10 @@ if (
 STAGES = tuple(
     {
         job["rank"]: job
-        for job in build_plan(profile, SHARDS)
+        for job in build_plan(
+            profile, SHARDS,
+            TARGET_USERS, WORKERS_PER_SFU
+        )
     }
     for profile in PROFILE_NAMES
 )

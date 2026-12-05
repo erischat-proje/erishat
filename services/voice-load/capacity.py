@@ -13,7 +13,10 @@ PROFILES = {
     "silent": (100, 20, 0),
 }
 
-def distributed_plan(rooms, users, speakers, shards):
+def distributed_plan(
+    rooms, users, speakers, shards,
+    workers=WORKERS_PER_SHARD
+):
 
     jobs = []
 
@@ -26,12 +29,12 @@ def distributed_plan(rooms, users, speakers, shards):
         ]
 
         base, extra = divmod(
-            len(members), WORKERS_PER_SHARD
+            len(members), workers
         )
 
         offset = 0
 
-        for slot in range(WORKERS_PER_SHARD):
+        for slot in range(workers):
 
             count = base + int(slot < extra)
 
@@ -76,13 +79,25 @@ def distributed_plan(rooms, users, speakers, shards):
     return sorted(jobs, key=lambda j: j["rank"])
 
 
-def build_plan(profile, shards=SHARDS):
+def build_plan(
+    profile, shards=SHARDS,
+    target_users=None,
+    workers=WORKERS_PER_SHARD
+):
 
     if shards not in (2, 4, 8):
         raise ValueError("Invalid SFU count")
 
-    total_workers = shards * WORKERS_PER_SHARD
-    target_users = shards * 250
+    if target_users is None:
+        target_users = shards * 250
+
+    if not (
+        1 <= workers <= 25
+        and 100 <= target_users <= shards * 250
+    ):
+        raise ValueError("Invalid capacity limits")
+
+    total_workers = shards * workers
 
     _, users, speakers = PROFILES[profile]
 
@@ -93,7 +108,7 @@ def build_plan(profile, shards=SHARDS):
 
     if users == 20:
         return distributed_plan(
-            rooms, users, speakers, shards
+            rooms, users, speakers, shards, workers
         )
 
     base, remainder = divmod(
