@@ -7,6 +7,7 @@ on:
       - feature-voice-production-v1
     paths:
       - 'backend/**'
+      - 'services/voice-load/secure_*.py'
       - 'frontend/room-*.js'
       - 'frontend/vendor/livekit/**'
       - 'frontend/erischat-main.html'
@@ -47,6 +48,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /backend/
+            /services/voice-load/secure_cohort.py
+            /services/voice-load/secure_fixtures.py
             /frontend/room-*.js
             /frontend/vendor/livekit/
             /frontend/erischat-main.html
@@ -101,4 +104,4 @@ jobs:
 
       - name: Real PostgreSQL voice API integration
         run: |
-          PYTHONPATH=. python -m pytest -v             backend/tests/test_voice_api_v63.py
+          PYTHONPATH=. python -m pytest -v             backend/tests/test_voice_api_v63.py backend/tests/test_voice_cohort_v645.py
