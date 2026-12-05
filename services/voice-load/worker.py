@@ -192,6 +192,69 @@ def stable_rtp_window(before, after, expected):
     )
 
 
+async def prepare_shared_subscriptions(
+    connections, speakers, audio_kind,
+    deadline, healthy,
+    *, clock=time.time, sleep=asyncio.sleep
+):
+    pending = list(connections)
+    requested = 0
+
+    while pending:
+
+        progressed = False
+
+        for room, member in pending[:]:
+
+            if clock() >= deadline or not healthy():
+                raise RuntimeError(
+                    "Shared subscription preparation failed"
+                )
+
+            publications = {}
+
+            for participant in room.remote_participants.values():
+
+                for publication in participant.track_publications.values():
+
+                    if publication.kind == audio_kind:
+                        publications.setdefault(
+                            participant.identity, []
+                        ).append(publication)
+
+            identities = {
+                f"user-{speaker}"
+                for speaker in range(speakers)
+                if speaker != member
+            }
+
+            if set(publications) != identities or any(
+                len(items) != 1
+                for items in publications.values()
+            ):
+                continue
+
+            for identity in sorted(identities):
+
+                publications[identity][0].set_subscribed(True)
+                requested += 1
+
+            pending.remove((room, member))
+            progressed = True
+
+            await sleep(0.8)
+
+        if not progressed:
+            await sleep(0.25)
+
+    if not healthy() or clock() >= deadline:
+        raise RuntimeError(
+            "Shared subscription preparation failed"
+        )
+
+    return requested
+
+
 async def main():
 
     from livekit import rtc
@@ -296,7 +359,7 @@ async def main():
     max_jitter = 0.0
     state = Counter()
 
-    gate = asyncio.Semaphore(5)
+    gate = asyncio.Semaphore(3 if shared is not None else 5)
 
     stopping = False
     phase = "CONNECT"
@@ -439,7 +502,7 @@ async def main():
                         can_publish=member < SPEAKERS
                     ),
                     rtc.RoomOptions(
-                        auto_subscribe=True,
+                        auto_subscribe=shared is None,
                         single_peer_connection=False
                     )
                 ),
@@ -583,6 +646,29 @@ async def main():
             if shared is not None:
                 subscription_deadline = (
                     ready_deadline - 25
+                )
+
+                requested = await prepare_shared_subscriptions(
+                    connections,
+                    SPEAKERS,
+                    rtc.TrackKind.KIND_AUDIO,
+                    subscription_deadline,
+                    lambda: (
+                        not state["reconnects"]
+                        and not state["disconnects"]
+                        and not any(t.done() for t in tasks)
+                    )
+                )
+
+                if requested != expected:
+                    raise RuntimeError(
+                        "Incorrect subscription count"
+                    )
+
+                print(
+                    "SHARED_SUBSCRIPTIONS_REQUESTED",
+                    requested,
+                    flush=True
                 )
 
             while len(remote_tracks) != expected:
@@ -1015,7 +1101,14 @@ async def main():
         if not healthy:
             raise RuntimeError("Media test failed")
 
-    except (Exception, asyncio.CancelledError):
+    except (Exception, asyncio.CancelledError) as exc:
+
+        print(
+            "LOAD_FAILURE_DETAIL",
+            phase,
+            type(exc).__name__,
+            flush=True
+        )
 
         print(
             "LOAD_FAILURE",
