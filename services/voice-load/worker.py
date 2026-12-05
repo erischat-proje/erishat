@@ -860,4 +860,8 @@ if __name__ == "__main__":
 
     asyncio.run(supervised_main())
 
+    # Explicit RTC cleanup and asyncio shutdown
+    # must succeed before the process exit boundary.
+    # Avoid unsafe native interpreter finalization.
     print("WORKER_EXIT_READY", flush=True)
+    os._exit(0)
