@@ -433,6 +433,15 @@ def require_sfu_member(db, room, user):
     if not is_member(db, room.id, user.id):
         raise HTTPException(403, detail="Connection denied")
 
+    if db.scalar(select(RoomMember.id).where(
+        RoomMember.room_id == room.id,
+        RoomMember.user_id == user.id,
+        RoomMember.ghost.is_(True)
+    )):
+        raise HTTPException(
+            403, detail="Connection denied"
+        )
+
     if db.scalar(select(RoomBan.id).where(
         RoomBan.room_id == room.id,
         RoomBan.user_id == user.id
