@@ -44,17 +44,35 @@ def api(monkeypatch):
 
     url=make_url(raw)
 
-    assert url.host in (
-        "localhost","127.0.0.1"
-    )
+    network=os.getenv("VOICE_NETWORK_SMOKE")=="true"
 
-    assert url.database=="lidyachat_voice_test"
+    if network:
+
+        assert os.getenv(
+            "RAILWAY_ENVIRONMENT_NAME"
+        )=="staging"
+
+        assert os.getenv(
+            "RAILWAY_SERVICE_NAME"
+        )=="lidyachat-voice-control-smoke"
+
+        assert url.host=="postgres-arly.railway.internal"
+
+        url=url.set(drivername="postgresql+psycopg")
+
+    else:
+
+        assert url.host in (
+            "localhost","127.0.0.1"
+        )
+
+        assert url.database=="lidyachat_voice_test"
     assert url.drivername.startswith("postgresql")
 
     schema="voice_"+uuid.uuid4().hex[:12]
 
     engine=create_engine(
-        raw,
+        url,
         connect_args={
             "options":f"-c search_path={schema}"
         }
@@ -106,7 +124,7 @@ def api(monkeypatch):
                 )
 
             db.add(Room(
-                id="room-test",
+                id="room-test-5",
                 public_id="123456789012",
                 owner_id="owner",
                 name="Voice test",
@@ -120,14 +138,14 @@ def api(monkeypatch):
             ):
 
                 db.add(RoomMember(
-                    room_id="room-test",
+                    room_id="room-test-5",
                     user_id=uid
                 ))
 
             for number in range(1,13):
 
                 db.add(RoomSeat(
-                    room_id="room-test",
+                    room_id="room-test-5",
                     seat_number=number,
                     user_id=(
                         "speaker"
@@ -145,7 +163,7 @@ def api(monkeypatch):
             "LIDYA_VOICE_LIFECYCLE_ENABLED":"true",
             "LIDYA_VOICE_RECONCILE_ENABLED":"true",
             "LIDYA_VOICE_MIC_CONTROL_ENABLED":"true",
-            "LIDYA_VOICE_PILOT_ROOMS":"room-test",
+            "LIDYA_VOICE_PILOT_ROOMS":"room-test-5",
             "LIDYA_VOICE_PILOT_USERS":
                 "owner,speaker,listener,outsider",
             "LIDYA_VOICE_SFU_SHARDS":"abcd",
@@ -161,6 +179,30 @@ def api(monkeypatch):
                 for shard in "abcd"
             })
         }
+
+        if network:
+
+            url=os.environ["LOAD_SFU_URL"]
+
+            assert url==(
+                "wss://lidyachat-voice-sfu-e-staging.up.railway.app"
+            )
+
+            config=json.loads(
+                env["LIDYA_VOICE_SFU_CONFIG"]
+            )
+
+            config["a"]={
+                "url":url,
+                "key":os.environ["LIVEKIT_API_KEY"],
+                "secret":os.environ["LIVEKIT_API_SECRET"]
+            }
+
+            env["LIDYA_VOICE_SFU_CONFIG"]=json.dumps(config)
+
+            env["LIDYA_VOICE_INGRESS_SECRET"]=os.environ[
+                "LIDYA_VOICE_INGRESS_SECRET"
+            ]
 
         for key,value in env.items():
             monkeypatch.setenv(key,value)
@@ -178,11 +220,13 @@ def api(monkeypatch):
                 }
             }
 
-        monkeypatch.setattr(
-            control,
-            "set_microphone",
-            microphone
-        )
+        if not network:
+
+            monkeypatch.setattr(
+                control,
+                "set_microphone",
+                microphone
+            )
 
         def session():
             with Session(scoped) as db:
@@ -244,7 +288,7 @@ def headers(uid):
 def admit(client,uid):
 
     return client.post(
-        "/v1/rooms/room-test/sfu-admission",
+        "/v1/rooms/room-test-5/sfu-admission",
         headers=headers(uid)
     )
 
@@ -252,7 +296,7 @@ def admit(client,uid):
 def mic(client,uid,enabled):
 
     return client.post(
-        "/v1/rooms/room-test/sfu-microphone",
+        "/v1/rooms/room-test-5/sfu-microphone",
         headers=headers(uid),
         json={"enabled":enabled}
     )
@@ -261,7 +305,7 @@ def mic(client,uid,enabled):
 def ingress(client,token):
 
     node=route_room(
-        "room-test",load_cluster()
+        "room-test-5",load_cluster()
     )
 
     return client.post(
@@ -321,7 +365,7 @@ def test_microphone_authority(api):
     ).status_code==200
 
     assert calls==[
-        ("room-test","speaker",True)
+        ("room-test-5","speaker",True)
     ]
 
     assert mic(
@@ -329,7 +373,7 @@ def test_microphone_authority(api):
     ).status_code==200
 
     assert calls[-1]==(
-        "room-test","speaker",False
+        "room-test-5","speaker",False
     )
 
 
@@ -340,7 +384,7 @@ def test_muted_denied(api):
     with Session(engine) as db:
 
         seat=db.scalar(select(RoomSeat).where(
-            RoomSeat.room_id=="room-test",
+            RoomSeat.room_id=="room-test-5",
             RoomSeat.seat_number==1
         ))
 
@@ -367,7 +411,7 @@ def test_room_ban_invalidates_token(api):
     with Session(engine) as db:
 
         db.add(RoomBan(
-            room_id="room-test",
+            room_id="room-test-5",
             user_id="speaker",
             banned_by="owner"
         ))
@@ -393,7 +437,7 @@ def test_ghost_membership_denied(api):
 
         member=db.scalar(
             select(RoomMember).where(
-                RoomMember.room_id=="room-test",
+                RoomMember.room_id=="room-test-5",
                 RoomMember.user_id=="speaker"
             )
         )
@@ -413,7 +457,7 @@ def test_legacy_signaling_isolation(api):
     client,db,calls=api
 
     assert client.get(
-        "/v1/rooms/room-test/rtc-signals",
+        "/v1/rooms/room-test-5/rtc-signals",
         headers=headers("speaker")
     ).status_code==409
 
