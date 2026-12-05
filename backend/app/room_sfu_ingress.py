@@ -63,7 +63,8 @@ def validate_listener_ingress(
             raise IngressDenied()
 
         nodes = load_cluster(
-            env["LIDYA_VOICE_SFU_CONFIG"]
+            env["LIDYA_VOICE_SFU_CONFIG"],
+            environ=env
         )
 
         node = nodes[shard]

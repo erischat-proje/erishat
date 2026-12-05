@@ -11,6 +11,24 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 SHARDS = tuple("abcdefgh")
+FOUR_SHARDS = tuple("abcd")
+
+
+def configured_shards(environ=None):
+
+    env = os.environ if environ is None else environ
+
+    value = env.get(
+        "LIDYA_VOICE_SFU_SHARDS", "abcdefgh"
+    )
+
+    if value == "abcd":
+        return FOUR_SHARDS
+
+    if value == "abcdefgh":
+        return SHARDS
+
+    raise ValueError("Invalid SFU topology")
 TOKEN_TTL = 45
 
 
@@ -22,19 +40,23 @@ class SFU:
     secret: str
 
 
-def load_cluster(raw=None):
+def load_cluster(raw=None, *, environ=None):
+
+    env = os.environ if environ is None else environ
+
+    shards = configured_shards(env)
 
     if raw is None:
-        raw = os.environ["LIDYA_VOICE_SFU_CONFIG"]
+        raw = env["LIDYA_VOICE_SFU_CONFIG"]
 
     data = json.loads(raw)
 
-    if not isinstance(data, dict) or set(data) != set(SHARDS):
+    if not isinstance(data, dict) or set(data) != set(shards):
         raise ValueError("Invalid SFU cluster")
 
     nodes = {}
 
-    for shard in SHARDS:
+    for shard in shards:
 
         item = data[shard]
 
@@ -68,10 +90,12 @@ def load_cluster(raw=None):
 
         nodes[shard] = SFU(shard, url, key, secret)
 
-    if len({n.url for n in nodes.values()}) != 8:
+    if len({
+        n.url.rstrip("/") for n in nodes.values()
+    }) != len(shards):
         raise ValueError("Duplicate SFU endpoints")
 
-    if len({n.secret for n in nodes.values()}) != 8:
+    if len({n.secret for n in nodes.values()}) != len(shards):
         raise ValueError("SFU credentials must be isolated")
 
     return nodes
@@ -79,8 +103,20 @@ def load_cluster(raw=None):
 
 def route_room(room_id, nodes):
 
-    if set(nodes) != set(SHARDS):
+    if set(nodes) == set(FOUR_SHARDS):
+        shards = FOUR_SHARDS
+
+    elif set(nodes) == set(SHARDS):
+        shards = SHARDS
+
+    else:
         raise ValueError("Incomplete SFU cluster")
+
+    if any(
+        nodes[name].shard != name
+        for name in shards
+    ):
+        raise ValueError("Invalid SFU identity")
 
     room_id = str(room_id)
 
@@ -88,7 +124,7 @@ def route_room(room_id, nodes):
         raise ValueError("Invalid room identity")
 
     shard = max(
-        SHARDS,
+        shards,
         key=lambda name: hashlib.sha256(
             f"lidya-voice-v1:{room_id}:{name}".encode()
         ).digest()
