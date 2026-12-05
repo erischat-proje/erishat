@@ -17,7 +17,7 @@ from .relationship_models import Couple, CoupleRoom
 
 from fastapi import APIRouter, Depends, HTTPException, Header, File, Form, UploadFile, Body
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -117,6 +117,11 @@ def gift_visual(key: str) -> dict:
             "animation_description": gift.get("animation")}
 
 from .room_unicode import validate_room_name
+
+class SFUMicrophoneRequest(BaseModel):
+    enabled: StrictBool
+    model_config = {"extra": "forbid"}
+
 
 class RoomCreate(BaseModel): name: str = Field(min_length=1, max_length=256)
 class RoomPasswordUpdate(BaseModel):
@@ -373,6 +378,43 @@ def personal_room_filter():
         ~Room.id.in_(select(CoupleRoom.room_id)),
         ~Room.id.startswith("couple_", autoescape=True),
     )
+
+
+def require_sfu_member(db, room, user):
+    from .moderation import active_ban
+    from . import ban_workflow, support_workflow
+
+    if not room or not user or not user.is_active:
+        raise HTTPException(403, detail="Connection denied")
+
+    if (
+        active_ban(db, user.id)
+        or ban_workflow.restriction(db, user.id)
+        or support_workflow.remaining_restriction(db, user.id)
+    ):
+        raise HTTPException(403, detail="Connection denied")
+
+    require_room_access(db, room.id, user.id)
+    reject_ghost(db, user)
+
+    if not is_member(db, room.id, user.id):
+        raise HTTPException(403, detail="Connection denied")
+
+    if db.scalar(select(RoomBan.id).where(
+        RoomBan.room_id == room.id,
+        RoomBan.user_id == user.id
+    )):
+        raise HTTPException(403, detail="Connection denied")
+
+    if db.scalar(select(RoomAdminBan).where(
+        RoomAdminBan.room_id == room.id,
+        RoomAdminBan.active.is_(True),
+        (
+            RoomAdminBan.expires_at.is_(None)
+            | (RoomAdminBan.expires_at > datetime.now(timezone.utc))
+        )
+    )):
+        raise HTTPException(403, detail="Connection denied")
 
 
 def register_room_auth(current_user_dependency, join_announcement=None, disconnect_user=None, live_control=None):
@@ -1349,37 +1391,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         room = db.get(Room, room_id)
         user = db.get(User, user_id)
 
-        if not room or not user or not user.is_active:
-            raise HTTPException(403, detail="Connection denied")
-
-        if (
-            active_ban(db, user.id)
-            or ban_workflow.restriction(db, user.id)
-            or support_workflow.remaining_restriction(db, user.id)
-        ):
-            raise HTTPException(403, detail="Connection denied")
-
-        require_room_access(db, room.id, user.id)
-        reject_ghost(db, user)
-
-        if not is_member(db, room.id, user.id):
-            raise HTTPException(403, detail="Connection denied")
-
-        if db.scalar(select(RoomBan.id).where(
-            RoomBan.room_id == room.id,
-            RoomBan.user_id == user.id
-        )):
-            raise HTTPException(403, detail="Connection denied")
-
-        if db.scalar(select(RoomAdminBan).where(
-            RoomAdminBan.room_id == room.id,
-            RoomAdminBan.active.is_(True),
-            (
-                RoomAdminBan.expires_at.is_(None)
-                | (RoomAdminBan.expires_at > datetime.now(timezone.utc))
-            )
-        )):
-            raise HTTPException(403, detail="Connection denied")
+        require_sfu_member(db, room, user)
 
         return Response(
             status_code=204,
@@ -1406,17 +1418,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         if not pilot_allowed(room.id, user.id):
             raise HTTPException(404, detail="Unavailable")
 
-        require_room_access(db, room.id, user.id)
-        reject_ghost(db, user)
-
-        if not is_member(db, room.id, user.id):
-            raise HTTPException(403, detail="Room membership required")
-
-        if db.scalar(select(RoomBan.id).where(
-            RoomBan.room_id == room.id,
-            RoomBan.user_id == user.id
-        )):
-            raise HTTPException(403, detail="Room access denied")
+        require_sfu_member(db, room, user)
 
         try:
             node = route_room(room.id, load_cluster())
@@ -1442,6 +1444,89 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             headers={
                 "Cache-Control": "no-store, private",
                 "Pragma": "no-cache"
+            }
+        )
+
+    @router.post("/{room_id}/sfu-microphone")
+    def sfu_microphone(
+        room_id: str,
+        payload: SFUMicrophoneRequest,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency)
+    ):
+        from .room_sfu import load_cluster, route_room
+        from .room_sfu_control import SFUControlError
+        from .room_sfu_policy import (
+            control_enabled,
+            request_microphone,
+            MicrophoneDenied
+        )
+
+        if os.getenv(
+            "LIDYA_VOICE_MIC_CONTROL_ENABLED"
+        ) != "true":
+            raise HTTPException(404, detail="Unavailable")
+
+        room = get_room_or_404(db, room_id)
+
+        if not control_enabled(room.id, user.id):
+            raise HTTPException(404, detail="Unavailable")
+
+        room = seat_workflow.lock_room(db, room)
+
+        user = db.get(
+            User, user.id, populate_existing=True
+        )
+
+        require_sfu_member(db, room, user)
+
+        seat = db.scalar(
+            select(RoomSeat).where(
+                RoomSeat.room_id == room.id,
+                RoomSeat.user_id == user.id
+            ).with_for_update().execution_options(
+                populate_existing=True
+            )
+        )
+
+        try:
+
+            node = route_room(
+                room.id, load_cluster()
+            )
+
+            result = request_microphone(
+                node,
+                room.id,
+                user.id,
+                payload.enabled,
+                eligible=True,
+                seated=bool(
+                    seat and not seat.locked
+                ),
+                muted=bool(
+                    seat is None or seat.muted
+                )
+            )
+
+        except MicrophoneDenied:
+            raise HTTPException(
+                403, detail="Microphone denied"
+            ) from None
+
+        except (
+            SFUControlError,
+            ValueError, KeyError, TypeError
+        ):
+            raise HTTPException(
+                503, detail="Voice service unavailable"
+            ) from None
+
+        return Response(
+            content=json.dumps(result),
+            media_type="application/json",
+            headers={
+                "Cache-Control": "no-store, private"
             }
         )
 
