@@ -364,6 +364,7 @@ async def main():
     clients = []
     sources = []
     tasks = []
+    pending_audio = []
     remote_tracks = {}
     sender_frames = Counter()
 
@@ -540,7 +541,7 @@ async def main():
             "LOAD_JOIN_EPOCH", str(start - 120)
         ))
 
-        if not start - 300 <= join_at < start:
+        if not start - 420 <= join_at < start:
             raise RuntimeError("Invalid join schedule")
 
         delay = max(
@@ -600,16 +601,21 @@ async def main():
                     room.local_participant.publish_track(
                         track, options
                     ),
-                    timeout=25
+                    timeout=45
                 )
 
-                tasks.append(asyncio.create_task(
-                    send_audio(
-                        source,
-                        400 + member * 50,
-                        source_index
-                    )
-                ))
+                audio_args = (
+                    source,
+                    400 + member * 50,
+                    source_index
+                )
+
+                if shared is None:
+                    tasks.append(asyncio.create_task(
+                        send_audio(*audio_args)
+                    ))
+                else:
+                    pending_audio.append(audio_args)
 
                 state["published"] += 1
 
@@ -619,16 +625,102 @@ async def main():
                 for room, member in connections
                 if member < SPEAKERS
             ], return_exceptions=True),
-            timeout=90
+            timeout=150
         )
 
-        if any(
-            isinstance(x, BaseException)
+        publish_errors = [
+            type(x).__name__
             for x in results
-        ):
+            if isinstance(x, BaseException)
+        ]
+
+        if publish_errors:
+
+            print(
+                "PUBLISH_ERROR_TYPES",
+                ",".join(publish_errors),
+                flush=True
+            )
+
             raise RuntimeError("Publish failure")
 
         print("PUBLISHED", state["published"])
+
+        if shared is not None:
+
+            if (
+                state["connected"] != local_users
+                or state["published"] != local_speakers
+                or len(pending_audio) != local_speakers
+                or state["reconnects"]
+                or state["disconnects"]
+                or remote_tracks
+            ):
+                raise RuntimeError(
+                    "Invalid publication barrier"
+                )
+
+            published_path = Path(
+                os.environ["LOAD_PUBLISHED_FILE"]
+            )
+
+            temporary = published_path.with_suffix(
+                ".tmp"
+            )
+
+            temporary.write_text(json.dumps({
+                "timestamp": time.time(),
+                "members": shared,
+                "connected": state["connected"],
+                "published": state["published"],
+                "observed": len(remote_tracks),
+                "reconnects": state["reconnects"],
+                "disconnects": state["disconnects"]
+            }))
+
+            temporary.replace(published_path)
+
+            release_path = Path(
+                os.environ["LOAD_PUBLISH_RELEASE_FILE"]
+            )
+
+            deadline = float(
+                os.environ["LOAD_READY_DEADLINE"]
+            ) - 60
+
+            while not release_path.exists():
+
+                if (
+                    time.time() >= deadline
+                    or state["reconnects"]
+                    or state["disconnects"]
+                ):
+                    raise RuntimeError(
+                        "Publication barrier failed"
+                    )
+
+                await asyncio.sleep(0.2)
+
+            seed = hashlib.sha256(
+                WORKER.encode()
+            ).digest()
+
+            await asyncio.sleep(
+                int.from_bytes(seed[:2], "big")
+                / 65536 * 2
+            )
+
+            for args in pending_audio:
+                tasks.append(asyncio.create_task(
+                    send_audio(*args)
+                ))
+
+            pending_audio.clear()
+
+            print(
+                "PUBLICATION_BARRIER_RELEASED",
+                flush=True
+            )
 
         phase = "SUBSCRIBE"
 

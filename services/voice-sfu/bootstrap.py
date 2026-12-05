@@ -167,10 +167,35 @@ def bridge_target(public_ip):
     return str(address)
 
 
-def bridge_config(app_port, target, public_port):
+def cpu_partition(cpus):
+
+    cpus = sorted(set(cpus))
+
+    if len(cpus) < 4:
+        return [], cpus
+
+    reserved = 2 if len(cpus) >= 8 else 1
+
+    return cpus[:reserved], cpus[reserved:]
+
+
+def pin_process(cpus):
+
+    if cpus:
+        os.sched_setaffinity(0, set(cpus))
+
+
+def bridge_config(
+    app_port, target, public_port, threads=None
+):
+    thread_line = (
+        f"    nbthread {threads}"
+        if threads else ""
+    )
     return f"""
 global
     maxconn 8192
+{thread_line}
 
 defaults
     mode tcp
@@ -190,6 +215,30 @@ backend media_out
 
 def run():
     cfg, app_port, public_port = config(os.environ)
+
+    available = sorted(
+        os.sched_getaffinity(0)
+    )
+
+    proxy_cpus, media_cpus = cpu_partition(
+        available
+    )
+
+    isolated = (
+        app_port != public_port
+        and bool(proxy_cpus)
+    )
+
+    print(
+        "VOICE_CPU_LAYOUT",
+        json.dumps({
+            "available": len(available),
+            "proxy": proxy_cpus if isolated else [],
+            "media": media_cpus if isolated else available,
+            "isolated": isolated
+        }),
+        flush=True
+    )
 
     children = []
     stopping = False
@@ -228,7 +277,8 @@ def run():
 
                 with open(bridge_path, "w") as output:
                     output.write(bridge_config(
-                        app_port, target, public_port
+                        app_port, target, public_port,
+                        len(proxy_cpus) if isolated else None
                     ))
 
                 subprocess.run([
@@ -238,7 +288,9 @@ def run():
                 children.append(
                     subprocess.Popen([
                         "haproxy", "-db", "-f", bridge_path
-                    ])
+                    ], preexec_fn=(
+                        lambda: pin_process(proxy_cpus)
+                    ) if isolated else None)
                 )
 
                 print("ICE BRIDGE HAPROXY READY")
@@ -247,7 +299,9 @@ def run():
                 subprocess.Popen([
                     "livekit-server",
                     "--config", path
-                ])
+                ], preexec_fn=(
+                    lambda: pin_process(media_cpus)
+                ) if isolated else None)
             )
 
             print("LidyaChat Voice SFU started")

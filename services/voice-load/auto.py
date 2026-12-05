@@ -59,7 +59,7 @@ if MODE not in MODES:
 
 DURATION, INTERVAL = MODES[MODE]
 
-WARMUP = 300
+WARMUP = 420
 START_LEAD = 15
 
 MAX_ATTEMPTS = 3
@@ -78,7 +78,9 @@ def verified_marker(path):
         return False
 
 
-def read_readiness(path, job, cutoff):
+def read_readiness(
+    path, job, cutoff, require_streams=True
+):
 
     try:
 
@@ -93,7 +95,9 @@ def read_readiness(path, job, cutoff):
             and data.get("members") == job.get("members")
             and data["connected"] == job["users"]
             and data["published"] == job["speakers"]
-            and data["observed"] == job["streams"]
+            and data["observed"] == (
+                job["streams"] if require_streams else 0
+            )
             and data["reconnects"] == 0
             and data["disconnects"] == 0
         )
@@ -202,6 +206,7 @@ class Coordinator:
         self.failed_workers = set()
         self.ready_workers = set()
         self.topology_workers = set()
+        self.published_workers = set()
         self.measured_workers = set()
         self.prepare_deadline = 0
         self.index = -1
@@ -241,6 +246,7 @@ class Coordinator:
         self.failed_workers = set()
         self.ready_workers = set()
         self.topology_workers = set()
+        self.published_workers = set()
         self.measured_workers = set()
         self.assigned_ranks = set()
         self.join_start = int(time.time())
@@ -318,7 +324,7 @@ class Coordinator:
     def poll(
         self, worker, shard,
         ready_stage=None, measured_stage=None,
-        topology_stage=None
+        topology_stage=None, published_stage=None
     ):
 
         if type(shard) is not int or not 0 <= shard < SHARDS:
@@ -391,6 +397,28 @@ class Coordinator:
 
         if (
             job.get("members")
+            and type(published_stage) is int
+            and published_stage == self.index
+            and worker not in self.published_workers
+        ):
+            self.published_workers.add(worker)
+
+            emit(
+                "PUBLICATION_WORKER_READY",
+                stage=self.index + 1,
+                ready=len(self.published_workers),
+                expected=len(STAGES[self.index])
+            )
+
+        published_ready = (
+            len(self.published_workers)
+            == len(STAGES[self.index])
+        )
+
+        if (
+            job.get("members")
+            and published_ready
+            and worker in self.published_workers
             and type(topology_stage) is int
             and topology_stage == self.index
             and worker not in self.topology_workers
@@ -470,13 +498,14 @@ class Coordinator:
             "action": "run",
             "release": release,
             "topology_ready": topology_ready,
+            "published_ready": published_ready,
             "stage": self.index,
             "profile": PROFILE_NAMES[self.index],
             "start": self.start,
             "prepare_deadline": self.prepare_deadline,
             "join_at": (
                 self.join_start
-                + (3 if job.get("members") else 2)
+                + (5 if job.get("members") else 2)
                 * (rank // SHARDS)
                 + rank % SHARDS
             ),
@@ -729,7 +758,8 @@ def controller():
                         data.get("shard"),
                         data.get("ready_stage"),
                         data.get("measured_stage"),
-                        data.get("topology_stage")
+                        data.get("topology_stage"),
+                        data.get("published_stage")
                     )
 
                 elif self.path == "/report":
@@ -858,6 +888,14 @@ def worker():
             tempdir.name
         ) / "release"
 
+        published_file = Path(
+            tempdir.name
+        ) / "published.json"
+
+        publish_release = Path(
+            tempdir.name
+        ) / "publish-release"
+
         topology_file = Path(
             tempdir.name
         ) / "topology.json"
@@ -919,6 +957,8 @@ def worker():
             ),
             "LOAD_RELEASE_FILE": str(release_file),
             "LOAD_TOPOLOGY_FILE": str(topology_file),
+            "LOAD_PUBLISHED_FILE": str(published_file),
+            "LOAD_PUBLISH_RELEASE_FILE": str(publish_release),
             "LOAD_STABILIZE_FILE": str(stabilize_file)
         })
 
@@ -926,6 +966,7 @@ def worker():
             "windows": 0,
             "ready": False,
             "topology": False,
+            "published": False,
             "watchdog": False,
             "failure_phase": None,
             "result": {},
@@ -1000,7 +1041,11 @@ def worker():
                             disconnects=int(match[7])
                         )
 
-                elif line.startswith("LOAD_FAILURE_DETAIL "):
+                elif line.startswith((
+                    "LOAD_FAILURE_DETAIL ",
+                    "PUBLISH_ERROR_TYPES",
+                    "PUBLICATION_BARRIER_RELEASED"
+                )):
                     print(
                         line,
                         "rank", job["rank"],
@@ -1098,6 +1143,16 @@ def worker():
 
                 if (
                     job.get("members")
+                    and not state["published"]
+                    and read_readiness(
+                        published_file, job, cutoff,
+                        require_streams=False
+                    )
+                ):
+                    state["published"] = True
+
+                if (
+                    job.get("members")
                     and not state["topology"]
                     and read_readiness(
                         topology_file, job, cutoff
@@ -1111,6 +1166,10 @@ def worker():
                         ready_stage=(
                             job["stage"]
                             if state["ready"] else None
+                        ),
+                        published_stage=(
+                            job["stage"]
+                            if state["published"] else None
                         ),
                         topology_stage=(
                             job["stage"]
@@ -1133,6 +1192,19 @@ def worker():
 
                     if reply["action"] == "stop":
                         break
+
+                    if (
+                        reply.get("published_ready") is True
+                        and state["published"]
+                        and job.get("members")
+                        and reply.get("stage") == job["stage"]
+                        and not publish_release.exists()
+                    ):
+                        temporary = publish_release.with_suffix(
+                            ".tmp"
+                        )
+                        temporary.write_text("ready")
+                        temporary.replace(publish_release)
 
                     if (
                         reply.get("topology_ready") is True
