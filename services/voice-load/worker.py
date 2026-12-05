@@ -222,6 +222,7 @@ async def prepare_shared_subscriptions(
 
     stable_since = None
     last_report = -1e9
+    requests = {}
 
     while True:
 
@@ -234,6 +235,7 @@ async def prepare_shared_subscriptions(
             raise RuntimeError("SUBSCRIPTION_DEADLINE")
 
         actual = {}
+        available = {}
 
         for room, member in connections:
 
@@ -244,19 +246,21 @@ async def prepare_shared_subscriptions(
                     if publication.kind != audio_kind:
                         continue
 
-                    track = publication.track
-
-                    if not publication.subscribed or track is None:
-                        continue
-
                     key = (
                         room.name,
                         f"user-{member}",
                         participant.identity
                     )
 
-                    if key not in expected_keys or key in actual:
+                    if key not in expected_keys or key in available:
                         raise RuntimeError("UNEXPECTED_AUDIO_TRACK")
+
+                    available[key] = publication
+
+                    track = publication.track
+
+                    if not publication.subscribed or track is None:
+                        continue
 
                     if track.kind != audio_kind:
                         raise RuntimeError("UNEXPECTED_AUDIO_TRACK")
@@ -265,6 +269,11 @@ async def prepare_shared_subscriptions(
 
         observed.clear()
         observed.update(actual)
+
+        for key in list(requests):
+
+            if key in actual or key not in available:
+                requests.pop(key, None)
 
         if set(actual) == expected_keys:
 
@@ -275,15 +284,64 @@ async def prepare_shared_subscriptions(
                 return len(expected_keys)
 
         else:
+
             stable_since = None
+            pending = []
+
+            for key, publication in available.items():
+
+                if key in actual:
+                    continue
+
+                previous = requests.get(key)
+
+                if previous is None or previous[0] != publication.sid:
+
+                    pending.append((
+                        -1e9, key, publication, True
+                    ))
+
+                elif previous[2] and now - previous[1] >= 12:
+
+                    pending.append((
+                        previous[1], key, publication, False
+                    ))
+
+                elif not previous[2] and now - previous[1] >= 0.5:
+
+                    pending.append((
+                        previous[1], key, publication, True
+                    ))
+
+            pending.sort(key=lambda item: (item[0], item[1]))
+
+            # Limit signaling bursts.
+            for _, key, publication, subscribe in pending[:4]:
+
+                if publication.subscribed and publication.track is not None:
+                    continue
+
+                publication.set_subscribed(subscribe)
+
+                requests[key] = (
+                    publication.sid,
+                    now,
+                    subscribe
+                )
 
             if now - last_report >= 15:
+
                 print(
-                    "NATIVE_SUBSCRIPTION_PROGRESS",
+                    "ACTIVE_SUBSCRIPTION_PROGRESS",
                     len(actual),
                     "expected", len(expected_keys),
+                    "missing_publications",
+                    len(expected_keys - available.keys()),
+                    "missing_subscriptions",
+                    len(available.keys() - actual.keys()),
                     flush=True
                 )
+
                 last_report = now
 
         await sleep(0.25)
@@ -539,7 +597,7 @@ async def main():
                         can_publish=member < SPEAKERS
                     ),
                     rtc.RoomOptions(
-                        auto_subscribe=True,
+                        auto_subscribe=(shared is None),
                         single_peer_connection=True
                     )
                 ),
