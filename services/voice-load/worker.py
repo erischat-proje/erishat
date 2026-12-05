@@ -6,6 +6,7 @@ import json
 import math
 import os
 import struct
+import signal
 import time
 import uuid
 from collections import Counter
@@ -617,7 +618,7 @@ async def main():
         if not healthy:
             raise RuntimeError("Media test failed")
 
-    except Exception:
+    except (Exception, asyncio.CancelledError):
 
         print(
             "LOAD_FAILURE",
@@ -664,7 +665,37 @@ async def main():
 
         print("WORKER_CLEANUP_COMPLETE", flush=True)
 
+async def supervised_main(entry=main):
+
+    loop = asyncio.get_running_loop()
+    task = asyncio.create_task(entry())
+
+    cancelled = False
+
+    def request_stop():
+
+        nonlocal cancelled
+
+        if not cancelled and not task.done():
+            cancelled = True
+            task.cancel()
+
+    loop.add_signal_handler(
+        signal.SIGTERM, request_stop
+    )
+
+    try:
+
+        await asyncio.wait_for(
+            task,
+            timeout=max(2400, DURATION + 600)
+        )
+
+    finally:
+
+        loop.remove_signal_handler(
+            signal.SIGTERM
+        )
+
 if __name__ == "__main__":
-    asyncio.run(asyncio.wait_for(
-        main(), timeout=max(2400, DURATION + 600)
-    ))
+    asyncio.run(supervised_main())

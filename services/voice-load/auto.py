@@ -64,6 +64,27 @@ START_LEAD = 10
 
 MAX_ATTEMPTS = 3
 
+PREPARATION_LIMIT = 60
+CLEANUP_GRACE = 18
+REPORT_RESERVE = 7
+
+def preparation_cutoff(job, now):
+
+    return min(
+        max(now, job["join_at"])
+        + PREPARATION_LIMIT,
+        job["prepare_deadline"]
+        - CLEANUP_GRACE
+        - REPORT_RESERVE
+    )
+
+def watchdog_expired(state, cutoff, now):
+
+    return (
+        not state.get("ready")
+        and now >= cutoff
+    )
+
 def retry_allowed(report, job, attempt, now):
 
     return (
@@ -76,7 +97,7 @@ def retry_allowed(report, job, attempt, now):
             "CONNECT", "PUBLISH", "SUBSCRIBE"
         )
         and not job.get("start")
-        and now + 20 < job["prepare_deadline"]
+        and now + 35 < job["prepare_deadline"]
     )
 
 HARD_TIMEOUT = (
@@ -123,6 +144,8 @@ class Coordinator:
 
     def __init__(self):
         self.workers = {}
+        self.accepted_reports = set()
+        self.assigned_ranks = set()
         self.reports = {}
         self.ready_workers = set()
         self.prepare_deadline = 0
@@ -161,6 +184,7 @@ class Coordinator:
 
         self.reports = {}
         self.ready_workers = set()
+        self.assigned_ranks = set()
         self.join_start = int(time.time())
         self.start = 0
         self.prepare_deadline = (
@@ -217,6 +241,10 @@ class Coordinator:
                     "READINESS_TIMEOUT",
                     stage=self.index + 1,
                     missing_ranks=missing,
+                    unassigned_ranks=sorted(
+                        set(STAGES[self.index])
+                        - self.assigned_ranks
+                    ),
                     ready=len(self.ready_workers),
                     expected=len(STAGES[self.index])
                 )
@@ -289,6 +317,19 @@ class Coordinator:
         rank = self.workers[worker]
         job = STAGES[self.index][rank]
 
+        if rank not in self.assigned_ranks:
+
+            self.assigned_ranks.add(rank)
+
+            emit(
+                "STAGE_WORKER_ASSIGNED",
+                stage=self.index + 1,
+                rank=rank,
+                shard=shard,
+                users=job["users"],
+                streams=job["streams"]
+            )
+
         if (
             type(ready_stage) is int
             and ready_stage == self.index
@@ -349,6 +390,18 @@ class Coordinator:
 
         if self.terminal is not None:
             return {"action": "stop"}
+
+        stage = data.get("stage")
+
+        if (
+            worker in self.workers
+            and type(stage) is int
+            and data.get("shard")
+                == self.workers[worker] % SHARDS
+            and (worker, stage)
+                in self.accepted_reports
+        ):
+            return {"action": "accepted"}
 
         if (
             worker not in self.workers
@@ -411,6 +464,10 @@ class Coordinator:
 
         self.reports[worker] = data
 
+        self.accepted_reports.add(
+            (worker, self.index)
+        )
+
         emit(
             "STAGE_WORKER_RESULT",
             stage=self.index + 1,
@@ -421,6 +478,8 @@ class Coordinator:
             shard=self.workers[worker] % SHARDS,
             attempts=data.get("attempts", 1),
             failure_phase=data.get("failure_phase"),
+            watchdog=data.get("watchdog", False),
+            cleanup=data.get("cleanup", False),
             cpu_peak=data.get("cpu_peak"),
             memory_mb=data.get("memory_mb")
         )
@@ -660,6 +719,20 @@ def worker():
 
         measure_start = 0
 
+        cutoff = preparation_cutoff(
+            job, time.time()
+        )
+
+        emit(
+            "WORKER_ATTEMPT_START",
+            stage=job["stage"] + 1,
+            rank=job["rank"],
+            shard=shard,
+            attempt=attempt,
+            users=job["users"],
+            streams=job["streams"]
+        )
+
         env = os.environ.copy()
 
         env.update({
@@ -685,6 +758,7 @@ def worker():
         state = {
             "windows": 0,
             "ready": False,
+            "watchdog": False,
             "failure_phase": None,
             "result": {},
             "cleanup": False
@@ -848,6 +922,25 @@ def worker():
                     pass
 
                 if (
+                    not measure_start
+                    and watchdog_expired(
+                        state, cutoff, time.time()
+                    )
+                ):
+
+                    state["watchdog"] = True
+
+                    emit(
+                        "WORKER_PREPARATION_WATCHDOG",
+                        stage=job["stage"] + 1,
+                        rank=job["rank"],
+                        shard=shard,
+                        attempt=attempt
+                    )
+
+                    break
+
+                if (
                     time.monotonic() - last_contact > 25
                     or time.time() > (
                         measure_start + DURATION + 75
@@ -863,12 +956,46 @@ def worker():
                 process.terminate()
 
                 try:
-                    process.wait(timeout=8)
+                    process.wait(
+                        timeout=CLEANUP_GRACE
+                    )
                 except subprocess.TimeoutExpired:
+
                     process.kill()
                     process.wait()
 
+                    state["forced_kill"] = True
+
+                    emit(
+                        "WORKER_FORCED_KILL",
+                        stage=job["stage"] + 1,
+                        rank=job["rank"],
+                        shard=shard,
+                        attempt=attempt
+                    )
+
             reader.join(timeout=5)
+
+            if (
+                reader.is_alive()
+                or state.get("forced_kill")
+            ):
+                state["cleanup"] = False
+
+            emit(
+                "WORKER_ATTEMPT_END",
+                stage=job["stage"] + 1,
+                rank=job["rank"],
+                shard=shard,
+                attempt=attempt,
+                exit_code=process.returncode,
+                ready=state["ready"],
+                cleanup=state["cleanup"],
+                watchdog=state["watchdog"],
+                windows=state["windows"],
+                phase=state["failure_phase"]
+            )
+
             tempdir.cleanup()
 
         return {
