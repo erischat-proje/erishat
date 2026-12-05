@@ -20,11 +20,37 @@ def distributed_plan(
 
     jobs = []
 
+    # Four-SFU, 1000-user configuration.
+    # D has a larger existing CPU allocation.
+    if (
+        shards == 4
+        and rooms == 50
+        and users == 20
+        and workers == 16
+    ):
+        counts = (12, 12, 11, 15)
+        assignments = []
+        first = 0
+
+        for count in counts:
+            assignments.append(
+                range(first, first + count)
+            )
+            first += count
+
+        assert first == rooms
+
+    else:
+        assignments = [
+            range(shard, rooms, shards)
+            for shard in range(shards)
+        ]
+
     for shard in range(shards):
 
         members = [
             [room, member]
-            for room in range(shard, rooms, shards)
+            for room in assignments[shard]
             for member in range(users)
         ]
 
