@@ -517,7 +517,7 @@ async def main():
                     ),
                     rtc.RoomOptions(
                         auto_subscribe=shared is None,
-                        single_peer_connection=False
+                        single_peer_connection=True
                     )
                 ),
                 timeout=35

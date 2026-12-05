@@ -49,7 +49,12 @@ def config(env, resolve=socket.gethostbyname):
             "node_ip": str(public_ip),
             "use_external_ip": False,
             "force_tcp": True,
-            "packet_buffer_size_audio": 512
+            "packet_buffer_size_audio": 512,
+            "advertise_internal_ip": False,
+            "require_ipv4": True,
+            "ips": {
+                "includes": ["0.0.0.0/0"]
+            }
         },
         "keys": {
             key: secret
@@ -77,6 +82,29 @@ def self_test():
     )
 
     assert cfg["rtc"]["force_tcp"] is True
+
+    assert cfg["rtc"]["require_ipv4"] is True
+
+    assert cfg["rtc"]["advertise_internal_ip"] is False
+
+    networks = [
+        ipaddress.ip_network(cidr)
+        for cidr in cfg["rtc"]["ips"]["includes"]
+    ]
+
+    assert any(
+        ipaddress.ip_address("10.0.0.1") in network
+        for network in networks
+    )
+
+    assert not any(
+        ipaddress.ip_address("fd00::1") in network
+        for network in networks
+    )
+
+    print("PASS: IPv4 ICE filtering")
+    print("PASS: IPv6 candidates excluded")
+
     assert cfg["rtc"]["packet_buffer_size_audio"] == 512
     assert cfg["rtc"]["use_external_ip"] is False
     assert cfg["rtc"]["tcp_port"] == 31000
