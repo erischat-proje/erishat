@@ -70,6 +70,7 @@ test('Ag kurtarma saglikli peer icin teklif olusturmaz', () => {
     }]
   };
   const context = {
+    voiceMode: 'webrtc',
     currentRoom: () => 'room1',
     socket: () => ({readyState: 1}),
     WebSocket: {OPEN: 1},
@@ -100,6 +101,7 @@ test('Eksik ses izi icin yeniden baglanti istenir', () => {
     getReceivers: () => []
   };
   const context = {
+    voiceMode: 'webrtc',
     currentRoom: () => 'room1',
     socket: () => ({readyState: 1}),
     WebSocket: {OPEN: 1},
