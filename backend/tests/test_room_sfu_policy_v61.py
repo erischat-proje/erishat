@@ -12,6 +12,7 @@ class MicrophonePolicyTests(unittest.TestCase):
 
         self.env = {
             "LIDYA_VOICE_PILOT_ENABLED": "true",
+            "LIDYA_VOICE_LIFECYCLE_ENABLED": "true",
             "LIDYA_VOICE_PILOT_ROOMS": "room-1",
             "LIDYA_VOICE_PILOT_USERS": "user-1"
         }

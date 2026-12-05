@@ -18,6 +18,10 @@ class SFUControlError(RuntimeError):
     pass
 
 
+class SFUParticipantMissing(SFUControlError):
+    pass
+
+
 class NoRedirect(HTTPRedirectHandler):
 
     def redirect_request(self, *args, **kwargs):
@@ -135,9 +139,34 @@ def rpc(node, room_id, method, payload):
 
             return result
 
+    except HTTPError as exc:
+
+        if (
+            exc.code == 404
+            and method in {
+                "GetParticipant",
+                "UpdateParticipant"
+            }
+        ):
+            try:
+                error = json.loads(exc.read(8193))
+            except (ValueError, OSError):
+                error = {}
+
+            if (
+                isinstance(error, dict)
+                and error.get("code") == "not_found"
+            ):
+                raise SFUParticipantMissing(
+                    "Participant unavailable"
+                ) from None
+
+        raise SFUControlError(
+            "SFU control unavailable"
+        ) from None
+
     except (
-        HTTPError, URLError,
-        TimeoutError, ValueError, OSError
+        URLError, TimeoutError, ValueError, OSError
     ):
         raise SFUControlError(
             "SFU control unavailable"

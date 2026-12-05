@@ -417,6 +417,24 @@ def require_sfu_member(db, room, user):
         raise HTTPException(403, detail="Connection denied")
 
 
+def enforce_sfu_seat_revocation(room_id, user_id):
+    from .room_sfu_policy import revoke_for_room
+    from .room_sfu_control import SFUControlError
+
+    try:
+        return revoke_for_room(
+            str(room_id), str(user_id)
+        )
+    except (
+        SFUControlError,
+        ValueError, KeyError, TypeError
+    ):
+        raise HTTPException(
+            503,
+            detail="Voice permission update unavailable"
+        ) from None
+
+
 def register_room_auth(current_user_dependency, join_announcement=None, disconnect_user=None, live_control=None):
     global _room_auth_impl, _room_disconnect_user, _room_live_control
     _room_auth_impl = current_user_dependency
@@ -680,6 +698,9 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
     @router.delete("/{room_id}/seats/leave")
     def leave_seat(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = seat_workflow.lock_room(db,get_room_or_404(db, room_id))
+        enforce_sfu_seat_revocation(
+            room.id, user.id
+        )
         db.query(RoomSeat).filter(RoomSeat.room_id == room.id, RoomSeat.user_id == user.id).update({"user_id": None, "muted": False}, synchronize_session=False)
         for track in db.scalars(select(RoomMusic).where(RoomMusic.room_id == room.id, RoomMusic.user_id == user.id, RoomMusic.is_playing.is_(True))):
             if track.started_at:
@@ -1312,10 +1333,17 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         seat.locked = False; db.commit(); return {"locked": False}
     @router.post("/{room_id}/seats/{seat_number}/mute")
     async def mute_seat(room_id: str, seat_number: int, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
-        room = get_room_or_404(db, room_id); require_staff(db, room, user); seat = db.scalar(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number == seat_number))
+        room = seat_workflow.lock_room(db, get_room_or_404(db, room_id)); require_staff(db, room, user); seat = db.scalar(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number == seat_number))
         if not seat: raise HTTPException(status_code=404, detail="Koltuk bulunamadı")
         if not seat.user_id: raise HTTPException(status_code=409, detail="Koltukta kullanıcı yok")
         require_manageable_guest(db, room, user, seat.user_id)
+        import asyncio
+
+        await asyncio.to_thread(
+            enforce_sfu_seat_revocation,
+            str(room.id), str(seat.user_id)
+        )
+
         playing = list(db.scalars(select(RoomMusic).where(RoomMusic.room_id == room.id, RoomMusic.user_id == seat.user_id, RoomMusic.is_playing.is_(True))))
         for track in playing:
             if track.started_at:
@@ -1335,7 +1363,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         return {"muted": True}
     @router.delete("/{room_id}/seats/{seat_number}/mute")
     async def unmute_seat(room_id: str, seat_number: int, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
-        room = get_room_or_404(db, room_id); require_staff(db, room, user); seat = db.scalar(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number == seat_number))
+        room = seat_workflow.lock_room(db, get_room_or_404(db, room_id)); require_staff(db, room, user); seat = db.scalar(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number == seat_number))
         if not seat: raise HTTPException(status_code=404, detail="Koltuk bulunamadı")
         if seat.user_id: require_manageable_guest(db, room, user, seat.user_id)
         target_user_id = str(seat.user_id) if seat.user_id else None
