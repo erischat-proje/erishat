@@ -208,22 +208,49 @@ def stable_rtp_window(before, after, expected):
 
 async def prepare_shared_subscriptions(
     connections, speakers, audio_kind,
-    deadline, healthy,
+    deadline, healthy, observed,
     *, clock=time.time, sleep=asyncio.sleep
 ):
-    pending = list(connections)
-    requested = 0
+    expected_keys = {
+        (room.name, f"user-{member}", f"user-{speaker}")
+        for room, member in connections
+        for speaker in range(speakers)
+        if speaker != member
+    }
 
-    while pending:
+    attempts = {}
+    last_request = {}
+    stable_since = None
 
-        progressed = False
+    while True:
 
-        for room, member in pending[:]:
+        now = clock()
 
-            if clock() >= deadline or not healthy():
-                raise RuntimeError(
-                    "Shared subscription preparation failed"
-                )
+        if now >= deadline:
+            raise RuntimeError("SUBSCRIPTION_DEADLINE")
+
+        if not healthy():
+            raise RuntimeError("SUBSCRIPTION_UNHEALTHY")
+
+        actual = set(observed)
+
+        if actual == expected_keys:
+
+            if stable_since is None:
+                stable_since = now
+
+            if now - stable_since >= 2:
+                return len(expected_keys)
+
+            await sleep(0.25)
+            continue
+
+        stable_since = None
+
+        if actual - expected_keys:
+            raise RuntimeError("UNEXPECTED_AUDIO_TRACK")
+
+        for room, member in connections:
 
             publications = {}
 
@@ -248,25 +275,53 @@ async def prepare_shared_subscriptions(
             ):
                 continue
 
+            batch = 0
+
             for identity in sorted(identities):
 
+                key = (
+                    room.name,
+                    f"user-{member}",
+                    identity
+                )
+
+                if key in observed:
+                    continue
+
+                now = clock()
+
+                if now >= deadline or not healthy():
+                    raise RuntimeError("SUBSCRIPTION_INTERRUPTED")
+
+                if now - last_request.get(key, -1e9) < 3:
+                    continue
+
+                count = attempts.get(key, 0)
+
+                if count >= 4:
+                    raise RuntimeError("SUBSCRIPTION_RETRY_EXHAUSTED")
+
                 publications[identity][0].set_subscribed(True)
-                requested += 1
 
-            pending.remove((room, member))
-            progressed = True
+                attempts[key] = count + 1
+                last_request[key] = now
 
-            await sleep(0.8)
+                if count:
+                    print(
+                        "SUBSCRIPTION_RETRY",
+                        count + 1,
+                        flush=True
+                    )
 
-        if not progressed:
-            await sleep(0.25)
+                batch += 1
 
-    if not healthy() or clock() >= deadline:
-        raise RuntimeError(
-            "Shared subscription preparation failed"
-        )
+                if batch % 4 == 0:
+                    await sleep(0.20)
 
-    return requested
+            if batch:
+                await sleep(0.35)
+
+        await sleep(0.25)
 
 
 async def main():
@@ -754,6 +809,12 @@ async def main():
                     ready_deadline - 25
                 )
 
+                await asyncio.sleep(
+                    float(os.getenv(
+                        "LOAD_MEASUREMENT_OFFSET", "0"
+                    )) * 6
+                )
+
                 requested = await prepare_shared_subscriptions(
                     connections,
                     SPEAKERS,
@@ -763,7 +824,8 @@ async def main():
                         not state["reconnects"]
                         and not state["disconnects"]
                         and not any(t.done() for t in tasks)
-                    )
+                    ),
+                    remote_tracks
                 )
 
                 if requested != expected:
@@ -830,7 +892,6 @@ async def main():
 
                     if (
                         time.time() >= ready_deadline - 15
-                        or len(remote_tracks) != expected
                         or state["reconnects"]
                         or state["disconnects"]
                         or any(t.done() for t in tasks)
@@ -838,6 +899,26 @@ async def main():
                         raise RuntimeError(
                             "Shared topology barrier failed"
                         )
+
+                    if len(remote_tracks) != expected:
+
+                        verified = await prepare_shared_subscriptions(
+                            connections,
+                            SPEAKERS,
+                            rtc.TrackKind.KIND_AUDIO,
+                            ready_deadline - 15,
+                            lambda: (
+                                not state["reconnects"]
+                                and not state["disconnects"]
+                                and not any(t.done() for t in tasks)
+                            ),
+                            remote_tracks
+                        )
+
+                        if verified != expected:
+                            raise RuntimeError(
+                                "SUBSCRIPTION_COUNT_MISMATCH"
+                            )
 
                     await asyncio.sleep(0.25)
 
@@ -1222,6 +1303,23 @@ async def main():
             "LOAD_FAILURE_DETAIL",
             phase,
             type(exc).__name__,
+            (
+                str(exc)
+                if isinstance(exc, RuntimeError)
+                and str(exc) in {
+                    "SUBSCRIPTION_DEADLINE",
+                    "SUBSCRIPTION_UNHEALTHY",
+                    "UNEXPECTED_AUDIO_TRACK",
+                    "SUBSCRIPTION_INTERRUPTED",
+                    "SUBSCRIPTION_RETRY_EXHAUSTED",
+                    "SUBSCRIPTION_COUNT_MISMATCH",
+                    "Shared topology barrier failed",
+                    "Media preparation failed",
+                    "Invalid readiness",
+                    "RTP stability deadline exceeded"
+                }
+                else "OTHER"
+            ),
             flush=True
         )
 

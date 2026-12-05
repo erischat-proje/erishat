@@ -1044,6 +1044,8 @@ def worker():
                 elif line.startswith((
                     "LOAD_FAILURE_DETAIL ",
                     "PUBLISH_ERROR_TYPES",
+                    "SUBSCRIPTION_RETRY",
+                    "SHARED_SUBSCRIPTIONS_REQUESTED",
                     "PUBLICATION_BARRIER_RELEASED"
                 )):
                     print(
