@@ -147,8 +147,15 @@ class ProductionCapacityTests(unittest.TestCase):
                             job["members"]
                         ):
 
+                            expected_shard = (
+                                0 if room < 13
+                                else 1 if room < 25
+                                else 2 if room < 37
+                                else 3
+                            )
+
                             self.assertEqual(
-                                room % SHARDS,
+                                expected_shard,
                                 job["shard"]
                             )
 

@@ -75,7 +75,7 @@ if MODE not in MODES:
 DURATION, INTERVAL = MODES[MODE]
 
 WARMUP = 420
-START_LEAD = 15
+START_LEAD = 25
 
 MAX_ATTEMPTS = 3
 
@@ -523,7 +523,7 @@ class Coordinator:
             "prepare_deadline": self.prepare_deadline,
             "join_at": (
                 self.join_start
-                + (5 if job.get("members") else 2)
+                + (7 if job.get("members") else 2)
                 * (rank // SHARDS)
                 + rank % SHARDS
             ),

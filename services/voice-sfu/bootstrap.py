@@ -228,13 +228,23 @@ def run():
         os.sched_getaffinity(0)
     )
 
-    proxy_cpus, media_cpus = cpu_partition(
-        available
-    )
+    # Allow Linux to balance both media and TCP
+    # forwarding across the existing CPU allocation.
+    proxy_cpus = []
+    media_cpus = available
+    isolated = False
 
-    isolated = (
-        app_port != public_port
-        and bool(proxy_cpus)
+    proxy_threads = min(2, len(available))
+
+    print(
+        "VOICE_ADAPTIVE_CPU",
+        json.dumps({
+            "available": len(available),
+            "proxy_threads": proxy_threads,
+            "media_cpus": len(media_cpus),
+            "hard_partition": False
+        }),
+        flush=True
     )
 
     print(
@@ -286,7 +296,7 @@ def run():
                 with open(bridge_path, "w") as output:
                     output.write(bridge_config(
                         app_port, target, public_port,
-                        len(proxy_cpus) if isolated else None
+                        proxy_threads
                     ))
 
                 subprocess.run([
