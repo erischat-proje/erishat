@@ -109,8 +109,11 @@ def read_readiness(
             and data.get("members") == job.get("members")
             and data["connected"] == job["users"]
             and data["published"] == job["speakers"]
-            and data["observed"] == (
-                job["streams"] if require_streams else 0
+            and type(data["observed"]) is int
+            and (
+                data["observed"] == job["streams"]
+                if require_streams else
+                0 <= data["observed"] <= job["streams"]
             )
             and data["reconnects"] == 0
             and data["disconnects"] == 0
@@ -1058,8 +1061,8 @@ def worker():
                 elif line.startswith((
                     "LOAD_FAILURE_DETAIL ",
                     "PUBLISH_ERROR_TYPES",
-                    "SUBSCRIPTION_RETRY",
-                    "SHARED_SUBSCRIPTIONS_REQUESTED",
+                    "NATIVE_SUBSCRIPTION_PROGRESS",
+                    "SHARED_SUBSCRIPTIONS_VERIFIED",
                     "PUBLICATION_BARRIER_RELEASED"
                 )):
                     print(

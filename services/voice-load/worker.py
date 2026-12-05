@@ -218,23 +218,53 @@ async def prepare_shared_subscriptions(
         if speaker != member
     }
 
-    attempts = {}
-    last_request = {}
     stable_since = None
+    last_report = -1e9
 
     while True:
 
         now = clock()
 
-        if now >= deadline:
-            raise RuntimeError("SUBSCRIPTION_DEADLINE")
-
         if not healthy():
             raise RuntimeError("SUBSCRIPTION_UNHEALTHY")
 
-        actual = set(observed)
+        if now >= deadline:
+            raise RuntimeError("SUBSCRIPTION_DEADLINE")
 
-        if actual == expected_keys:
+        actual = {}
+
+        for room, member in connections:
+
+            for participant in room.remote_participants.values():
+
+                for publication in participant.track_publications.values():
+
+                    if publication.kind != audio_kind:
+                        continue
+
+                    track = publication.track
+
+                    if not publication.subscribed or track is None:
+                        continue
+
+                    key = (
+                        room.name,
+                        f"user-{member}",
+                        participant.identity
+                    )
+
+                    if key not in expected_keys or key in actual:
+                        raise RuntimeError("UNEXPECTED_AUDIO_TRACK")
+
+                    if track.kind != audio_kind:
+                        raise RuntimeError("UNEXPECTED_AUDIO_TRACK")
+
+                    actual[key] = track
+
+        observed.clear()
+        observed.update(actual)
+
+        if set(actual) == expected_keys:
 
             if stable_since is None:
                 stable_since = now
@@ -242,84 +272,17 @@ async def prepare_shared_subscriptions(
             if now - stable_since >= 2:
                 return len(expected_keys)
 
-            await sleep(0.25)
-            continue
+        else:
+            stable_since = None
 
-        stable_since = None
-
-        if actual - expected_keys:
-            raise RuntimeError("UNEXPECTED_AUDIO_TRACK")
-
-        for room, member in connections:
-
-            publications = {}
-
-            for participant in room.remote_participants.values():
-
-                for publication in participant.track_publications.values():
-
-                    if publication.kind == audio_kind:
-                        publications.setdefault(
-                            participant.identity, []
-                        ).append(publication)
-
-            identities = {
-                f"user-{speaker}"
-                for speaker in range(speakers)
-                if speaker != member
-            }
-
-            if set(publications) != identities or any(
-                len(items) != 1
-                for items in publications.values()
-            ):
-                continue
-
-            batch = 0
-
-            for identity in sorted(identities):
-
-                key = (
-                    room.name,
-                    f"user-{member}",
-                    identity
+            if now - last_report >= 15:
+                print(
+                    "NATIVE_SUBSCRIPTION_PROGRESS",
+                    len(actual),
+                    "expected", len(expected_keys),
+                    flush=True
                 )
-
-                if key in observed:
-                    continue
-
-                now = clock()
-
-                if now >= deadline or not healthy():
-                    raise RuntimeError("SUBSCRIPTION_INTERRUPTED")
-
-                if now - last_request.get(key, -1e9) < 3:
-                    continue
-
-                count = attempts.get(key, 0)
-
-                if count >= 4:
-                    raise RuntimeError("SUBSCRIPTION_RETRY_EXHAUSTED")
-
-                publications[identity][0].set_subscribed(True)
-
-                attempts[key] = count + 1
-                last_request[key] = now
-
-                if count:
-                    print(
-                        "SUBSCRIPTION_RETRY",
-                        count + 1,
-                        flush=True
-                    )
-
-                batch += 1
-
-                if batch % 4 == 0:
-                    await sleep(0.20)
-
-            if batch:
-                await sleep(0.35)
+                last_report = now
 
         await sleep(0.25)
 
@@ -419,7 +382,6 @@ async def main():
     clients = []
     sources = []
     tasks = []
-    pending_audio = []
     remote_tracks = {}
     sender_frames = Counter()
 
@@ -430,6 +392,9 @@ async def main():
     state = Counter()
 
     gate = asyncio.Semaphore(3 if shared is not None else 5)
+    publish_gate = asyncio.Semaphore(
+        1 if shared is not None else 5
+    )
 
     stopping = False
     phase = "CONNECT"
@@ -572,7 +537,7 @@ async def main():
                         can_publish=member < SPEAKERS
                     ),
                     rtc.RoomOptions(
-                        auto_subscribe=shared is None,
+                        auto_subscribe=True,
                         single_peer_connection=True
                     )
                 ),
@@ -625,7 +590,7 @@ async def main():
 
         async def publish(room, member):
 
-            async with gate:
+            async with publish_gate:
 
                 source = rtc.AudioSource(
                     48000, 1,
@@ -665,14 +630,14 @@ async def main():
                     source_index
                 )
 
-                if shared is None:
-                    tasks.append(asyncio.create_task(
-                        send_audio(*audio_args)
-                    ))
-                else:
-                    pending_audio.append(audio_args)
+                tasks.append(asyncio.create_task(
+                    send_audio(*audio_args)
+                ))
 
                 state["published"] += 1
+
+                if shared is not None:
+                    await asyncio.sleep(0.25)
 
         results = await asyncio.wait_for(
             asyncio.gather(*[
@@ -706,10 +671,11 @@ async def main():
             if (
                 state["connected"] != local_users
                 or state["published"] != local_speakers
-                or len(pending_audio) != local_speakers
+                or len(tasks) != local_speakers
                 or state["reconnects"]
                 or state["disconnects"]
-                or remote_tracks
+                or len(remote_tracks) > expected
+                or any(t.done() for t in tasks)
             ):
                 raise RuntimeError(
                     "Invalid publication barrier"
@@ -764,13 +730,6 @@ async def main():
                 int.from_bytes(seed[:2], "big")
                 / 65536 * 2
             )
-
-            for args in pending_audio:
-                tasks.append(asyncio.create_task(
-                    send_audio(*args)
-                ))
-
-            pending_audio.clear()
 
             print(
                 "PUBLICATION_BARRIER_RELEASED",
@@ -834,7 +793,7 @@ async def main():
                     )
 
                 print(
-                    "SHARED_SUBSCRIPTIONS_REQUESTED",
+                    "SHARED_SUBSCRIPTIONS_VERIFIED",
                     requested,
                     flush=True
                 )
