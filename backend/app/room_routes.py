@@ -1316,6 +1316,76 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         room=get_room_or_404(db,room_id);require_staff(db,room,user)
         db.query(RoomPassword).filter(RoomPassword.room_id==room.id).delete(synchronize_session=False)
         room.locked=False;room.lock_expires_at=None;db.commit();return {'locked':False,'password_set':False}
+    @router.post("/sfu-ingress-check")
+    def sfu_ingress_check(
+        payload: dict = Body(...),
+        guard: str | None = Header(
+            default=None,
+            alias="X-Lidya-Voice-Guard"
+        ),
+        db: Session = Depends(get_db)
+    ):
+        from .room_sfu_ingress import (
+            guard_authorized,
+            validate_listener_ingress,
+            IngressDenied
+        )
+        from .moderation import active_ban
+        from . import ban_workflow, support_workflow
+
+        if not guard_authorized(guard):
+            raise HTTPException(404, detail="Unavailable")
+
+        try:
+            room_id, user_id = validate_listener_ingress(
+                payload.get("shard"),
+                payload.get("token")
+            )
+        except IngressDenied:
+            raise HTTPException(
+                403, detail="Connection denied"
+            ) from None
+
+        room = db.get(Room, room_id)
+        user = db.get(User, user_id)
+
+        if not room or not user or not user.is_active:
+            raise HTTPException(403, detail="Connection denied")
+
+        if (
+            active_ban(db, user.id)
+            or ban_workflow.restriction(db, user.id)
+            or support_workflow.remaining_restriction(db, user.id)
+        ):
+            raise HTTPException(403, detail="Connection denied")
+
+        require_room_access(db, room.id, user.id)
+        reject_ghost(db, user)
+
+        if not is_member(db, room.id, user.id):
+            raise HTTPException(403, detail="Connection denied")
+
+        if db.scalar(select(RoomBan.id).where(
+            RoomBan.room_id == room.id,
+            RoomBan.user_id == user.id
+        )):
+            raise HTTPException(403, detail="Connection denied")
+
+        if db.scalar(select(RoomAdminBan).where(
+            RoomAdminBan.room_id == room.id,
+            RoomAdminBan.active.is_(True),
+            (
+                RoomAdminBan.expires_at.is_(None)
+                | (RoomAdminBan.expires_at > datetime.now(timezone.utc))
+            )
+        )):
+            raise HTTPException(403, detail="Connection denied")
+
+        return Response(
+            status_code=204,
+            headers={"Cache-Control": "no-store, private"}
+        )
+
     @router.post("/{room_id}/sfu-admission")
     def sfu_admission(
         room_id: str,
