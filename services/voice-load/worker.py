@@ -105,6 +105,20 @@ def token(
 
     return body + "." + signature
 
+def atomic_marker(variable):
+
+    filename = os.getenv(variable)
+
+    if not filename:
+        return
+
+    path = Path(filename)
+    temporary = path.with_suffix(".tmp")
+
+    temporary.write_text("ok")
+    temporary.replace(path)
+
+
 async def close_batches(items, operation, size=5):
 
     results = []
@@ -888,6 +902,15 @@ async def main():
 
         phase = "MEASURE"
 
+        offset = float(
+            os.getenv("LOAD_MEASUREMENT_OFFSET", "0")
+        )
+
+        if not 0 <= offset <= 2:
+            raise RuntimeError("Invalid measurement offset")
+
+        await asyncio.sleep(offset)
+
         if (
             len(remote_tracks) != expected
             or state["connected"] != local_users
@@ -1159,6 +1182,8 @@ async def main():
             print("WORKER_CLEANUP_FAILED", flush=True)
             raise RuntimeError("Cleanup failed")
 
+        atomic_marker("LOAD_CLEANUP_FILE")
+
         print("WORKER_CLEANUP_COMPLETE", flush=True)
 
 async def supervised_main(entry=main):
@@ -1212,5 +1237,7 @@ if __name__ == "__main__":
     # Explicit RTC cleanup and asyncio shutdown
     # must succeed before the process exit boundary.
     # Avoid unsafe native interpreter finalization.
+    atomic_marker("LOAD_EXIT_FILE")
+
     print("WORKER_EXIT_READY", flush=True)
     os._exit(0)

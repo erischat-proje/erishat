@@ -48,7 +48,8 @@ def config(env, resolve=socket.gethostbyname):
             "tcp_port": public_port,
             "node_ip": str(public_ip),
             "use_external_ip": False,
-            "force_tcp": True
+            "force_tcp": True,
+            "packet_buffer_size_audio": 512
         },
         "keys": {
             key: secret
@@ -76,6 +77,7 @@ def self_test():
     )
 
     assert cfg["rtc"]["force_tcp"] is True
+    assert cfg["rtc"]["packet_buffer_size_audio"] == 512
     assert cfg["rtc"]["use_external_ip"] is False
     assert cfg["rtc"]["tcp_port"] == 31000
     assert cfg["turn"]["enabled"] is False
@@ -141,7 +143,6 @@ def bridge_config(app_port, target, public_port):
     return f"""
 global
     maxconn 8192
-    nbthread 2
 
 defaults
     mode tcp

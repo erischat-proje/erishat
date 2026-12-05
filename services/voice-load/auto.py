@@ -70,6 +70,14 @@ READY_GRACE = 8
 CLEANUP_GRACE = 18
 REPORT_RESERVE = 7
 
+def verified_marker(path):
+
+    try:
+        return path.read_text() == "ok"
+    except OSError:
+        return False
+
+
 def read_readiness(path, job, cutoff):
 
     try:
@@ -858,6 +866,9 @@ def worker():
             tempdir.name
         ) / "stabilize"
 
+        cleanup_file = Path(tempdir.name) / "cleanup"
+        exit_file = Path(tempdir.name) / "exit-ready"
+
         measure_start = 0
 
         cutoff = preparation_cutoff(
@@ -878,6 +889,11 @@ def worker():
 
         env.update({
             "LOAD_ENABLED": "true",
+            "LOAD_CLEANUP_FILE": str(cleanup_file),
+            "LOAD_EXIT_FILE": str(exit_file),
+            "LOAD_MEASUREMENT_OFFSET": str(
+                (job["rank"] // SHARDS) * 0.08
+            ),
             "LOAD_ROOMS": str(job["rooms"]),
             "LOAD_USERS": str(job["users_per_room"]),
             "LOAD_SPEAKERS": str(
@@ -983,6 +999,14 @@ def worker():
                             reconnects=int(match[6]),
                             disconnects=int(match[7])
                         )
+
+                elif line.startswith("LOAD_FAILURE_DETAIL "):
+                    print(
+                        line,
+                        "rank", job["rank"],
+                        "shard", shard,
+                        flush=True
+                    )
 
                 elif line == "MEDIA_READY":
                     pass
@@ -1211,9 +1235,18 @@ def worker():
                         attempt=attempt
                     )
 
-            reader.join(timeout=5)
+            reader.join(timeout=10)
 
             refresh_readiness()
+
+            state["cleanup"] = verified_marker(
+                cleanup_file
+            )
+
+            state["exit_ready"] = (
+                process.returncode == 0
+                and verified_marker(exit_file)
+            )
 
             if (
                 reader.is_alive()
