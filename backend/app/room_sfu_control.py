@@ -145,7 +145,8 @@ def rpc(node, room_id, method, payload):
             exc.code == 404
             and method in {
                 "GetParticipant",
-                "UpdateParticipant"
+                "UpdateParticipant",
+                "RemoveParticipant"
             }
         ):
             try:

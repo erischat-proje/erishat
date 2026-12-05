@@ -435,6 +435,57 @@ def enforce_sfu_seat_revocation(room_id, user_id):
         ) from None
 
 
+def cleanup_sfu_departure(room_id, user_id):
+    """Recheck current membership after the committed departure."""
+
+    import logging
+
+    from .db import SessionLocal
+    from .room_sfu_policy import (
+        lifecycle_enabled, disconnect_for_room
+    )
+
+    if not lifecycle_enabled(room_id):
+        return "legacy"
+
+    try:
+
+        with SessionLocal() as session:
+
+            room = session.scalar(
+                select(Room).where(
+                    Room.id == room_id
+                ).with_for_update()
+            )
+
+            user = session.get(User, user_id)
+
+            try:
+                require_sfu_member(
+                    session, room, user
+                )
+            except HTTPException as exc:
+
+                if exc.status_code not in (403, 404, 410):
+                    raise
+
+            else:
+                # A valid new membership must not be removed.
+                return "membership_preserved"
+
+            return disconnect_for_room(
+                room_id, user_id
+            )
+
+    except Exception:
+
+        logging.warning(
+            "VOICE_SFU_DEPARTURE_PENDING"
+        )
+
+        return "pending"
+
+
 def register_room_auth(current_user_dependency, join_announcement=None, disconnect_user=None, live_control=None):
     global _room_auth_impl, _room_disconnect_user, _room_live_control
     _room_auth_impl = current_user_dependency
@@ -690,7 +741,25 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         db.execute(delete(RoomLivePresence).where(RoomLivePresence.room_id == room.id, RoomLivePresence.user_id == user.id)); db.execute(delete(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id == user.id)); db.execute(update(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.user_id == user.id).values(user_id=None,muted=False))
         remaining = int(db.scalar(select(func.count(RoomMember.id)).where(RoomMember.room_id == room.id, RoomMember.ghost.is_(False))) or 0)
         room.is_active = remaining > 0
-        db.commit(); return {"left": True, "is_active": room.is_active}
+        canonical_room_id = str(room.id)
+        departing_user_id = str(user.id)
+
+        db.commit()
+
+        result = {
+            "left": True,
+            "is_active": room.is_active
+        }
+
+        cleanup = cleanup_sfu_departure(
+            canonical_room_id,
+            departing_user_id
+        )
+
+        if cleanup != "legacy":
+            result["sfu_cleanup"] = cleanup
+
+        return result
     @router.post("/{room_id}/seats/{seat_number}/join")
     def join_seat(room_id: str, seat_number: int, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
@@ -1020,7 +1089,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         room = get_room_or_404(db, room_id); require_owner(db, room, user); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == moderator_id)); db.commit(); return {"removed": True}
     @router.post("/{room_id}/bans")
     async def add_ban(room_id: str, payload: BanUpdate, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
-        room = get_room_or_404(db, room_id); require_staff(db, room, user)
+        room = seat_workflow.lock_room(db, get_room_or_404(db, room_id)); require_staff(db, room, user)
         require_manageable_guest(db, room, user, payload.user_id)
 
         from .nobility_policy import has_privilege
@@ -1041,9 +1110,28 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         if not db.get(User, payload.user_id): raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
         if not db.scalar(select(RoomBan.id).where(RoomBan.room_id == room.id, RoomBan.user_id == payload.user_id)):
             db.add(RoomBan(room_id=room.id, user_id=payload.user_id, banned_by=user.id)); db.execute(delete(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id == payload.user_id)); db.execute(delete(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.user_id == payload.user_id)); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == payload.user_id)); db.execute(delete(RoomChatMute).where(RoomChatMute.room_id == room.id, RoomChatMute.user_id == payload.user_id)); db.commit()
+        import asyncio
+
+        canonical_room_id = str(room.id)
+        target_id = str(payload.user_id)
+
+        # Release the transaction before independent cleanup.
+        db.commit()
+
+        cleanup = await asyncio.to_thread(
+            cleanup_sfu_departure,
+            canonical_room_id,
+            target_id
+        )
+
         if _room_disconnect_user:
             await _room_disconnect_user(str(payload.user_id), str(room.id))
-        return {"banned": True}
+        result = {"banned": True}
+
+        if cleanup != "legacy":
+            result["sfu_cleanup"] = cleanup
+
+        return result
     @router.get("/{room_id}/super-kick/status")
     def nobility_super_kick_status(
         room_id: str,
@@ -1255,6 +1343,14 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             db.rollback()
             raise
 
+        import asyncio
+
+        cleanup = await asyncio.to_thread(
+            cleanup_sfu_departure,
+            canonical_room_id,
+            target_id
+        )
+
         try:
             if _room_disconnect_user is None:
                 raise RuntimeError("Room disconnect unavailable")
@@ -1271,6 +1367,11 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         return {
             "ok": True,
             "duplicate": False,
+            **(
+                {"sfu_cleanup": cleanup}
+                if cleanup != "legacy"
+                else {}
+            ),
             "remaining": remaining,
             "day": day.isoformat(),
         }

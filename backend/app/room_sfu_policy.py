@@ -185,3 +185,62 @@ def revoke_for_room(
     return revoke_microphone(
         node, room_id, user_id
     )
+
+
+def disconnect_participant(
+    node, room_id, user_id
+):
+
+    try:
+
+        current = control.get_participant(
+            node, room_id, user_id
+        )
+
+        if current.get("identity") != str(user_id):
+            raise control.SFUControlError(
+                "Invalid participant identity"
+            )
+
+        control.remove_participant(
+            node, room_id, user_id
+        )
+
+        for attempt in range(4):
+
+            current = control.get_participant(
+                node, room_id, user_id
+            )
+
+            if current.get("identity") != str(user_id):
+                raise control.SFUControlError(
+                    "Invalid participant identity"
+                )
+
+            if attempt < 3:
+                time.sleep(0.15)
+
+        raise control.SFUControlError(
+            "Participant removal not confirmed"
+        )
+
+    except control.SFUParticipantMissing:
+        return "disconnected"
+
+
+def disconnect_for_room(
+    room_id, user_id, environ=None
+):
+
+    env = os.environ if environ is None else environ
+
+    if not lifecycle_enabled(room_id, env):
+        return "legacy"
+
+    node = route_room(
+        room_id, load_cluster(environ=env)
+    )
+
+    return disconnect_participant(
+        node, room_id, user_id
+    )
