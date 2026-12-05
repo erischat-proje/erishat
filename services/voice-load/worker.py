@@ -31,7 +31,22 @@ def validate_sfu_url(url):
     return url
 
 ROOMS = int(os.getenv("LOAD_ROOMS", "1"))
-USERS = 10
+USERS = int(os.getenv("LOAD_USERS", "10"))
+SPEAKERS = int(os.getenv(
+    "LOAD_SPEAKERS", str(USERS)
+))
+
+def validate_capacity(rooms, users, speakers):
+
+    if not (
+        1 <= rooms <= 20
+        and 1 <= users <= 20
+        and 0 <= speakers <= min(users, 16)
+        and rooms * users <= 20
+    ):
+        raise ValueError("Invalid room capacity")
+
+    return rooms * speakers * (users - 1)
 DURATION = int(os.getenv("LOAD_DURATION", "120"))
 
 WORKER = os.getenv(
@@ -44,7 +59,10 @@ def encode(data):
         data
     ).rstrip(b"=").decode()
 
-def token(room, identity, key, secret):
+def token(
+    room, identity, key, secret,
+    can_publish=True
+):
     now = int(time.time())
 
     header = encode(json.dumps({
@@ -60,10 +78,12 @@ def token(room, identity, key, secret):
         "video": {
             "room": room,
             "roomJoin": True,
-            "canPublish": True,
+            "canPublish": can_publish,
             "canSubscribe": True,
             "canPublishData": False,
-            "canPublishSources": ["microphone"]
+            "canPublishSources": (
+                ["microphone"] if can_publish else []
+            )
         }
     }).encode())
 
@@ -89,7 +109,7 @@ async def main():
         return
 
     validate_sfu_url(URL)
-    assert 1 <= ROOMS <= 5
+    validate_capacity(ROOMS, USERS, SPEAKERS)
     assert 30 <= DURATION <= 300
 
     key = os.environ["LIVEKIT_API_KEY"]
@@ -107,7 +127,9 @@ async def main():
         (run + WORKER).encode()
     ).hexdigest()[:20]
 
-    expected = ROOMS * USERS * (USERS - 1)
+    expected = validate_capacity(
+        ROOMS, USERS, SPEAKERS
+    )
 
     clients = []
     sources = []
@@ -247,7 +269,8 @@ async def main():
                         name,
                         identity,
                         key,
-                        secret
+                        secret,
+                        can_publish=member < SPEAKERS
                     ),
                     rtc.RoomOptions(
                         auto_subscribe=True,
@@ -343,6 +366,7 @@ async def main():
             asyncio.gather(*[
                 publish(room, member)
                 for room, member in connections
+                if member < SPEAKERS
             ], return_exceptions=True),
             timeout=90
         )
@@ -370,7 +394,11 @@ async def main():
 
         before = await snapshot()
 
-        healthy = len(before) == expected
+        healthy = (
+            len(before) == expected
+            and state["connected"] == ROOMS * USERS
+            and state["published"] == ROOMS * SPEAKERS
+        )
 
         print(
             "RTP_BASELINE",
@@ -388,7 +416,9 @@ async def main():
             packets = 0
             byte_count = 0
             lost = 0
-            min_rate = float("inf")
+            min_rate = (
+                float("inf") if expected else 0.0
+            )
             window_jitter = 0.0
 
             for identity, current in after.items():
@@ -435,7 +465,9 @@ async def main():
 
             loss = (
                 100 * lost / denominator
-                if denominator else 100.0
+                if denominator else (
+                    0.0 if expected == 0 else 100.0
+                )
             )
 
             print(
@@ -472,6 +504,8 @@ async def main():
         result = {
             "worker": WORKER,
             "rooms": ROOMS,
+            "users_per_room": USERS,
+            "speakers_per_room": SPEAKERS,
             "connected": state["connected"],
             "published": state["published"],
             "expected_streams": expected,
