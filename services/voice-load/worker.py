@@ -13,6 +13,8 @@ import time
 import uuid
 from collections import Counter
 from pathlib import Path
+
+from measurement import write_measurement
 from urllib.parse import urlsplit
 
 URL = os.getenv(
@@ -1077,6 +1079,9 @@ async def main():
             "expected", expected
         )
 
+        completed_windows = 0
+        first_bad_window = None
+
         for step in range(DURATION // INTERVAL):
 
             await asyncio.sleep(INTERVAL)
@@ -1191,6 +1196,26 @@ async def main():
             ):
                 healthy = False
 
+                if first_bad_window is None:
+
+                    first_bad_window = {
+                        "window": step + 1,
+                        "active": active,
+                        "expected": expected,
+                        "jitter_ms": window_jitter,
+                        "loss_pct": loss,
+                        "reconnects": state["reconnects"],
+                        "disconnects": state["disconnects"]
+                    }
+
+                    print(
+                        "MEDIA_WINDOW_FAILED",
+                        json.dumps(first_bad_window),
+                        flush=True
+                    )
+
+            completed_windows = step + 1
+
             before = after
 
             if (
@@ -1221,15 +1246,25 @@ async def main():
             "max_jitter_ms": round(max_jitter, 2),
             "reconnects": state["reconnects"],
             "disconnects": state["disconnects"],
-            "pass": healthy
+            "pass": (
+                healthy
+                and completed_windows == DURATION // INTERVAL
+            ),
+            "windows": completed_windows,
+            "first_bad_window": first_bad_window
         }
+
+        write_measurement(
+            os.getenv("LOAD_MEASUREMENT_FILE"),
+            result
+        )
 
         print(
             "LOAD_RESULT", json.dumps(result),
             flush=True
         )
 
-        if shared is not None and step + 1 == DURATION // INTERVAL:
+        if shared is not None and completed_windows == DURATION // INTERVAL:
 
             release = Path(
                 os.environ["LOAD_RELEASE_FILE"]
@@ -1275,7 +1310,10 @@ async def main():
                     "Shared topology barrier failed",
                     "Media preparation failed",
                     "Invalid readiness",
-                    "RTP stability deadline exceeded"
+                    "RTP stability deadline exceeded",
+                    "Shared room release barrier failed",
+                    "Media test failed",
+                    "Media changed before measurement"
                 }
                 else "OTHER"
             ),
