@@ -10,18 +10,24 @@ from app.room_sfu import SFU, listener_token
 from app import room_sfu_control as control
 
 
-async def main():
+async def main(
+    node=None,
+    room_id=None,
+    speaker_id=None,
+    listener_id=None
+):
 
-    node = SFU(
-        "a",
-        os.environ["LOAD_SFU_URL"],
-        os.environ["LIVEKIT_API_KEY"],
-        os.environ["LIVEKIT_API_SECRET"]
-    )
+    if node is None:
+        node = SFU(
+            "a",
+            os.environ["LOAD_SFU_URL"],
+            os.environ["LIVEKIT_API_KEY"],
+            os.environ["LIVEKIT_API_SECRET"]
+        )
 
-    room_id = "smoke-" + uuid.uuid4().hex
-    speaker_id = "speaker-" + uuid.uuid4().hex
-    listener_id = "listener-" + uuid.uuid4().hex
+    room_id = room_id or "smoke-" + uuid.uuid4().hex
+    speaker_id = speaker_id or "speaker-" + uuid.uuid4().hex
+    listener_id = listener_id or "listener-" + uuid.uuid4().hex
 
     speaker = rtc.Room()
     listener = rtc.Room()
