@@ -154,3 +154,34 @@ def listener_token(node, room_id, user_id, now=None):
     ).digest()
 
     return body + "." + encode(signature)
+
+
+def pilot_allowed(room_id, user_id, environ=None):
+
+    env = os.environ if environ is None else environ
+
+    if env.get("LIDYA_VOICE_PILOT_ENABLED") != "true":
+        return False
+
+    rooms = {
+        value.strip()
+        for value in env.get(
+            "LIDYA_VOICE_PILOT_ROOMS", ""
+        ).split(",")
+        if value.strip()
+    }
+
+    users = {
+        value.strip()
+        for value in env.get(
+            "LIDYA_VOICE_PILOT_USERS", ""
+        ).split(",")
+        if value.strip()
+    }
+
+    return (
+        bool(rooms)
+        and bool(users)
+        and str(room_id) in rooms
+        and str(user_id) in users
+    )

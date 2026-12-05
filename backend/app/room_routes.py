@@ -1316,6 +1316,65 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         room=get_room_or_404(db,room_id);require_staff(db,room,user)
         db.query(RoomPassword).filter(RoomPassword.room_id==room.id).delete(synchronize_session=False)
         room.locked=False;room.lock_expires_at=None;db.commit();return {'locked':False,'password_set':False}
+    @router.post("/{room_id}/sfu-admission")
+    def sfu_admission(
+        room_id: str,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency)
+    ):
+        from .room_sfu import (
+            pilot_allowed, load_cluster,
+            route_room, listener_token,
+            TOKEN_TTL
+        )
+
+        if os.getenv("LIDYA_VOICE_PILOT_ENABLED") != "true":
+            raise HTTPException(404, detail="Unavailable")
+
+        room = get_room_or_404(db, room_id)
+
+        if not pilot_allowed(room.id, user.id):
+            raise HTTPException(404, detail="Unavailable")
+
+        require_room_access(db, room.id, user.id)
+        reject_ghost(db, user)
+
+        if not is_member(db, room.id, user.id):
+            raise HTTPException(403, detail="Room membership required")
+
+        if db.scalar(select(RoomBan.id).where(
+            RoomBan.room_id == room.id,
+            RoomBan.user_id == user.id
+        )):
+            raise HTTPException(403, detail="Room access denied")
+
+        try:
+            node = route_room(room.id, load_cluster())
+
+            payload = {
+                "provider": "livekit",
+                "url": node.url,
+                "token": listener_token(
+                    node, room.id, user.id
+                ),
+                "expires_in": TOKEN_TTL,
+                "can_publish": False
+            }
+
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(
+                503, detail="Voice service unavailable"
+            ) from None
+
+        return Response(
+            content=json.dumps(payload),
+            media_type="application/json",
+            headers={
+                "Cache-Control": "no-store, private",
+                "Pragma": "no-cache"
+            }
+        )
+
     @router.get("/{room_id}/rtc-config")
     def rtc_config(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
