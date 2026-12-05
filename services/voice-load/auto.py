@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from capacity import build_plan, PROFILES
+from measurement import read_measurement
 
 SHARDS = int(os.getenv("LOAD_SHARD_COUNT", "2"))
 
@@ -589,6 +590,7 @@ class Coordinator:
             and data.get("exit_ready") is True
             and data.get("watchdog", False) is False
             and result.get("pass") is True
+            and result.get("windows") == DURATION // INTERVAL
             and result.get("members") == job.get("members")
             and (
                 not job.get("members")
@@ -921,6 +923,10 @@ def worker():
             tempdir.name
         ) / "stabilize"
 
+        measurement_file = (
+            Path(tempdir.name) / "measurement.json"
+        )
+
         cleanup_file = Path(tempdir.name) / "cleanup"
         exit_file = Path(tempdir.name) / "exit-ready"
 
@@ -946,8 +952,9 @@ def worker():
             "LOAD_ENABLED": "true",
             "LOAD_CLEANUP_FILE": str(cleanup_file),
             "LOAD_EXIT_FILE": str(exit_file),
+            "LOAD_MEASUREMENT_FILE": str(measurement_file),
             "LOAD_MEASUREMENT_OFFSET": str(
-                (job["rank"] // SHARDS) * 0.08
+                1.9 * job["rank"] / max(1, TOTAL_WORKERS - 1)
             ),
             "LOAD_ROOMS": str(job["rooms"]),
             "LOAD_USERS": str(job["users_per_room"]),
@@ -981,6 +988,7 @@ def worker():
 
         state = {
             "windows": 0,
+            "logged_windows": 0,
             "ready": False,
             "topology": False,
             "published": False,
@@ -1007,7 +1015,7 @@ def worker():
                 line = line.strip()
 
                 if line.startswith("WINDOW "):
-                    state["windows"] += 1
+                    state["logged_windows"] += 1
 
                     print(
                         line,
@@ -1060,6 +1068,7 @@ def worker():
 
                 elif line.startswith((
                     "LOAD_FAILURE_DETAIL ",
+                    "MEDIA_WINDOW_FAILED ",
                     "PUBLISH_ERROR_TYPES",
                     "NATIVE_SUBSCRIPTION_PROGRESS",
                     "SHARED_SUBSCRIPTIONS_VERIFIED",
@@ -1077,12 +1086,7 @@ def worker():
 
                 elif line.startswith("LOAD_RESULT "):
 
-                    try:
-                        state["result"] = json.loads(
-                            line.split(" ", 1)[1]
-                        )
-                    except ValueError:
-                        pass
+                    pass
 
                 elif line == "WORKER_CLEANUP_COMPLETE":
                     state["cleanup"] = True
@@ -1126,6 +1130,36 @@ def worker():
                     source="atomic_file"
                 )
 
+        def refresh_measurement():
+
+            result = read_measurement(
+                measurement_file,
+                job,
+                DURATION // INTERVAL
+            )
+
+            if result is None:
+                return
+
+            if not state["result"]:
+
+                emit(
+                    "ATOMIC_MEASUREMENT_RECEIVED",
+                    rank=job["rank"],
+                    shard=shard,
+                    stage=job["stage"] + 1,
+                    windows=result["windows"],
+                    passed=result["pass"],
+                    jitter_ms=result["max_jitter_ms"],
+                    loss_pct=result["loss_pct"],
+                    first_bad_window=result.get(
+                        "first_bad_window"
+                    )
+                )
+
+            state["result"] = result
+            state["windows"] = result["windows"]
+
         previous = resource_sample()
         peak_cpu = 0.0
         peak_memory = 0
@@ -1159,6 +1193,7 @@ def worker():
                     previous = current
 
                 refresh_readiness()
+                refresh_measurement()
 
                 if (
                     job.get("members")
@@ -1329,6 +1364,7 @@ def worker():
             reader.join(timeout=10)
 
             refresh_readiness()
+            refresh_measurement()
 
             state["cleanup"] = verified_marker(
                 cleanup_file
