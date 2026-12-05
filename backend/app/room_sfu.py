@@ -30,6 +30,19 @@ def configured_shards(environ=None):
 
     raise ValueError("Invalid SFU topology")
 TOKEN_TTL = 45
+MAX_COHORT_ROOMS = 50
+
+
+def cohort_enabled(environ=None):
+
+    env = os.environ if environ is None else environ
+
+    return (
+        env.get(
+            "LIDYA_VOICE_COHORT_ENABLED"
+        ) == "true"
+    )
+
 
 
 @dataclass(frozen=True)
@@ -214,6 +227,19 @@ def pilot_allowed(room_id, user_id, environ=None):
         ).split(",")
         if value.strip()
     }
+
+    if cohort_enabled(env):
+
+        return (
+            env.get(
+                "LIDYA_VOICE_SFU_SHARDS"
+            ) == "abcd"
+            and 0 < len(rooms) <= MAX_COHORT_ROOMS
+            and all(len(rid) <= 128 for rid in rooms)
+            and str(room_id) in rooms
+            and isinstance(user_id, (str, int))
+            and 0 < len(str(user_id)) <= 128
+        )
 
     return (
         bool(rooms)

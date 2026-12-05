@@ -1,11 +1,13 @@
 """Bounded, revoke-only SFU pilot reconciliation."""
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import os
 
 from .room_sfu import (
-    load_cluster, route_room, pilot_allowed
+    load_cluster, route_room, pilot_allowed,
+    cohort_enabled, MAX_COHORT_ROOMS
 )
 
 from . import room_sfu_control as control
@@ -40,8 +42,19 @@ def configured_rooms(environ=None):
         if item.strip()
     }))
 
+    limit = MAX_PILOT_ROOMS
+
+    if cohort_enabled(env):
+
+        if env.get(
+            "LIDYA_VOICE_SFU_SHARDS"
+        ) != "abcd":
+            return ()
+
+        limit = MAX_COHORT_ROOMS
+
     if (
-        len(rooms) > MAX_PILOT_ROOMS
+        len(rooms) > limit
         or any(len(room) > 128 for room in rooms)
     ):
         return ()
@@ -275,7 +288,7 @@ def sweep():
 
         nodes = load_cluster()
 
-        for room_id in rooms:
+        def scan(room_id):
 
             try:
 
@@ -283,16 +296,40 @@ def sweep():
                     room_id, nodes
                 )
 
-                result = scan_room(
+                return scan_room(
                     node, room_id
                 )
 
-                for key in counts:
-                    counts[key] += result[key]
-
             except Exception:
 
-                counts["errors"] += 1
+                return {
+                    "checked": 0,
+                    "revoked": 0,
+                    "removed": 0,
+                    "errors": 1
+                }
+
+        if cohort_enabled():
+
+            with ThreadPoolExecutor(
+                max_workers=4
+            ) as pool:
+
+                for result in pool.map(
+                    scan, rooms
+                ):
+
+                    for key in counts:
+                        counts[key] += result[key]
+
+        else:
+
+            for room_id in rooms:
+
+                result = scan(room_id)
+
+                for key in counts:
+                    counts[key] += result[key]
 
     return counts
 
