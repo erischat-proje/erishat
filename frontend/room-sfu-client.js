@@ -43,7 +43,8 @@
     makeAudio = () => document.createElement('audio'),
     isBlocked = () => false,
     onState = () => {},
-    outputEnabled = true
+    outputEnabled = true,
+    microphoneFactory = null
   }) {
 
     let generation = 0;
@@ -59,7 +60,12 @@
         onState({
           status,
           output,
-          microphone: false
+          microphone:
+            current?.microphone?.state()
+              .microphone === true,
+          pending:
+            current?.microphone?.state()
+              .pending === true
         });
       } catch {}
     }
@@ -114,6 +120,8 @@
     async function destroy(session) {
 
       if (!session) return;
+
+      session.microphone?.dispose();
 
       detachAll(session);
 
@@ -182,6 +190,25 @@
 
         current = session;
 
+        if (microphoneFactory) {
+
+          session.microphone = microphoneFactory({
+            sdk,
+            room,
+            roomId: id,
+            api,
+            isActive: () => valid(session),
+            onState: () => {
+              if (valid(session)) notify(status);
+            },
+            onUnsafe: () => {
+              if (valid(session)) {
+                close().catch(() => {});
+              }
+            }
+          });
+        }
+
         const events = sdk.RoomEvent;
 
         room.on(
@@ -248,6 +275,9 @@
           () => {
             if (valid(session)) {
               notify('reconnecting');
+
+              session.microphone?.stop()
+                .catch(() => {});
             }
           }
         );
@@ -266,6 +296,8 @@
           events.Disconnected,
           () => {
 
+            session.microphone?.dispose();
+
             detachAll(session);
 
             if (valid(session)) {
@@ -277,6 +309,29 @@
             }
           }
         );
+
+        if (
+          events.ParticipantPermissionsChanged
+        ) {
+
+          room.on(
+            events.ParticipantPermissionsChanged,
+            (_, participant) => {
+
+              if (
+                valid(session) &&
+                participant === room.localParticipant &&
+                participant.permissions
+                  ?.canPublish === false &&
+                session.microphone?.state().microphone
+              ) {
+
+                session.microphone.stop()
+                  .catch(() => {});
+              }
+            }
+          );
+        }
 
         await room.connect(
           admission.url,
@@ -345,13 +400,34 @@
     return {
       connect,
       close,
+
+      startMicrophone: () => {
+
+        if (
+          status !== 'connected' ||
+          !current?.microphone
+        ) return Promise.resolve(false);
+
+        return current.microphone.start();
+      },
+
+      stopMicrophone: () => (
+        current?.microphone?.stop() ||
+        Promise.resolve(true)
+      ),
+
       setOutput,
       refreshBlocks,
       unlockAudio,
       state: () => ({
         status,
         output,
-        microphone: false,
+        microphone:
+          current?.microphone?.state()
+            .microphone === true,
+        pending:
+          current?.microphone?.state()
+            .pending === true,
         room: current?.id || null
       })
     };
