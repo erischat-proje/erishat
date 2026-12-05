@@ -64,6 +64,14 @@ def config(env, resolve=socket.gethostbyname):
         }
     }
 
+    if env.get("LIDYA_VOICE_GUARD_ENABLED") == "true":
+
+        if 17880 in (http_port, app_port, public_port):
+            raise ValueError("Guard port collision")
+
+        result["port"] = 17880
+        result["bind_addresses"] = ["127.0.0.1"]
+
     return result, app_port, public_port
 
 
@@ -303,6 +311,17 @@ def run():
                     lambda: pin_process(media_cpus)
                 ) if isolated else None)
             )
+
+            if os.getenv("LIDYA_VOICE_GUARD_ENABLED") == "true":
+
+                children.append(
+                    subprocess.Popen([
+                        sys.executable,
+                        "/opt/lidya/ingress.py"
+                    ])
+                )
+
+                print("VOICE SIGNALING GUARD ENABLED")
 
             print("LidyaChat Voice SFU started")
             print("Transport: ICE/TCP")

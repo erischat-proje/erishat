@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import os
 import time
 
 from urllib.request import (
@@ -102,6 +103,9 @@ def rpc(node, room_id, method, payload):
         data=json.dumps(body).encode(),
         headers={
             "Content-Type": "application/json",
+            "X-Lidya-Voice-Guard": os.getenv(
+                "LIDYA_VOICE_INGRESS_SECRET", ""
+            ),
             "Authorization": (
                 "Bearer " + admin_token(node, room_id)
             )

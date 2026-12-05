@@ -1,0 +1,415 @@
+"""Restricted LiveKit signaling gateway."""
+
+import asyncio
+import hmac
+import os
+import re
+
+from urllib.parse import urlsplit
+
+from aiohttp import (
+    ClientSession, ClientTimeout,
+    WSMsgType, web
+)
+
+
+SIGNAL_PATHS = {
+    "/rtc", "/rtc/v1"
+}
+
+VALIDATE_PATHS = {
+    "/rtc/validate", "/rtc/v1/validate"
+}
+
+RPC_PATHS = {
+    "/twirp/livekit.RoomService/" + method
+    for method in (
+        "GetParticipant",
+        "ListParticipants",
+        "UpdateParticipant",
+        "RemoveParticipant"
+    )
+}
+
+JWT = re.compile(
+    r"[A-Za-z0-9_-]+\."
+    r"[A-Za-z0-9_-]+\."
+    r"[A-Za-z0-9_-]+"
+)
+
+
+def settings(env):
+
+    shard = env["LIDYA_VOICE_SHARD"]
+    guard = env["LIDYA_VOICE_INGRESS_SECRET"]
+    url = env["LIDYA_VOICE_INGRESS_URL"]
+
+    parsed = urlsplit(url)
+
+    if (
+        len(shard) != 1
+        or shard not in "abcdefgh"
+        or not re.fullmatch(
+            r"[A-Za-z0-9_-]{32,128}", guard
+        )
+        or parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.netloc != parsed.hostname
+        or parsed.path != "/v1/rooms/sfu-ingress-check"
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Invalid ingress configuration")
+
+    return shard, guard, url
+
+
+def credential(request):
+
+    params = list(request.query.items())
+
+    if len(params) != len({
+        key for key, _ in params
+    }):
+        raise web.HTTPForbidden()
+
+    values = request.headers.getall(
+        "Authorization", []
+    )
+
+    if len(values) > 1:
+        raise web.HTTPForbidden()
+
+    header = values[0] if values else ""
+
+    token = request.query.get(
+        "access_token", ""
+    )
+
+    if header:
+
+        if token or not header.startswith("Bearer "):
+            raise web.HTTPForbidden()
+
+        token = header[7:]
+
+    if (
+        not token
+        or len(token) > 8192
+        or not JWT.fullmatch(token)
+    ):
+        raise web.HTTPForbidden()
+
+    return token, [
+        (key, value)
+        for key, value in params
+        if key != "access_token"
+    ]
+
+
+async def authorized(app, token):
+
+    shard, guard, url = app["settings"]
+
+    try:
+
+        async with app["client"].post(
+            url,
+            json={
+                "shard": shard,
+                "token": token
+            },
+            headers={
+                "X-Lidya-Voice-Guard": guard
+            },
+            allow_redirects=False,
+            timeout=ClientTimeout(total=5)
+        ) as response:
+
+            return response.status == 204
+
+    except Exception:
+
+        return False
+
+
+async def pump(source, target):
+
+    async for message in source:
+
+        if message.type == WSMsgType.BINARY:
+            await target.send_bytes(message.data)
+
+        elif message.type == WSMsgType.TEXT:
+            await target.send_str(message.data)
+
+        else:
+            break
+
+
+async def signaling(request):
+
+    if request.method != "GET":
+        raise web.HTTPMethodNotAllowed(
+            request.method, ["GET"]
+        )
+
+    if request.can_read_body:
+        raise web.HTTPForbidden()
+
+    token, params = credential(request)
+
+    if not await authorized(request.app, token):
+        raise web.HTTPForbidden()
+
+    headers = {
+        "Authorization": "Bearer " + token
+    }
+
+    try:
+
+        upstream = await request.app["client"].ws_connect(
+            "http://127.0.0.1:17880" + request.path,
+            params=params,
+            headers=headers,
+            heartbeat=30,
+            compress=0,
+            max_msg_size=1048576
+        )
+
+    except Exception:
+
+        raise web.HTTPBadGateway() from None
+
+    downstream = web.WebSocketResponse(
+        heartbeat=30,
+        compress=False,
+        max_msg_size=1048576
+    )
+
+    jobs = []
+
+    try:
+
+        await downstream.prepare(request)
+
+        jobs = [
+            asyncio.create_task(
+                pump(upstream, downstream)
+            ),
+            asyncio.create_task(
+                pump(downstream, upstream)
+            )
+        ]
+
+        await asyncio.wait(
+            jobs,
+            return_when=asyncio.FIRST_COMPLETED
+        )
+
+    finally:
+
+        for job in jobs:
+            job.cancel()
+
+        await asyncio.gather(
+            *jobs, return_exceptions=True
+        )
+
+        await upstream.close()
+        await downstream.close()
+
+    return downstream
+
+
+async def validate(request):
+
+    cors = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization",
+        "Cache-Control": "no-store"
+    }
+
+    if request.method == "OPTIONS":
+        return web.Response(
+            status=204, headers=cors
+        )
+
+    if request.method != "GET":
+        return web.Response(
+            status=405, headers=cors
+        )
+
+    try:
+
+        token, params = credential(request)
+
+    except web.HTTPException:
+
+        return web.Response(
+            status=403, headers=cors
+        )
+
+    if not await authorized(request.app, token):
+        return web.Response(
+            status=403, headers=cors
+        )
+
+    try:
+
+        async with request.app["client"].get(
+            "http://127.0.0.1:17880" + request.path,
+            params=params,
+            headers={
+                "Authorization": "Bearer " + token
+            },
+            allow_redirects=False,
+            timeout=ClientTimeout(total=5)
+        ) as result:
+
+            return web.Response(
+                status=result.status,
+                headers=cors
+            )
+
+    except Exception:
+
+        return web.Response(
+            status=502, headers=cors
+        )
+
+
+async def control(request):
+
+    if request.method != "POST":
+        raise web.HTTPForbidden()
+
+    if request.query_string:
+        raise web.HTTPForbidden()
+
+    _, guard, _ = request.app["settings"]
+
+    supplied = request.headers.get(
+        "X-Lidya-Voice-Guard", ""
+    )
+
+    if not hmac.compare_digest(
+        supplied.encode(), guard.encode()
+    ):
+        raise web.HTTPForbidden()
+
+    token, _ = credential(request)
+
+    if request.content_type != "application/json":
+        raise web.HTTPUnsupportedMediaType()
+
+    body = await request.read()
+
+    try:
+
+        async with request.app["client"].post(
+            "http://127.0.0.1:17880" + request.path,
+            data=body,
+            headers={
+                "Authorization": "Bearer " + token,
+                "Content-Type": "application/json"
+            },
+            allow_redirects=False,
+            timeout=ClientTimeout(total=5)
+        ) as result:
+
+            raw = await result.content.read(
+                2097153
+            )
+
+            if len(raw) > 2097152:
+                raise web.HTTPBadGateway()
+
+            return web.Response(
+                status=result.status,
+                body=raw,
+                content_type="application/json",
+                headers={
+                    "Cache-Control": "no-store"
+                }
+            )
+
+    except Exception:
+
+        raise web.HTTPBadGateway() from None
+
+
+async def dispatch(request):
+
+    path = request.path
+
+    if path in SIGNAL_PATHS:
+        return await signaling(request)
+
+    if path in VALIDATE_PATHS:
+        return await validate(request)
+
+    if path in RPC_PATHS:
+        return await control(request)
+
+    if path == "/healthz" and request.method == "GET":
+
+        try:
+
+            async with request.app["client"].get(
+                "http://127.0.0.1:17880/",
+                timeout=ClientTimeout(total=2),
+                allow_redirects=False
+            ) as result:
+
+                return web.Response(
+                    status=200 if result.status == 200 else 503
+                )
+
+        except Exception:
+
+            return web.Response(status=503)
+
+    raise web.HTTPNotFound()
+
+
+async def client_context(app):
+
+    async with ClientSession(
+        trust_env=False,
+        timeout=ClientTimeout(
+            total=None,
+            sock_connect=5
+        )
+    ) as client:
+
+        app["client"] = client
+        yield
+
+
+def main():
+
+    app = web.Application(
+        client_max_size=65536
+    )
+
+    app["settings"] = settings(os.environ)
+
+    app.cleanup_ctx.append(client_context)
+
+    app.router.add_route(
+        "*", "/{path:.*}", dispatch
+    )
+
+    web.run_app(
+        app,
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "7880")),
+        access_log=None,
+        print=None
+    )
+
+
+if __name__ == "__main__":
+    main()
