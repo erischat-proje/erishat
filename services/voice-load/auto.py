@@ -7,6 +7,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -43,18 +44,28 @@ STAGES = tuple(
     for profile in PROFILE_NAMES
 )
 
-DURATION = int(os.getenv("LOAD_DURATION", "120"))
+MODE = os.getenv(
+    "LOAD_TEST_MODE", "FULL"
+).upper()
 
-if not (
-    120 <= DURATION <= 300
-    and DURATION % 10 == 0
-):
-    raise ValueError("Invalid duration")
+MODES = {
+    "FAST": (30, 5),
+    "FULL": (120, 10),
+    "SOAK": (3600, 10),
+}
+
+if MODE not in MODES:
+    raise ValueError("Invalid test mode")
+
+DURATION, INTERVAL = MODES[MODE]
 
 WARMUP = 180
+START_LEAD = 10
+
 HARD_TIMEOUT = (
     720 + len(STAGES) *
-    (WARMUP + DURATION + 90) + 120
+    (WARMUP + START_LEAD + DURATION + 90)
+    + 120
 )
 
 PORT = 8090
@@ -96,6 +107,8 @@ class Coordinator:
     def __init__(self):
         self.workers = {}
         self.reports = {}
+        self.ready_workers = set()
+        self.prepare_deadline = 0
         self.index = -1
         self.start = 0
         self.join_start = 0
@@ -130,9 +143,13 @@ class Coordinator:
             return
 
         self.reports = {}
+        self.ready_workers = set()
         self.join_start = int(time.time())
-        self.start = self.join_start + WARMUP
-        self.deadline = self.start + DURATION + 90
+        self.start = 0
+        self.prepare_deadline = (
+            self.join_start + WARMUP
+        )
+        self.deadline = self.prepare_deadline
 
         emit(
             "STAGE_START",
@@ -154,6 +171,9 @@ class Coordinator:
                 j["streams"]
                 for j in STAGES[self.index].values()
             ),
+            mode=MODE,
+            duration=DURATION,
+            prepare_deadline=self.prepare_deadline,
             start=self.start
         )
 
@@ -174,7 +194,10 @@ class Coordinator:
         ):
             self.advance()
 
-    def poll(self, worker, shard):
+    def poll(
+        self, worker, shard,
+        ready_stage=None
+    ):
 
         if type(shard) is not int or not 0 <= shard < SHARDS:
             return {"action": "stop"}
@@ -231,11 +254,52 @@ class Coordinator:
         rank = self.workers[worker]
         job = STAGES[self.index][rank]
 
+        if (
+            type(ready_stage) is int
+            and ready_stage == self.index
+        ):
+            if worker not in self.ready_workers:
+
+                self.ready_workers.add(worker)
+
+                emit(
+                    "MEDIA_WORKER_READY",
+                    stage=self.index + 1,
+                    ready=len(self.ready_workers),
+                    expected=len(STAGES[self.index])
+                )
+
+            if (
+                not self.start
+                and len(self.ready_workers)
+                == len(STAGES[self.index])
+            ):
+                self.start = (
+                    int(time.time()) + START_LEAD
+                )
+
+                self.deadline = (
+                    self.start + DURATION + 90
+                )
+
+                emit(
+                    "STAGE_MEASUREMENT_START",
+                    stage=self.index + 1,
+                    profile=PROFILE_NAMES[self.index],
+                    mode=MODE,
+                    start=self.start,
+                    duration=DURATION,
+                    preparation_seconds=(
+                        int(time.time()) - self.join_start
+                    )
+                )
+
         return {
             "action": "run",
             "stage": self.index,
             "profile": PROFILE_NAMES[self.index],
             "start": self.start,
+            "prepare_deadline": self.prepare_deadline,
             "join_at": (
                 self.join_start
                 + 2 * (rank // SHARDS)
@@ -282,8 +346,12 @@ class Coordinator:
         )
 
         passed = (
-            data.get("exit_code") == 0
-            and data.get("windows") == DURATION // 10
+            self.start > 0
+            and worker in self.ready_workers
+            and data.get("exit_code") == 0
+            and data.get("windows") == (
+                DURATION // INTERVAL
+            )
             and data.get("cleanup") is True
             and result.get("pass") is True
             and result.get("rooms") == job["rooms"]
@@ -424,7 +492,9 @@ def controller():
 
                 if self.path == "/poll":
                     result = state.poll(
-                        worker, data.get("shard")
+                        worker,
+                        data.get("shard"),
+                        data.get("ready_stage")
                     )
 
                 elif self.path == "/report":
@@ -456,7 +526,10 @@ def controller():
         "COORDINATOR_READY",
         workers=TOTAL_WORKERS,
         shards=SHARDS,
-        profiles=PROFILE_NAMES
+        profiles=PROFILE_NAMES,
+        mode=MODE,
+        duration=DURATION,
+        interval=INTERVAL
     )
 
     while True:
@@ -534,6 +607,16 @@ def worker():
 
     def run_stage(job):
 
+        tempdir = tempfile.TemporaryDirectory(
+            prefix="lidya-load-"
+        )
+
+        start_file = Path(
+            tempdir.name
+        ) / "start"
+
+        measure_start = 0
+
         env = os.environ.copy()
 
         env.update({
@@ -544,13 +627,18 @@ def worker():
                 job["speakers_per_room"]
             ),
             "LOAD_DURATION": str(DURATION),
+            "LOAD_INTERVAL": str(INTERVAL),
+            "LOAD_START_FILE": str(start_file),
             "LOAD_RUN_ID": RUN + "-" + str(job["stage"]),
-            "LOAD_START_EPOCH": str(job["start"]),
+            "LOAD_START_EPOCH": str(
+                job["prepare_deadline"]
+            ),
             "LOAD_JOIN_EPOCH": str(job["join_at"])
         })
 
         state = {
             "windows": 0,
+            "ready": False,
             "result": {},
             "cleanup": False
         }
@@ -573,6 +661,9 @@ def worker():
                 if line.startswith("WINDOW "):
                     state["windows"] += 1
                     print(line, flush=True)
+
+                elif line == "MEDIA_READY":
+                    state["ready"] = True
 
                 elif line.startswith("LOAD_RESULT "):
 
@@ -633,18 +724,48 @@ def worker():
                     previous = current
 
                 try:
-                    reply = call("/poll")
+                    reply = call(
+                        "/poll",
+                        ready_stage=(
+                            job["stage"]
+                            if state["ready"] else None
+                        )
+                    )
+
                     last_contact = time.monotonic()
 
                     if reply["action"] == "stop":
                         break
+
+                    if (
+                        reply["action"] == "run"
+                        and reply.get("stage") == job["stage"]
+                        and state["ready"]
+                        and reply.get("start", 0) > 0
+                        and not measure_start
+                    ):
+                        measure_start = int(reply["start"])
+
+                        temporary = start_file.with_suffix(
+                            ".tmp"
+                        )
+
+                        temporary.write_text(
+                            str(measure_start)
+                        )
+
+                        temporary.replace(start_file)
 
                 except Exception:
                     pass
 
                 if (
                     time.monotonic() - last_contact > 25
-                    or time.time() > job["start"] + DURATION + 75
+                    or time.time() > (
+                        measure_start + DURATION + 75
+                        if measure_start else
+                        job["prepare_deadline"] + 15
+                    )
                 ):
                     break
 
@@ -660,6 +781,7 @@ def worker():
                     process.wait()
 
             reader.join(timeout=5)
+            tempdir.cleanup()
 
         return {
             "stage": job["stage"],

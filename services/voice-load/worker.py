@@ -9,6 +9,7 @@ import struct
 import time
 import uuid
 from collections import Counter
+from pathlib import Path
 from urllib.parse import urlsplit
 
 URL = os.getenv(
@@ -48,6 +49,10 @@ def validate_capacity(rooms, users, speakers):
 
     return rooms * speakers * (users - 1)
 DURATION = int(os.getenv("LOAD_DURATION", "120"))
+
+INTERVAL = int(
+    os.getenv("LOAD_INTERVAL", "10")
+)
 
 WORKER = os.getenv(
     "RAILWAY_REPLICA_ID",
@@ -110,7 +115,15 @@ async def main():
 
     validate_sfu_url(URL)
     validate_capacity(ROOMS, USERS, SPEAKERS)
-    assert 30 <= DURATION <= 300
+    if not (
+        (
+            30 <= DURATION <= 300
+            or DURATION == 3600
+        )
+        and INTERVAL in (5, 10)
+        and DURATION % INTERVAL == 0
+    ):
+        raise ValueError("Invalid measurement schedule")
 
     key = os.environ["LIVEKIT_API_KEY"]
     secret = os.environ["LIVEKIT_API_SECRET"]
@@ -379,6 +392,58 @@ async def main():
 
         print("PUBLISHED", state["published"])
 
+        start_path = os.getenv("LOAD_START_FILE")
+
+        if start_path:
+
+            preparation_deadline = start
+
+            while len(remote_tracks) != expected:
+
+                if (
+                    time.time() >= preparation_deadline
+                    or state["disconnects"]
+                    or state["reconnects"]
+                    or any(t.done() for t in tasks)
+                ):
+                    raise RuntimeError(
+                        "Media preparation failed"
+                    )
+
+                await asyncio.sleep(0.25)
+
+            print("MEDIA_READY", flush=True)
+
+            path = Path(start_path)
+
+            while not path.exists():
+
+                if (
+                    time.time()
+                    > preparation_deadline + 15
+                ):
+                    raise RuntimeError(
+                        "Measurement barrier timeout"
+                    )
+
+                if (
+                    state["disconnects"]
+                    or state["reconnects"]
+                    or any(t.done() for t in tasks)
+                ):
+                    raise RuntimeError(
+                        "Media interrupted before start"
+                    )
+
+                await asyncio.sleep(0.2)
+
+            start = float(path.read_text())
+
+            if start > time.time() + 30:
+                raise RuntimeError(
+                    "Invalid measurement barrier"
+                )
+
         if time.time() > start:
             raise RuntimeError("Missed synchronized start")
 
@@ -406,9 +471,9 @@ async def main():
             "expected", expected
         )
 
-        for step in range(DURATION // 10):
+        for step in range(DURATION // INTERVAL):
 
-            await asyncio.sleep(10)
+            await asyncio.sleep(INTERVAL)
 
             after = await snapshot()
 
@@ -555,5 +620,5 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(asyncio.wait_for(
-        main(), timeout=2400
+        main(), timeout=max(2400, DURATION + 600)
     ))
