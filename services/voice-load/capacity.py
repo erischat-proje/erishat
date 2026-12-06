@@ -9,7 +9,20 @@ COHORT_START_LEAD = 20
 COHORT_JOIN_LIMIT = 760
 COHORT_PUBLISH_OFFSET = 780
 COHORT_PUBLISH_LIMIT = 1540
-COHORT_WARMUP = 1720
+COHORT_WARMUP = 2400
+COHORT_SUBSCRIPTION_WAVE = 15
+COHORT_SUBSCRIPTION_BATCH = 2
+COHORT_SUBSCRIPTION_RETRY = 30
+
+
+def cohort_subscription_offset(rank):
+    if not 0 <= rank < COHORT_WORKERS:
+        raise ValueError("Invalid subscription rank")
+
+    return (
+        rank // 4 * COHORT_SUBSCRIPTION_WAVE
+        + rank % 4 * 0.5
+    )
 
 
 def cohort_slot(rank, index):

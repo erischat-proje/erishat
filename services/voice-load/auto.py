@@ -88,8 +88,13 @@ MAX_ATTEMPTS = 3
 PREPARATION_LIMIT = 85
 HEAVY_PREPARATION_LIMIT = 125
 READY_GRACE = 8
-CLEANUP_GRACE = 18
+CLEANUP_GRACE = (
+    240 if os.getenv("LOAD_SECURE_MODE") == "true"
+    else 18
+)
 REPORT_RESERVE = 7
+STAGE_FINISH_GRACE = max(90, CLEANUP_GRACE + 60)
+WORKER_FINISH_GRACE = max(75, CLEANUP_GRACE + 45)
 
 def verified_marker(path):
 
@@ -182,7 +187,7 @@ def retry_allowed(report, job, attempt, now):
 
 HARD_TIMEOUT = (
     720 + len(STAGES) *
-    (WARMUP + START_LEAD + DURATION + 90)
+    (WARMUP + START_LEAD + DURATION + STAGE_FINISH_GRACE)
     + 120
 )
 
@@ -518,7 +523,7 @@ class Coordinator:
                 )
 
                 self.deadline = (
-                    self.start + DURATION + 90
+                    self.start + DURATION + STAGE_FINISH_GRACE
                 )
 
                 emit(
@@ -1377,7 +1382,7 @@ def worker():
                 if (
                     time.monotonic() - last_contact > 25
                     or time.time() > (
-                        measure_start + DURATION + 75
+                        measure_start + DURATION + WORKER_FINISH_GRACE
                         if measure_start else
                         job["prepare_deadline"] + 15
                     )

@@ -18,6 +18,9 @@ from measurement import write_measurement
 from secure_client import SecureClient
 from capacity import (
     cohort_delay,
+    cohort_subscription_offset,
+    COHORT_SUBSCRIPTION_BATCH,
+    COHORT_SUBSCRIPTION_RETRY,
     COHORT_WARMUP,
     COHORT_JOIN_LIMIT,
     COHORT_PUBLISH_OFFSET,
@@ -220,6 +223,7 @@ async def prepare_shared_subscriptions(
     connections, speakers, audio_kind,
     deadline, healthy, observed,
     *, clock=time.time, sleep=asyncio.sleep,
+    batch_size=4, retry_after=12,
     identity_for=lambda room, member: f'user-{member}'
 ):
     expected_keys = {
@@ -310,7 +314,7 @@ async def prepare_shared_subscriptions(
                         -1e9, key, publication, True
                     ))
 
-                elif previous[2] and now - previous[1] >= 12:
+                elif previous[2] and now - previous[1] >= retry_after:
 
                     pending.append((
                         previous[1], key, publication, False
@@ -325,7 +329,7 @@ async def prepare_shared_subscriptions(
             pending.sort(key=lambda item: (item[0], item[1]))
 
             # Limit signaling bursts.
-            for _, key, publication, subscribe in pending[:4]:
+            for _, key, publication, subscribe in pending[:batch_size]:
 
                 if publication.subscribed and publication.track is not None:
                     continue
@@ -967,7 +971,8 @@ async def main():
                 )
 
                 await asyncio.sleep(
-                    float(os.getenv(
+                    cohort_subscription_offset(cohort_rank)
+                    if secure else float(os.getenv(
                         "LOAD_MEASUREMENT_OFFSET", "0"
                     )) * 6
                 )
@@ -983,6 +988,8 @@ async def main():
                         and not any(t.done() for t in tasks)
                     ),
                     remote_tracks,
+                    batch_size=COHORT_SUBSCRIPTION_BATCH if secure else 4,
+                    retry_after=COHORT_SUBSCRIPTION_RETRY if secure else 12,
                     identity_for=identity_for
                 )
 
@@ -1071,6 +1078,8 @@ async def main():
                                 and not any(t.done() for t in tasks)
                             ),
                             remote_tracks,
+                            batch_size=COHORT_SUBSCRIPTION_BATCH if secure else 4,
+                            retry_after=COHORT_SUBSCRIPTION_RETRY if secure else 12,
                             identity_for=identity_for
                         )
 
@@ -1548,11 +1557,14 @@ async def main():
 
         if secure:
 
+            await asyncio.sleep(cohort_rank * 0.25)
+
             revoked = await close_batches(
                 granted,
                 lambda item: secure.microphone(
                     item[0], item[1], False
-                )
+                ),
+                size=1
             )
 
         disconnected = await close_batches(
@@ -1605,7 +1617,7 @@ async def supervised_main(entry=main):
 
         await asyncio.wait_for(
             task,
-            timeout=max(2400, DURATION + 600)
+            timeout=max(3200, DURATION + 600)
         )
 
     finally:

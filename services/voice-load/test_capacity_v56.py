@@ -88,6 +88,52 @@ class ProductionCapacityTests(unittest.TestCase):
         print("PASS: Independent publication schedule")
 
 
+
+    def test_subscription_waves_v641028(self):
+
+        from capacity import (
+            cohort_subscription_offset,
+            COHORT_SUBSCRIPTION_BATCH,
+            COHORT_SUBSCRIPTION_RETRY,
+            COHORT_PUBLISH_LIMIT,
+            COHORT_WARMUP
+        )
+
+        offsets = [
+            cohort_subscription_offset(rank)
+            for rank in range(64)
+        ]
+
+        self.assertEqual(len(set(offsets)), 64)
+        self.assertEqual(offsets[0], 0)
+        self.assertEqual(offsets[-1], 226.5)
+
+        for shard in range(4):
+
+            times = offsets[shard::4]
+
+            self.assertEqual(len(times), 16)
+
+            self.assertTrue(all(
+                b - a >= 15
+                for a, b in zip(times, times[1:])
+            ))
+
+        self.assertEqual(COHORT_SUBSCRIPTION_BATCH, 2)
+        self.assertEqual(COHORT_SUBSCRIPTION_RETRY, 30)
+
+        self.assertLess(
+            COHORT_PUBLISH_LIMIT + max(offsets) + 300,
+            COHORT_WARMUP
+        )
+
+        with self.assertRaises(ValueError):
+            cohort_subscription_offset(64)
+
+        print("PASS: 16 subscription waves per shard")
+        print("PASS: Subscription preparation budget")
+        print("PASS: Bounded retry configuration")
+
     def test_all_profiles(self):
 
         for profile in PROFILES:
