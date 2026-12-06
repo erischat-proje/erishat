@@ -30,6 +30,15 @@ for(const game of ['wheel','crash']){
         );
 
         const w = dom.window;
+        const observers = [];
+        const NativeObserver = w.MutationObserver;
+
+        w.MutationObserver = class extends NativeObserver {
+            constructor(callback){
+                super(callback);
+                observers.push(this);
+            }
+        };
 
         try{
             w.visualViewport = {height:800};
@@ -85,7 +94,12 @@ for(const game of ['wheel','crash']){
             assert.equal(plus.disabled,true);
 
         }finally{
+            for(const observer of observers){
+                observer.disconnect();
+            }
+
             await new Promise(resolve => setImmediate(resolve));
+
             w.close();
         }
     });
