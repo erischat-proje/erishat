@@ -39,6 +39,7 @@ class CohortConcurrency:
         self.inflight = 0
         self.max_inflight = 64
         self.admission_wait = 10
+        self.ingress_wait = 10
         self.control_wait = 4
 
     async def reject(self, scope, receive, send, reason):
@@ -83,9 +84,14 @@ class CohortConcurrency:
             "path", ""
         ).endswith("/sfu-admission")
 
+        ingress = scope.get(
+            "path", ""
+        ) == "/v1/rooms/sfu-ingress-check"
+
         timeout = (
-            self.admission_wait
-            if admission else self.control_wait
+            self.admission_wait if admission
+            else self.ingress_wait if ingress
+            else self.control_wait
         )
 
         self.inflight += 1
@@ -107,7 +113,9 @@ class CohortConcurrency:
                 return await self.reject(
                     scope, receive, send,
                     "ADMISSION_WAIT"
-                    if admission else "CONTROL_WAIT"
+                    if admission
+                    else "INGRESS_WAIT" if ingress
+                    else "CONTROL_WAIT"
                 )
 
             await self.app(

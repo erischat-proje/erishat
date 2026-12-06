@@ -14,6 +14,7 @@ from aiohttp import (
 
 
 UPSTREAM_CONNECT_TIMEOUT = 8
+INGRESS_AUTH_TIMEOUT = 20
 SOCKET_CLOSE_TIMEOUT = 3
 
 VALID_CLOSE_CODES = {
@@ -156,12 +157,30 @@ async def authorized(app, token):
                 "X-Lidya-Voice-Guard": guard
             },
             allow_redirects=False,
-            timeout=ClientTimeout(total=5)
+            timeout=ClientTimeout(total=INGRESS_AUTH_TIMEOUT)
         ) as response:
 
-            return response.status == 204
+            if response.status != 204:
 
-    except Exception:
+                print(
+                    "VOICE_INGRESS_DENIED",
+                    shard,
+                    response.status,
+                    flush=True
+                )
+
+                return False
+
+            return True
+
+    except Exception as exc:
+
+        print(
+            "VOICE_INGRESS_UNAVAILABLE",
+            shard,
+            type(exc).__name__,
+            flush=True
+        )
 
         return False
 

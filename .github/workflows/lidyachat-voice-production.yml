@@ -9,6 +9,7 @@ on:
       - 'backend/**'
       - 'services/voice-load/**'
       - 'services/voice-smoke/**'
+      - 'services/voice-sfu/**'
       - 'frontend/room-*.js'
       - 'frontend/vendor/livekit/**'
       - 'frontend/erischat-main.html'
@@ -51,6 +52,7 @@ jobs:
             /backend/
             /services/voice-load/
             /services/voice-smoke/
+            /services/voice-sfu/
             /frontend/room-*.js
             /frontend/vendor/livekit/
             /frontend/erischat-main.html
@@ -106,7 +108,7 @@ jobs:
 
       - name: Install API integration dependencies
         run: |
-          python -m pip install             -r backend/requirements.txt             httpx2 pytest
+          python -m pip install             -r backend/requirements.txt             httpx2 pytest aiohttp
 
       - name: Real PostgreSQL voice API integration
         run: |

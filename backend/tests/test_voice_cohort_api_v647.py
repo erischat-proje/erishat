@@ -482,3 +482,75 @@ def test_bounded_admission_queue():
         print("PASS: Bounded queue overload protection")
 
     asyncio.run(verify())
+
+
+def test_ingress_authorization_deadline():
+
+    import asyncio
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "voice_ingress_regression",
+        ROOT / "services/voice-sfu/ingress.py"
+    )
+
+    ingress = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ingress)
+
+    class Reply:
+
+        def __init__(self, status):
+            self.status = status
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+    class Client:
+
+        def __init__(self, status):
+            self.status = status
+
+        def post(self, url, **kwargs):
+
+            assert kwargs["timeout"].total == 20
+            assert kwargs["allow_redirects"] is False
+
+            if self.status is None:
+                raise TimeoutError()
+
+            return Reply(self.status)
+
+    async def verify():
+
+        for status in (
+            204, 200, 302, 401, 403,
+            429, 500, 502, 503, None
+        ):
+
+            app = {
+                "settings": (
+                    "a", "test-guard",
+                    "https://example.invalid/guard"
+                ),
+                "client": Client(status)
+            }
+
+            result = await ingress.authorized(
+                app, "test-token"
+            )
+
+            assert result is (status == 204)
+
+        middleware = cohort_api.CohortConcurrency(None)
+
+        assert middleware.ingress_wait == 10
+        assert middleware.admission_wait == 10
+        assert middleware.control_wait == 4
+        assert middleware.max_inflight == 64
+
+    asyncio.run(verify())
+
+    print("PASS: Ingress fail-closed regression")
