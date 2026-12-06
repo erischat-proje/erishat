@@ -25,3 +25,14 @@ html body #erisRoomSurface#erisRoomSurface button.lrv-drop{pointer-events:auto!i
 #erisRoomSurface .lrv-local-result{margin:7px 8px;padding:9px 11px;border:1px solid var(--ui-line,#bda15e);border-radius:12px;background:var(--ui-panel,#25372c);color:var(--ui-ink,#fff1cd);font-size:12px;line-height:1.55;overflow-wrap:anywhere}
 #erisRoomSurface .lrv-local-result strong,#erisRoomSurface .lrv-local-result small{display:block}#erisRoomSurface .lrv-local-result small{color:var(--ui-muted,#bba876);font-size:10px}
 @media(prefers-reduced-motion:reduce){#erisRoomSurface .lrv-drop{top:var(--static-top);opacity:1}}
+
+/* V2.6: Large interactive rain coins. */
+html body #erisRoomSurface#erisRoomSurface button.lrv-drop {
+  width:var(--size)!important;
+  height:var(--size)!important;
+  box-sizing:border-box!important;
+  aspect-ratio:1!important;
+}
+#erisRoomSurface button.lrv-drop .lrv-coin {
+  clip-path:circle(48%);
+}
