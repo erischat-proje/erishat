@@ -360,6 +360,20 @@ async def prepare_shared_subscriptions(
         await sleep(0.25)
 
 
+def validate_start_epoch(start, now, secure=False):
+
+    if not math.isfinite(start):
+        raise RuntimeError("Invalid start time")
+
+    if start < now - 10:
+        raise RuntimeError("Expired load test")
+
+    limit = COHORT_WARMUP + 5 if secure else 1800
+
+    if start > now + limit:
+        raise RuntimeError("Invalid start time")
+
+
 async def main():
 
     from livekit import rtc
@@ -464,11 +478,9 @@ async def main():
     run = os.environ["LOAD_RUN_ID"]
     start = float(os.environ["LOAD_START_EPOCH"])
 
-    if start < time.time() - 10:
-        raise RuntimeError("Expired load test")
-
-    if start > time.time() + 1800:
-        raise RuntimeError("Invalid start time")
+    validate_start_epoch(
+        start, time.time(), secure is not None
+    )
 
     prefix = "lidya-v5-" + hashlib.sha256(
         (

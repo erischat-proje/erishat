@@ -134,6 +134,38 @@ class ProductionCapacityTests(unittest.TestCase):
         print("PASS: Subscription preparation budget")
         print("PASS: Bounded retry configuration")
 
+
+    def test_worker_startup_schedule_v641030(self):
+
+        from worker import validate_start_epoch
+        from capacity import COHORT_WARMUP
+
+        now = 10000
+
+        validate_start_epoch(
+            now + COHORT_WARMUP, now, True
+        )
+
+        validate_start_epoch(
+            now + 1800, now, False
+        )
+
+        for start, secure in (
+            (now - 11, True),
+            (now + COHORT_WARMUP + 6, True),
+            (now + 1801, False),
+            (float("nan"), True),
+            (float("inf"), True)
+        ):
+            with self.assertRaises(RuntimeError):
+                validate_start_epoch(
+                    start, now, secure
+                )
+
+        print("PASS: Secure 2400-second startup")
+        print("PASS: Legacy startup limit preserved")
+        print("PASS: Invalid schedules rejected")
+
     def test_all_profiles(self):
 
         for profile in PROFILES:
