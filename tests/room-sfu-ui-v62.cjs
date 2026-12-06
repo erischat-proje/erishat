@@ -1,0 +1,226 @@
+'use strict';
+
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+
+const source=fs.readFileSync(
+  'frontend/room-rtc-live.js','utf8'
+);
+
+function setup(){
+  const calls=[];
+  const noop=()=>{};
+
+  let state={
+    status:'idle',
+    microphone:false,
+    pending:false,
+    output:true
+  };
+
+  const client={
+    state:()=>({...state}),
+    async connect(id){
+      calls.push(['connect',id]);
+      state.status='connected';
+    },
+    async close(){
+      calls.push(['close']);
+      state.status='idle';
+      state.microphone=false;
+    },
+    async startMicrophone(){
+      calls.push(['mic-on']);
+      state.microphone=true;
+      return true;
+    },
+    async stopMicrophone(){
+      calls.push(['mic-off']);
+      state.microphone=false;
+    },
+    setOutput(value){
+      calls.push(['output',value]);
+      state.output=value;
+    },
+    refreshBlocks:noop,
+    async unlockAudio(){}
+  };
+
+  const win={
+    ErisCurrentRoomId:'r1',
+    __erisRoomPermissions:{
+      current_user_seat:1
+    },
+    __erisRoomSocket:{
+      readyState:1,
+      __erisRoomId:'r1',
+      send:noop
+    },
+    LivekitClient:{Room:function(){}},
+    LidyaSFUClient:{
+      createClient:()=>client
+    },
+    LidyaSFUMicrophone:{
+      createMicrophone:noop
+    },
+    ErisPlatform:{
+      api:async()=>({
+        ice_servers:[{urls:'stun:test'}]
+      })
+    },
+    addEventListener:noop,
+    dispatchEvent:noop,
+    setInterval:noop,
+    toast:noop
+  };
+
+  vm.runInNewContext(source,{
+    window:win,
+    document:{
+      head:{append:noop},
+      body:{},
+      getElementById:()=>null,
+      querySelectorAll:()=>[],
+      createElement:()=>({}),
+      addEventListener:noop
+    },
+    navigator:{},
+    localStorage:{
+      getItem:()=>null,
+      setItem:noop
+    },
+    WebSocket:{OPEN:1},
+    CustomEvent:function(){},
+    setInterval:noop,
+    setTimeout:()=>1,
+    clearTimeout:noop,
+    AbortController,
+    console
+  });
+
+  const rtc=win.ErisRoomRTC;
+
+  async function ready(){
+    rtc.prepareVoice('r1');
+
+    await rtc.message({
+      type:'rtc_ready',
+      room_id:'r1',
+      user_id:'u1',
+      voice_provider:'livekit',
+      peers:['u2'],
+      mic_states:[]
+    });
+  }
+
+  return {rtc,win,calls,ready};
+}
+
+test('SFU provider selected',async()=>{
+  const {rtc,calls,ready}=setup();
+  await ready();
+  assert.equal(rtc.state().provider,'livekit');
+  assert.equal(rtc.microphoneOn(),false);
+  assert.equal(calls.filter(x=>x[0]==='connect').length,1);
+});
+
+test('microphone toggle',async()=>{
+  const {rtc,ready}=setup();
+  await ready();
+  await rtc.toggle();
+  assert.equal(rtc.microphoneOn(),true);
+  await rtc.toggle();
+  assert.equal(rtc.microphoneOn(),false);
+});
+
+test('listener microphone denied',async()=>{
+  const {rtc,win,calls,ready}=setup();
+  await ready();
+  win.__erisRoomPermissions.current_user_seat=null;
+  await rtc.toggle();
+  assert.equal(calls.some(x=>x[0]==='mic-on'),false);
+});
+
+test('seat departure stops microphone',async()=>{
+  const {rtc,win,ready}=setup();
+  await ready();
+  await rtc.toggle();
+  win.__erisRoomPermissions.current_user_seat=null;
+  rtc.syncSeatMicrophone();
+  assert.equal(rtc.microphoneOn(),false);
+});
+
+test('output preference',async()=>{
+  const {rtc,calls,ready}=setup();
+  await ready();
+  await rtc.toggleOutput();
+  assert.equal(rtc.state().output,false);
+  assert.ok(calls.some(x=>x[0]==='output'&&x[1]===false));
+});
+
+test('legacy media ignored in SFU',async()=>{
+  const {rtc,ready}=setup();
+  await ready();
+  for(const type of [
+    'rtc_offer','rtc_answer','rtc_ice',
+    'rtc_peer_joined','rtc_roster'
+  ]){
+    await rtc.message({
+      type,user_id:'u2',
+      from_user_id:'u2',peers:['u2']
+    });
+  }
+  assert.equal(rtc.diagnostics().peers.length,0);
+});
+
+test('duplicate ready keeps connection',async()=>{
+  const {calls,ready}=setup();
+  await ready();
+  await ready();
+  assert.equal(calls.filter(x=>x[0]==='connect').length,1);
+});
+
+test('terminal close releases SFU',async()=>{
+  const {rtc,calls,ready}=setup();
+  await ready();
+  await rtc.toggle();
+  rtc.transportClosed(true);
+  assert.equal(rtc.microphoneOn(),false);
+  assert.equal(rtc.state().provider,'pending');
+  assert.ok(calls.some(x=>x[0]==='close'));
+});
+
+test('transient close stops microphone',async()=>{
+  const {rtc,calls,ready}=setup();
+  await ready();
+  await rtc.toggle();
+  rtc.transportClosed(false);
+  assert.equal(rtc.microphoneOn(),false);
+  assert.equal(calls.some(x=>x[0]==='close'),false);
+});
+
+test('missing SDK never falls back',async()=>{
+  const {rtc,win,calls,ready}=setup();
+  delete win.LivekitClient;
+  await ready();
+  await rtc.toggle();
+  assert.equal(rtc.state().provider,'livekit');
+  assert.equal(calls.some(x=>x[0]==='connect'),false);
+  assert.equal(rtc.microphoneOn(),false);
+});
+
+test('legacy server compatibility',async()=>{
+  const {rtc,win,calls}=setup();
+  win.__erisRoomPermissions.current_user_seat=null;
+  rtc.prepareVoice('r1');
+  await rtc.message({
+    type:'rtc_ready',
+    room_id:'r1',
+    user_id:'u1',
+    peers:[]
+  });
+  assert.equal(rtc.state().provider,'webrtc');
+  assert.equal(calls.some(x=>x[0]==='connect'),false);
+});

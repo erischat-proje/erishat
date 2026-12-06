@@ -92,7 +92,155 @@
   let micSessionRoom=null,micViewRoom=null;
   let lastMicSocket=null,lastMicValue=null,micRetryTimer=null;
 
+  let voiceMode='pending',voiceRoom=null,voiceReady=false;
+  let sfuClient=null,sfuSeat=null;
+  let sfuCleanup=Promise.resolve();
+  const sfuSpeakers=new Set();
+
+  function clearSfuSpeakers(){
+    for(const id of sfuSpeakers)markSpeaking(id,false);
+    sfuSpeakers.clear();
+  }
+
+  function releaseSfu(){
+    const old=sfuClient;
+    sfuClient=null;
+    sfuSeat=null;
+    clearSfuSpeakers();
+    if(old){
+      sfuCleanup=Promise.allSettled([
+        sfuCleanup,old.close()
+      ]);
+    }
+    return sfuCleanup;
+  }
+
+  function prepareVoice(roomId){
+    const id=String(roomId||'');
+    if(voiceRoom!==id){
+      if(voiceRoom)leaveRoom();
+      voiceRoom=id;
+      voiceMode='pending';
+    }
+    voiceReady=false;
+  }
+
+  function transportClosed(terminal){
+    voiceReady=false;
+    if(voiceMode!=='livekit')return;
+    if(terminal)leaveRoom();
+    else sfuClient?.stopMicrophone().catch(()=>{});
+  }
+
+  async function beginSfu(d,id){
+    voiceMode='livekit';
+    voiceRoom=id;
+    voiceReady=true;
+    myId=String(d.user_id);
+    micSessionRoom=id;
+    micViewRoom=currentRoom();
+    micStates.clear();
+    applyMicSnapshot(d);
+    lastMicSocket=null;
+    lastMicValue=null;
+
+    if(['connected','connecting','reconnecting']
+       .includes(sfuClient?.state().status)){
+      show();showOutput();return;
+    }
+
+    releaseSfu();
+
+    if(!window.LivekitClient?.Room||
+       !window.LidyaSFUClient?.createClient||
+       !window.LidyaSFUMicrophone?.createMicrophone){
+      roomRtcToast('Oda bağlantısı henüz hazır değil.');
+      return;
+    }
+
+    const client=window.LidyaSFUClient.createClient({
+      sdk:window.LivekitClient,
+      api:(path,options)=>window.ErisPlatform.api(path,options),
+      audioHost:document.body,
+      isBlocked:id=>isBlocked(id),
+      outputEnabled,
+      microphoneFactory:
+        window.LidyaSFUMicrophone.createMicrophone,
+      onState:()=>{
+        if(sfuClient!==client)return;
+        if(client.state().status!=='connected')
+          clearSfuSpeakers();
+        show();showOutput();
+      },
+      onSpeakers:people=>{
+        if(sfuClient!==client)return;
+        const fresh=new Set();
+        for(const person of people){
+          const uid=person.identity;
+          if(isBlocked(uid))continue;
+          if(uid===myId&&!microphoneOn())continue;
+          fresh.add(uid);
+          markSpeaking(uid,true,
+            Math.min(1,Math.max(0,person.level)));
+        }
+        for(const uid of sfuSpeakers){
+          if(!fresh.has(uid))markSpeaking(uid,false);
+        }
+        sfuSpeakers.clear();
+        for(const uid of fresh)sfuSpeakers.add(uid);
+      }
+    });
+
+    sfuClient=client;
+
+    try{
+      await sfuCleanup;
+      if(sfuClient!==client||
+         voiceRoom!==id||!voiceReady)return;
+      await client.connect(id);
+    }catch{
+      if(sfuClient===client)
+        roomRtcToast('Odaya bağlanılamadı.');
+    }
+
+    if(sfuClient===client){
+      show();showOutput();
+    }
+  }
+
+  async function toggleSfuMicrophone(){
+    const client=sfuClient;
+    if(!voiceReady||!client||
+       client.state().status!=='connected'){
+      return roomRtcToast('Oda bağlantısı henüz hazır değil.');
+    }
+    const state=client.state();
+    try{
+      if(state.microphone||state.pending){
+        sfuSeat=null;
+        return await client.stopMicrophone();
+      }
+      const seat=Number(
+        window.__erisRoomPermissions?.current_user_seat
+      );
+      if(!seat)return roomRtcToast(
+        'Mikrofon için önce boş bir koltuğa otur.'
+      );
+      sfuSeat=seat;
+      const started=await client.startMicrophone();
+      if(sfuClient===client&&!started)sfuSeat=null;
+    }catch{
+      if(sfuClient===client){
+        sfuSeat=null;
+        roomRtcToast('Mikrofon açılamadı.');
+      }
+    }
+  }
+
   function microphoneOn(){
+    if(voiceMode==='livekit'){
+      return sfuClient?.state().microphone===true;
+    }
     return !!stream&&stream.getAudioTracks().some(
       t=>t.enabled&&t.readyState==='live'
     );
@@ -294,6 +442,9 @@
     }
   }
   async function checkMicrophoneSeat(){
+    if(voiceMode!=='webrtc'){
+      syncSeatMicrophone();return;
+    }
     if(!stream){syncSeatMicrophone();return}if(seatCheckBusy)return;
     const checkedStream=stream, room=currentRoom(), generation=roomGeneration;
     if(!room)return;
@@ -315,11 +466,35 @@
 
   let outputEnabled=(()=>{try{return localStorage.getItem('eris_room_audio_output')!=='false'}catch{return true}})();
   const blockedAudio=new Set();
-  function audioState(){return {microphone:!!stream,pending:micBusy,output:outputEnabled,blocked:blockedAudio.size>0}}
+  function audioState(){
+    if(voiceMode==='livekit'){
+      const state=sfuClient?.state();
+      return {
+        microphone:state?.microphone===true,
+        pending:state?.pending===true,
+        output:outputEnabled,
+        blocked:state?.blocked===true,
+        provider:'livekit'
+      };
+    }
+    return {
+      microphone:!!stream,pending:micBusy,
+      output:outputEnabled,
+      blocked:blockedAudio.size>0,
+      provider:voiceMode
+    };
+  }
   function notifyAudio(){window.dispatchEvent(new CustomEvent("erischat:room-audio-state",{detail:audioState()}))}
   // LIDYA_AUDIO_HARDENING_V4: do not reset saved output preference.
   const isBlocked=id=>!!window.ErisRoomBlocks?.has?.(String(id));
   function syncBlockedAudio(){
+    if(voiceMode==='livekit'){
+      sfuClient?.refreshBlocks();
+      for(const id of sfuSpeakers){
+        if(isBlocked(id))markSpeaking(id,false);
+      }
+      return;
+    }
     for(const [id,audio] of sounds){
       audio.muted=!outputEnabled||isBlocked(id);
       if(!audio.muted)playAudio(audio);
@@ -327,6 +502,9 @@
   }
 
   async function resumeRoomAudio(){
+    if(voiceMode==='livekit'){
+      sfuClient?.refreshBlocks();return;
+    }
     if(!outputEnabled||outputResumeBusy)return;
     outputResumeBusy=true;
     try{
@@ -346,6 +524,10 @@
     }
   }
   function unlockRoomAudio(){
+    if(voiceMode==='livekit'){
+      sfuClient?.unlockAudio().catch(()=>{});
+      return;
+    }
     if(!currentRoom())return;
     try{audioContext ||= new (window.AudioContext||window.webkitAudioContext)();audioContext.resume?.().catch(()=>{})}catch{}
     resumeRoomAudio().catch(()=>{});
@@ -359,12 +541,15 @@
   const signal=(type,to_user_id,payload)=>{const ws=socket();if(ws?.readyState!==WebSocket.OPEN)return false;try{ws.send(JSON.stringify({type,to_user_id,payload}));return true}catch{return false}};
   const button=()=>document.getElementById('erisRoomMicInline');
   const outputButton=()=>document.getElementById('erisRoomAudioOutput');
-  function show(){publishMicState();notifyAudio();const b=button();if(!b)return;b.classList.toggle('on',!!stream);b.textContent='🎙️';b.setAttribute('aria-pressed',String(!!stream));roomRtcLabel(b,micBusy?'Mikrofon izni bekleniyor':stream?'Mikrofon açık — kapat':'Mikrofon kapalı — aç')}
-  function showOutput(){notifyAudio();const b=outputButton();if(!b)return;b.textContent=outputEnabled?'🔊':'🔈';b.classList.toggle('on',outputEnabled&&!blockedAudio.size);b.setAttribute('aria-pressed',String(outputEnabled));roomRtcLabel(b,blockedAudio.size&&outputEnabled?'Oda sesini başlat':outputEnabled?'Oda sesini kapat':'Oda sesini aç')}
+  function show(){publishMicState();notifyAudio();const b=button();if(!b)return;b.classList.toggle('on',audioState().microphone);b.textContent='🎙️';b.setAttribute('aria-pressed',String(audioState().microphone));roomRtcLabel(b,audioState().pending?'Mikrofon izni bekleniyor':audioState().microphone?'Mikrofon açık — kapat':'Mikrofon kapalı — aç')}
+  function showOutput(){notifyAudio();const b=outputButton();if(!b)return;b.textContent=outputEnabled?'🔊':'🔈';b.classList.toggle('on',outputEnabled&&!audioState().blocked);b.setAttribute('aria-pressed',String(outputEnabled));roomRtcLabel(b,audioState().blocked&&outputEnabled?'Oda sesini başlat':outputEnabled?'Oda sesini kapat':'Oda sesini aç')}
   async function toggleOutput(){
-    if(outputEnabled&&blockedAudio.size){unlockRoomAudio();return}
+    if(outputEnabled&&audioState().blocked){unlockRoomAudio();return}
     outputEnabled=!outputEnabled;localStorage.setItem('eris_room_audio_output',String(outputEnabled));
     for(const [id,audio] of sounds)audio.muted=!outputEnabled||isBlocked(id);
+    if(voiceMode==='livekit'){
+      sfuClient?.setOutput(outputEnabled);
+    }
     if(outputEnabled)await resumeRoomAudio();
     showOutput();roomRtcToast(outputEnabled?'Oda sesleri açıldı.':'Oda sesleri kapatıldı.');
   }
@@ -434,8 +619,8 @@
         scheduleRecovery(id,pc,10000);
         return;
       }
-      if(pc.connectionState==='failed'||pc.iceConnectionState==='failed'){clearTimeout(reconnectTimers.get(id));reconnectTimers.delete(id);scheduleRecovery(id,pc,1000)}
-      else if(pc.connectionState==='disconnected'||pc.iceConnectionState==='disconnected'){clearTimeout(reconnectTimers.get(id));reconnectTimers.delete(id);scheduleRecovery(id,pc,5000)}
+      if(pc.connectionState==='failed'||pc.iceConnectionState==='failed'){scheduleRecovery(id,pc,1000)}
+      else if(pc.connectionState==='disconnected'||pc.iceConnectionState==='disconnected'){scheduleRecovery(id,pc,3000)}
     };
     pc.onconnectionstatechange=connectionChanged;pc.oniceconnectionstatechange=connectionChanged;
     // The incoming offer supplies the receiving transceiver. Creating another
@@ -468,7 +653,16 @@
   }
 
   function scheduleRecovery(id,pc,delay){
-    if(reconnectTimers.has(id))return;
+    const deadline=Date.now()+delay;
+
+    if(reconnectTimers.has(id)){
+      if((pc._erisRecoveryDeadline??Infinity)<=deadline)return;
+
+      clearTimeout(reconnectTimers.get(id));
+      reconnectTimers.delete(id);
+    }
+
+    pc._erisRecoveryDeadline=deadline;
     const generation=roomGeneration;
     reconnectTimers.set(id,setTimeout(()=>{
       reconnectTimers.delete(id);
@@ -567,6 +761,40 @@
 
   function message(d){
     if(!d||typeof d.type!=='string')return Promise.resolve();
+
+    if(d.type==='rtc_ready'){
+      const id=String(
+        d.room_id||socket()?.__erisRoomId||currentRoom()
+      );
+      if(!id||(socket()?.__erisRoomId&&
+         String(socket().__erisRoomId)!==id))
+        return Promise.resolve();
+
+      const provider=d.voice_provider??'webrtc';
+
+      if(voiceRoom!==id||
+         (voiceMode!=='pending'&&voiceMode!==provider)){
+        leaveRoom();
+      }
+
+      voiceRoom=id;
+
+      if(provider==='livekit')return beginSfu(d,id);
+
+      if(provider!=='webrtc'){
+        voiceMode='pending';voiceReady=false;
+        return Promise.resolve();
+      }
+
+      voiceMode='webrtc';voiceReady=true;
+
+    }else if(voiceMode==='livekit'){
+      if(d.type==='rtc_mic_snapshot')applyMicSnapshot(d);
+      if(d.type==='room_seat_muted')return handleMessage(d);
+      return Promise.resolve();
+    }else if(voiceMode==='pending'){
+      return Promise.resolve();
+    }
     if(d.type==='rtc_mic_snapshot'){
       applyMicSnapshot(d);
       return Promise.resolve();
@@ -663,8 +891,14 @@
         if(isNew||!existing||existing.signalingState==='closed'){
           recoveryAttempts.delete(id);
           if(existing)drop(id);
-          peer(id);
-          if(shouldInitiate(id))offer(id).catch(()=>{});
+          const pc=peer(id);
+          if(shouldInitiate(id)){
+            offer(id).catch(()=>{});
+          }else{
+            // Allow the remote offer to arrive first.
+            // Recover missing offers without waiting 20s.
+            scheduleRecovery(id,pc,5000);
+          }
         }
       }
       return;
@@ -690,6 +924,11 @@
             signal('rtc_reconnect',id,{reset:false});
           }
         }else if(existing.connectionState==='failed'||existing.iceConnectionState==='failed'){
+          scheduleRecovery(id,existing,1000);
+        }else if(existing.connectionState==='disconnected'||
+                 existing.iceConnectionState==='disconnected'){
+          scheduleRecovery(id,existing,3000);
+        }else if(existing._erisTrackEnded){
           scheduleRecovery(id,existing,1000);
         }else if(existing.connectionState==='connected'&&!hasLiveRemoteAudio(existing)){
           scheduleRecovery(id,existing,10000);
@@ -791,6 +1030,10 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
     }catch(e){diagnostics.signalErrors++;console.warn('[LidyaChat] RTC bağlantısı kurulamadı',e);const pc=peers.get(id);if(pc)scheduleRecovery(id,pc,1500)}
   }
   async function stop(){
+    if(voiceMode==='livekit'){
+      sfuSeat=null;
+      return sfuClient?.stopMicrophone().catch(()=>{});
+    }
     micRequest++;microphoneSeat=null;
     if(myId)unwatchLevel(myId);
     const oldStream=stream;stream=null;show();
@@ -835,8 +1078,14 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
     await cleanup;
   }
 
-  async function toggle(){manualMicOff=!!stream||micBusy;autoAttempted=false;return startMicrophone()}
-  async function startMicrophone(){if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRtcToast('Mikrofon açma işlemi iptal edildi.');return}if(!window.__erisRoomPermissions?.current_user_seat)return roomRtcToast('Mikrofon için önce boş bir koltuğa otur.');if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)return roomRtcToast('Bu tarayıcı sesli sohbeti desteklemiyor.');if(socket()?.readyState!==WebSocket.OPEN)return roomRtcToast('Oda bağlantısı henüz hazır değil.');
+  async function toggle(){
+    if(voiceMode==='livekit')return toggleSfuMicrophone();
+    if(voiceMode!=='webrtc'||!voiceReady)
+      return roomRtcToast('Oda bağlantısı henüz hazır değil.');
+manualMicOff=!!stream||micBusy;autoAttempted=false;return startMicrophone()}
+  async function startMicrophone(){
+    if(voiceMode!=='webrtc')return;
+if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRtcToast('Mikrofon açma işlemi iptal edildi.');return}if(!window.__erisRoomPermissions?.current_user_seat)return roomRtcToast('Mikrofon için önce boş bir koltuğa otur.');if(!window.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)return roomRtcToast('Bu tarayıcı sesli sohbeti desteklemiyor.');if(socket()?.readyState!==WebSocket.OPEN)return roomRtcToast('Oda bağlantısı henüz hazır değil.');
     micBusy=true;
     const request=++micRequest,generation=roomGeneration;
     const room=currentRoom();
@@ -913,6 +1162,11 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
     }
   }
   function leaveRoom(){
+    voiceMode='pending';
+    voiceRoom=null;
+    voiceReady=false;
+    releaseSfu();
+
     clearTimeout(micRetryTimer);
     micRetryTimer=null;
     micStates.clear();
@@ -962,6 +1216,10 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
   }
 
   function recoverNetwork(){
+    if(voiceMode!=='webrtc'){
+      if(voiceMode==='livekit')sfuClient?.refreshBlocks();
+      return;
+    }
     if(!currentRoom()||socket()?.readyState!==WebSocket.OPEN)return;
     resumeRoomAudio();
     // A missed join notification must not leave the listener without a peer.
@@ -1003,12 +1261,19 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
         signaling:pc.signalingState,inboundPackets:0,outboundPackets:0,
         inboundBytes:0,outboundBytes:0,remoteAudioTracks:0,
         remoteTrackMuted:false,playback:'missing',
-        packetsStalled:false,jitterMs:null};
+        packetsStalled:false,jitterMs:null,
+        roundTripMs:null,packetsLost:0,
+        packetLossPercent:null,
+        localCandidateType:null,
+        remoteCandidateType:null,
+        transportProtocol:null,
+        relayProtocol:null};
       try{
         const stats=await pc.getStats();
         stats.forEach(v=>{
           if(v.type==='inbound-rtp'&&(v.kind==='audio'||v.mediaType==='audio')){
             entry.inboundPackets+=Number(v.packetsReceived)||0;
+            entry.packetsLost+=Number(v.packetsLost)||0;
             entry.inboundBytes+=Number(v.bytesReceived)||0;
             if(Number.isFinite(v.jitter))
               entry.jitterMs=Math.round(v.jitter*1000);
@@ -1018,6 +1283,48 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
             entry.outboundBytes+=Number(v.bytesSent)||0;
           }
         });
+        const totalPackets=entry.inboundPackets+
+          Math.max(0,entry.packetsLost);
+        if(totalPackets>0){
+          entry.packetLossPercent=Math.round(
+            Math.max(0,entry.packetsLost)/
+            totalPackets*10000
+          )/100;
+        }
+
+        let pair=null;
+        stats.forEach(v=>{
+          if(v.type==='transport'&&
+             v.selectedCandidatePairId){
+            pair=stats.get?.(v.selectedCandidatePairId)||pair;
+          }
+        });
+
+        if(!pair){
+          stats.forEach(v=>{
+            if(!pair&&v.type==='candidate-pair'&&
+               v.state==='succeeded'&&v.nominated){
+              pair=v;
+            }
+          });
+        }
+
+        if(pair){
+          if(Number.isFinite(pair.currentRoundTripTime)){
+            entry.roundTripMs=Math.round(
+              pair.currentRoundTripTime*1000
+            );
+          }
+
+          const local=stats.get?.(pair.localCandidateId);
+          const remote=stats.get?.(pair.remoteCandidateId);
+
+          entry.localCandidateType=local?.candidateType||null;
+          entry.remoteCandidateType=remote?.candidateType||null;
+          entry.transportProtocol=local?.protocol||null;
+          entry.relayProtocol=local?.relayProtocol||null;
+        }
+
         const tracks=pc.getReceivers()
           .map(r=>r.track)
           .filter(t=>t?.kind==='audio'&&t.readyState==='live');
@@ -1036,26 +1343,127 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
       outputEnabled,blockedPlayback:blockedAudio.size,
       errors:{...diagnostics},relayConfigured:iceServers.some(s=>[].concat(s.urls||[]).some(u=>/^turns?:/i.test(u))),peers:items};
   }
-  // V2: observe stalled inbound media without automatically tearing down healthy sessions.
+  // V4.4: non-overlapping media watchdog.
   let audioMonitorTimer=null, lastPacketSnapshot=new Map();
+  let audioMonitorJob=null;
+
   async function monitorAudioPackets(){
     if(!currentRoom()||document.visibilityState==='hidden')return;
-    for(const [id,pc] of peers){
-      if(pc.connectionState!=='connected'){lastPacketSnapshot.delete(id);continue}
-      try{
-        let packets=0, tracks=0;
-        const stats=await pc.getStats();
-        stats.forEach(v=>{if(v.type==='inbound-rtp'&&(v.kind==='audio'||v.mediaType==='audio'))packets+=Number(v.packetsReceived)||0});
-        tracks=pc.getReceivers().filter(r=>r.track?.kind==='audio'&&r.track.readyState==='live'&&!r.track.muted).length;
-        const prev=lastPacketSnapshot.get(id);
-        const stalled=!!(prev&&tracks&&packets===prev.packets&&Date.now()-prev.lastProgress>20000);
-        lastPacketSnapshot.set(id,{packets,lastProgress:!prev||packets!==prev.packets?Date.now():prev.lastProgress,stalled});
-        // Silence alone is not a failure: avoid forcing reconnect while a peer is simply not speaking.
-      }catch{lastPacketSnapshot.delete(id)}
+
+    const generation=roomGeneration;
+    const room=currentRoom();
+
+    if(audioMonitorJob?.generation===generation)return;
+
+    const job={generation};
+    audioMonitorJob=job;
+
+    const current=()=>generation===roomGeneration&&
+      currentRoom()===room;
+
+    try{
+      for(const [id,pc] of [...peers]){
+        if(!current())return;
+        if(peers.get(id)!==pc)continue;
+
+        if(pc.connectionState==='failed'||
+           pc.iceConnectionState==='failed'){
+          lastPacketSnapshot.delete(id);
+          scheduleRecovery(id,pc,1000);
+          continue;
+        }
+
+        if(pc.connectionState==='disconnected'||
+           pc.iceConnectionState==='disconnected'){
+          lastPacketSnapshot.delete(id);
+          scheduleRecovery(id,pc,3000);
+          continue;
+        }
+
+        if(pc.connectionState!=='connected'){
+          lastPacketSnapshot.delete(id);
+          continue;
+        }
+
+        const audio=sounds.get(id);
+
+        // Never override manual mute or user blocks.
+        if(audio){
+          audio.muted=!outputEnabled||isBlocked(id);
+
+          if(!audio.muted&&audio.srcObject&&audio.paused&&
+             !blockedAudio.has(audio)){
+            playAudio(audio).catch(()=>{});
+          }
+        }
+
+        if(pc._erisTrackEnded){
+          scheduleRecovery(id,pc,1000);
+        }else if(!hasLiveRemoteAudio(pc)){
+          scheduleRecovery(id,pc,5000);
+        }
+
+        try{
+          let packets=0;
+          const stats=await pc.getStats();
+
+          if(!current())return;
+          if(peers.get(id)!==pc)continue;
+
+          stats.forEach(v=>{
+            if(v.type==='inbound-rtp'&&
+               (v.kind==='audio'||v.mediaType==='audio')){
+              packets+=Number(v.packetsReceived)||0;
+            }
+          });
+
+          const tracks=pc.getReceivers().filter(r=>
+            r.track?.kind==='audio'&&
+            r.track.readyState==='live'&&
+            !r.track.muted
+          ).length;
+
+          const prev=lastPacketSnapshot.get(id);
+          const now=Date.now();
+
+          const stalled=!!(
+            prev&&tracks&&packets===prev.packets&&
+            now-prev.lastProgress>20000
+          );
+
+          lastPacketSnapshot.set(id,{
+            packets,
+            lastProgress:!prev||packets!==prev.packets?
+              now:prev.lastProgress,
+            stalled
+          });
+
+          // Silence or Opus DTX alone must not restart ICE.
+
+        }catch{
+          if(current()&&peers.get(id)===pc){
+            lastPacketSnapshot.delete(id);
+          }
+        }
+      }
+
+      if(current()){
+        for(const id of lastPacketSnapshot.keys()){
+          if(!peers.has(id))lastPacketSnapshot.delete(id);
+        }
+      }
+
+    }finally{
+      if(audioMonitorJob===job)audioMonitorJob=null;
     }
-    for(const id of lastPacketSnapshot.keys())if(!peers.has(id))lastPacketSnapshot.delete(id);
   }
-  audioMonitorTimer=setInterval(()=>{if(currentRoom()&&peers.size)monitorAudioPackets().catch(()=>{})},15000);
+
+  audioMonitorTimer=setInterval(()=>{
+    if(currentRoom()&&peers.size){
+      monitorAudioPackets().catch(()=>{});
+    }
+  },5000);
+
   function audioPacketStatus(){return [...lastPacketSnapshot].map(([,v])=>({stalled:v.stalled,lastProgressMs:Date.now()-v.lastProgress}))}
   // Android/WebView foreground recovery: merge repeated wake events.
   let foregroundRecoveryTimer=null;
@@ -1078,6 +1486,27 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
   });
   navigator.mediaDevices?.addEventListener?.('devicechange',()=>{resumeRoomAudio();checkMicrophoneSeat()});
   function syncSeatMicrophone(room){
+    if(voiceMode==='pending')return;
+
+    if(voiceMode==='livekit'){
+      if(room&&String(room.id)!==voiceRoom)return;
+      const state=sfuClient?.state();
+      if(!state?.microphone&&!state?.pending)return;
+
+      const seat=Number(
+        room?.current_user_seat??
+        window.__erisRoomPermissions?.current_user_seat
+      )||null;
+
+      const own=(room?.seats||[]).find(
+        item=>String(item.user_id)===myId
+      );
+
+      if(!seat||own?.muted||seat!==sfuSeat)
+        stop().catch(()=>{});
+
+      return;
+    }
     const id=currentRoom();if(!id)return;
     if(room&&String(room.id)!==id)return;
     const seat=Number(room?.current_user_seat??window.__erisRoomPermissions?.current_user_seat)||null;
@@ -1132,8 +1561,8 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
     paintMicBadges();
     resumeRoomAudio().catch(()=>{});
   });
-  speakingStyle();window.ErisRoomRTC={toggle,stop,message,toggleOutput,showOutput,leaveRoom,syncSeatMicrophone,unlockAudio:unlockRoomAudio,
-    state:audioState,microphoneOn,audioHealth,audioPacketStatus,recover:recoverNetwork,diagnostics:()=>({...diagnostics,peers:[...peers].map(([id,pc])=>({id,connection:pc.connectionState,ice:pc.iceConnectionState,signaling:pc.signalingState})),microphone:!!stream,output:outputEnabled})};
+  speakingStyle();window.ErisRoomRTC={prepareVoice,transportClosed,toggle,stop,message,toggleOutput,showOutput,leaveRoom,syncSeatMicrophone,unlockAudio:unlockRoomAudio,
+    state:audioState,microphoneOn,audioHealth,audioPacketStatus,recover:recoverNetwork,diagnostics:()=>({...diagnostics,peers:[...peers].map(([id,pc])=>({id,connection:pc.connectionState,ice:pc.iceConnectionState,signaling:pc.signalingState})),microphone:microphoneOn(),output:outputEnabled,provider:voiceMode,sfu:sfuClient?.state()||null})};
   window.addEventListener('erischat:room-opened',event=>{
     // Do not override the user's output mute preference on room entry.
     show();

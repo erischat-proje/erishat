@@ -1,0 +1,115 @@
+name: LidyaChat Voice Production
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature-voice-production-v1
+    paths:
+      - 'backend/**'
+      - 'services/voice-load/**'
+      - 'services/voice-smoke/**'
+      - 'services/voice-sfu/**'
+      - 'frontend/room-*.js'
+      - 'frontend/vendor/livekit/**'
+      - 'frontend/erischat-main.html'
+      - 'tests/room-sfu-*.cjs'
+      - 'scripts/rtc*.test.cjs'
+      - '.github/workflows/lidyachat-voice-production.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  voice-integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: voice_test
+          POSTGRES_PASSWORD: isolated_test_only
+          POSTGRES_DB: lidyachat_voice_test
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U voice_test -d lidyachat_voice_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: sqlite://
+      VOICE_TEST_DATABASE_URL: postgresql+psycopg://voice_test:isolated_test_only@127.0.0.1:5432/lidyachat_voice_test
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /backend/
+            /services/voice-load/
+            /services/voice-smoke/
+            /services/voice-sfu/
+            /frontend/room-*.js
+            /frontend/vendor/livekit/
+            /frontend/erischat-main.html
+            /scripts/rtc*.test.cjs
+            /tests/room-sfu-*.cjs
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Install database test dependencies
+        run: |
+          python -m pip install \
+            sqlalchemy==2.0.40 \
+            'psycopg[binary]==3.2.6' \
+            pydantic-settings==2.8.1
+
+      - name: Secure load client regression
+        run: |
+          PYTHONPATH=services/voice-load python -m unittest discover -s services/voice-load -p 'test_secure_client_v646.py' -v
+          PYTHONPATH=services/voice-load python -m unittest discover -s services/voice-load -p 'test_capacity_v56.py' -v
+
+      - name: Verify SDK integrity
+        working-directory: frontend/vendor/livekit
+        run: sha256sum -c SHA256SUMS
+
+      - name: Existing WebRTC regression
+        run: |
+          node --test \
+            scripts/rtc_v43_recovery.test.cjs \
+            scripts/rtc_v45_signaling.test.cjs
+
+      - name: SFU client regression
+        run: node --test tests/room-sfu-*.cjs
+
+      - name: SFU security regression
+        run: |
+          PYTHONPATH=backend \
+            python -m unittest discover \
+            -s backend/tests \
+            -p 'test_room_sfu*.py' -v
+
+      - name: Real PostgreSQL concurrency
+        run: |
+          PYTHONPATH=backend \
+            python -m unittest discover \
+            -s backend/tests \
+            -p 'test_voice_pg_v63.py' -v
+
+      - name: Install API integration dependencies
+        run: |
+          python -m pip install             -r backend/requirements.txt             httpx2 pytest aiohttp
+
+      - name: Real PostgreSQL voice API integration
+        run: |
+          PYTHONPATH=. python -m pytest -v             backend/tests/test_voice_api_v63.py backend/tests/test_voice_cohort_v645.py backend/tests/test_voice_cohort_api_v647.py
