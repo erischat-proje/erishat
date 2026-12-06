@@ -54,6 +54,7 @@ class CohortConcurrency:
             status_code=503,
             headers={
                 "Retry-After": "1",
+                "X-Lidya-Cohort-Overload": "1",
                 "Cache-Control": "no-store"
             }
         )

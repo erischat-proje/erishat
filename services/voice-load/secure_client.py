@@ -6,6 +6,8 @@ import hashlib
 import json
 import os
 import urllib.request
+import urllib.error
+import random
 
 from urllib.parse import urlsplit
 from secure_cohort import build_cohort
@@ -15,6 +17,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, *args, **kwargs):
         return None
+
+
+class CohortOverloaded(RuntimeError):
+    pass
 
 
 class SecureClient:
@@ -198,17 +204,64 @@ class SecureClient:
 
                 return json.loads(raw)
 
+        except urllib.error.HTTPError as exc:
+
+            overloaded = (
+                exc.code == 503
+                and exc.headers is not None
+                and exc.headers.get(
+                    "X-Lidya-Cohort-Overload"
+                ) == "1"
+                and exc.headers.get("Retry-After") == "1"
+            )
+
+            exc.close()
+
+            if overloaded:
+                raise CohortOverloaded(
+                    "Cohort queue busy"
+                ) from None
+
+            raise RuntimeError(
+                "Secure voice API denied"
+            ) from None
+
         except Exception:
             raise RuntimeError(
                 "Secure voice API failed"
             ) from None
 
+    async def _request(self, rid, uid, action, payload):
+
+        for attempt in range(4):
+
+            try:
+                return await asyncio.to_thread(
+                    self._post,
+                    rid, uid, action, payload
+                )
+
+            except CohortOverloaded:
+
+                if attempt == 3:
+                    raise
+
+                print(
+                    "COHORT_OVERLOAD_RETRY",
+                    action, attempt + 1,
+                    flush=True
+                )
+
+                await asyncio.sleep(
+                    min(4, 2 ** attempt)
+                    + random.uniform(0.25, 0.75)
+                )
+
     async def admission(self, number, member, expected_url):
 
         rid, uid = self.participant(number, member)
 
-        data = await asyncio.to_thread(
-            self._post,
+        data = await self._request(
             rid, uid, "sfu-admission", {}
         )
 
@@ -268,8 +321,7 @@ class SecureClient:
         if enabled and member >= 16:
             raise RuntimeError("Seat required")
 
-        data = await asyncio.to_thread(
-            self._post,
+        data = await self._request(
             rid, uid, "sfu-microphone",
             {"enabled": enabled}
         )

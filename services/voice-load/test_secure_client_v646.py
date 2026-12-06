@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 from capacity import build_plan
 from secure_cohort import build_cohort
-from secure_client import SecureClient
+from secure_client import SecureClient, CohortOverloaded
+from unittest.mock import AsyncMock
 
 
 class SecureTests(unittest.IsolatedAsyncioTestCase):
@@ -63,6 +64,60 @@ class SecureTests(unittest.IsolatedAsyncioTestCase):
             "url": self.url,
             "token": "header." + body + ".signature"
         }
+
+    async def test_explicit_overload_recovery(self):
+
+        data = self.response()
+
+        with patch.object(
+            self.client, "_post",
+            side_effect=[CohortOverloaded(), data]
+        ) as post:
+
+            with patch(
+                "secure_client.asyncio.sleep",
+                new_callable=AsyncMock
+            ):
+
+                result = await self.client.admission(
+                    0, 0, self.url
+                )
+
+        self.assertEqual(result, data["token"])
+        self.assertEqual(post.call_count, 2)
+
+    async def test_security_denial_never_retried(self):
+
+        with patch.object(
+            self.client, "_post",
+            side_effect=RuntimeError("Denied")
+        ) as post:
+
+            with self.assertRaises(RuntimeError):
+                await self.client.admission(
+                    0, 0, self.url
+                )
+
+        self.assertEqual(post.call_count, 1)
+
+    async def test_overload_retry_is_bounded(self):
+
+        with patch.object(
+            self.client, "_post",
+            side_effect=CohortOverloaded()
+        ) as post:
+
+            with patch(
+                "secure_client.asyncio.sleep",
+                new_callable=AsyncMock
+            ):
+
+                with self.assertRaises(CohortOverloaded):
+                    await self.client.admission(
+                        0, 0, self.url
+                    )
+
+        self.assertEqual(post.call_count, 4)
 
     async def test_listener_admission(self):
 

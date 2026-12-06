@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import random
 import os
 import re
 
@@ -147,31 +148,60 @@ async def authorized(app, token):
 
     try:
 
-        async with app["client"].post(
-            url,
-            json={
-                "shard": shard,
-                "token": token
-            },
-            headers={
-                "X-Lidya-Voice-Guard": guard
-            },
-            allow_redirects=False,
-            timeout=ClientTimeout(total=INGRESS_AUTH_TIMEOUT)
-        ) as response:
+        async with asyncio.timeout(INGRESS_AUTH_TIMEOUT):
 
-            if response.status != 204:
+            for attempt in range(4):
+
+                async with app["client"].post(
+                    url,
+                    json={
+                        "shard": shard,
+                        "token": token
+                    },
+                    headers={
+                        "X-Lidya-Voice-Guard": guard
+                    },
+                    allow_redirects=False,
+                    timeout=ClientTimeout(
+                        total=INGRESS_AUTH_TIMEOUT
+                    )
+                ) as response:
+
+                    if response.status == 204:
+                        return True
+
+                    headers = getattr(
+                        response, "headers", {}
+                    )
+
+                    overloaded = (
+                        response.status == 503
+                        and headers.get(
+                            "X-Lidya-Cohort-Overload"
+                        ) == "1"
+                        and headers.get("Retry-After") == "1"
+                    )
+
+                    if not overloaded or attempt == 3:
+
+                        print(
+                            "VOICE_INGRESS_DENIED",
+                            shard, response.status,
+                            flush=True
+                        )
+
+                        return False
 
                 print(
-                    "VOICE_INGRESS_DENIED",
-                    shard,
-                    response.status,
+                    "VOICE_INGRESS_OVERLOAD_RETRY",
+                    shard, attempt + 1,
                     flush=True
                 )
 
-                return False
-
-            return True
+                await asyncio.sleep(
+                    min(4, 2 ** attempt)
+                    + random.uniform(0.25, 0.75)
+                )
 
     except Exception as exc:
 
@@ -182,7 +212,7 @@ async def authorized(app, token):
             flush=True
         )
 
-        return False
+    return False
 
 
 async def pump(source, target):

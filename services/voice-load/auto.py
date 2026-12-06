@@ -74,7 +74,10 @@ if MODE not in MODES:
 
 DURATION, INTERVAL = MODES[MODE]
 
-WARMUP = 420
+WARMUP = (
+    600 if os.getenv("LOAD_SECURE_MODE") == "true"
+    else 420
+)
 START_LEAD = 25
 
 MAX_ATTEMPTS = 3
@@ -553,9 +556,13 @@ class Coordinator:
             "prepare_deadline": self.prepare_deadline,
             "join_at": (
                 self.join_start
-                + (7 if job.get("members") else 2)
-                * (rank // SHARDS)
-                + rank % SHARDS
+                + (
+                    9 if secure_mode == "true"
+                    else 7 if job.get("members") else 2
+                ) * (rank // SHARDS)
+                + (
+                    2 if secure_mode == "true" else 1
+                ) * (rank % SHARDS)
             ),
             **job
         }

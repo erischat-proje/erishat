@@ -483,7 +483,10 @@ async def main():
     max_jitter = 0.0
     state = Counter()
 
-    gate = asyncio.Semaphore(3 if shared is not None else 5)
+    gate = asyncio.Semaphore(
+        1 if secure else
+        3 if shared is not None else 5
+    )
     publish_gate = asyncio.Semaphore(
         1 if shared is not None else 5
     )
@@ -651,6 +654,9 @@ async def main():
 
             state["connected"] += 1
 
+            if secure:
+                await asyncio.sleep(0.35)
+
         return room, member
 
     try:
@@ -666,7 +672,9 @@ async def main():
             "LOAD_JOIN_EPOCH", str(start - 120)
         ))
 
-        if not start - 420 <= join_at < start:
+        warmup_limit = 600 if secure else 420
+
+        if not start - warmup_limit <= join_at < start:
             raise RuntimeError("Invalid join schedule")
 
         delay = max(
@@ -680,7 +688,7 @@ async def main():
                 join(r, u)
                 for r, u in members
             ], return_exceptions=True),
-            timeout=85
+            timeout=210 if secure else 85
         )
 
         if any(
@@ -758,7 +766,7 @@ async def main():
                 for room, member in connections
                 if member < SPEAKERS
             ], return_exceptions=True),
-            timeout=150
+            timeout=180 if secure else 150
         )
 
         publish_errors = [
