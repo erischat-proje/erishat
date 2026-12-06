@@ -50,6 +50,8 @@ jobs:
             tests/test_altin_demo_parity.py \
             tests/test_kure_demo_parity.py \
             tests/test_chess_rules_oracle.py \
+            tests/test_wheel_final.py::test_closed_bet_window \
+            tests/test_games_live_timing_v2.py \
             tests/test_dede.py \
             --junitxml=game-results.xml
 

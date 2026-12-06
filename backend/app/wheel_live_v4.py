@@ -1,5 +1,6 @@
 """Atomic live wheel bets, retry receipts and public top-50 paid-winnings rankings."""
 import json
+import math
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 from uuid import UUID, uuid4
@@ -16,7 +17,7 @@ from .platform_models import GameBet, GameRound
 from . import wheel_rules as rules
 
 BET_SECONDS = 30
-LOCK_SECONDS = 5
+LOCK_SECONDS = 0
 RESULT_SECONDS = 6
 
 
@@ -127,7 +128,7 @@ def response(db, row, user):
             totals[bet.choice] += bet.amount
             if bet.user_id == user.id:
                 mine[bet.choice] += bet.amount
-    remaining = max(0, int((utc(row.ends_at)-at).total_seconds()))
+    remaining = max(0, math.ceil((utc(row.ends_at)-at).total_seconds()))
     recent = list(db.scalars(select(GameRound).where(GameRound.game_type == 'wheel_live', GameRound.status == 'finished')
                             .order_by(GameRound.ends_at.desc()).limit(100)))
     history = [{'round_id': r.id, 'result': r.result_key} for r in recent[:10]]
@@ -138,13 +139,13 @@ def response(db, row, user):
     data = state(row)
     return dict(my_id=user.id, round_id=row.id, version=data.get('version', 3), status=row.status,
         started_at=row.started_at, ends_at=row.ends_at, remaining_seconds=remaining,
-        betting_open=row.status == 'open' and remaining > LOCK_SECONDS,
+        betting_open=row.status == 'open' and at < utc(row.ends_at),
         lock_seconds=LOCK_SECONDS, result=row.result_key, symbols=list(weights), stakes=list(stakes),
         multipliers=multipliers, probabilities={k:v/sum(weights.values()) for k,v in weights.items()},
         my_bets=mine, my_payout=my_payout, my_total_bet=sum(mine.values()),
         balance=user.lidya, history=history, misses=misses,
         # Aggregated popularity is disclosed only after betting closes.
-        totals=totals if remaining <= LOCK_SECONDS or row.status == 'finished' else None)
+        totals=totals if at >= utc(row.ends_at) or row.status == 'finished' else None)
 
 
 def place_bet(db, user, payload):
@@ -165,11 +166,13 @@ def place_bet(db, user, payload):
         raise HTTPException(422, 'Geçersiz çark sembolü.')
     if (payload.amount not in stakes if int(json.loads(row.state_data).get("version",1)) < 4 else payload.amount < 10 or payload.amount % 10):
         raise HTTPException(422, 'Bahis en az 10 Lidya ve 10’un katı olmalı.')
-    if row.status != 'open' or (utc(row.ends_at)-now()).total_seconds() <= LOCK_SECONDS:
+    if row.status != 'open' or now() >= utc(row.ends_at):
         raise HTTPException(409, 'Bahisler kapandı. Yeni turu bekle.')
     locked_user = db.scalar(select(User).where(User.id == user.id).with_for_update().execution_options(populate_existing=True))
     if not locked_user or payload.amount > locked_user.lidya:
         raise HTTPException(400, 'Yeterli Lidya yok.')
+    if now() >= utc(row.ends_at):
+        raise HTTPException(409, 'Bahisler kapandı. Yeni turu bekle.')
     locked_user.lidya -= payload.amount
     db.add(GameBet(round_id=row.id, user_id=user.id, choice=payload.choice, amount=payload.amount, payout=0))
     db.add(WheelReceipt(user_id=user.id, request_id=rid, round_id=row.id, choice=payload.choice, amount=payload.amount))
