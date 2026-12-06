@@ -12,6 +12,9 @@ on:
       - 'tests/SmartMediaDownloadTest.java'
       - 'android-native/app/src/main/java/com/erischat/app/SmartMediaManifest.java'
       - 'tests/SmartMediaManifestTest.java'
+      - 'android-native/app/src/main/java/com/erischat/app/SmartMediaRuntime.java'
+      - 'android-native/app/src/main/java/com/erischat/app/BundledContent.java'
+      - 'tests/SmartMediaRuntimeTest.java'
       - 'frontend/**'
       - '.github/workflows/lidyachat-media-security.yml'
 
@@ -299,3 +302,12 @@ jobs:
             tests/SmartMediaManifestTest.java
 
           java -cp "$OUTPUT" com.erischat.app.SmartMediaManifestTest
+
+      - name: Smart media runtime regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT=$(mktemp -d)
+          trap 'rm -rf "$OUTPUT"' EXIT
+          javac -d "$OUTPUT" android-native/app/src/main/java/com/erischat/app/SmartMediaCache.java android-native/app/src/main/java/com/erischat/app/SmartMediaDownload.java android-native/app/src/main/java/com/erischat/app/SmartMediaManifest.java android-native/app/src/main/java/com/erischat/app/SmartMediaRuntime.java tests/SmartMediaDownloadTest.java tests/SmartMediaRuntimeTest.java
+          java -cp "$OUTPUT" com.erischat.app.SmartMediaRuntimeTest
