@@ -46,7 +46,79 @@ function form(parent,title,fields,submitText,submit){
 async function fileData(input,max=1500000){const file=input.files?.[0];if(!file)throw Error('Kanıt fotoğrafı seçin.');if(file.size>max)throw Error('Dosya boyut sınırı aşıldı.');if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('PNG, JPEG veya WebP fotoğraf seçin.');return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(Error('Dosya okunamadı.'));r.readAsDataURL(file);});}
 function reset(title){serial++;main.replaceChildren();if(title)main.append(el('h2','lm-view-title',title));}
 async function proof(path,parent){const data=await request(path,'GET',undefined,true);const url=URL.createObjectURL(data);objectURLs.push(url);const image=el('img','lm-proof');image.alt='Yetkili kanıt önizlemesi';image.src=url;parent.append(image);}
-function shortcuts(parent){const actions=row(parent);btn('Destek talepleri',()=>legacy('tickets'),actions);if(isFA())btn('Yaptırım talepleri',()=>legacy('banrequests'),actions);}
+async function socialSafetyQueue(before=2147483647){
+
+  if(!isFA())return;
+
+  const tr=key=>window.LidyaI18n?.t(key)??key;
+
+  reset(tr('İçerik incelemeleri'));
+
+  const id=session,version=serial;
+
+  const rows=await get(
+    '/v1/social-safety/admin/queue?limit=20&before='+before
+  );
+
+  if(!alive(id)||version!==serial)return;
+
+  message(tr('Bu kayıtlar görsel kanıt içermez. Hesap cezası uygulanmaz.'));
+
+  btn(tr('Geri'),()=>render('command'),main);
+  btn(tr('Yenile'),()=>socialSafetyQueue(),main);
+
+  if(!rows.length)message(tr('Bekleyen inceleme yok.'));
+
+  for(const r of rows){
+    const c=card(main,'İnceleme #'+r.id);
+
+    info(c,tr('Kullanıcı'),r.user_id);
+    info(c,tr('Kaynak'),r.surface==='story'?'Story':'Keşfet');
+    info(c,tr('Durum'),r.status==='appealed'?tr('İtiraz'):tr('Bekliyor'));
+    info(c,tr('Açıklama'),r.appeal||'—');
+
+    const reason=el('textarea');
+    reason.maxLength=500;
+    reason.placeholder=tr('Karar gerekçesi');
+    c.append(reason);
+
+    for(const [decision,title] of [
+      ['dismissed','İşlem gerekmiyor'],
+      ['closed','İncelemeyi kapat']
+    ]){
+      btn(tr(title),async()=>{
+        if(!alive(id)||version!==serial)return;
+
+        const value=reason.value.trim();
+
+        if(value.length<3)
+          throw Error(tr('Karar gerekçesi gerekli.'));
+
+        if(!confirm(tr(title)+'?'))return;
+
+        await post(
+          '/v1/social-safety/admin/'+r.id+'/decision',
+          {decision,reason:value}
+        );
+
+        if(alive(id)&&version===serial)
+          await socialSafetyQueue();
+
+      },c);
+    }
+  }
+
+  if(rows.length===20)
+    btn(tr('Sonraki sayfa'),
+      ()=>socialSafetyQueue(rows.at(-1).id),main);
+}
+
+function shortcuts(parent){const actions=row(parent);
+if(isFA())btn(
+  window.LidyaI18n?.t('İçerik incelemeleri')??'İçerik incelemeleri',
+  ()=>socialSafetyQueue(),actions
+);
+btn('Destek talepleri',()=>legacy('tickets'),actions);if(isFA())btn('Yaptırım talepleri',()=>legacy('banrequests'),actions);}
 async function legacy(key){close();await window.ErisAdmin?.openTool?.(key);}
 async function render(kind,options={}){
  const id=session,version=++serial;main.replaceChildren(el('p','','Veriler yükleniyor…'));

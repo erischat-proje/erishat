@@ -21,6 +21,8 @@ from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from PIL import Image, ImageFilter
 from .social_media import validate_social_video
+from . import social_safety_review
+from .social_safety_review import check_public_media
 
 from .auth import (
     create_anonymous_user,
@@ -573,6 +575,9 @@ app.include_router(security_center.register_auth(current_user))
 location_calls.register_auth(current_user)
 bind_account_delete_auth(current_user)
 app.include_router(account_deletion_router)
+app.include_router(
+    social_safety_review.register_auth(current_user)
+)
 group_routes.register_auth(current_user)
 app.include_router(group_routes.router)
 message_tools.register(current_user, lambda db,m,uid,context=None: _message_out(db,m,uid,context), lambda db,uid,event: _send_dm_event(db,uid,event))
@@ -1793,6 +1798,11 @@ async def create_social_post(caption: str = Form(default=""), file: UploadFile |
     elif family_id is not None:
         raise HTTPException(400, "Geçersiz aile paylaşımı")
 
+    check_public_media(
+        db, user.id, "post", data, mime,
+        public=audience == "public"
+    )
+
     post = SocialPost(family_id=family_id, user_id=user.id, caption=caption, mime_type=mime, image_bytes=data, audience=audience)
     db.add(post); db.flush(); shop_expansion.record_event(db,user.id,'posts',post.id); db.commit(); db.refresh(post)
     return {"id": post.id, "user_id": user.id, "nickname": user.nickname, "avatar": user.avatar,
@@ -1810,9 +1820,17 @@ async def update_social_post(post_id: int, caption: str | None = Form(default=No
     audience: str | None = Form(default=None), is_hidden: bool | None = Form(default=None),
     db: Session = Depends(get_db), user: User = Depends(current_user)):
     require_chat_write(db,user.id)
-    post = db.get(SocialPost, post_id)
+    post = db.scalar(
+        select(SocialPost)
+        .where(SocialPost.id == post_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if not post: raise HTTPException(status_code=404, detail="Gönderi bulunamadı")
     if post.user_id != user.id: raise HTTPException(status_code=403, detail="Yalnızca kendi gönderini düzenleyebilirsin")
+    previous_audience = post.audience
+    previous_hidden = post.is_hidden
+
     if caption is not None:
         caption = caption.strip()
         if len(caption) > 2000: raise HTTPException(status_code=400, detail="Metin en fazla 2000 karakter olabilir")
@@ -1831,7 +1849,37 @@ async def update_social_post(post_id: int, caption: str | None = Form(default=No
         post.audience = audience
     if is_hidden is not None: post.is_hidden = is_hidden
     if remove_image: post.image_bytes = None; post.mime_type = None
-    if file is not None: post.mime_type, post.image_bytes = await _read_social_upload(file, 80 * 1024 * 1024)
+    if file is not None:
+        new_mime, new_data = await _read_social_upload(
+            file, 80 * 1024 * 1024
+        )
+
+        check_public_media(
+            db, user.id, "post",
+            new_data, new_mime,
+            public=(
+                post.audience == "public"
+                and post.family_id is None
+                and not post.is_hidden
+            )
+        )
+
+        post.mime_type = new_mime
+        post.image_bytes = new_data
+
+    elif (
+        post.audience == "public"
+        and post.family_id is None
+        and not post.is_hidden
+        and (
+            previous_audience != "public"
+            or previous_hidden
+        )
+    ):
+        check_public_media(
+            db, user.id, "post",
+            post.image_bytes, post.mime_type
+        )
     if not post.caption and post.image_bytes is None:
         raise HTTPException(status_code=400, detail="Gönderide metin veya medya kalmalı")
     post.updated_at = datetime.now(timezone.utc)
@@ -2261,6 +2309,11 @@ async def create_story(file: UploadFile = File(...), caption: str = Form(default
     db: Session = Depends(get_db), user: User = Depends(current_user)):
     require_chat_write(db,user.id)
     mime, data = await _read_social_upload(file, 50 * 1024 * 1024)
+
+    check_public_media(
+        db, user.id, "story", data, mime
+    )
+
     story = SocialStory(user_id=user.id, caption=caption.strip()[:300], mime_type=mime,
         image_bytes=data, expires_at=datetime.now(timezone.utc) + timedelta(hours=24))
     db.add(story); db.flush(); shop_expansion.record_event(db,user.id,'stories',story.id); db.commit(); db.refresh(story)
