@@ -109,6 +109,9 @@ function setup(options = {}) {
       };
     },
 
+    capturePermission: async () =>
+      options.fast === true,
+
     onUnsafe() {
 
       calls.push('unsafe');
@@ -296,4 +299,65 @@ test('duplicate starts ignored', async () => {
   );
 
   await mic.stop();
+});
+
+
+test('authorized capture and grant overlap',async()=>{
+  let release;
+
+  const captureWait=new Promise(
+    resolve=>{release=resolve;}
+  );
+
+  const {mic,track,calls}=setup({
+    fast:true,
+    captureWait
+  });
+
+  const starting=mic.start();
+
+  while(!calls.includes('grant')){
+    await new Promise(setImmediate);
+  }
+
+  assert.ok(calls.includes('capture'));
+  assert.equal(calls.includes('publish'),false);
+
+  release();
+
+  assert.equal(await starting,true);
+  assert.equal(track.mediaStreamTrack.enabled,true);
+
+  await mic.stop();
+});
+
+test('fast capture cancellation never publishes',async()=>{
+  let release;
+
+  const captureWait=new Promise(
+    resolve=>{release=resolve;}
+  );
+
+  const {mic,track,calls}=setup({
+    fast:true,
+    captureWait
+  });
+
+  const starting=mic.start();
+
+  while(!calls.includes('grant')){
+    await new Promise(setImmediate);
+  }
+
+  const stopping=mic.stop();
+
+  release();
+
+  assert.equal(await starting,false);
+
+  await stopping;
+
+  assert.equal(track.stopped,true);
+  assert.equal(calls.includes('publish'),false);
+  assert.ok(calls.includes('revoke'));
 });

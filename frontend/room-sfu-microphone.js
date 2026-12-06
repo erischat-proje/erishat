@@ -5,7 +5,16 @@
     sdk, room, roomId, api,
     isActive = () => true,
     onState = () => {},
-    onUnsafe = () => {}
+    onUnsafe = () => {},
+    capturePermission = async () => {
+      try {
+        const permission=await navigator.permissions
+          ?.query({name:'microphone'});
+        return permission?.state==='granted';
+      } catch {
+        return false;
+      }
+    }
   }) {
 
     let epoch = 0;
@@ -196,41 +205,94 @@
 
           if (!valid(ticket)) return false;
 
-          const captured =
-            await sdk.createLocalAudioTrack({
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-              channelCount: 1
-            });
+          const fast=await capturePermission();
 
-          if (!valid(ticket)) {
+          if(!valid(ticket))return false;
 
-            captured.stop();
+          let abandoned=false;
 
-            return false;
+          async function capture(){
+            const captured=
+              await sdk.createLocalAudioTrack({
+                echoCancellation:true,
+                noiseSuppression:true,
+                autoGainControl:true,
+                channelCount:1
+              });
+
+            captured.mediaStreamTrack.enabled=false;
+
+            if(abandoned||!valid(ticket)){
+              captured.stop();
+              throw new Error('Capture cancelled');
+            }
+
+            track=captured;
           }
 
-          track = captured;
+          async function grant(){
+            authorized=true;
+            await permission(true);
+          }
 
-          track.mediaStreamTrack.enabled = false;
+          if(fast){
+            let timer;
 
-          // A failed response may still have granted
-          // permission on the server.
-          authorized = true;
+            try{
+              const captureJob=Promise.race([
+                capture(),
+                new Promise((_,reject)=>{
+                  timer=setTimeout(()=>{
+                    abandoned=true;
+                    reject(new Error('Capture timeout'));
+                  },5000);
+                })
+              ]);
 
-          await permission(true);
+              const results=await Promise.allSettled([
+                captureJob,
+                grant()
+              ]);
 
-          if (!valid(ticket)) {
+              if(!valid(ticket)){
+                await cleanup();
+                return false;
+              }
 
+              if(results.some(
+                result=>result.status==='rejected'
+              )){
+                throw new Error('Microphone setup failed');
+              }
+
+            }finally{
+              clearTimeout(timer);
+            }
+
+          }else{
+            try{
+              await capture();
+            }catch(error){
+              if(!valid(ticket))return false;
+              throw error;
+            }
+
+            if(!valid(ticket)){
+              await cleanup();
+              return false;
+            }
+
+            await grant();
+          }
+
+          if(!valid(ticket)){
             await cleanup();
-
             return false;
           }
 
           // Wait for LiveKit's permission update.
           for (let attempt = 0;
-               attempt < 40;
+               attempt < 100;
                attempt++) {
 
             if (!valid(ticket)) break;
@@ -241,7 +303,7 @@
             ) break;
 
             await new Promise(
-              resolve => setTimeout(resolve, 50)
+              resolve => setTimeout(resolve, 20)
             );
           }
 
