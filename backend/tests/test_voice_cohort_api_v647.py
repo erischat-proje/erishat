@@ -398,3 +398,87 @@ def test_staging_cohort_api(monkeypatch):
     finally:
 
         monitor.dispose()
+
+
+def test_bounded_admission_queue():
+
+    import asyncio
+
+    async def verify():
+
+        entered = asyncio.Event()
+        release = asyncio.Event()
+        statuses = []
+
+        async def app(scope, receive, send):
+
+            entered.set()
+            await release.wait()
+
+            await send({
+                "type": "http.response.start",
+                "status": 200,
+                "headers": []
+            })
+
+            await send({
+                "type": "http.response.body",
+                "body": b""
+            })
+
+        middleware = cohort_api.CohortConcurrency(app)
+
+        middleware.gate = asyncio.Semaphore(1)
+        middleware.max_inflight = 2
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/rooms/test/sfu-admission"
+        }
+
+        async def receive():
+
+            return {
+                "type": "http.request",
+                "body": b""
+            }
+
+        async def send(message):
+
+            if message["type"] == "http.response.start":
+                statuses.append(message["status"])
+
+        first = asyncio.create_task(
+            middleware(scope, receive, send)
+        )
+
+        await asyncio.wait_for(
+            entered.wait(), timeout=1
+        )
+
+        second = asyncio.create_task(
+            middleware(scope, receive, send)
+        )
+
+        await asyncio.sleep(0)
+
+        assert middleware.inflight == 2
+
+        await middleware(scope, receive, send)
+
+        assert statuses == [503]
+
+        release.set()
+
+        await asyncio.wait_for(
+            asyncio.gather(first, second),
+            timeout=2
+        )
+
+        assert statuses == [503, 200, 200]
+        assert middleware.inflight == 0
+
+        print("PASS: Bounded queue overload protection")
+
+    asyncio.run(verify())

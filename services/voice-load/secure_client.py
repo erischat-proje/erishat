@@ -181,7 +181,11 @@ class SecureClient:
         try:
 
             with self.opener.open(
-                request, timeout=10
+                request,
+                timeout=(
+                    20 if action == "sfu-admission"
+                    else 10
+                )
             ) as response:
 
                 if response.status != 200:

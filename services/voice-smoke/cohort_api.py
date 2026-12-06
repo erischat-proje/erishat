@@ -36,6 +36,30 @@ class CohortConcurrency:
 
         self.app = app
         self.gate = asyncio.Semaphore(12)
+        self.inflight = 0
+        self.max_inflight = 64
+        self.admission_wait = 10
+        self.control_wait = 4
+
+    async def reject(self, scope, receive, send, reason):
+
+        print(
+            "COHORT_REQUEST_OVERLOAD",
+            reason,
+            flush=True
+        )
+
+        response = Response(
+            status_code=503,
+            headers={
+                "Retry-After": "1",
+                "Cache-Control": "no-store"
+            }
+        )
+
+        return await response(
+            scope, receive, send
+        )
 
     async def __call__(
         self, scope, receive, send
@@ -49,33 +73,42 @@ class CohortConcurrency:
                 scope, receive, send
             )
 
+        if self.inflight >= self.max_inflight:
+
+            return await self.reject(
+                scope, receive, send, "QUEUE_FULL"
+            )
+
+        admission = scope.get(
+            "path", ""
+        ).endswith("/sfu-admission")
+
+        timeout = (
+            self.admission_wait
+            if admission else self.control_wait
+        )
+
+        self.inflight += 1
+        acquired = False
+
         try:
 
-            await asyncio.wait_for(
-                self.gate.acquire(),
-                timeout=4
-            )
+            try:
 
-        except TimeoutError:
+                await asyncio.wait_for(
+                    self.gate.acquire(),
+                    timeout=timeout
+                )
 
-            print(
-                "COHORT_REQUEST_OVERLOAD",
-                flush=True
-            )
+                acquired = True
 
-            response = Response(
-                status_code=503,
-                headers={
-                    "Retry-After": "1",
-                    "Cache-Control": "no-store"
-                }
-            )
+            except TimeoutError:
 
-            return await response(
-                scope, receive, send
-            )
-
-        try:
+                return await self.reject(
+                    scope, receive, send,
+                    "ADMISSION_WAIT"
+                    if admission else "CONTROL_WAIT"
+                )
 
             await self.app(
                 scope, receive, send
@@ -83,7 +116,10 @@ class CohortConcurrency:
 
         finally:
 
-            self.gate.release()
+            if acquired:
+                self.gate.release()
+
+            self.inflight -= 1
 
 
 def require_staging(env):
