@@ -15,7 +15,9 @@ from pathlib import Path
 
 from capacity import (
     build_plan, PROFILES,
-    COHORT_WARMUP, COHORT_START_LEAD
+    COHORT_WARMUP, COHORT_START_LEAD,
+    COHORT_CLEANUP_GRACE,
+    COHORT_PREP_CLEANUP_RESERVE
 )
 from measurement import read_measurement
 
@@ -88,8 +90,15 @@ MAX_ATTEMPTS = 3
 PREPARATION_LIMIT = 85
 HEAVY_PREPARATION_LIMIT = 125
 READY_GRACE = 8
+PREPARATION_CLEANUP_GRACE = (
+    COHORT_PREP_CLEANUP_RESERVE
+    if os.getenv("LOAD_SECURE_MODE") == "true"
+    else 18
+)
+
 CLEANUP_GRACE = (
-    480 if os.getenv("LOAD_SECURE_MODE") == "true"
+    COHORT_CLEANUP_GRACE
+    if os.getenv("LOAD_SECURE_MODE") == "true"
     else 18
 )
 REPORT_RESERVE = 7
@@ -152,7 +161,7 @@ def preparation_cutoff(job, now):
     if job.get("members"):
         return (
             job["prepare_deadline"]
-            - CLEANUP_GRACE
+            - PREPARATION_CLEANUP_GRACE
             - REPORT_RESERVE
             - READY_GRACE
         )
@@ -167,7 +176,7 @@ def preparation_cutoff(job, now):
     return min(
         max(now, job["join_at"]) + limit,
         job["prepare_deadline"]
-        - CLEANUP_GRACE
+        - PREPARATION_CLEANUP_GRACE
         - REPORT_RESERVE
         - READY_GRACE
     )
@@ -1447,7 +1456,11 @@ def worker():
 
                 try:
                     process.wait(
-                        timeout=CLEANUP_GRACE
+                        timeout=(
+                            CLEANUP_GRACE
+                            if measure_start
+                            else PREPARATION_CLEANUP_GRACE
+                        )
                     )
                 except subprocess.TimeoutExpired:
 

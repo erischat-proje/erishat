@@ -24,7 +24,9 @@ from capacity import (
     COHORT_WARMUP,
     COHORT_JOIN_LIMIT,
     COHORT_PUBLISH_OFFSET,
-    COHORT_PUBLISH_LIMIT
+    COHORT_PUBLISH_LIMIT,
+    COHORT_CLEANUP_QUEUE_LIMIT,
+    COHORT_CLEANUP_GRACE
 )
 from urllib.parse import urlsplit
 
@@ -1614,7 +1616,10 @@ async def main():
                 flush=True
             )
 
-            deadline = start + DURATION + 420
+            deadline = (
+                start + DURATION
+                + COHORT_CLEANUP_QUEUE_LIMIT
+            )
 
             while not turn.exists():
 
@@ -1719,7 +1724,13 @@ async def supervised_main(entry=main):
         await asyncio.wait_for(
             task,
             timeout=max(
-                4000 if os.getenv("LOAD_SECURE_MODE") == "true"
+                (
+                    COHORT_WARMUP
+                    + DURATION
+                    + COHORT_CLEANUP_GRACE
+                    + 180
+                )
+                if os.getenv("LOAD_SECURE_MODE") == "true"
                 else 3200,
                 DURATION + 600
             )
