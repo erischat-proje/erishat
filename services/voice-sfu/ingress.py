@@ -1,6 +1,7 @@
 """Restricted LiveKit signaling gateway."""
 
 import asyncio
+from contextlib import AsyncExitStack
 import hmac
 import random
 import os
@@ -9,12 +10,18 @@ import re
 from urllib.parse import urlsplit
 
 from aiohttp import (
-    ClientSession, ClientTimeout,
+    ClientSession, ClientTimeout, TCPConnector,
     WSMsgType, web
 )
 
 
 UPSTREAM_CONNECT_TIMEOUT = 8
+
+UPSTREAM_BASE = "http://127.0.0.1:17880"
+
+SIGNAL_CONNECTION_LIMIT = 384
+AUTH_CONNECTION_LIMIT = 32
+CONTROL_CONNECTION_LIMIT = 32
 INGRESS_AUTH_TIMEOUT = 20
 SOCKET_CLOSE_TIMEOUT = 3
 
@@ -251,8 +258,8 @@ async def signaling(request):
     try:
 
         upstream = await asyncio.wait_for(
-            request.app["client"].ws_connect(
-                "http://127.0.0.1:17880" + request.path,
+            request.app["signal_client"].ws_connect(
+                UPSTREAM_BASE + request.path,
                 params=params,
                 headers=headers,
                 heartbeat=30,
@@ -375,8 +382,8 @@ async def validate(request):
 
     try:
 
-        async with request.app["client"].get(
-            "http://127.0.0.1:17880" + request.path,
+        async with request.app["control_client"].get(
+            UPSTREAM_BASE + request.path,
             params=params,
             headers={
                 "Authorization": "Bearer " + token
@@ -425,8 +432,8 @@ async def control(request):
 
     try:
 
-        async with request.app["client"].post(
-            "http://127.0.0.1:17880" + request.path,
+        async with request.app["control_client"].post(
+            UPSTREAM_BASE + request.path,
             data=body,
             headers={
                 "Authorization": "Bearer " + token,
@@ -474,8 +481,8 @@ async def dispatch(request):
 
         try:
 
-            async with request.app["client"].get(
-                "http://127.0.0.1:17880/",
+            async with request.app["control_client"].get(
+                UPSTREAM_BASE + "/",
                 timeout=ClientTimeout(total=2),
                 allow_redirects=False
             ) as result:
@@ -493,15 +500,36 @@ async def dispatch(request):
 
 async def client_context(app):
 
-    async with ClientSession(
-        trust_env=False,
-        timeout=ClientTimeout(
-            total=None,
-            sock_connect=5
-        )
-    ) as client:
+    async with AsyncExitStack() as stack:
 
-        app["client"] = client
+        for name, limit in (
+            ("client", AUTH_CONNECTION_LIMIT),
+            ("signal_client", SIGNAL_CONNECTION_LIMIT),
+            ("control_client", CONTROL_CONNECTION_LIMIT)
+        ):
+
+            app[name] = await stack.enter_async_context(
+                ClientSession(
+                    connector=TCPConnector(
+                        limit=limit,
+                        limit_per_host=limit
+                    ),
+                    trust_env=False,
+                    timeout=ClientTimeout(
+                        total=None,
+                        sock_connect=5
+                    )
+                )
+            )
+
+        print(
+            "VOICE_CONNECTION_POOLS",
+            "signal", SIGNAL_CONNECTION_LIMIT,
+            "auth", AUTH_CONNECTION_LIMIT,
+            "control", CONTROL_CONNECTION_LIMIT,
+            flush=True
+        )
+
         yield
 
 

@@ -648,3 +648,188 @@ def test_reserved_ingress_capacity_v641021():
     asyncio.run(verify())
 
     print("PASS: Ingress reserved under admission pressure")
+
+
+def test_sfu_connection_pools_v641025(monkeypatch):
+
+    import asyncio
+    import importlib.util
+
+    from aiohttp import ClientSession, TCPConnector, web
+    from aiohttp.test_utils import TestServer
+
+    spec = importlib.util.spec_from_file_location(
+        "voice_ingress_pools",
+        ROOT / "services/voice-sfu/ingress.py"
+    )
+
+    ingress = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ingress)
+
+    async def verify():
+
+        guard = "g" * 64
+        token = "aaa.bbb.ccc"
+        authorized_count = 0
+
+        async def auth(request):
+
+            nonlocal authorized_count
+
+            data = await request.json()
+
+            if (
+                request.headers.get(
+                    "X-Lidya-Voice-Guard"
+                ) != guard
+                or data.get("shard") != "a"
+                or data.get("token") != token
+            ):
+                return web.Response(status=403)
+
+            authorized_count += 1
+
+            return web.Response(status=204)
+
+        async def signal(request):
+
+            socket = web.WebSocketResponse()
+            await socket.prepare(request)
+
+            async for message in socket:
+                await socket.send_str(message.data)
+
+            return socket
+
+        async def ok(request):
+            return web.json_response({"participants": []})
+
+        origin = web.Application()
+
+        origin.router.add_post(
+            "/v1/rooms/sfu-ingress-check", auth
+        )
+
+        origin.router.add_get("/rtc", signal)
+        origin.router.add_get("/rtc/validate", ok)
+        origin.router.add_get("/", ok)
+
+        rpc = "/twirp/livekit.RoomService/ListParticipants"
+
+        origin.router.add_post(rpc, ok)
+
+        async with TestServer(origin) as server:
+
+            monkeypatch.setattr(
+                ingress, "UPSTREAM_BASE",
+                str(server.make_url("/")).rstrip("/")
+            )
+
+            gateway = web.Application()
+
+            gateway["settings"] = (
+                "a", guard,
+                str(server.make_url(
+                    "/v1/rooms/sfu-ingress-check"
+                ))
+            )
+
+            gateway.cleanup_ctx.append(
+                ingress.client_context
+            )
+
+            gateway.router.add_route(
+                "*", "/{path:.*}", ingress.dispatch
+            )
+
+            async with TestServer(gateway) as proxy:
+
+                async with ClientSession(
+                    connector=TCPConnector(limit=350)
+                ) as browser:
+
+                    headers = {
+                        "Authorization": "Bearer " + token
+                    }
+
+                    sockets = []
+
+                    try:
+
+                        for _ in range(260):
+
+                            socket = await asyncio.wait_for(
+                                browser.ws_connect(
+                                    proxy.make_url("/rtc"),
+                                    headers=headers
+                                ),
+                                timeout=5
+                            )
+
+                            sockets.append(socket)
+
+                        assert len(sockets) == 260
+                        assert authorized_count == 260
+
+                        async with browser.get(
+                            proxy.make_url("/rtc/validate"),
+                            headers=headers
+                        ) as response:
+                            assert response.status == 200
+
+                        async with browser.post(
+                            proxy.make_url(rpc),
+                            json={},
+                            headers={
+                                **headers,
+                                "X-Lidya-Voice-Guard": guard
+                            }
+                        ) as response:
+                            assert response.status == 200
+
+                        async with browser.get(
+                            proxy.make_url("/healthz")
+                        ) as response:
+                            assert response.status == 200
+
+                        async with browser.get(
+                            proxy.make_url("/rtc/validate"),
+                            headers={
+                                "Authorization":
+                                    "Bearer xxx.yyy.zzz"
+                            }
+                        ) as response:
+                            assert response.status == 403
+
+                        async with browser.post(
+                            proxy.make_url(rpc),
+                            json={}, headers=headers
+                        ) as response:
+                            assert response.status == 403
+
+                        await sockets[0].send_str("voice-test")
+
+                        reply = await asyncio.wait_for(
+                            sockets[0].receive_str(),
+                            timeout=3
+                        )
+
+                        assert reply == "voice-test"
+                        assert all(
+                            not ws.closed for ws in sockets
+                        )
+
+                        print("PASS: 260 concurrent WebSockets")
+                        print("PASS: Authorization under saturation")
+                        print("PASS: Management under saturation")
+                        print("PASS: Invalid credentials denied")
+                        print("PASS: Existing sockets preserved")
+
+                    finally:
+
+                        await asyncio.gather(
+                            *(ws.close() for ws in sockets),
+                            return_exceptions=True
+                        )
+
+    asyncio.run(verify())
