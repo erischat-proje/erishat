@@ -6,6 +6,7 @@ on:
     branches:
       - feature-voice-production-v1
       - feature-voice-fast-mic-v65
+      - feature-voice-global-v66
     paths:
       - 'backend/**'
       - 'services/voice-load/**'

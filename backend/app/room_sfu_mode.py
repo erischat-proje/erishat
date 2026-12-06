@@ -2,7 +2,9 @@
 
 import os
 
-from .room_sfu import pilot_allowed
+from .room_sfu import (
+    pilot_allowed, global_requested
+)
 from .room_sfu_reconcile import (
     reconciliation_configured
 )
@@ -20,6 +22,9 @@ def voice_provider(room_id, environ=None):
         "LIDYA_VOICE_CLIENT_ENABLED"
     ) != "true":
         return LEGACY
+
+    if global_requested(env):
+        return SFU
 
     rooms = {
         item.strip()

@@ -9,7 +9,8 @@ import time
 
 from .room_sfu import (
     load_cluster, route_room,
-    room_name, pilot_allowed
+    room_name, pilot_allowed,
+    global_requested, valid_room_identity
 )
 
 
@@ -148,23 +149,36 @@ def validate_listener_ingress(
             if claims.get(flag):
                 raise IngressDenied()
 
-        rooms = {
-            value.strip()
-            for value in env.get(
-                "LIDYA_VOICE_PILOT_ROOMS", ""
-            ).split(",")
-            if value.strip()
-        }
+        if global_requested(env):
 
-        matched = [
-            rid for rid in rooms
-            if room_name(rid) == video.get("room")
-        ]
+            room_id = claims.get("lidya_room_id")
 
-        if len(matched) != 1:
-            raise IngressDenied()
+            if (
+                not valid_room_identity(room_id)
+                or room_name(room_id) != video.get("room")
+            ):
+                raise IngressDenied()
 
-        room_id = matched[0]
+        else:
+
+            rooms = {
+                value.strip()
+                for value in env.get(
+                    "LIDYA_VOICE_PILOT_ROOMS", ""
+                ).split(",")
+                if value.strip()
+            }
+
+            matched = [
+                rid for rid in rooms
+                if room_name(rid) == video.get("room")
+            ]
+
+            if len(matched) != 1:
+                raise IngressDenied()
+
+            room_id = matched[0]
+
 
         if not pilot_allowed(room_id, user_id, env):
             raise IngressDenied()

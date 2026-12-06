@@ -7,7 +7,9 @@ import os
 
 from .room_sfu import (
     load_cluster, route_room, pilot_allowed,
-    cohort_enabled, MAX_COHORT_ROOMS
+    cohort_enabled, MAX_COHORT_ROOMS,
+    global_requested, global_scope,
+    valid_room_identity, room_name
 )
 
 from . import room_sfu_control as control
@@ -62,9 +64,38 @@ def configured_rooms(environ=None):
     return rooms
 
 
+def dynamic_reconciliation(environ=None):
+
+    env = os.environ if environ is None else environ
+
+    return (
+        global_scope(env)
+        and env.get(
+            "LIDYA_VOICE_RECONCILE_ENABLED"
+        ) == "true"
+        and env.get(
+            "LIDYA_VOICE_LIFECYCLE_ENABLED"
+        ) == "true"
+    )
+
+
+def reconciliation_enabled(environ=None):
+
+    if global_requested(environ):
+        return dynamic_reconciliation(environ)
+
+    return bool(configured_rooms(environ))
+
+
 def reconciliation_configured(
     room_id, environ=None
 ):
+
+    if global_requested(environ):
+        return (
+            dynamic_reconciliation(environ)
+            and valid_room_identity(room_id)
+        )
 
     return str(room_id) in configured_rooms(
         environ
@@ -322,6 +353,115 @@ def scan_room(node, room_id):
     return counts
 
 
+def dynamic_jobs(nodes, discovered, room_ids):
+
+    wanted = {
+        name
+        for names in discovered.values()
+        for name in names
+    }
+
+    identities = {}
+
+    for rid in room_ids:
+
+        name = room_name(rid)
+
+        if name in wanted:
+            identities[name] = rid
+
+    jobs = []
+
+    for shard, names in discovered.items():
+
+        node = nodes[shard]
+
+        for name in names:
+
+            rid = identities.get(name)
+
+            if (
+                rid is not None
+                and route_room(rid, nodes).shard != shard
+            ):
+                rid = None
+
+            jobs.append((node, name, rid))
+
+    return jobs
+
+
+def discover_dynamic_jobs(nodes):
+
+    from sqlalchemy import select
+    from .db import SessionLocal
+    from .room_models import Room
+
+    discovered = {}
+    errors = 0
+
+    def discover(node):
+        try:
+            return (
+                node.shard,
+                control.list_active_rooms(node),
+                False
+            )
+        except Exception:
+            return node.shard, (), True
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+
+        for shard, names, failed in pool.map(
+            discover, nodes.values()
+        ):
+            discovered[shard] = names
+            errors += int(failed)
+
+    if not any(discovered.values()):
+        return [], errors
+
+    # Only resolve existing application room identities.
+    # No SFU connections are created for database rooms.
+
+    with SessionLocal() as db:
+
+        room_ids = db.scalars(
+            select(Room.id).execution_options(
+                yield_per=1000
+            )
+        )
+
+        jobs = dynamic_jobs(
+            nodes, discovered, room_ids
+        )
+
+    return jobs, errors
+
+
+def scan_dynamic_job(job):
+
+    node, media_name, room_id = job
+
+    try:
+
+        if room_id is None:
+            return control.remove_unknown_room_participants(
+                node, media_name
+            )
+
+        return scan_room(node, room_id)
+
+    except Exception:
+
+        return {
+            "checked": 0,
+            "removed": 0,
+            "revoked": 0,
+            "errors": 1
+        }
+
+
 def sweep():
 
     from sqlalchemy import text
@@ -329,7 +469,7 @@ def sweep():
 
     rooms = configured_rooms()
 
-    if not rooms:
+    if not reconciliation_enabled():
         return None
 
     if engine.dialect.name != "postgresql":
@@ -379,7 +519,24 @@ def sweep():
                     "errors": 1
                 }
 
-        if cohort_enabled():
+        if dynamic_reconciliation():
+
+            jobs, errors = discover_dynamic_jobs(nodes)
+
+            counts["errors"] += errors
+
+            with ThreadPoolExecutor(
+                max_workers=8
+            ) as pool:
+
+                for result in pool.map(
+                    scan_dynamic_job, jobs
+                ):
+
+                    for key in counts:
+                        counts[key] += result[key]
+
+        elif cohort_enabled():
 
             with ThreadPoolExecutor(
                 max_workers=4

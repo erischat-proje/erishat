@@ -85,7 +85,8 @@ RPC_PATHS = {
         "GetParticipant",
         "ListParticipants",
         "UpdateParticipant",
-        "RemoveParticipant"
+        "RemoveParticipant",
+        "ListRooms"
     )
 }
 
