@@ -50,8 +50,25 @@ assert client.get('/v1/me',headers={'Authorization':'Bearer '+other}).status_cod
 assert client.get('/v1/me',headers=h()).status_code==200
 assert client.get('/v1/me',headers={'Authorization':'Bearer '+outsider}).status_code==200
 print('PASS actual API: forged role rejected, owner-only session listing/revocation, credentials not returned, current and unrelated account preserved')
-for n in range(9):r=client.post('/v1/me/dm-vault/unlock',headers=h(),json={'pin':'999999'})
-assert r.status_code==429 and 'Retry-After' in r.headers,r.text
+# Deterministic database counter window.
+import time
+from types import SimpleNamespace
+from unittest.mock import patch
+from backend.app import security_limits
+
+fixed=int(time.time()//60)*60+10
+
+with patch.object(
+ security_limits,'time',
+ SimpleNamespace(time=lambda:fixed)
+):
+ for n in range(9):
+  r=client.post(
+   '/v1/me/dm-vault/unlock',
+   headers=h(),
+   json={'pin':'999999'}
+  )
+ assert r.status_code==429 and 'Retry-After' in r.headers,r.text
 assert client.get('/v1/me',headers=h()).status_code==200
 r=client.post('/v1/auth/google',json={'credential':'PRIVATE_TOKEN'});assert r.status_code==422 and 'PRIVATE_TOKEN' not in r.text,r.text
 for path in ['/docs','/redoc','/openapi.json','/.env','/.git/config','/backup.sql']:

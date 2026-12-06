@@ -1,0 +1,10 @@
+FROM python:3.13-slim
+WORKDIR /app
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt httpx2 pytest livekit==1.3.0 "aiohttp>=3.11,<4"
+COPY backend /app/backend
+COPY services/voice-smoke/api_smoke.py /app/api_smoke.py
+ENV PYTHONPATH=/app
+ENV DATABASE_URL=sqlite://
+ENV PYTHONUNBUFFERED=1
+CMD ["python","-u","api_smoke.py"]

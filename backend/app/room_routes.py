@@ -17,7 +17,7 @@ from .relationship_models import Couple, CoupleRoom
 
 from fastapi import APIRouter, Depends, HTTPException, Header, File, Form, UploadFile, Body
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -118,6 +118,11 @@ def gift_visual(key: str) -> dict:
 
 from .room_unicode import validate_room_name
 
+class SFUMicrophoneRequest(BaseModel):
+    enabled: StrictBool
+    model_config = {"extra": "forbid"}
+
+
 class RoomCreate(BaseModel): name: str = Field(min_length=1, max_length=256)
 class RoomPasswordUpdate(BaseModel):
     password: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$")
@@ -214,11 +219,16 @@ def generate_room_public_id(db: Session) -> str:
             return candidate
 
 
-def get_room_or_404(db: Session, room_id: str) -> Room:
+def lookup_room_or_404(db: Session, room_id: str) -> Room:
     room = db.get(Room, room_id) or db.scalar(select(Room).where(Room.public_id == room_id))
     if not room: raise HTTPException(status_code=404, detail="Oda bulunamadı")
     house=couple_gifts.room_house(db,room.id)
     if house and not house.active:raise HTTPException(410,'Çift odası kapatıldı.')
+    return room
+
+
+def get_room_or_404(db: Session, room_id: str) -> Room:
+    room = lookup_room_or_404(db, room_id)
     refresh_level(db, room)
     ensure_seats(db, room)
     return room
@@ -373,6 +383,270 @@ def personal_room_filter():
         ~Room.id.in_(select(CoupleRoom.room_id)),
         ~Room.id.startswith("couple_", autoescape=True),
     )
+
+
+def require_legacy_voice(room_id):
+
+    from .room_sfu_mode import (
+        legacy_signaling_allowed
+    )
+
+    if not legacy_signaling_allowed(room_id):
+        raise HTTPException(
+            409, detail="Voice transport mismatch"
+        )
+
+
+def require_sfu_reconciliation(db, room_id):
+
+    from .room_sfu_reconcile import (
+        reconciliation_configured
+    )
+    from .room_sfu_mode import (
+        voice_provider, SFU
+    )
+
+    if (
+        voice_provider(room_id) != SFU
+        or not reconciliation_configured(room_id)
+        or db.get_bind().dialect.name != "postgresql"
+    ):
+
+        raise HTTPException(
+            503,
+            detail="Voice service unavailable"
+        )
+
+
+def sfu_member_states(db, room, user_ids):
+
+    from sqlalchemy import and_, or_
+    from sqlalchemy.orm import aliased
+    from .ban_workflow_models import BanPresence, UserBrowserDevice
+    from .support_models import SupportAgent
+    from .room_ban_models import RoomUserBan
+
+    ids = tuple(dict.fromkeys(user_ids))
+
+    if not room or not ids:
+        return {}
+
+    if len(ids) > 128:
+        raise ValueError("Voice batch too large")
+
+    now = datetime.now(timezone.utc)
+    rid = room.id
+    owner = room.owner_id
+
+    def active(m):
+        return and_(
+            m.active.is_(True),
+            or_(m.expires_at.is_(None), m.expires_at > now)
+        )
+
+    def deny(m, *conditions):
+        return ~select(1).select_from(m).where(
+            *conditions
+        ).correlate(User).exists()
+
+    device = aliased(UserBrowserDevice)
+    peer = aliased(UserBrowserDevice)
+
+    device_ban = select(1).select_from(device).join(
+        peer, peer.device_hash == device.device_hash
+    ).join(
+        UserBan, UserBan.user_id == peer.user_id
+    ).where(
+        device.user_id == User.id,
+        UserBan.ban_type == "device",
+        active(UserBan)
+    ).correlate(User).exists()
+
+    fa = select(1).select_from(BanPresence).join(
+        AdminRole, AdminRole.user_id == BanPresence.user_id
+    ).where(
+        BanPresence.user_id == User.id,
+        AdminRole.role == "FA",
+        BanPresence.restricted_until > now
+    ).correlate(User).exists()
+
+    support = select(1).select_from(SupportAgent).join(
+        AdminRole, AdminRole.user_id == SupportAgent.user_id
+    ).where(
+        SupportAgent.user_id == User.id,
+        AdminRole.role != "DA",
+        SupportAgent.restricted_until > now
+    ).correlate(User).exists()
+
+    query = select(
+        User.id, RoomSeat.id,
+        RoomSeat.locked, RoomSeat.muted
+    ).select_from(User).join(
+        RoomMember,
+        and_(RoomMember.user_id == User.id,
+             RoomMember.room_id == rid)
+    ).outerjoin(
+        RoomSeat,
+        and_(RoomSeat.user_id == User.id,
+             RoomSeat.room_id == rid)
+    ).where(
+        User.id.in_(ids),
+        User.is_active.is_(True),
+        RoomMember.ghost.is_(False),
+        deny(UserBan, UserBan.user_id == User.id,
+             active(UserBan)),
+        ~device_ban, ~fa, ~support,
+        deny(AdminRole, AdminRole.user_id == User.id,
+             AdminRole.role == "DA",
+             AdminRole.ghost_mode.is_(True)),
+        deny(RoomUserBan, RoomUserBan.room_id == rid,
+             RoomUserBan.user_id == User.id,
+             active(RoomUserBan)),
+        deny(RoomBan, RoomBan.room_id == rid,
+             RoomBan.user_id == User.id),
+        deny(RoomAdminBan, RoomAdminBan.room_id == rid,
+             active(RoomAdminBan)),
+        or_(User.id == owner,
+            deny(UserBlock, UserBlock.blocker_id == owner,
+                 UserBlock.blocked_id == User.id))
+    )
+
+    return {
+        uid: (bool(sid is not None and not locked),
+              bool(sid is None or muted))
+        for uid, sid, locked, muted in db.execute(query)
+    }
+
+
+def require_sfu_member(db, room, user):
+
+    from .room_sfu import cohort_enabled
+
+    if cohort_enabled() and room and user and user.is_active:
+
+        if user.id in sfu_member_states(db, room, [user.id]):
+            return
+
+        _require_sfu_member_legacy(db, room, user)
+
+        raise HTTPException(403, detail="Connection denied")
+
+    return _require_sfu_member_legacy(db, room, user)
+
+
+def _require_sfu_member_legacy(db, room, user):
+    from .moderation import active_ban
+    from . import ban_workflow, support_workflow
+
+    if not room or not user or not user.is_active:
+        raise HTTPException(403, detail="Connection denied")
+
+    if (
+        active_ban(db, user.id)
+        or ban_workflow.restriction(db, user.id)
+        or support_workflow.remaining_restriction(db, user.id)
+    ):
+        raise HTTPException(403, detail="Connection denied")
+
+    require_room_access(db, room.id, user.id)
+    reject_ghost(db, user)
+
+    if not is_member(db, room.id, user.id):
+        raise HTTPException(403, detail="Connection denied")
+
+    if db.scalar(select(RoomMember.id).where(
+        RoomMember.room_id == room.id,
+        RoomMember.user_id == user.id,
+        RoomMember.ghost.is_(True)
+    )):
+        raise HTTPException(
+            403, detail="Connection denied"
+        )
+
+    if db.scalar(select(RoomBan.id).where(
+        RoomBan.room_id == room.id,
+        RoomBan.user_id == user.id
+    )):
+        raise HTTPException(403, detail="Connection denied")
+
+    if db.scalar(select(RoomAdminBan).where(
+        RoomAdminBan.room_id == room.id,
+        RoomAdminBan.active.is_(True),
+        (
+            RoomAdminBan.expires_at.is_(None)
+            | (RoomAdminBan.expires_at > datetime.now(timezone.utc))
+        )
+    )):
+        raise HTTPException(403, detail="Connection denied")
+
+
+def enforce_sfu_seat_revocation(room_id, user_id):
+    from .room_sfu_policy import revoke_for_room
+    from .room_sfu_control import SFUControlError
+
+    try:
+        return revoke_for_room(
+            str(room_id), str(user_id)
+        )
+    except (
+        SFUControlError,
+        ValueError, KeyError, TypeError
+    ):
+        raise HTTPException(
+            503,
+            detail="Voice permission update unavailable"
+        ) from None
+
+
+def cleanup_sfu_departure(room_id, user_id):
+    """Recheck current membership after the committed departure."""
+
+    import logging
+
+    from .db import SessionLocal
+    from .room_sfu_policy import (
+        lifecycle_enabled, disconnect_for_room
+    )
+
+    if not lifecycle_enabled(room_id):
+        return "legacy"
+
+    try:
+
+        with SessionLocal() as session:
+
+            room = session.scalar(
+                select(Room).where(
+                    Room.id == room_id
+                ).with_for_update()
+            )
+
+            user = session.get(User, user_id)
+
+            try:
+                require_sfu_member(
+                    session, room, user
+                )
+            except HTTPException as exc:
+
+                if exc.status_code not in (403, 404, 410):
+                    raise
+
+            else:
+                # A valid new membership must not be removed.
+                return "membership_preserved"
+
+            return disconnect_for_room(
+                room_id, user_id
+            )
+
+    except Exception:
+
+        logging.warning(
+            "VOICE_SFU_DEPARTURE_PENDING"
+        )
+
+        return "pending"
 
 
 def register_room_auth(current_user_dependency, join_announcement=None, disconnect_user=None, live_control=None):
@@ -630,7 +904,25 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         db.execute(delete(RoomLivePresence).where(RoomLivePresence.room_id == room.id, RoomLivePresence.user_id == user.id)); db.execute(delete(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id == user.id)); db.execute(update(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.user_id == user.id).values(user_id=None,muted=False))
         remaining = int(db.scalar(select(func.count(RoomMember.id)).where(RoomMember.room_id == room.id, RoomMember.ghost.is_(False))) or 0)
         room.is_active = remaining > 0
-        db.commit(); return {"left": True, "is_active": room.is_active}
+        canonical_room_id = str(room.id)
+        departing_user_id = str(user.id)
+
+        db.commit()
+
+        result = {
+            "left": True,
+            "is_active": room.is_active
+        }
+
+        cleanup = cleanup_sfu_departure(
+            canonical_room_id,
+            departing_user_id
+        )
+
+        if cleanup != "legacy":
+            result["sfu_cleanup"] = cleanup
+
+        return result
     @router.post("/{room_id}/seats/{seat_number}/join")
     def join_seat(room_id: str, seat_number: int, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
@@ -638,6 +930,9 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
     @router.delete("/{room_id}/seats/leave")
     def leave_seat(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = seat_workflow.lock_room(db,get_room_or_404(db, room_id))
+        enforce_sfu_seat_revocation(
+            room.id, user.id
+        )
         db.query(RoomSeat).filter(RoomSeat.room_id == room.id, RoomSeat.user_id == user.id).update({"user_id": None, "muted": False}, synchronize_session=False)
         for track in db.scalars(select(RoomMusic).where(RoomMusic.room_id == room.id, RoomMusic.user_id == user.id, RoomMusic.is_playing.is_(True))):
             if track.started_at:
@@ -957,7 +1252,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         room = get_room_or_404(db, room_id); require_owner(db, room, user); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == moderator_id)); db.commit(); return {"removed": True}
     @router.post("/{room_id}/bans")
     async def add_ban(room_id: str, payload: BanUpdate, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
-        room = get_room_or_404(db, room_id); require_staff(db, room, user)
+        room = seat_workflow.lock_room(db, get_room_or_404(db, room_id)); require_staff(db, room, user)
         require_manageable_guest(db, room, user, payload.user_id)
 
         from .nobility_policy import has_privilege
@@ -978,9 +1273,28 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         if not db.get(User, payload.user_id): raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
         if not db.scalar(select(RoomBan.id).where(RoomBan.room_id == room.id, RoomBan.user_id == payload.user_id)):
             db.add(RoomBan(room_id=room.id, user_id=payload.user_id, banned_by=user.id)); db.execute(delete(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id == payload.user_id)); db.execute(delete(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.user_id == payload.user_id)); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == payload.user_id)); db.execute(delete(RoomChatMute).where(RoomChatMute.room_id == room.id, RoomChatMute.user_id == payload.user_id)); db.commit()
+        import asyncio
+
+        canonical_room_id = str(room.id)
+        target_id = str(payload.user_id)
+
+        # Release the transaction before independent cleanup.
+        db.commit()
+
+        cleanup = await asyncio.to_thread(
+            cleanup_sfu_departure,
+            canonical_room_id,
+            target_id
+        )
+
         if _room_disconnect_user:
             await _room_disconnect_user(str(payload.user_id), str(room.id))
-        return {"banned": True}
+        result = {"banned": True}
+
+        if cleanup != "legacy":
+            result["sfu_cleanup"] = cleanup
+
+        return result
     @router.get("/{room_id}/super-kick/status")
     def nobility_super_kick_status(
         room_id: str,
@@ -1192,6 +1506,14 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             db.rollback()
             raise
 
+        import asyncio
+
+        cleanup = await asyncio.to_thread(
+            cleanup_sfu_departure,
+            canonical_room_id,
+            target_id
+        )
+
         try:
             if _room_disconnect_user is None:
                 raise RuntimeError("Room disconnect unavailable")
@@ -1208,6 +1530,11 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         return {
             "ok": True,
             "duplicate": False,
+            **(
+                {"sfu_cleanup": cleanup}
+                if cleanup != "legacy"
+                else {}
+            ),
             "remaining": remaining,
             "day": day.isoformat(),
         }
@@ -1270,10 +1597,17 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         seat.locked = False; db.commit(); return {"locked": False}
     @router.post("/{room_id}/seats/{seat_number}/mute")
     async def mute_seat(room_id: str, seat_number: int, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
-        room = get_room_or_404(db, room_id); require_staff(db, room, user); seat = db.scalar(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number == seat_number))
+        room = seat_workflow.lock_room(db, get_room_or_404(db, room_id)); require_staff(db, room, user); seat = db.scalar(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number == seat_number))
         if not seat: raise HTTPException(status_code=404, detail="Koltuk bulunamadı")
         if not seat.user_id: raise HTTPException(status_code=409, detail="Koltukta kullanıcı yok")
         require_manageable_guest(db, room, user, seat.user_id)
+        import asyncio
+
+        await asyncio.to_thread(
+            enforce_sfu_seat_revocation,
+            str(room.id), str(seat.user_id)
+        )
+
         playing = list(db.scalars(select(RoomMusic).where(RoomMusic.room_id == room.id, RoomMusic.user_id == seat.user_id, RoomMusic.is_playing.is_(True))))
         for track in playing:
             if track.started_at:
@@ -1293,7 +1627,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         return {"muted": True}
     @router.delete("/{room_id}/seats/{seat_number}/mute")
     async def unmute_seat(room_id: str, seat_number: int, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
-        room = get_room_or_404(db, room_id); require_staff(db, room, user); seat = db.scalar(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number == seat_number))
+        room = seat_workflow.lock_room(db, get_room_or_404(db, room_id)); require_staff(db, room, user); seat = db.scalar(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number == seat_number))
         if not seat: raise HTTPException(status_code=404, detail="Koltuk bulunamadı")
         if seat.user_id: require_manageable_guest(db, room, user, seat.user_id)
         target_user_id = str(seat.user_id) if seat.user_id else None
@@ -1316,6 +1650,190 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         room=get_room_or_404(db,room_id);require_staff(db,room,user)
         db.query(RoomPassword).filter(RoomPassword.room_id==room.id).delete(synchronize_session=False)
         room.locked=False;room.lock_expires_at=None;db.commit();return {'locked':False,'password_set':False}
+    @router.post("/sfu-ingress-check")
+    def sfu_ingress_check(
+        payload: dict = Body(...),
+        guard: str | None = Header(
+            default=None,
+            alias="X-Lidya-Voice-Guard"
+        ),
+        db: Session = Depends(get_db)
+    ):
+        from .room_sfu_ingress import (
+            guard_authorized,
+            validate_listener_ingress,
+            IngressDenied
+        )
+        from .moderation import active_ban
+        from . import ban_workflow, support_workflow
+
+        if not guard_authorized(guard):
+            raise HTTPException(404, detail="Unavailable")
+
+        try:
+            room_id, user_id = validate_listener_ingress(
+                payload.get("shard"),
+                payload.get("token")
+            )
+        except IngressDenied:
+            raise HTTPException(
+                403, detail="Connection denied"
+            ) from None
+
+        require_sfu_reconciliation(
+            db, room_id
+        )
+
+        room = db.get(Room, room_id)
+        user = db.get(User, user_id)
+
+        require_sfu_member(db, room, user)
+
+        return Response(
+            status_code=204,
+            headers={"Cache-Control": "no-store, private"}
+        )
+
+    @router.post("/{room_id}/sfu-admission")
+    def sfu_admission(
+        room_id: str,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency)
+    ):
+        from .room_sfu import (
+            pilot_allowed, load_cluster,
+            route_room, listener_token,
+            TOKEN_TTL
+        )
+
+        if os.getenv("LIDYA_VOICE_PILOT_ENABLED") != "true":
+            raise HTTPException(404, detail="Unavailable")
+
+        room = lookup_room_or_404(db, room_id)
+
+        if not pilot_allowed(room.id, user.id):
+            raise HTTPException(404, detail="Unavailable")
+
+        require_sfu_reconciliation(
+            db, room.id
+        )
+
+        require_sfu_member(db, room, user)
+
+        try:
+            node = route_room(room.id, load_cluster())
+
+            payload = {
+                "provider": "livekit",
+                "url": node.url,
+                "token": listener_token(
+                    node, room.id, user.id
+                ),
+                "expires_in": TOKEN_TTL,
+                "can_publish": False
+            }
+
+        except (ValueError, KeyError, TypeError):
+            raise HTTPException(
+                503, detail="Voice service unavailable"
+            ) from None
+
+        return Response(
+            content=json.dumps(payload),
+            media_type="application/json",
+            headers={
+                "Cache-Control": "no-store, private",
+                "Pragma": "no-cache"
+            }
+        )
+
+    @router.post("/{room_id}/sfu-microphone")
+    def sfu_microphone(
+        room_id: str,
+        payload: SFUMicrophoneRequest,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency)
+    ):
+        from .room_sfu import load_cluster, route_room
+        from .room_sfu_control import SFUControlError
+        from .room_sfu_policy import (
+            control_enabled,
+            request_microphone,
+            MicrophoneDenied
+        )
+
+        if os.getenv(
+            "LIDYA_VOICE_MIC_CONTROL_ENABLED"
+        ) != "true":
+            raise HTTPException(404, detail="Unavailable")
+
+        room = get_room_or_404(db, room_id)
+
+        if not control_enabled(room.id, user.id):
+            raise HTTPException(404, detail="Unavailable")
+
+        room = seat_workflow.lock_room(db, room)
+
+        user = db.get(
+            User, user.id, populate_existing=True
+        )
+
+        require_sfu_reconciliation(
+            db, room.id
+        )
+
+        require_sfu_member(db, room, user)
+
+        seat = db.scalar(
+            select(RoomSeat).where(
+                RoomSeat.room_id == room.id,
+                RoomSeat.user_id == user.id
+            ).with_for_update().execution_options(
+                populate_existing=True
+            )
+        )
+
+        try:
+
+            node = route_room(
+                room.id, load_cluster()
+            )
+
+            result = request_microphone(
+                node,
+                room.id,
+                user.id,
+                payload.enabled,
+                eligible=True,
+                seated=bool(
+                    seat and not seat.locked
+                ),
+                muted=bool(
+                    seat is None or seat.muted
+                )
+            )
+
+        except MicrophoneDenied:
+            raise HTTPException(
+                403, detail="Microphone denied"
+            ) from None
+
+        except (
+            SFUControlError,
+            ValueError, KeyError, TypeError
+        ):
+            raise HTTPException(
+                503, detail="Voice service unavailable"
+            ) from None
+
+        return Response(
+            content=json.dumps(result),
+            media_type="application/json",
+            headers={
+                "Cache-Control": "no-store, private"
+            }
+        )
+
     @router.get("/{room_id}/rtc-config")
     def rtc_config(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
@@ -1332,13 +1850,34 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 "muted": bool(seat.muted) if seat else False,
             }
 
+        from .room_sfu_mode import voice_provider, SFU
+        from .room_sfu import pilot_allowed
+
+        provider = voice_provider(room.id)
+
+        if provider == SFU:
+
+            if not pilot_allowed(room.id, user.id):
+                raise HTTPException(
+                    403, detail="Voice access denied"
+                )
+
+            require_sfu_reconciliation(db, room.id)
+            require_sfu_member(db, room, user)
+
+            return {
+                "voice_provider": provider,
+                "ice_servers": [],
+                **seat_status()
+            }
+
         raw = os.getenv("ERIS_WEBRTC_ICE_SERVERS_JSON", "").strip()
         if raw:
             try: value = json.loads(raw)
             except json.JSONDecodeError: raise HTTPException(status_code=500, detail="WebRTC ICE yapılandırması geçersiz")
             if not isinstance(value, list) or not all(isinstance(item, dict) for item in value):
                 raise HTTPException(status_code=500, detail="WebRTC ICE yapılandırması geçersiz")
-            return {"ice_servers": value, **seat_status()}
+            return {"voice_provider": provider, "ice_servers": value, **seat_status()}
         from .config import settings
         servers = [{"urls": ["stun:stun.l.google.com:19302"]}]
         turn_url = settings.rtc_turn_url or os.getenv("ERISCHAT_TURN_URL", "")
@@ -1346,11 +1885,12 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         turn_password = settings.rtc_turn_credential or os.getenv("ERISCHAT_TURN_PASSWORD", "")
         if turn_url and turn_user and turn_password:
             servers.append({"urls":[turn_url],"username":turn_user,"credential":turn_password})
-        return {"ice_servers": servers, **seat_status()}
+        return {"voice_provider": provider, "ice_servers": servers, **seat_status()}
 
     @router.post("/{room_id}/rtc-signals")
     def send_rtc_signal(room_id: str, payload: RTCSignal, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
+        require_legacy_voice(room.id)
         if not is_member(db, room.id, user.id):
             raise HTTPException(status_code=403, detail="Odaya katılmalısınız")
         if payload.target_id == user.id:
@@ -1364,6 +1904,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
     @router.get("/{room_id}/rtc-signals")
     def receive_rtc_signals(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
+        require_legacy_voice(room.id)
         if not is_member(db, room.id, user.id):
             raise HTTPException(status_code=403, detail="Odaya katılmalısınız")
         queue = _prune_rtc_signals(room.id)
