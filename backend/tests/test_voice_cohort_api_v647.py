@@ -716,7 +716,41 @@ def test_sfu_connection_pools_v641025(monkeypatch):
 
         rpc = "/twirp/livekit.RoomService/ListParticipants"
 
-        origin.router.add_post(rpc, ok)
+        async def fragmented_rpc(request):
+
+            data = await request.json()
+
+            if data.get("oversize"):
+                return web.Response(
+                    body=b"x" * 2097153
+                )
+
+            response = web.StreamResponse(
+                headers={
+                    "Content-Type": "application/json"
+                }
+            )
+
+            await response.prepare(request)
+
+            await response.write(
+                b'{"participants":'
+            )
+
+            await asyncio.sleep(0.05)
+
+            await response.write(
+                b'[{"identity":"test-user"}]'
+            )
+
+            await asyncio.sleep(0.05)
+
+            await response.write(b'}')
+            await response.write_eof()
+
+            return response
+
+        origin.router.add_post(rpc, fragmented_rpc)
 
         async with TestServer(origin) as server:
 
@@ -786,6 +820,36 @@ def test_sfu_connection_pools_v641025(monkeypatch):
                             }
                         ) as response:
                             assert response.status == 200
+
+                        async with browser.post(
+                            proxy.make_url(rpc),
+                            json={},
+                            headers={
+                                **headers,
+                                "X-Lidya-Voice-Guard": guard
+                            }
+                        ) as response:
+
+                            assert response.status == 200
+                            assert await response.json() == {
+                                "participants": [
+                                    {"identity": "test-user"}
+                                ]
+                            }
+
+                        async with browser.post(
+                            proxy.make_url(rpc),
+                            json={"oversize": True},
+                            headers={
+                                **headers,
+                                "X-Lidya-Voice-Guard": guard
+                            }
+                        ) as response:
+
+                            assert response.status == 502
+
+                        print("PASS: Fragmented RPC integrity")
+                        print("PASS: Oversized RPC rejected")
 
                         async with browser.get(
                             proxy.make_url("/healthz")

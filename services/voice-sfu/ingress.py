@@ -24,6 +24,22 @@ AUTH_CONNECTION_LIMIT = 32
 CONTROL_CONNECTION_LIMIT = 32
 INGRESS_AUTH_TIMEOUT = 20
 SOCKET_CLOSE_TIMEOUT = 3
+SIGNAL_HEARTBEAT = 10
+CONTROL_BODY_LIMIT = 2097152
+
+
+async def read_control_body(content):
+
+    body = bytearray()
+
+    async for chunk in content.iter_chunked(65536):
+
+        if len(body) + len(chunk) > CONTROL_BODY_LIMIT:
+            raise web.HTTPBadGateway()
+
+        body.extend(chunk)
+
+    return bytes(body)
 
 VALID_CLOSE_CODES = {
     1000, 1001, 1002, 1003,
@@ -262,7 +278,7 @@ async def signaling(request):
                 UPSTREAM_BASE + request.path,
                 params=params,
                 headers=headers,
-                heartbeat=30,
+                heartbeat=SIGNAL_HEARTBEAT,
                 compress=0,
                 max_msg_size=1048576
             ),
@@ -274,7 +290,7 @@ async def signaling(request):
         raise web.HTTPBadGateway() from None
 
     downstream = web.WebSocketResponse(
-        heartbeat=30,
+        heartbeat=SIGNAL_HEARTBEAT,
         compress=False,
         max_msg_size=1048576
     )
@@ -300,6 +316,27 @@ async def signaling(request):
             jobs,
             return_when=asyncio.FIRST_COMPLETED
         )
+
+        for index, job in enumerate(jobs):
+
+            if job not in done or job.cancelled():
+                continue
+
+            source = upstream if index == 0 else downstream
+            error = job.exception() or source.exception()
+            code = source.close_code
+
+            if error is not None or code not in (1000, 1001):
+
+                print(
+                    "VOICE_SIGNAL_INTERRUPTED",
+                    request.app["settings"][0],
+                    "upstream" if index == 0 else "downstream",
+                    "code", code,
+                    "error",
+                    type(error).__name__ if error else "none",
+                    flush=True
+                )
 
         if jobs[0] in done:
 
@@ -443,12 +480,9 @@ async def control(request):
             timeout=ClientTimeout(total=5)
         ) as result:
 
-            raw = await result.content.read(
-                2097153
+            raw = await read_control_body(
+                result.content
             )
-
-            if len(raw) > 2097152:
-                raise web.HTTPBadGateway()
 
             return web.Response(
                 status=result.status,
