@@ -4,7 +4,31 @@ const assert=require('node:assert/strict');const fs=require('node:fs');const pat
 const timer=(f,ms,repeat)=>{const id=++nextTimer;timers.set(id,{f,at:clock+ms,ms,repeat});return id;};
 w.setTimeout=(f,ms)=>timer(f,ms,false);w.setInterval=(f,ms)=>timer(f,ms,true);w.clearTimeout=w.clearInterval=id=>timers.delete(id);
 const advance=ms=>{const end=clock+ms;while(true){const pending=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at);if(!pending.length)break;const [id,t]=pending[0];clock=t.at;if(t.repeat)t.at+=t.ms;else timers.delete(id);t.f();}clock=end;};
-let lang='tr';w.LidyaI18n={language:()=>lang};w.eval(fs.readFileSync(path.join(__dirname,'../frontend/room-rain-v1.js'),'utf8'));await new Promise(r=>setTimeout(r,0));const q=s=>d.querySelector(s);assert.equal(q('#lrv-wrap').nextElementSibling.id,'erisRoomGift');assert.equal(q('#lrv-timer').textContent,'');q('#erisLiveSend').click();q('#erisRoomGift').click();assert.equal(sends,1);assert.equal(gifts,1);assert(q('#erisLiveSend').classList.contains('lrv-send'));q('#lrv-open').click();assert.equal(d.querySelectorAll('[data-lrv-choice^="amount-"]').length,4);assert.equal(d.querySelectorAll('[data-lrv-choice^="time-"]').length,2);q('[data-lrv-choice="gift"]').click();q('[data-lrv-choice="amount-9600"]').click();q('[data-lrv-choice="time-15"]').click();assert.equal(q('[data-lrv-choice="gift"]').getAttribute('aria-pressed'),'true');assert.equal(q('[data-lrv-choice="amount-9600"]').getAttribute('aria-pressed'),'true');assert.equal(q('[data-lrv-choice="time-15"]').getAttribute('aria-pressed'),'true');assert(q('[data-lrv-purchase]').disabled);lang='az';w.dispatchEvent(new w.Event('lidyachat:language-change'));assert.equal(q('#lrv-heading').textContent,'Lidya Yağışı');q('.lrv-preview').click();assert.equal(d.querySelectorAll('.lrv-drop').length,2);assert(q('.lrv-drop img').src.endsWith('gift.svg'));assert.equal(q('#lrv-timer').textContent,'');w.dispatchEvent(new w.Event('erischat:room-closed'));assert(!q('.lrv-rain'));assert(!q('.lrv-overlay'));assert.equal(timers.size,0);
+let lang='tr';w.LidyaI18n={language:()=>lang};w.eval(fs.readFileSync(path.join(__dirname,'../frontend/room-rain-v1.js'),'utf8'));await new Promise(r=>setTimeout(r,0));const q=s=>d.querySelector(s);assert.equal(q('#lrv-wrap').nextElementSibling.id,'erisRoomGift');assert.equal(q('#lrv-timer').textContent,'');q('#erisLiveSend').click();q('#erisRoomGift').click();assert.equal(sends,1);assert.equal(gifts,1);assert(q('#erisLiveSend').classList.contains('lrv-send'));q('#lrv-open').click();assert.equal(d.querySelectorAll('[data-lrv-choice^="amount-"]').length,4);assert.equal(d.querySelectorAll('[data-lrv-choice^="time-"]').length,2);q('[data-lrv-choice="gift"]').click();q('[data-lrv-choice="amount-9600"]').click();q('[data-lrv-choice="time-15"]').click();assert.equal(q('[data-lrv-choice="gift"]').getAttribute('aria-pressed'),'true');assert.equal(q('[data-lrv-choice="amount-9600"]').getAttribute('aria-pressed'),'true');assert.equal(q('[data-lrv-choice="time-15"]').getAttribute('aria-pressed'),'true');assert(q('[data-lrv-purchase]').disabled);lang='az';w.dispatchEvent(new w.Event('lidyachat:language-change'));assert.equal(q('#lrv-heading').textContent,'Lidya Yağışı');q('.lrv-preview').click();assert.equal(d.querySelectorAll('.lrv-drop').length,1);assert(q('.lrv-drop img').src.endsWith('gift.svg'));
+const giftSeen=new Set();
+for(let i=0;i<750;i++){
+  const drops=d.querySelectorAll('.lrv-drop');
+  assert(drops.length<=5);
+  for(const drop of drops){
+    giftSeen.add(drop);
+    assert.equal(drop.tagName,'DIV');
+    assert.equal(drop.getAttribute('aria-hidden'),'true');
+    assert(drop.querySelector('img').src.endsWith('gift.svg'));
+    const size=parseInt(drop.style.getPropertyValue('--size'),10);
+    const speed=parseInt(drop.style.getPropertyValue('--dur'),10);
+    const delay=parseInt(drop.style.getPropertyValue('--delay'),10);
+    assert(size>=46&&size<=54);
+    assert(speed>=1600&&speed<=1800);
+    assert(delay>=0&&delay<=60);
+  }
+  advance(20);
+}
+assert.equal(giftSeen.size,35);
+assert(!q('.lrv-rain'));
+assert(!q('[data-lrv-local-result]'));
+assert.equal(timers.size,0);
+console.log('PASS: Gift rain V2.7, 35 drops, 15 seconds, 46-54px');
+assert.equal(q('#lrv-timer').textContent,'');w.dispatchEvent(new w.Event('erischat:room-closed'));assert(!q('.lrv-rain'));assert(!q('.lrv-overlay'));assert.equal(timers.size,0);
 lang='tr';w.dispatchEvent(new w.Event('erischat:room-opened'));await new Promise(r=>setImmediate(r));
 q('#lrv-open').click();q('[data-lrv-choice="amount-960"]').click();q('.lrv-preview').click();
 assert.equal(d.querySelectorAll('button.lrv-drop').length,1);assert(!q('[data-lrv-local-result]'));

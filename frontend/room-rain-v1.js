@@ -11,7 +11,8 @@ function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className
 function art(kind){const img=el('img','lrv-art '+(kind==='coin'?'lrv-coin':''));img.src=new URL(kind==='coin'?'coin.webp':'gift.svg',asset).href;img.alt='';img.draggable=false;return img;}
 function btn(cls,label){const b=el('button',cls,label);b.type='button';b.dataset.lidyaDynamic='1';return b;}
 // Local preview only. No wallet, network or authoritative participation.
-const MAX_DROPS=5, DROP_MS=3300, SPAWN_MS=850, PREVIEW_MS=9500;
+const MAX_DROPS=5, GIFT_COUNT=35,
+      DROP_MS=1800, SPAWN_MS=380, PREVIEW_MS=15000;
 const COIN_COUNT=35, COIN_DROP_MS=1800,
       COIN_SPAWN_MS=380, COIN_PREVIEW_MS=15000;
 function clearResult(){localResult?.remove();localResult=null;}
@@ -33,38 +34,41 @@ function showPreviewResult(active){
 function spawnDrop(active){
  if(session!==active||!rain||!active.host.classList.contains('show')||active.spawned>=active.limit)return;
  const lanes=[0,1,2,3,4].filter(i=>!active.lanes.has(i));if(!lanes.length||rain.querySelectorAll('.lrv-drop').length>=MAX_DROPS)return;
- const lane=lanes[Math.floor(Math.random()*lanes.length)],size=(active.kind==='coin'?46:24)+Math.floor(Math.random()*9);
+ const lane=lanes[Math.floor(Math.random()*lanes.length)],size=46+Math.floor(Math.random()*9);
  const d=active.kind==='coin'?btn('lrv-drop'):el('div','lrv-drop');
  if(active.kind==='coin'){
   d.setAttribute('aria-label',tr('catchCoin'));
   d.addEventListener('click',e=>{e.stopPropagation();if(session!==active||removed)return;active.joined=true;remove();});
  }else d.setAttribute('aria-hidden','true');
  active.lanes.add(lane);
- const fallMs=active.kind==='coin'
-   ?active.dropMs-200+Math.floor(Math.random()*201)
-   :active.dropMs;
- const delayMs=active.kind==='coin'
-   ?Math.floor(Math.random()*61):0;
- d.style.left=`calc(${(lane+.5)*20}% - ${size/2}px)`;
+ const fallMs=active.dropMs-200+Math.floor(Math.random()*201);
+ const delayMs=Math.floor(Math.random()*61);
+ const center=(lane+.5)*20;
+ const x=active.kind==='coin'
+   ?center:center+(Math.random()*12-6);
+ d.style.left=active.kind==='coin'
+   ?`calc(${center}% - ${size/2}px)`
+   :`clamp(0px, calc(${x}% - ${size/2}px), calc(100% - ${size}px))`;
  d.style.setProperty('--size',size+'px');d.style.setProperty('--delay',delayMs+'ms');d.style.setProperty('--dur',fallMs+'ms');
- d.style.setProperty('--drift',(Math.random()*24-12)+'px');d.style.setProperty('--static-top',(22+lane*12)+'%');
+ const drift=active.kind==='coin'?24:56;
+ d.style.setProperty('--drift',(Math.random()*drift-drift/2)+'px');d.style.setProperty('--static-top',(22+lane*12)+'%');
  d.append(art(active.kind));rain.append(d);active.spawned++;
  let removed=false,timer;
  function remove(){if(removed)return;removed=true;clearTimeout(timer);active.removals.delete(timer);active.lanes.delete(lane);d.remove();}
- d.addEventListener('animationend',remove,{once:true});timer=setTimeout(remove,fallMs+delayMs+(active.kind==='coin'?20:80));active.removals.add(timer);
+ d.addEventListener('animationend',remove,{once:true});timer=setTimeout(remove,fallMs+delayMs+20);active.removals.add(timer);
 }
 function close(restore=true){modal?.remove();modal=null;if(restore&&opener?.isConnected)opener.focus();}
 function preview(){
  close(false);clearRain();clearResult();if(!host?.classList.contains('show'))return;
  const active={host,kind:type,amount,joined:false,lanes:new Set(),removals:new Set(),spawn:null,end:null,
  spawned:0,
- limit:type==='coin'?COIN_COUNT:Infinity,
+ limit:type==='coin'?COIN_COUNT:GIFT_COUNT,
  dropMs:type==='coin'?COIN_DROP_MS:DROP_MS,
  spawnMs:type==='coin'?COIN_SPAWN_MS:SPAWN_MS,
  previewMs:type==='coin'?COIN_PREVIEW_MS:PREVIEW_MS
  };session=active;
  rain=el('div','lrv-rain');rain.append(el('div','lrv-demo',tr('demo')));host.append(rain);
- spawnDrop(active);if(active.kind!=='coin')spawnDrop(active);
+ spawnDrop(active);
  active.spawn=setInterval(()=>spawnDrop(active),active.spawnMs);
  active.end=setTimeout(()=>{if(session!==active)return;clearRain();showPreviewResult(active);},active.previewMs);
 }
