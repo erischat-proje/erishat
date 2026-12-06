@@ -58,9 +58,57 @@ class SecureClient:
             for r in self.rooms.values()
         }
 
-        self.auth = json.loads(
-            env["LOAD_SECURE_AUTH_JSON"]
-        )
+        prefix = "LOAD_SECURE_AUTH_PART_"
+
+        parts = {
+            name for name in env
+            if name.startswith(prefix)
+        }
+
+        if parts:
+
+            if "LOAD_SECURE_AUTH_JSON" in env:
+                raise ValueError("Mixed credentials")
+
+            expected = {
+                prefix + f"{i:02d}"
+                for i in range(len(self.rooms))
+            }
+
+            if parts != expected:
+                raise ValueError("Incomplete chunks")
+
+            self.auth = {}
+
+            for name, room in zip(
+                sorted(parts), self.rooms.values()
+            ):
+
+                raw = env[name]
+
+                if len(raw.encode()) > 4096:
+                    raise ValueError("Oversized chunk")
+
+                chunk = json.loads(raw)
+
+                required = {
+                    m["id"] for m in room["members"]
+                }
+
+                if (
+                    not isinstance(chunk, dict)
+                    or set(chunk) != required
+                    or set(chunk) & set(self.auth)
+                ):
+                    raise ValueError("Invalid chunk")
+
+                self.auth.update(chunk)
+
+        else:
+
+            self.auth = json.loads(
+                env["LOAD_SECURE_AUTH_JSON"]
+            )
 
         required = {
             m["id"]

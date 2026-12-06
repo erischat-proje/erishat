@@ -172,6 +172,71 @@ class SecureTests(unittest.IsolatedAsyncioTestCase):
                 })
             })
 
+    def chunk_env(self, shard=0):
+
+        env = dict(self.env)
+        env.pop("LOAD_SECURE_AUTH_JSON")
+        env["LOAD_SHARD"] = str(shard)
+
+        rooms = [
+            r for r in self.rooms
+            if r["shard"] == "abcd"[shard]
+        ]
+
+        for i, room in enumerate(rooms):
+
+            env[f"LOAD_SECURE_AUTH_PART_{i:02d}"] = (
+                json.dumps({
+                    m["id"]: m["id"] + "." + "a" * 64
+                    for m in room["members"]
+                })
+            )
+
+        return env
+
+    def test_all_chunked_shards(self):
+
+        for shard, count in enumerate(
+            (260, 240, 240, 260)
+        ):
+            client = SecureClient(
+                self.chunk_env(shard)
+            )
+            self.assertEqual(len(client.auth), count)
+
+    def test_invalid_chunks(self):
+
+        for case in (
+            "missing", "extra", "duplicate",
+            "mixed", "oversized", "foreign", "swapped"
+        ):
+            with self.subTest(case=case):
+
+                env = self.chunk_env()
+                p = "LOAD_SECURE_AUTH_PART_"
+
+                if case == "missing":
+                    env.pop(p + "00")
+                elif case == "extra":
+                    env[p + "99"] = "{}"
+                elif case == "duplicate":
+                    env[p + "01"] = env[p + "00"]
+                elif case == "mixed":
+                    env["LOAD_SECURE_AUTH_JSON"] = "{}"
+                elif case == "oversized":
+                    env[p + "00"] = "x" * 4097
+                elif case == "foreign":
+                    env[p + "00"] = (
+                        self.chunk_env(1)[p + "00"]
+                    )
+                elif case == "swapped":
+                    env[p + "00"], env[p + "01"] = (
+                        env[p + "01"], env[p + "00"]
+                    )
+
+                with self.assertRaises(ValueError):
+                    SecureClient(env)
+
     def test_all_shard_assignments(self):
 
         for profile in ("crowded", "listeners"):
