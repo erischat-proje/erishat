@@ -29,6 +29,111 @@ function canLeave(){return !active?.dirty()||confirm(tr('Kaydedilmemiş gizlilik
 function setup(body,valid){reset();const root=el('section');root.className='lpc';body.replaceChildren(root);const session=token();let alive=true;const current=()=>alive&&root.isConnected&&valid()&&session===token();active={session,dirty:()=>false,dispose:()=>{alive=false;root.replaceChildren();}};const api=async(p,o)=>{if(!current())throw Error('Oturum değişti');const result=await window.ErisPlatform.api(p,o);if(!current())throw Error('Oturum değişti');return result;};return{root,current,api,entry:active};}
 function button(text,fn){const b=paint(el('button'),text);b.type='button';b.onclick=fn;return b;}
 async function privacy(body,valid=()=>true){const {root,current,api,entry}=setup(body,valid);let base=null,draft=null,busy=false;root.append(paint(el('h3'),'Gizlilik seçimlerin'),paint(el('p'),'Seçimler önce taslak olur. Takip onayı mevcut takipçileri veya herkese açık gönderileri gizlemez; gönderi hedef kitlesini Gönderilerim’den yönet. VIP ana seçimi dört alt seçeneği birlikte değiştirir. Bildirimleri gizlemek eski kayıtları silmez.'));
+const safetyHistory = el('details');
+const safetyTitle = paint(
+  el('summary'), 'İçerik incelemelerim'
+);
+const safetyList = el('div');
+safetyHistory.append(safetyTitle, safetyList);
+root.append(safetyHistory);
+
+async function loadSafetyHistory(before=2147483647){
+  safetyList.replaceChildren(
+    paint(el('p'), 'Yükleniyor…')
+  );
+
+  try {
+    const rows = await api(
+      '/social-safety/mine?limit=20&before='+before
+    );
+
+    if(!current())return;
+
+    safetyList.replaceChildren();
+
+    if(!rows.length){
+      safetyList.append(
+        paint(el('p'), 'İnceleme kaydı yok.')
+      );
+    }
+
+    const labels = {
+      pending:'İnceleme bekliyor',
+      appealed:'İtiraz gönderildi',
+      dismissed:'İşlem gerekmiyor',
+      closed:'Sonuçlandı'
+    };
+
+    for(const r of rows){
+      const item = el('article');
+
+      item.append(
+        el('b', '#'+r.id),
+        paint(el('p'),labels[r.status]||r.status),
+        el('p',r.decision_note||'')
+      );
+
+      if(r.status==='pending'){
+        const input = el('textarea');
+        input.maxLength=500;
+        paint(input,'İtiraz açıklaması',[],'placeholder');
+
+        const send = button('İtiraz gönder',async()=>{
+          if(send.disabled||!current())return;
+
+          const explanation=input.value.trim();
+
+          if(explanation.length<3)return;
+
+          send.disabled=true;
+
+          try{
+            await api(
+              '/social-safety/'+r.id+'/appeal',
+              {
+                method:'POST',
+                body:JSON.stringify({explanation})
+              }
+            );
+
+            if(current())await loadSafetyHistory();
+
+          }catch(e){
+            if(current())window.toast?.(e.message);
+          }finally{
+            send.disabled=false;
+          }
+        });
+
+        item.append(input,send);
+      }
+
+      safetyList.append(item);
+    }
+
+    if(rows.length===20){
+      safetyList.append(button(
+        'Daha fazla göster',
+        ()=>loadSafetyHistory(rows.at(-1).id)
+      ));
+    }
+
+    safetyList.append(
+      button('Yenile',()=>loadSafetyHistory())
+    );
+
+  }catch(e){
+    if(current())safetyList.replaceChildren(
+      el('p',e.message),
+      button('Yeniden dene',()=>loadSafetyHistory())
+    );
+  }
+}
+
+safetyHistory.addEventListener('toggle',()=>{
+  if(safetyHistory.open)loadSafetyHistory();
+});
+
 const fields=el('div'),status=el('p'),review=el('div'),tools=el('div');status.setAttribute('role','status');root.append(fields,status,review,tools);
 const dirty=()=>current()&&base&&Object.keys(labels).some(k=>base[k]!==draft[k]);entry.dirty=dirty;
 const sync=()=>{fields.querySelectorAll('button').forEach(b=>{const k=b.dataset.key;b.setAttribute('aria-checked',String(!!draft?.[k]));paint(b,draft?.[k]?'Açık':'Kapalı');b.disabled=busy||!base||vip.includes(k)&&draft.hide_vip;});preview.disabled=busy||!dirty();undo.disabled=busy||!dirty();reload.disabled=busy;};

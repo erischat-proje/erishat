@@ -1,0 +1,61 @@
+name: LidyaChat Social Safety
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [auth-unified-v1]
+    paths:
+      - 'backend/app/social_safety*.py'
+      - 'backend/app/main.py'
+      - 'tests/test_social_safety*.py'
+      - 'frontend/screen-protection.js'
+      - 'android-native/app/src/main/java/com/erischat/app/MainActivity.java'
+      - '.github/workflows/lidyachat-social-safety.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  social-safety:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: safety_test
+          POSTGRES_PASSWORD: test_only
+          POSTGRES_DB: safety_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install test dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Media security regression
+        run: PYTHONPATH=backend python tests/test_social_safety_v2.py
+
+      - name: Review authorization regression
+        run: PYTHONPATH=backend python tests/test_social_safety_review_v2.py
+
+      - name: Screen protection syntax
+        run: node --check frontend/screen-protection.js
+
+      - name: PostgreSQL review concurrency
+        env:
+          SOCIAL_SAFETY_TEST_DATABASE: postgresql+psycopg://safety_test:test_only@localhost:5432/safety_test
+        run: PYTHONPATH=backend python tests/test_social_safety_review_v2.py

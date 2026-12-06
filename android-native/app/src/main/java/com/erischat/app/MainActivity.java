@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingMicrophone;
     private boolean microphoneDialogOpen;
     private volatile int pageGeneration;
+    private long screenProtectionRevision;
 
     private final java.util.concurrent.atomic.AtomicBoolean
         welcomePreflightBusy =
@@ -300,6 +301,10 @@ public class MainActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
                 bundledContent.refresh();
                 pageGeneration++;
+                screenProtectionRevision++;
+                getWindow().addFlags(
+                    WindowManager.LayoutParams.FLAG_SECURE
+                );
 
                 if (lidyaBannerAds != null) {
                     lidyaBannerAds.clear();
@@ -360,6 +365,44 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void refreshScreenProtection() {
+
+        if (!trustedPage() ||
+            !documentPageTrusted ||
+            !activityResumed ||
+            isFinishing() || isDestroyed()) return;
+
+        final long revision = ++screenProtectionRevision;
+        final int generation = pageGeneration;
+        final WebView current = webView;
+
+        getWindow().addFlags(
+            WindowManager.LayoutParams.FLAG_SECURE
+        );
+
+        current.evaluateJavascript(
+            "(function(){try{"
+            + "return window.ErisScreenProtection"
+            + "?.shouldProtect?.()!==false;"
+            + "}catch(e){return true;}})()",
+            result -> {
+                if (revision != screenProtectionRevision ||
+                    generation != pageGeneration ||
+                    current != webView ||
+                    !trustedPage() ||
+                    !documentPageTrusted ||
+                    !activityResumed ||
+                    isFinishing() || isDestroyed()) return;
+
+                if ("false".equals(result)) {
+                    getWindow().clearFlags(
+                        WindowManager.LayoutParams.FLAG_SECURE
+                    );
+                }
+            }
+        );
+    }
+
     private void applyScreenAwake() {
         if (screenAwakeEnabled && activityResumed) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -377,6 +420,7 @@ public class MainActivity extends Activity {
         }
 
         applyScreenAwake();
+        refreshScreenProtection();
         // Recheck FCM token after returning from background.
         new AndroidBridge().requestPushToken();
     }
@@ -392,6 +436,10 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        screenProtectionRevision++;
+        getWindow().addFlags(
+            WindowManager.LayoutParams.FLAG_SECURE
+        );
         activityResumed = false;
 
         if (lidyaBannerAds != null) {
@@ -407,6 +455,18 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
+
+        @JavascriptInterface
+        public void requestScreenProtectionRefresh() {
+            final int generation = pageGeneration;
+
+            runOnUiThread(() -> {
+                if (generation == pageGeneration) {
+                    refreshScreenProtection();
+                }
+            });
+        }
+
 
         @JavascriptInterface
         public boolean supportsLidyaLiveBannerV11() {
