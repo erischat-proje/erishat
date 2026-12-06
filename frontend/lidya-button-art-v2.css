@@ -693,6 +693,17 @@ button[data-lub-motif="location"]{--lub-motif:url("./assets/lidya-button-art-v2/
 button[data-lub-motif="lock"]{--lub-motif:url("./assets/lidya-button-art-v2/icons/lock.png");}
 button[data-lub-motif="microphone"]{--lub-motif:url("./assets/lidya-button-art-v2/icons/microphone.png");}
 button[data-lub-motif="minus"]{--lub-motif:url("./assets/lidya-button-art-v2/icons/minus.png");}
+
+/* Games Bet Control V1 */
+button[data-lub-motif="minus"]:is(
+  [data-minus],
+  [data-slot-minus],
+  [data-cups-minus],
+  .nrs-live-bet button:first-child
+){
+  --lub-motif:url("./assets/lidya-button-art-v2/icons/minus-bet-v1.png");
+}
+
 button[data-lub-motif="moon"]{--lub-motif:url("./assets/lidya-button-art-v2/icons/moon.png");}
 button[data-lub-motif="more"]{--lub-motif:url("./assets/lidya-button-art-v2/icons/more.png");}
 button[data-lub-motif="music"]{--lub-motif:url("./assets/lidya-button-art-v2/icons/music.png");}
