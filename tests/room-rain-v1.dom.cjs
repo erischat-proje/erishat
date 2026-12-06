@@ -9,17 +9,25 @@ lang='tr';w.dispatchEvent(new w.Event('erischat:room-opened'));await new Promise
 q('#lrv-open').click();q('[data-lrv-choice="amount-960"]').click();q('.lrv-preview').click();
 assert.equal(d.querySelectorAll('button.lrv-drop').length,1);assert(!q('[data-lrv-local-result]'));
 q('button.lrv-drop').click();assert.equal(d.querySelectorAll('button.lrv-drop').length,0);assert(!q('[data-lrv-local-result]'));
-advance(180);
-q('button.lrv-drop').click();assert.equal(d.querySelectorAll('button.lrv-drop').length,1);assert(!q('[data-lrv-local-result]'));
-for(let i=0;i<341;i++){advance(20);assert(d.querySelectorAll('.lrv-drop').length<=5);}
+advance(380);
+const secondCoin=q('button.lrv-drop');
+secondCoin.click();
+assert.equal(d.querySelectorAll('button.lrv-drop').length,0);
+secondCoin.click();
+assert.equal(d.querySelectorAll('button.lrv-drop').length,0);assert(!q('[data-lrv-local-result]'));
+for(let i=0;i<731;i++){advance(20);assert(d.querySelectorAll('.lrv-drop').length<=5);}
 assert(!q('.lrv-rain'));assert.equal(timers.size,0);assert.equal(d.querySelectorAll('[data-lrv-local-result]').length,1);assert.match(q('[data-lrv-local-result]').textContent,/Ön izleme.*960 Coin kazandı/);assert.equal(q('#lrv-timer').textContent,'');
 q('#lrv-open').click();q('.lrv-preview').click();
 const seen=new Set();
-for(let i=0;i<350;i++){
+for(let i=0;i<750;i++){
  for(const drop of d.querySelectorAll('.lrv-drop')){
   seen.add(drop);
   const size=parseInt(drop.style.getPropertyValue('--size'),10);
-  assert(size>=27&&size<=35);
+  assert(size>=46&&size<=54);
+  const speed=parseInt(drop.style.getPropertyValue('--dur'),10);
+  const delay=parseInt(drop.style.getPropertyValue('--delay'),10);
+  assert(speed>=1600&&speed<=1800);
+  assert(delay>=0&&delay<=60);
  }
  assert(d.querySelectorAll('.lrv-drop').length<=5);
  assert(q('.lrv-rain'));
@@ -27,9 +35,9 @@ for(let i=0;i<350;i++){
 }
 assert.equal(seen.size,35);
 assert(!q('.lrv-rain'));
-console.log('PASS: Exactly 35 coins in 7000ms, size 27-35px, maximum five simultaneous drops');assert(!q('[data-lrv-local-result]'));assert.equal(timers.size,0);
+console.log('PASS: Exactly 35 coins in 15000ms, size 46-54px, maximum five simultaneous drops');assert(!q('[data-lrv-local-result]'));assert.equal(timers.size,0);
 q('#lrv-open').click();q('.lrv-preview').click();q('button.lrv-drop').click();w.dispatchEvent(new w.Event('erischat:room-closed'));advance(10000);assert(!q('[data-lrv-local-result]'));assert(!q('.lrv-rain'));assert.equal(timers.size,0);
-console.log('PASS: V1 controls preserved; <=5 drops, silent single click, one local result, no-click and close cleanup, no real purchase');}finally{
+console.log('PASS: V1 controls preserved; <=5 drops, individual removal and duplicate protection, one local result, no-click and close cleanup, no real purchase');}finally{
   d.getElementById('erisRoomSurface')
     ?.classList.remove('show');
 

@@ -12,8 +12,8 @@ function art(kind){const img=el('img','lrv-art '+(kind==='coin'?'lrv-coin':''));
 function btn(cls,label){const b=el('button',cls,label);b.type='button';b.dataset.lidyaDynamic='1';return b;}
 // Local preview only. No wallet, network or authoritative participation.
 const MAX_DROPS=5, DROP_MS=3300, SPAWN_MS=850, PREVIEW_MS=9500;
-const COIN_COUNT=35, COIN_DROP_MS=860,
-      COIN_SPAWN_MS=180, COIN_PREVIEW_MS=7000;
+const COIN_COUNT=35, COIN_DROP_MS=1800,
+      COIN_SPAWN_MS=380, COIN_PREVIEW_MS=15000;
 function clearResult(){localResult?.remove();localResult=null;}
 function clearRain(){
  const active=session;session=null;
@@ -33,20 +33,25 @@ function showPreviewResult(active){
 function spawnDrop(active){
  if(session!==active||!rain||!active.host.classList.contains('show')||active.spawned>=active.limit)return;
  const lanes=[0,1,2,3,4].filter(i=>!active.lanes.has(i));if(!lanes.length||rain.querySelectorAll('.lrv-drop').length>=MAX_DROPS)return;
- const lane=lanes[Math.floor(Math.random()*lanes.length)],size=(active.kind==='coin'?27:24)+Math.floor(Math.random()*9);
+ const lane=lanes[Math.floor(Math.random()*lanes.length)],size=(active.kind==='coin'?46:24)+Math.floor(Math.random()*9);
  const d=active.kind==='coin'?btn('lrv-drop'):el('div','lrv-drop');
  if(active.kind==='coin'){
   d.setAttribute('aria-label',tr('catchCoin'));
-  d.addEventListener('click',e=>{e.stopPropagation();if(session!==active||active.joined)return;active.joined=true;remove();});
+  d.addEventListener('click',e=>{e.stopPropagation();if(session!==active||removed)return;active.joined=true;remove();});
  }else d.setAttribute('aria-hidden','true');
  active.lanes.add(lane);
+ const fallMs=active.kind==='coin'
+   ?active.dropMs-200+Math.floor(Math.random()*201)
+   :active.dropMs;
+ const delayMs=active.kind==='coin'
+   ?Math.floor(Math.random()*61):0;
  d.style.left=`calc(${(lane+.5)*20}% - ${size/2}px)`;
- d.style.setProperty('--size',size+'px');d.style.setProperty('--delay','0s');d.style.setProperty('--dur',active.dropMs+'ms');
+ d.style.setProperty('--size',size+'px');d.style.setProperty('--delay',delayMs+'ms');d.style.setProperty('--dur',fallMs+'ms');
  d.style.setProperty('--drift',(Math.random()*24-12)+'px');d.style.setProperty('--static-top',(22+lane*12)+'%');
  d.append(art(active.kind));rain.append(d);active.spawned++;
  let removed=false,timer;
  function remove(){if(removed)return;removed=true;clearTimeout(timer);active.removals.delete(timer);active.lanes.delete(lane);d.remove();}
- d.addEventListener('animationend',remove,{once:true});timer=setTimeout(remove,active.dropMs+(active.kind==='coin'?20:80));active.removals.add(timer);
+ d.addEventListener('animationend',remove,{once:true});timer=setTimeout(remove,fallMs+delayMs+(active.kind==='coin'?20:80));active.removals.add(timer);
 }
 function close(restore=true){modal?.remove();modal=null;if(restore&&opener?.isConnected)opener.focus();}
 function preview(){
