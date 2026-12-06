@@ -196,8 +196,38 @@ assert re.fullmatch(
     r"[a-zA-Z0-9_-]{8,64}", RUN
 )
 
+secure_mode = os.getenv(
+    "LOAD_SECURE_MODE", "false"
+)
+
+if secure_mode not in ("true", "false"):
+    raise RuntimeError("Invalid secure mode")
+
+if secure_mode == "true":
+
+    control_secret = os.environ["LOAD_CONTROL_SECRET"]
+
+    if len(control_secret) < 32:
+        raise RuntimeError("Invalid control secret")
+
+    if SHARDS != 4 or TARGET_USERS != 1000:
+        raise RuntimeError("Invalid secure capacity")
+
+    if WORKERS_PER_SFU != 16:
+        raise RuntimeError("Invalid secure workers")
+
+    if any(
+        p not in ("crowded", "listeners")
+        for p in PROFILE_NAMES
+    ):
+        raise RuntimeError("Invalid secure profile")
+
+else:
+
+    control_secret = os.environ["LIVEKIT_API_SECRET"]
+
 AUTH = hmac.new(
-    os.environ["LIVEKIT_API_SECRET"].encode(),
+    control_secret.encode(),
     ("lidya-load-control:" + RUN).encode(),
     hashlib.sha256
 ).hexdigest()
@@ -950,6 +980,7 @@ def worker():
 
         env.update({
             "LOAD_ENABLED": "true",
+            "LOAD_COHORT_RUN_ID": RUN,
             "LOAD_CLEANUP_FILE": str(cleanup_file),
             "LOAD_EXIT_FILE": str(exit_file),
             "LOAD_MEASUREMENT_FILE": str(measurement_file),

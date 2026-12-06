@@ -7,7 +7,7 @@ on:
       - feature-voice-production-v1
     paths:
       - 'backend/**'
-      - 'services/voice-load/secure_*.py'
+      - 'services/voice-load/**'
       - 'frontend/room-*.js'
       - 'frontend/vendor/livekit/**'
       - 'frontend/erischat-main.html'
@@ -48,8 +48,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /backend/
-            /services/voice-load/secure_cohort.py
-            /services/voice-load/secure_fixtures.py
+            /services/voice-load/
             /frontend/room-*.js
             /frontend/vendor/livekit/
             /frontend/erischat-main.html
@@ -70,6 +69,11 @@ jobs:
             sqlalchemy==2.0.40 \
             'psycopg[binary]==3.2.6' \
             pydantic-settings==2.8.1
+
+      - name: Secure load client regression
+        run: |
+          PYTHONPATH=services/voice-load python -m unittest discover -s services/voice-load -p 'test_secure_client_v646.py' -v
+          PYTHONPATH=services/voice-load python -m unittest discover -s services/voice-load -p 'test_capacity_v56.py' -v
 
       - name: Verify SDK integrity
         working-directory: frontend/vendor/livekit

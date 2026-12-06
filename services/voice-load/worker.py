@@ -15,6 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 from measurement import write_measurement
+from secure_client import SecureClient
 from urllib.parse import urlsplit
 
 URL = os.getenv(
@@ -211,10 +212,11 @@ def stable_rtp_window(before, after, expected):
 async def prepare_shared_subscriptions(
     connections, speakers, audio_kind,
     deadline, healthy, observed,
-    *, clock=time.time, sleep=asyncio.sleep
+    *, clock=time.time, sleep=asyncio.sleep,
+    identity_for=lambda room, member: f'user-{member}'
 ):
     expected_keys = {
-        (room.name, f"user-{member}", f"user-{speaker}")
+        (room.name, identity_for(room, member), identity_for(room, speaker))
         for room, member in connections
         for speaker in range(speakers)
         if speaker != member
@@ -248,7 +250,7 @@ async def prepare_shared_subscriptions(
 
                     key = (
                         room.name,
-                        f"user-{member}",
+                        identity_for(room, member),
                         participant.identity
                     )
 
@@ -400,6 +402,32 @@ async def main():
             for u in range(USERS)
         ]
 
+    secure = None
+
+    secure_mode = os.getenv("LOAD_SECURE_MODE", "false")
+
+    if secure_mode not in ("true", "false"):
+        raise RuntimeError("Invalid secure mode")
+
+    if secure_mode == "true":
+
+        if shared is None or USERS != 20:
+            raise RuntimeError("Secure shared topology required")
+
+        secure = SecureClient(os.environ)
+
+        for number, member in members:
+            secure.participant(number, member)
+
+    granted = []
+
+    def identity_for(room, member):
+
+        if secure:
+            return secure.identity(room.name, member)
+
+        return f"user-{member}"
+
     local_users = len(members)
 
     local_speakers = sum(
@@ -416,8 +444,12 @@ async def main():
     ):
         raise ValueError("Invalid measurement schedule")
 
-    key = os.environ["LIVEKIT_API_KEY"]
-    secret = os.environ["LIVEKIT_API_SECRET"]
+    key = None
+    secret = None
+
+    if secure is None:
+        key = os.environ["LIVEKIT_API_KEY"]
+        secret = os.environ["LIVEKIT_API_SECRET"]
     run = os.environ["LOAD_RUN_ID"]
     start = float(os.environ["LOAD_START_EPOCH"])
 
@@ -544,6 +576,12 @@ async def main():
         name = f"{prefix}-{room_number}"
         identity = f"user-{member}"
 
+        if secure:
+            rid, identity = secure.participant(
+                room_number, member
+            )
+            name = secure.room_name(rid)
+
         room = rtc.Room()
 
         clients.append(room)
@@ -586,16 +624,23 @@ async def main():
 
         async with gate:
 
+            if secure:
+
+                credential = await secure.admission(
+                    room_number, member, URL
+                )
+
+            else:
+
+                credential = token(
+                    name, identity, key, secret,
+                    can_publish=member < SPEAKERS
+                )
+
             await asyncio.wait_for(
                 room.connect(
                     URL,
-                    token(
-                        name,
-                        identity,
-                        key,
-                        secret,
-                        can_publish=member < SPEAKERS
-                    ),
+                    credential,
                     rtc.RoomOptions(
                         auto_subscribe=(shared is None),
                         single_peer_connection=True
@@ -651,6 +696,14 @@ async def main():
         async def publish(room, member):
 
             async with publish_gate:
+
+                if secure:
+
+                    granted.append((room.name, member))
+
+                    await secure.microphone(
+                        room.name, member, True
+                    )
 
                 source = rtc.AudioSource(
                     48000, 1,
@@ -844,7 +897,8 @@ async def main():
                         and not state["disconnects"]
                         and not any(t.done() for t in tasks)
                     ),
-                    remote_tracks
+                    remote_tracks,
+                    identity_for=identity_for
                 )
 
                 if requested != expected:
@@ -931,7 +985,8 @@ async def main():
                                 and not state["disconnects"]
                                 and not any(t.done() for t in tasks)
                             ),
-                            remote_tracks
+                            remote_tracks,
+                            identity_for=identity_for
                         )
 
                         if verified != expected:
@@ -1404,6 +1459,17 @@ async def main():
             return_exceptions=True
         )
 
+        revoked = []
+
+        if secure:
+
+            revoked = await close_batches(
+                granted,
+                lambda item: secure.microphone(
+                    item[0], item[1], False
+                )
+            )
+
         disconnected = await close_batches(
             clients, lambda room: room.disconnect()
         )
@@ -1422,7 +1488,7 @@ async def main():
 
         if any(
             isinstance(x, BaseException)
-            for x in disconnected + closed
+            for x in revoked + disconnected + closed
         ):
             print("WORKER_CLEANUP_FAILED", flush=True)
             raise RuntimeError("Cleanup failed")
