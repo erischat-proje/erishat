@@ -31,5 +31,5 @@ test('Seat notices switch between static and formatted labels without losing raw
   label(notice,'Kapat');l.setLanguage('az');assert.equal(notice.textContent,l.t('Kapat'));
   const raw='Sunucu: <b> {0} 1234567890';label(notice,raw);l.setLanguage('tr');assert.equal(notice.textContent,raw);l.setLanguage('az');assert.equal(notice.textContent,raw);assert.equal(notice.children.length,0);
   label(button,'{0} adlı kullanıcıyı davet et',['Kapat {0}'],'aria-label');assert.equal(button.getAttribute('aria-label'),l.format('{0} adlı kullanıcıyı davet et',['Kapat {0}']));label(button,'Kapat',[],'aria-label');l.setLanguage('tr');assert.equal(button.getAttribute('aria-label'),'Kapat');
-  const html=read('erischat-main.html');for(const n of ['room-rtc-live','room-menu-polish','seat-permission-live'])assert(html.includes('./'+n+'.js?v=language-v1413a1'+(n==='room-rtc-live'?'-voice-v641':'')+'"'));
+  const html=read('erischat-main.html');for(const n of ['room-rtc-live','room-menu-polish','seat-permission-live'])assert(html.includes('./'+n+'.js?v=language-v1413a1'+(n==='room-rtc-live'?'-voice-v65':'')+'"'));
 }));

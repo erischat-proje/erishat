@@ -94,6 +94,11 @@
 
   let voiceMode='pending',voiceRoom=null,voiceReady=false;
   let sfuClient=null,sfuSeat=null;
+  let sfuObservedSeat=null;
+  let sfuManualOff=false;
+  let sfuAutoAttempted=false;
+  let sfuSeatMuted=false;
+  let sfuStopping=null;
   let sfuCleanup=Promise.resolve();
   const sfuSpeakers=new Set();
 
@@ -129,7 +134,12 @@
     voiceReady=false;
     if(voiceMode!=='livekit')return;
     if(terminal)leaveRoom();
-    else sfuClient?.stopMicrophone().catch(()=>{});
+    else {
+      const state=sfuClient?.state();
+      if(state?.microphone||state?.pending)
+        sfuManualOff=true;
+      stop().catch(()=>{});
+    }
   }
 
   async function beginSfu(d,id){
@@ -146,7 +156,9 @@
 
     if(['connected','connecting','reconnecting']
        .includes(sfuClient?.state().status)){
-      show();showOutput();return;
+      show();showOutput();
+      syncSeatMicrophone();
+      return;
     }
 
     releaseSfu();
@@ -198,6 +210,8 @@
       if(sfuClient!==client||
          voiceRoom!==id||!voiceReady)return;
       await client.connect(id);
+      if(sfuClient===client&&voiceReady)
+        syncSeatMicrophone();
     }catch{
       if(sfuClient===client)
         roomRtcToast('Odaya bağlanılamadı.');
@@ -208,33 +222,72 @@
     }
   }
 
-  async function toggleSfuMicrophone(){
+  async function startSfuMicrophone(seat){
     const client=sfuClient;
-    if(!voiceReady||!client||
-       client.state().status!=='connected'){
-      return roomRtcToast('Oda bağlantısı henüz hazır değil.');
-    }
-    const state=client.state();
+
+    if(!voiceReady||!client||!seat||
+       sfuSeatMuted||sfuStopping||
+       client.state().status!=='connected')
+      return false;
+
+    if(client.state().microphone||
+       client.state().pending)
+      return false;
+
+    sfuSeat=seat;
+    sfuAutoAttempted=true;
+
     try{
-      if(state.microphone||state.pending){
-        sfuSeat=null;
-        return await client.stopMicrophone();
-      }
-      const seat=Number(
-        window.__erisRoomPermissions?.current_user_seat
-      );
-      if(!seat)return roomRtcToast(
-        'Mikrofon için önce boş bir koltuğa otur.'
-      );
-      sfuSeat=seat;
       const started=await client.startMicrophone();
-      if(sfuClient===client&&!started)sfuSeat=null;
+
+      if(sfuClient===client&&
+         sfuSeat===seat&&!started)
+        sfuSeat=null;
+
+      return started;
+
     }catch{
-      if(sfuClient===client){
+      if(sfuClient===client&&sfuSeat===seat){
         sfuSeat=null;
         roomRtcToast('Mikrofon açılamadı.');
       }
+      return false;
     }
+  }
+
+  async function toggleSfuMicrophone(){
+    const client=sfuClient;
+
+    if(!voiceReady||!client||
+       client.state().status!=='connected')
+      return roomRtcToast(
+        'Oda bağlantısı henüz hazır değil.'
+      );
+
+    const state=client.state();
+
+    if(state.microphone||state.pending){
+      sfuManualOff=true;
+      return stop();
+    }
+
+    const seat=Number(
+      window.__erisRoomPermissions?.current_user_seat
+    );
+
+    if(!seat)
+      return roomRtcToast(
+        'Mikrofon için önce boş bir koltuğa otur.'
+      );
+
+    if(sfuSeatMuted)
+      return roomRtcToast(
+        'Bu koltuğun mikrofonu susturuldu.'
+      );
+
+    sfuManualOff=false;
+
+    return startSfuMicrophone(seat);
   }
 
   function microphoneOn(){
@@ -951,6 +1004,10 @@
     if(d.type==='room_seat_muted'){
   if(d.user_id&&String(d.user_id)!==myId)return;
   if(d.muted&&(!d.user_id||String(d.user_id)===myId)){
+    if(voiceMode==='livekit'){
+      sfuManualOff=true;
+      sfuSeatMuted=true;
+    }
     await stop();
     roomRtcToast('Oda yönetimi mikrofonunuzu kapattı.');
   }else{
@@ -1032,7 +1089,25 @@ const id=String(d.from_user_id||'');if(!id||id===myId||!known.has(id))return;
   async function stop(){
     if(voiceMode==='livekit'){
       sfuSeat=null;
-      return sfuClient?.stopMicrophone().catch(()=>{});
+
+      if(sfuStopping)return sfuStopping;
+
+      const client=sfuClient;
+
+      if(!client)return;
+
+      const job=Promise.resolve(
+        client.stopMicrophone()
+      ).catch(()=>{}).finally(()=>{
+        if(sfuStopping!==job)return;
+        sfuStopping=null;
+
+        if(sfuClient===client&&voiceReady)
+          syncSeatMicrophone();
+      });
+
+      sfuStopping=job;
+      return job;
     }
     micRequest++;microphoneSeat=null;
     if(myId)unwatchLevel(myId);
@@ -1166,6 +1241,12 @@ if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRt
     voiceRoom=null;
     voiceReady=false;
     releaseSfu();
+
+    sfuObservedSeat=null;
+    sfuManualOff=false;
+    sfuAutoAttempted=false;
+    sfuSeatMuted=false;
+    sfuStopping=null;
 
     clearTimeout(micRetryTimer);
     micRetryTimer=null;
@@ -1490,21 +1571,46 @@ if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRt
 
     if(voiceMode==='livekit'){
       if(room&&String(room.id)!==voiceRoom)return;
-      const state=sfuClient?.state();
-      if(!state?.microphone&&!state?.pending)return;
 
       const seat=Number(
-        room?.current_user_seat??
-        window.__erisRoomPermissions?.current_user_seat
+        room
+          ?room.current_user_seat
+          :window.__erisRoomPermissions?.current_user_seat
       )||null;
 
       const own=(room?.seats||[]).find(
         item=>String(item.user_id)===myId
       );
 
-      if(!seat||own?.muted||seat!==sfuSeat)
-        stop().catch(()=>{});
+      if(sfuObservedSeat!==seat){
+        sfuObservedSeat=seat;
+        sfuAutoAttempted=false;
+        sfuSeatMuted=false;
+      }
 
+      if(own){
+        sfuSeatMuted=Boolean(
+          own.muted||own.locked
+        );
+      }
+
+      if(sfuSeatMuted)sfuManualOff=true;
+
+      const state=sfuClient?.state();
+
+      if(state?.microphone||state?.pending){
+        if(!seat||sfuSeatMuted||seat!==sfuSeat)
+          stop().catch(()=>{});
+        return;
+      }
+
+      if(!voiceReady||!seat||sfuSeatMuted||
+         sfuManualOff||sfuAutoAttempted||
+         sfuStopping||
+         state?.status!=='connected')
+        return;
+
+      startSfuMicrophone(seat).catch(()=>{});
       return;
     }
     const id=currentRoom();if(!id)return;

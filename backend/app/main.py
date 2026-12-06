@@ -3475,27 +3475,31 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
         room_socket_users[websocket] = (internal_room_id, str(user.id))
         await run_in_threadpool(_touch_room_live_presence_v2, internal_room_id, str(user.id), bool(member.ghost))
         room_chat_connections.setdefault(internal_room_id, set()).add(websocket)
-        if not member.ghost and not already_connected:
-            from .nobility_banner_service import publish_banner
+        async def announce_room_entry():
+            if not member.ghost and not already_connected:
+                from .nobility_banner_service import publish_banner
 
-            try:
-                banners = await run_in_threadpool(
-                    _prepare_nobility_room_entry,
-                    user.id,
-                    internal_room_id,
-                )
+                try:
+                    banners = await run_in_threadpool(
+                        _prepare_nobility_room_entry,
+                        user.id,
+                        internal_room_id,
+                    )
 
-                for banner in banners:
-                    await publish_banner(banner)
+                    for banner in banners:
+                        await publish_banner(banner)
 
-            except Exception:
-                logging.getLogger(__name__).exception(
-                    "Nobility room entry announcement failed"
-                )
+                except Exception:
+                    logging.getLogger(__name__).exception(
+                        "Nobility room entry announcement failed"
+                    )
 
-            if entrance_asset or entrance_payload['vip_entry_level'] or entrance_payload['normal_entry'] or entrance_payload.get('shop_entry') or entrance_payload.get('welcome_entry') or 'entrance' in entrance_payload.get('nobility', {}).get('privileges', []):
-                await _broadcast_room_chat(internal_room_id,entrance_payload)
-            await _broadcast_room_chat(internal_room_id,{'type':'room_chat','system':True,'user_id':user.id,'nickname':'LidyaChat','text':user.nickname+' odaya geldi','created_at':datetime.now(timezone.utc).isoformat()})
+                if entrance_asset or entrance_payload['vip_entry_level'] or entrance_payload['normal_entry'] or entrance_payload.get('shop_entry') or entrance_payload.get('welcome_entry') or 'entrance' in entrance_payload.get('nobility', {}).get('privileges', []):
+                    await _broadcast_room_chat(internal_room_id,entrance_payload)
+                await _broadcast_room_chat(internal_room_id,{'type':'room_chat','system':True,'user_id':user.id,'nickname':'LidyaChat','text':user.nickname+' odaya geldi','created_at':datetime.now(timezone.utc).isoformat()})
+
+        if provider != SFU:
+            await announce_room_entry()
         existing_peers = list(set(room_rtc_users.get(internal_room_id, {}).values()) - {user.id})
         if not member.ghost:
             room_rtc_users.setdefault(internal_room_id, {})[websocket] = user.id
@@ -3507,11 +3511,19 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
                 await stale.close(code=1000, reason="Oda başka sekmede açıldı")
             except Exception:
                 pass
-        await websocket.send_json({"type":"room_history","messages":history_payload})
-        await websocket.send_json({"type":"rtc_ready","user_id":str(user.id),"room_id":internal_room_id,
-                                   "voice_provider":provider,
-                                   "peers":existing_peers if provider != SFU else [],
-                                   "mic_states":_room_mic_snapshot(internal_room_id)})
+        if provider == SFU:
+            await websocket.send_json({"type":"rtc_ready","user_id":str(user.id),"room_id":internal_room_id,
+                                       "voice_provider":provider,
+                                       "peers":existing_peers if provider != SFU else [],
+                                       "mic_states":_room_mic_snapshot(internal_room_id)})
+            await websocket.send_json({"type":"room_history","messages":history_payload})
+            await announce_room_entry()
+        else:
+            await websocket.send_json({"type":"room_history","messages":history_payload})
+            await websocket.send_json({"type":"rtc_ready","user_id":str(user.id),"room_id":internal_room_id,
+                                       "voice_provider":provider,
+                                       "peers":existing_peers if provider != SFU else [],
+                                       "mic_states":_room_mic_snapshot(internal_room_id)})
         for peer_ws in (list(room_rtc_users.get(internal_room_id, {})) if not member.ghost else []):
             if peer_ws is not websocket:
                 try: await peer_ws.send_json({"type":"rtc_peer_joined","user_id":str(user.id)})

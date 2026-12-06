@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature-voice-production-v1
+      - feature-voice-fast-mic-v65
     paths:
       - 'backend/**'
       - 'services/voice-load/**'
