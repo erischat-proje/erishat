@@ -25,6 +25,7 @@ stub = types.ModuleType('_wheel_test_app.db')
 stub.Base = Base
 sys.modules[stub.__name__] = stub
 models = importlib.import_module('_wheel_test_app.models')
+admin = importlib.import_module('_wheel_test_app.admin_models')
 platform = importlib.import_module('_wheel_test_app.platform_models')
 service = importlib.import_module('_wheel_test_app.wheel_live_v4')
 rules = importlib.import_module('_wheel_test_app.wheel_rules')
@@ -34,7 +35,7 @@ rooms = Table('rooms', Base.metadata, Column('id', String(64), primary_key=True)
 @pytest.fixture
 def db():
     engine = create_engine('sqlite:///:memory:',poolclass=StaticPool,connect_args={'check_same_thread':False})
-    Base.metadata.create_all(engine, tables=[User.__table__, rooms, GameRound.__table__,
+    Base.metadata.create_all(engine, tables=[User.__table__, admin.AdminRole.__table__, rooms, GameRound.__table__,
         GameBet.__table__, service.WheelReceipt.__table__, service.WheelSettlement.__table__])
     with Session(engine) as session:
         yield session
