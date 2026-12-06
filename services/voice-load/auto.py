@@ -96,6 +96,16 @@ REPORT_RESERVE = 7
 STAGE_FINISH_GRACE = max(90, CLEANUP_GRACE + 60)
 WORKER_FINISH_GRACE = max(75, CLEANUP_GRACE + 45)
 
+def cleanup_turn(rank, pending, shards):
+
+    eligible = [
+        r for r in pending
+        if r % shards == rank % shards
+    ]
+
+    return bool(eligible) and rank == min(eligible)
+
+
 def verified_marker(path):
 
     try:
@@ -553,8 +563,22 @@ class Coordinator:
             == len(STAGES[self.index])
         )
 
+        pending_cleanup = [
+            r for name, r in self.workers.items()
+            if name not in self.reports
+            and r in STAGES[self.index]
+        ]
+
+        cleanup_allowed = (
+            release
+            and cleanup_turn(
+                rank, pending_cleanup, SHARDS
+            )
+        )
+
         return {
             "action": "run",
+            "cleanup_allowed": cleanup_allowed,
             "release": release,
             "topology_ready": topology_ready,
             "published_ready": published_ready,
@@ -974,6 +998,10 @@ def worker():
             Path(tempdir.name) / "measurement.json"
         )
 
+        cleanup_turn_file = (
+            Path(tempdir.name) / "cleanup-turn"
+        )
+
         cleanup_file = Path(tempdir.name) / "cleanup"
         exit_file = Path(tempdir.name) / "exit-ready"
 
@@ -998,6 +1026,9 @@ def worker():
         env.update({
             "LOAD_ENABLED": "true",
             "LOAD_COHORT_RUN_ID": RUN,
+            "LOAD_CLEANUP_RELEASE_FILE": str(
+                cleanup_turn_file
+            ),
             "LOAD_CLEANUP_FILE": str(cleanup_file),
             "LOAD_EXIT_FILE": str(exit_file),
             "LOAD_MEASUREMENT_FILE": str(measurement_file),
@@ -1117,6 +1148,9 @@ def worker():
 
                 elif line.startswith((
                     "LOAD_FAILURE_DETAIL ",
+                    "CLEANUP_PROGRESS ",
+                    "CLEANUP_QUEUE_WAIT ",
+                    "CLEANUP_QUEUE_TIMEOUT ",
                     "COHORT_JOIN_ERROR ",
                     "COHORT_SLOT_MISSED",
                     "COHORT_OVERLOAD_RETRY",
@@ -1324,6 +1358,23 @@ def worker():
                         )
                         temporary.write_text("ready")
                         temporary.replace(stabilize_file)
+
+                    if (
+                        reply.get("cleanup_allowed") is True
+                        and reply.get("stage") == job["stage"]
+                        and not cleanup_turn_file.exists()
+                    ):
+                        temporary = cleanup_turn_file.with_suffix(
+                            ".tmp"
+                        )
+                        temporary.write_text("ready")
+                        temporary.replace(cleanup_turn_file)
+
+                        emit(
+                            "CLEANUP_QUEUE_GRANTED",
+                            rank=job["rank"],
+                            shard=shard
+                        )
 
                     if (
                         reply.get("release") is True

@@ -463,6 +463,7 @@ async def main():
             secure.participant(number, member)
 
     granted = []
+    coordinated_cleanup = False
 
     def identity_for(room, member):
 
@@ -1531,6 +1532,13 @@ async def main():
 
                 await asyncio.sleep(0.2)
 
+            coordinated_cleanup = (
+                secure is not None
+                and bool(os.getenv(
+                    "LOAD_CLEANUP_RELEASE_FILE"
+                ))
+            )
+
             print("SHARED_ROOM_RELEASED", flush=True)
 
         if not healthy:
@@ -1592,20 +1600,67 @@ async def main():
         )
 
         revoked = []
+        queue_ok = True
+
+        if coordinated_cleanup:
+
+            turn = Path(
+                os.environ["LOAD_CLEANUP_RELEASE_FILE"]
+            )
+
+            print(
+                "CLEANUP_QUEUE_WAIT",
+                cohort_rank,
+                flush=True
+            )
+
+            deadline = start + DURATION + 420
+
+            while not turn.exists():
+
+                if time.time() >= deadline:
+                    queue_ok = False
+
+                    print(
+                        "CLEANUP_QUEUE_TIMEOUT",
+                        cohort_rank,
+                        flush=True
+                    )
+
+                    break
+
+                await asyncio.sleep(0.25)
 
         if secure:
 
+            completed_cleanup = 0
+
             async def revoke_at_slot(item):
 
-                await asyncio.sleep(
-                    cohort_cleanup_delay(
-                        cohort_rank, time.time()
-                    )
-                )
+                nonlocal completed_cleanup
 
-                return await secure.microphone(
+                if not coordinated_cleanup or not queue_ok:
+
+                    await asyncio.sleep(
+                        cohort_cleanup_delay(
+                            cohort_rank, time.time()
+                        )
+                    )
+
+                result = await secure.microphone(
                     item[0], item[1], False
                 )
+
+                completed_cleanup += 1
+
+                print(
+                    "CLEANUP_PROGRESS",
+                    completed_cleanup,
+                    "expected", len(granted),
+                    flush=True
+                )
+
+                return result
 
             revoked = await close_batches(
                 granted,
@@ -1629,7 +1684,7 @@ async def main():
 
         await asyncio.sleep(0)
 
-        if any(
+        if not queue_ok or any(
             isinstance(x, BaseException)
             for x in revoked + disconnected + closed
         ):
