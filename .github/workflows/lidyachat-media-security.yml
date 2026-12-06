@@ -10,6 +10,8 @@ on:
       - 'tests/SmartMediaCacheTest.java'
       - 'android-native/app/src/main/java/com/erischat/app/SmartMediaDownload.java'
       - 'tests/SmartMediaDownloadTest.java'
+      - 'android-native/app/src/main/java/com/erischat/app/SmartMediaManifest.java'
+      - 'tests/SmartMediaManifestTest.java'
       - 'frontend/**'
       - '.github/workflows/lidyachat-media-security.yml'
 
@@ -283,3 +285,17 @@ jobs:
             tests/SmartMediaDownloadTest.java
 
           java -cp "$OUTPUT" com.erischat.app.SmartMediaDownloadTest
+
+      - name: Smart media manifest security regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTPUT=$(mktemp -d)
+          trap 'rm -rf "$OUTPUT"' EXIT
+
+          javac -d "$OUTPUT" \
+            android-native/app/src/main/java/com/erischat/app/SmartMediaCache.java \
+            android-native/app/src/main/java/com/erischat/app/SmartMediaManifest.java \
+            tests/SmartMediaManifestTest.java
+
+          java -cp "$OUTPUT" com.erischat.app.SmartMediaManifestTest
