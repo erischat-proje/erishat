@@ -667,6 +667,7 @@ const close = () => {
             if (game === 'horse_race' && key !== 'horse_race') {
                 gameModules.horse_race()?.cancel?.();
                 horseRound = null;
+                horseBettingOpen = false;
                 horseLastRound = null;
             }
             if(game==='vault' && key!=='vault'){
@@ -1864,6 +1865,7 @@ const close = () => {
 
         let horseStep = 100;
         let horseRound = null;
+        let horseBettingOpen = false;
         let horseAnimating = false;
         let horseBusy = false;
         let horseFetching = false;
@@ -1920,6 +1922,7 @@ const close = () => {
 
                 if (button) {
                     button.disabled = !x.betting_open || horseBusy;
+                    horseBettingOpen = !!x.betting_open;
                     button.textContent = x.betting_open
                         ? 'Bahis Yap'
                         : 'Kapalı';
@@ -3089,7 +3092,7 @@ const close = () => {
                         result.textContent =
                             '✅ ' + amount + ' Lidya bahis yatırıldı.';
                     }
-                    await refreshBalance();
+                    void refreshBalance();
                 } catch (e) {
                     if (game === 'vault' && modal?.isConnected) {
                         result.textContent =
@@ -3097,14 +3100,18 @@ const close = () => {
                     }
                 } finally {
                     vaultBusy = false;
-                    if(game==='vault')bjLayout();
+                    if(game==='vault' && modal?.isConnected){
+                        bjLayout();
+                        button.disabled = !vaultState?.betting_open ||
+                            vaultState?.version !== 2;
+                    }
                     refreshVaultLive().catch(() => {});
                 }
                 return;
             }
 
             if (game === 'horse_race') {
-                if (horseBusy) return;
+                if (horseBusy || !horseBettingOpen) return;
                 const amount = Number(
                     modal.querySelector('[data-stake]').value
                 );
@@ -3125,14 +3132,17 @@ const close = () => {
                     });
                     modal.querySelector('.eg-result').textContent =
                         '✅ ' + amount + ' Lidya bahis yatırıldı.';
-                    await refreshBalance();
-                    await refreshHorseLive();
+                    void refreshBalance();
+
                 } catch (e) {
                     modal.querySelector('.eg-result').textContent =
                         e.message || 'Bahis yapılamadı.';
                 } finally {
                     horseBusy = false;
-                    if(game==='horse_race')bjLayout();
+                    if(game==='horse_race' && modal?.isConnected){
+                        bjLayout();
+                        button.disabled = !horseBettingOpen;
+                    }
                     if (game === 'horse_race')
                         refreshHorseLive().catch(() => {});
                 }

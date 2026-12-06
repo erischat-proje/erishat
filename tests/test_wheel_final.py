@@ -107,11 +107,46 @@ def test_settlement_credits_one_time_and_reports_server_payout(db,monkeypatch,sy
     assert service.response(db,row,u)['my_payout']==100000*rules.MULTIPLIERS[symbol]
     assert db.scalar(select(func.count(service.WheelSettlement.round_id)))==1
 
-def test_closed_bet_window(db):
-    u=user(db);row=service.get_round(db);row.ends_at=service.now()+timedelta(seconds=4);db.commit()
-    with pytest.raises(HTTPException) as err:service.place_bet(db,u,request(row))
-    assert err.value.status_code==409
-    db.rollback();assert u.lidya==500000
+@pytest.mark.parametrize('seconds', [5,4,3,2,1,0.001,0,-0.001])
+def test_closed_bet_window(db,monkeypatch,seconds):
+    at=service.now()
+    monkeypatch.setattr(service,'now',lambda:at)
+
+    u=user(db)
+    row=service.get_round(db)
+    row.ends_at=at+timedelta(seconds=seconds)
+    db.commit()
+
+    state=service.response(db,row,u)
+    assert state['betting_open']==(seconds>0)
+    assert state['lock_seconds']==0
+
+    payload=request(row)
+
+    if seconds>0:
+        assert state['totals'] is None
+
+        result=service.place_bet(db,u,payload)
+        db.commit()
+
+        assert result['ok']
+        assert u.lidya==499900
+
+        assert service.place_bet(db,u,payload)['replayed']
+        db.commit()
+
+        assert u.lidya==499900
+        assert db.scalar(select(func.count(GameBet.id)))==1
+    else:
+        with pytest.raises(HTTPException) as err:
+            service.place_bet(db,u,payload)
+
+        assert err.value.status_code==409
+        db.rollback()
+
+        assert u.lidya==500000
+        assert db.scalar(select(func.count(GameBet.id)))==0
+
 
 def test_legacy_round_uses_old_weights_and_multipliers(db,monkeypatch):
     u=user(db);at=service.now()

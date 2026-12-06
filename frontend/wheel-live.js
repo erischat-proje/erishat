@@ -20,7 +20,7 @@ function open(){
   if(!pending&&(!current?.betting_open||animating))return message('Bahisler kapandı. Yeni turu bekle.');
   if(!pending&&Number(current.balance)<amount)return message('Bu bahis için Lidya bakiyen yetersiz.');
   if(!pending){pending={choice:symbol,amount,round_id:current.round_id,request_id:crypto.randomUUID()};savePending();}
-  busy=true;sync();await audio.unlock().catch(()=>{});if(!alive){busy=false;return;}
+  busy=true;sync();void audio.unlock().catch(()=>{});if(!alive){busy=false;return;}
   const submitted={...pending};try{const res=await api('/games/wheel/live/bet',{method:'POST',body:JSON.stringify(submitted)});if(!alive)return;pending=null;savePending();current.balance=res.balance;q('[data-balance]').textContent=fmt(res.balance);audio.play('bet');message(names[res.choice]+' · '+fmt(res.amount)+' Lidya bahis yatırıldı.');}
   catch(e){if(!alive)return;if(e.status&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429){pending=null;savePending();}message(e.message||'Bahis sonucu doğrulanamadı; aynı isteği tekrar deneyebilirsin.');}
   finally{busy=false;if(alive){window.LidyaNonRoom.live(root,{game:'wheel',getStake:()=>amount,setStake:value=>{amount=value;sync();},isLocked:()=>busy||!!pending});sync();poll();}}

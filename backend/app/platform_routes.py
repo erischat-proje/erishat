@@ -1165,7 +1165,7 @@ def register_platform_auth(current_user_dependency):
     CRASH_LIVE_STAKES = crash_final.STAKES
 
     WHEEL_LIVE_SECONDS = 60
-    WHEEL_LOCK_SECONDS = 5
+    WHEEL_LOCK_SECONDS = 0
     WHEEL_LIVE_KEYS = wheel_rules.SYMBOLS
     WHEEL_LIVE_MULTIPLIERS = wheel_rules.MULTIPLIERS
 
@@ -1530,7 +1530,7 @@ def register_platform_auth(current_user_dependency):
         bets = list(db.scalars(
             select(GameBet).where(GameBet.round_id == row.id)
         ))
-        remaining = max(0, int(
+        remaining = max(0, math.ceil(
             (row.ends_at - horse_live.now()).total_seconds()
         ))
         my_bets = {
@@ -1642,7 +1642,7 @@ def register_platform_auth(current_user_dependency):
         bets = list(db.scalars(
             select(GameBet).where(GameBet.round_id == row.id)
         ))
-        remaining = max(0, int(
+        remaining = max(0, math.ceil(
             (row.ends_at - vault_live.now()).total_seconds()
         ))
         try:
