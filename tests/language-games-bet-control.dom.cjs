@@ -19,7 +19,7 @@ test('All five stake steps preserve decrease boundaries', () => {
 });
 
 for(const game of ['wheel','crash']){
-    test(game+' live stake controls and lock', () => {
+    test(game+' live stake controls and lock', async () => {
         const dom = new JSDOM(
             '<body><section id="game"><div class="lw-stakes"></div></section></body>',
             {
@@ -84,7 +84,10 @@ for(const game of ['wheel','crash']){
             assert.equal(minus.disabled,true);
             assert.equal(plus.disabled,true);
 
-        }finally{w.close()}
+        }finally{
+            await new Promise(resolve => setImmediate(resolve));
+            w.close();
+        }
     });
 }
 
