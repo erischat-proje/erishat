@@ -3,6 +3,40 @@ WORKERS_PER_SHARD = 25
 TOTAL_WORKERS = SHARDS * WORKERS_PER_SHARD
 TARGET_USERS = 2000
 
+COHORT_WORKERS = 64
+COHORT_SLOT_SECONDS = 0.6
+COHORT_START_LEAD = 20
+COHORT_JOIN_LIMIT = 760
+COHORT_PUBLISH_OFFSET = 780
+COHORT_PUBLISH_LIMIT = 1540
+COHORT_WARMUP = 1720
+
+
+def cohort_slot(rank, index):
+
+    if (
+        type(rank) is not int
+        or type(index) is not int
+        or not 0 <= rank < COHORT_WORKERS
+        or not 0 <= index < 20
+    ):
+        raise ValueError("Invalid cohort slot")
+
+    return (
+        index * COHORT_WORKERS + rank
+    ) * COHORT_SLOT_SECONDS
+
+
+def cohort_delay(epoch, rank, index, now):
+
+    due = epoch + cohort_slot(rank, index)
+
+    if now > due + 6:
+        raise RuntimeError("COHORT_SLOT_MISSED")
+
+    return max(0.0, due - now)
+
+
 PROFILES = {
     "solo": (2000, 1, 1),
     "duo": (1000, 2, 2),

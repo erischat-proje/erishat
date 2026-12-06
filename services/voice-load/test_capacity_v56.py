@@ -15,6 +15,79 @@ WORKERS = 16
 
 class ProductionCapacityTests(unittest.TestCase):
 
+    def test_global_cohort_schedule(self):
+
+        from capacity import (
+            cohort_slot, cohort_delay,
+            COHORT_JOIN_LIMIT,
+            COHORT_PUBLISH_OFFSET,
+            COHORT_PUBLISH_LIMIT,
+            COHORT_WARMUP,
+            COHORT_START_LEAD
+        )
+
+        for profile in ("crowded", "listeners"):
+
+            jobs = build_plan(profile, 4, 1000, 16)
+
+            slots = [
+                cohort_slot(job["rank"], index)
+                for job in jobs
+                for index in range(job["users"])
+            ]
+
+            self.assertEqual(len(slots), 1000)
+            self.assertEqual(len(set(slots)), 1000)
+
+            ordered = sorted(slots)
+
+            self.assertTrue(
+                all(
+                    b - a >= 0.599
+                    for a, b in zip(
+                        ordered, ordered[1:]
+                    )
+                )
+            )
+
+            self.assertLess(
+                max(slots) + 45,
+                COHORT_JOIN_LIMIT
+            )
+
+            self.assertGreater(
+                COHORT_PUBLISH_OFFSET,
+                COHORT_JOIN_LIMIT
+            )
+
+            self.assertLess(
+                COHORT_PUBLISH_OFFSET
+                + max(slots) + 60,
+                COHORT_PUBLISH_LIMIT
+            )
+
+            self.assertLess(
+                COHORT_START_LEAD
+                + COHORT_PUBLISH_LIMIT + 100,
+                COHORT_WARMUP
+            )
+
+        self.assertEqual(
+            cohort_delay(100, 0, 0, 90),
+            10
+        )
+
+        with self.assertRaises(RuntimeError):
+            cohort_delay(100, 0, 0, 107)
+
+        with self.assertRaises(ValueError):
+            cohort_slot(64, 0)
+
+        print("PASS: 1000 unique global slots")
+        print("PASS: No missed-slot catch-up burst")
+        print("PASS: Independent publication schedule")
+
+
     def test_all_profiles(self):
 
         for profile in PROFILES:

@@ -16,6 +16,13 @@ from pathlib import Path
 
 from measurement import write_measurement
 from secure_client import SecureClient
+from capacity import (
+    cohort_delay,
+    COHORT_WARMUP,
+    COHORT_JOIN_LIMIT,
+    COHORT_PUBLISH_OFFSET,
+    COHORT_PUBLISH_LIMIT
+)
 from urllib.parse import urlsplit
 
 URL = os.getenv(
@@ -574,7 +581,28 @@ async def main():
             capture, lambda: stopping, phase_offset
         )
 
-    async def join(room_number, member):
+    cohort_rank = (
+        int(os.environ["LOAD_COHORT_RANK"])
+        if secure else None
+    )
+
+    async def pace(epoch, index):
+
+        if secure:
+
+            await asyncio.sleep(
+                cohort_delay(
+                    epoch, cohort_rank,
+                    index, time.time()
+                )
+            )
+
+            cohort_delay(
+                epoch, cohort_rank,
+                index, time.time()
+            )
+
+    async def join(room_number, member, index):
 
         name = f"{prefix}-{room_number}"
         identity = f"user-{member}"
@@ -629,9 +657,24 @@ async def main():
 
             if secure:
 
-                credential = await secure.admission(
-                    room_number, member, URL
-                )
+                await pace(join_at, index)
+
+                try:
+
+                    credential = await secure.admission(
+                        room_number, member, URL
+                    )
+
+                except Exception as exc:
+
+                    print(
+                        "COHORT_JOIN_ERROR",
+                        "ADMISSION",
+                        type(exc).__name__,
+                        flush=True
+                    )
+
+                    raise
 
             else:
 
@@ -640,17 +683,31 @@ async def main():
                     can_publish=member < SPEAKERS
                 )
 
-            await asyncio.wait_for(
-                room.connect(
-                    URL,
-                    credential,
-                    rtc.RoomOptions(
-                        auto_subscribe=(shared is None),
-                        single_peer_connection=True
+            try:
+
+                await asyncio.wait_for(
+                    room.connect(
+                        URL,
+                        credential,
+                        rtc.RoomOptions(
+                            auto_subscribe=(shared is None),
+                            single_peer_connection=True
+                        )
+                    ),
+                    timeout=35
+                )
+
+            except Exception as exc:
+
+                if secure:
+                    print(
+                        "COHORT_JOIN_ERROR",
+                        "RTC_CONNECT",
+                        type(exc).__name__,
+                        flush=True
                     )
-                ),
-                timeout=35
-            )
+
+                raise
 
             state["connected"] += 1
 
@@ -672,7 +729,7 @@ async def main():
             "LOAD_JOIN_EPOCH", str(start - 120)
         ))
 
-        warmup_limit = 600 if secure else 420
+        warmup_limit = COHORT_WARMUP if secure else 420
 
         if not start - warmup_limit <= join_at < start:
             raise RuntimeError("Invalid join schedule")
@@ -685,10 +742,17 @@ async def main():
 
         connections = await asyncio.wait_for(
             asyncio.gather(*[
-                join(r, u)
-                for r, u in members
+                join(r, u, index)
+                for index, (r, u) in enumerate(members)
             ], return_exceptions=True),
-            timeout=210 if secure else 85
+            timeout=(
+                max(
+                    1,
+                    join_at + COHORT_JOIN_LIMIT
+                    - time.time()
+                )
+                if secure else 85
+            )
         )
 
         if any(
@@ -701,11 +765,16 @@ async def main():
 
         phase = "PUBLISH"
 
-        async def publish(room, member):
+        async def publish(room, member, index):
 
             async with publish_gate:
 
                 if secure:
+
+                    await pace(
+                        join_at + COHORT_PUBLISH_OFFSET,
+                        index
+                    )
 
                     granted.append((room.name, member))
 
@@ -762,11 +831,19 @@ async def main():
 
         results = await asyncio.wait_for(
             asyncio.gather(*[
-                publish(room, member)
-                for room, member in connections
+                publish(room, member, index)
+                for index, (room, member)
+                in enumerate(connections)
                 if member < SPEAKERS
             ], return_exceptions=True),
-            timeout=180 if secure else 150
+            timeout=(
+                max(
+                    1,
+                    join_at + COHORT_PUBLISH_LIMIT
+                    - time.time()
+                )
+                if secure else 150
+            )
         )
 
         publish_errors = [

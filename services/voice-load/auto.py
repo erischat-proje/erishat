@@ -13,7 +13,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-from capacity import build_plan, PROFILES
+from capacity import (
+    build_plan, PROFILES,
+    COHORT_WARMUP, COHORT_START_LEAD
+)
 from measurement import read_measurement
 
 SHARDS = int(os.getenv("LOAD_SHARD_COUNT", "2"))
@@ -75,7 +78,7 @@ if MODE not in MODES:
 DURATION, INTERVAL = MODES[MODE]
 
 WARMUP = (
-    600 if os.getenv("LOAD_SECURE_MODE") == "true"
+    COHORT_WARMUP if os.getenv("LOAD_SECURE_MODE") == "true"
     else 420
 )
 START_LEAD = 25
@@ -557,12 +560,14 @@ class Coordinator:
             "join_at": (
                 self.join_start
                 + (
-                    9 if secure_mode == "true"
-                    else 7 if job.get("members") else 2
-                ) * (rank // SHARDS)
-                + (
-                    2 if secure_mode == "true" else 1
-                ) * (rank % SHARDS)
+                    COHORT_START_LEAD
+                    if secure_mode == "true"
+                    else (
+                        (7 if job.get("members") else 2)
+                        * (rank // SHARDS)
+                        + rank % SHARDS
+                    )
+                )
             ),
             **job
         }
@@ -1012,6 +1017,7 @@ def worker():
                 job["prepare_deadline"]
             ),
             "LOAD_JOIN_EPOCH": str(job["join_at"]),
+            "LOAD_COHORT_RANK": str(job["rank"]),
             "LOAD_MEMBERS": json.dumps(job.get("members")),
             "LOAD_SHARED_ROOM_SCOPE": (
                 RUN + ":" + str(job["stage"])
@@ -1106,6 +1112,9 @@ def worker():
 
                 elif line.startswith((
                     "LOAD_FAILURE_DETAIL ",
+                    "COHORT_JOIN_ERROR ",
+                    "COHORT_SLOT_MISSED",
+                    "COHORT_OVERLOAD_RETRY",
                     "MEDIA_WINDOW_FAILED ",
                     "PUBLISH_ERROR_TYPES",
                     "NATIVE_SUBSCRIPTION_PROGRESS",
