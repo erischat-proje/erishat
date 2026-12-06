@@ -398,11 +398,11 @@ async def startup() -> None:
 async def start_sfu_reconciliation():
 
     from .room_sfu_reconcile import (
-        configured_rooms,
+        reconciliation_enabled,
         reconciliation_loop
     )
 
-    if configured_rooms():
+    if reconciliation_enabled():
 
         if engine.dialect.name != "postgresql":
             raise RuntimeError(

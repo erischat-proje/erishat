@@ -33,6 +33,30 @@ TOKEN_TTL = 45
 MAX_COHORT_ROOMS = 50
 
 
+def global_requested(environ=None):
+    env = os.environ if environ is None else environ
+    return env.get(
+        "LIDYA_VOICE_GLOBAL_ENABLED"
+    ) == "true"
+
+
+def global_scope(environ=None):
+    env = os.environ if environ is None else environ
+
+    return (
+        global_requested(env)
+        and env.get("LIDYA_VOICE_COHORT_ENABLED") == "true"
+        and env.get("LIDYA_VOICE_SFU_SHARDS") == "abcd"
+    )
+
+
+def valid_room_identity(room_id):
+    return (
+        isinstance(room_id, str)
+        and 0 < len(room_id) <= 128
+    )
+
+
 def cohort_enabled(environ=None):
 
     env = os.environ if environ is None else environ
@@ -177,6 +201,7 @@ def listener_token(node, room_id, user_id, now=None):
     claims = {
         "iss": node.key,
         "sub": user_id,
+        "lidya_room_id": str(room_id),
         "nbf": now - 5,
         "exp": now + TOKEN_TTL,
         "video": {
@@ -211,6 +236,16 @@ def pilot_allowed(room_id, user_id, environ=None):
 
     if env.get("LIDYA_VOICE_PILOT_ENABLED") != "true":
         return False
+
+    if global_requested(env):
+        return (
+            global_scope(env)
+            and env.get("LIDYA_VOICE_CLIENT_ENABLED") == "true"
+            and valid_room_identity(room_id)
+            and isinstance(user_id, (str, int))
+            and not isinstance(user_id, bool)
+            and 0 < len(str(user_id)) <= 128
+        )
 
     rooms = {
         value.strip()

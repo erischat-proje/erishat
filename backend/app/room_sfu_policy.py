@@ -4,7 +4,8 @@ import os
 import time
 
 from .room_sfu import (
-    pilot_allowed, load_cluster, route_room
+    pilot_allowed, load_cluster, route_room,
+    global_requested, global_scope, valid_room_identity
 )
 from . import room_sfu_control as control
 
@@ -84,6 +85,15 @@ def request_microphone(
 def lifecycle_enabled(room_id, environ=None):
 
     env = os.environ if environ is None else environ
+
+    if global_requested(env):
+        return (
+            global_scope(env)
+            and valid_room_identity(room_id)
+            and env.get(
+                "LIDYA_VOICE_LIFECYCLE_ENABLED"
+            ) == "true"
+        )
 
     rooms = {
         value.strip()

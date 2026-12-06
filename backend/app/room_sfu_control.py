@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 
 from urllib.request import (
@@ -28,7 +29,19 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def admin_token(node, room_id, now=None):
+def valid_media_name(name):
+    return (
+        isinstance(name, str)
+        and re.fullmatch(
+            r"lidya-room-[a-f0-9]{64}", name
+        ) is not None
+    )
+
+
+def admin_token(
+    node, room_id, now=None, *,
+    list_rooms=False, media_name=None
+):
 
     now = int(time.time() if now is None else now)
 
@@ -38,7 +51,11 @@ def admin_token(node, room_id, now=None):
         "nbf": now - 5,
         "exp": now + 30,
         "video": {
-            "room": room_name(room_id),
+            "room": (
+                media_name
+                if media_name is not None
+                else room_name(room_id)
+            ),
             "roomAdmin": True,
             "roomJoin": False,
             "canPublish": False,
@@ -46,6 +63,15 @@ def admin_token(node, room_id, now=None):
             "canPublishData": False
         }
     }
+
+    if list_rooms:
+        claims["video"].pop("room")
+        claims["video"]["roomAdmin"] = False
+        claims["video"]["roomList"] = True
+
+    elif media_name is not None:
+        if not valid_media_name(media_name):
+            raise ValueError("Invalid media room")
 
     body = ".".join(
         encode(json.dumps(
@@ -83,18 +109,54 @@ def microphone_permission(allowed):
     }
 
 
-def rpc(node, room_id, method, payload):
+def rpc(
+    node, room_id, method, payload, *,
+    media_name=None
+):
 
     if method not in {
         "GetParticipant",
         "ListParticipants",
         "UpdateParticipant",
-        "RemoveParticipant"
+        "RemoveParticipant",
+        "ListRooms"
     }:
         raise ValueError("Unsupported operation")
 
     body = dict(payload)
-    body["room"] = room_name(room_id)
+
+    if method == "ListRooms":
+
+        if room_id is not None or media_name is not None or body:
+            raise ValueError("Invalid discovery scope")
+
+        token = admin_token(
+            node, None, list_rooms=True
+        )
+
+    elif media_name is not None:
+
+        if (
+            room_id is not None
+            or not valid_media_name(media_name)
+            or method not in {
+                "ListParticipants",
+                "RemoveParticipant"
+            }
+        ):
+            raise ValueError("Invalid cleanup scope")
+
+        body["room"] = media_name
+
+        token = admin_token(
+            node, None,
+            media_name=media_name
+        )
+
+    else:
+
+        body["room"] = room_name(room_id)
+        token = admin_token(node, room_id)
 
     url = (
         "https://" + node.url.removeprefix("wss://").rstrip("/")
@@ -111,7 +173,7 @@ def rpc(node, room_id, method, payload):
                 "LIDYA_VOICE_INGRESS_SECRET", ""
             ),
             "Authorization": (
-                "Bearer " + admin_token(node, room_id)
+                "Bearer " + token
             )
         },
         method="POST"
@@ -199,6 +261,11 @@ def list_participants(node, room_id):
         node, room_id, "ListParticipants", {}
     )
 
+    return parse_participants(result)
+
+
+def parse_participants(result):
+
     participants = result.get("participants", [])
 
     if not isinstance(participants, list):
@@ -256,3 +323,76 @@ def required_action(
 
     # Reconciliation must never open a microphone.
     return "none"
+
+
+
+def list_active_rooms(node):
+
+    result = rpc(node, None, "ListRooms", {})
+
+    rooms = result.get("rooms", [])
+
+    if not isinstance(rooms, list):
+        raise SFUControlError("Invalid room discovery")
+
+    names = []
+
+    for room in rooms:
+
+        if not isinstance(room, dict):
+            raise SFUControlError("Invalid room entry")
+
+        name = room.get("name")
+
+        if not valid_media_name(name):
+            raise SFUControlError("Unknown room identity")
+
+        names.append(name)
+
+    return tuple(dict.fromkeys(names))
+
+
+def remove_unknown_room_participants(node, media_name):
+
+    result = {
+        "checked": 0,
+        "removed": 0,
+        "revoked": 0,
+        "errors": 0
+    }
+
+    try:
+        participants = parse_participants(
+            rpc(
+                node, None, "ListParticipants", {},
+                media_name=media_name
+            )
+        )
+
+    except SFUParticipantMissing:
+        return result
+
+    for participant in participants:
+
+        result["checked"] += 1
+
+        try:
+            rpc(
+                node, None, "RemoveParticipant",
+                {
+                    "identity": valid_identity(
+                        participant["identity"]
+                    )
+                },
+                media_name=media_name
+            )
+
+            result["removed"] += 1
+
+        except SFUParticipantMissing:
+            pass
+
+        except Exception:
+            result["errors"] += 1
+
+    return result
