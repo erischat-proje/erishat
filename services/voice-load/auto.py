@@ -89,7 +89,7 @@ PREPARATION_LIMIT = 85
 HEAVY_PREPARATION_LIMIT = 125
 READY_GRACE = 8
 CLEANUP_GRACE = (
-    240 if os.getenv("LOAD_SECURE_MODE") == "true"
+    480 if os.getenv("LOAD_SECURE_MODE") == "true"
     else 18
 )
 REPORT_RESERVE = 7

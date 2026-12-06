@@ -174,6 +174,24 @@ async def pace_audio(
         )
 
 
+def cohort_cleanup_delay(rank, now):
+
+    if type(rank) is not int or not 0 <= rank < 64:
+        raise ValueError("Invalid cleanup rank")
+
+    if not math.isfinite(now):
+        raise ValueError("Invalid cleanup time")
+
+    slot = 0.3
+    cycle = 64 * slot
+    due = math.floor(now / cycle) * cycle + rank * slot
+
+    if due < now:
+        due += cycle
+
+    return max(0.0, due - now)
+
+
 def stable_rtp_window(before, after, expected):
 
     if len(before) != expected or len(after) != expected:
@@ -550,11 +568,17 @@ async def main():
                 track.sid
             )
 
-        for i in range(0, len(entries), 12):
+        batch = 4 if secure else 12
+
+        for i in range(0, len(entries), batch):
+
             await asyncio.gather(*[
                 read_one(k, track)
-                for k, track in entries[i:i+12]
+                for k, track in entries[i:i+batch]
             ])
+
+            if secure:
+                await asyncio.sleep(0.002)
 
         return result
 
@@ -1146,14 +1170,16 @@ async def main():
 
                 previous = await preparation_snapshot()
 
+                preparation_interval = INTERVAL if secure else 4
+
                 while stable_windows < 2:
 
-                    if time.time() + 4 >= ready_deadline:
+                    if time.time() + preparation_interval >= ready_deadline:
                         raise RuntimeError(
                             "RTP stability deadline exceeded"
                         )
 
-                    await asyncio.sleep(4)
+                    await asyncio.sleep(preparation_interval)
 
                     current = await preparation_snapshot()
 
@@ -1569,13 +1595,21 @@ async def main():
 
         if secure:
 
-            await asyncio.sleep(cohort_rank * 0.25)
+            async def revoke_at_slot(item):
+
+                await asyncio.sleep(
+                    cohort_cleanup_delay(
+                        cohort_rank, time.time()
+                    )
+                )
+
+                return await secure.microphone(
+                    item[0], item[1], False
+                )
 
             revoked = await close_batches(
                 granted,
-                lambda item: secure.microphone(
-                    item[0], item[1], False
-                ),
+                revoke_at_slot,
                 size=1
             )
 
@@ -1629,7 +1663,11 @@ async def supervised_main(entry=main):
 
         await asyncio.wait_for(
             task,
-            timeout=max(3200, DURATION + 600)
+            timeout=max(
+                4000 if os.getenv("LOAD_SECURE_MODE") == "true"
+                else 3200,
+                DURATION + 600
+            )
         )
 
     finally:
