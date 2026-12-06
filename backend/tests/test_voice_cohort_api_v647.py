@@ -554,3 +554,97 @@ def test_ingress_authorization_deadline():
     asyncio.run(verify())
 
     print("PASS: Ingress fail-closed regression")
+
+
+def test_reserved_ingress_capacity_v641021():
+
+    import asyncio
+
+    async def verify():
+
+        release = asyncio.Event()
+        full = asyncio.Event()
+        started = 0
+        responses = []
+
+        async def app(scope, receive, send):
+
+            nonlocal started
+
+            if scope["path"].endswith("sfu-admission"):
+
+                started += 1
+
+                if started == 8:
+                    full.set()
+
+                await release.wait()
+
+            await send({
+                "type": "http.response.start",
+                "status": 200,
+                "headers": []
+            })
+
+            await send({
+                "type": "http.response.body",
+                "body": b""
+            })
+
+        middleware = cohort_api.CohortConcurrency(app)
+
+        async def receive():
+            return {
+                "type": "http.request",
+                "body": b""
+            }
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                responses.append(message["status"])
+
+        admission = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/rooms/test/sfu-admission"
+        }
+
+        ingress = {
+            "type": "http",
+            "method": "POST",
+            "path": "/v1/rooms/sfu-ingress-check"
+        }
+
+        jobs = [
+            asyncio.create_task(
+                middleware(admission, receive, send)
+            )
+            for _ in range(8)
+        ]
+
+        try:
+
+            await asyncio.wait_for(
+                full.wait(), timeout=2
+            )
+
+            await asyncio.wait_for(
+                middleware(ingress, receive, send),
+                timeout=1
+            )
+
+            assert responses == [200]
+
+        finally:
+
+            release.set()
+            await asyncio.gather(*jobs)
+
+        assert responses == [200] * 9
+        assert middleware.inflight == 0
+        assert middleware.non_ingress_inflight == 0
+        assert middleware.control_inflight == 0
+
+    asyncio.run(verify())
+
+    print("PASS: Ingress reserved under admission pressure")

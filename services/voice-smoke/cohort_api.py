@@ -36,6 +36,10 @@ class CohortConcurrency:
 
         self.app = app
         self.gate = asyncio.Semaphore(12)
+        self.non_ingress_gate = asyncio.Semaphore(8)
+        self.control_gate = asyncio.Semaphore(4)
+        self.non_ingress_inflight = 0
+        self.control_inflight = 0
         self.inflight = 0
         self.max_inflight = 64
         self.admission_wait = 10
@@ -95,19 +99,51 @@ class CohortConcurrency:
             else self.control_wait
         )
 
+        control = not admission and not ingress
+
+        if (
+            not ingress
+            and self.non_ingress_inflight >= 48
+        ):
+            return await self.reject(
+                scope, receive, send,
+                "NON_INGRESS_QUEUE_FULL"
+            )
+
+        if control and self.control_inflight >= 16:
+            return await self.reject(
+                scope, receive, send,
+                "CONTROL_QUEUE_FULL"
+            )
+
         self.inflight += 1
+
+        if not ingress:
+            self.non_ingress_inflight += 1
+
+        if control:
+            self.control_inflight += 1
+
         acquired = False
+        other_acquired = False
+        control_acquired = False
 
         try:
 
             try:
 
-                await asyncio.wait_for(
-                    self.gate.acquire(),
-                    timeout=timeout
-                )
+                async with asyncio.timeout(timeout):
 
-                acquired = True
+                    if control:
+                        await self.control_gate.acquire()
+                        control_acquired = True
+
+                    if not ingress:
+                        await self.non_ingress_gate.acquire()
+                        other_acquired = True
+
+                    await self.gate.acquire()
+                    acquired = True
 
             except TimeoutError:
 
@@ -127,6 +163,18 @@ class CohortConcurrency:
 
             if acquired:
                 self.gate.release()
+
+            if other_acquired:
+                self.non_ingress_gate.release()
+
+            if control_acquired:
+                self.control_gate.release()
+
+            if not ingress:
+                self.non_ingress_inflight -= 1
+
+            if control:
+                self.control_inflight -= 1
 
             self.inflight -= 1
 

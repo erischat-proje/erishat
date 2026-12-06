@@ -210,6 +210,39 @@ def reconcile_participant(
         )
 
 
+def cohort_room_snapshot(room_id, participants):
+
+    from .db import SessionLocal
+    from .room_models import Room
+    from .room_routes import sfu_member_states
+
+    ids = tuple(dict.fromkeys(
+        participant["identity"]
+        for participant in participants
+        if 0 < len(participant["identity"]) <= 128
+    ))
+
+    states = {}
+
+    with SessionLocal() as db:
+
+        room = db.get(Room, room_id)
+
+        if room is None:
+            return states
+
+        for offset in range(0, len(ids), 128):
+
+            states.update(
+                sfu_member_states(
+                    db, room,
+                    ids[offset:offset + 128]
+                )
+            )
+
+    return states
+
+
 def scan_room(node, room_id):
 
     counts = {
@@ -229,11 +262,48 @@ def scan_room(node, room_id):
 
         return counts
 
+    snapshot = None
+
+    if participants and cohort_enabled():
+
+        snapshot = cohort_room_snapshot(
+            room_id, participants
+        )
+
     for participant in participants:
 
         counts["checked"] += 1
 
         try:
+
+            if snapshot is not None:
+
+                uid = control.valid_identity(
+                    participant["identity"]
+                )
+
+                state = snapshot.get(uid)
+
+                if state is not None:
+
+                    seated, muted = state
+
+                    action = required_action(
+                        eligible=pilot_allowed(
+                            room_id, uid
+                        ),
+                        seated=seated,
+                        muted=muted,
+                        participant=participant,
+                        mic_enabled=(
+                            os.getenv(
+                                "LIDYA_VOICE_MIC_CONTROL_ENABLED"
+                            ) == "true"
+                        )
+                    )
+
+                    if action == "none":
+                        continue
 
             result = reconcile_participant(
                 node, room_id, participant

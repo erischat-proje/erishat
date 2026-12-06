@@ -418,7 +418,123 @@ def require_sfu_reconciliation(db, room_id):
         )
 
 
+def sfu_member_states(db, room, user_ids):
+
+    from sqlalchemy import and_, or_
+    from sqlalchemy.orm import aliased
+    from .ban_workflow_models import BanPresence, UserBrowserDevice
+    from .support_models import SupportAgent
+    from .room_ban_models import RoomUserBan
+
+    ids = tuple(dict.fromkeys(user_ids))
+
+    if not room or not ids:
+        return {}
+
+    if len(ids) > 128:
+        raise ValueError("Voice batch too large")
+
+    now = datetime.now(timezone.utc)
+    rid = room.id
+    owner = room.owner_id
+
+    def active(m):
+        return and_(
+            m.active.is_(True),
+            or_(m.expires_at.is_(None), m.expires_at > now)
+        )
+
+    def deny(m, *conditions):
+        return ~select(1).select_from(m).where(
+            *conditions
+        ).correlate(User).exists()
+
+    device = aliased(UserBrowserDevice)
+    peer = aliased(UserBrowserDevice)
+
+    device_ban = select(1).select_from(device).join(
+        peer, peer.device_hash == device.device_hash
+    ).join(
+        UserBan, UserBan.user_id == peer.user_id
+    ).where(
+        device.user_id == User.id,
+        UserBan.ban_type == "device",
+        active(UserBan)
+    ).correlate(User).exists()
+
+    fa = select(1).select_from(BanPresence).join(
+        AdminRole, AdminRole.user_id == BanPresence.user_id
+    ).where(
+        BanPresence.user_id == User.id,
+        AdminRole.role == "FA",
+        BanPresence.restricted_until > now
+    ).correlate(User).exists()
+
+    support = select(1).select_from(SupportAgent).join(
+        AdminRole, AdminRole.user_id == SupportAgent.user_id
+    ).where(
+        SupportAgent.user_id == User.id,
+        AdminRole.role != "DA",
+        SupportAgent.restricted_until > now
+    ).correlate(User).exists()
+
+    query = select(
+        User.id, RoomSeat.id,
+        RoomSeat.locked, RoomSeat.muted
+    ).select_from(User).join(
+        RoomMember,
+        and_(RoomMember.user_id == User.id,
+             RoomMember.room_id == rid)
+    ).outerjoin(
+        RoomSeat,
+        and_(RoomSeat.user_id == User.id,
+             RoomSeat.room_id == rid)
+    ).where(
+        User.id.in_(ids),
+        User.is_active.is_(True),
+        RoomMember.ghost.is_(False),
+        deny(UserBan, UserBan.user_id == User.id,
+             active(UserBan)),
+        ~device_ban, ~fa, ~support,
+        deny(AdminRole, AdminRole.user_id == User.id,
+             AdminRole.role == "DA",
+             AdminRole.ghost_mode.is_(True)),
+        deny(RoomUserBan, RoomUserBan.room_id == rid,
+             RoomUserBan.user_id == User.id,
+             active(RoomUserBan)),
+        deny(RoomBan, RoomBan.room_id == rid,
+             RoomBan.user_id == User.id),
+        deny(RoomAdminBan, RoomAdminBan.room_id == rid,
+             active(RoomAdminBan)),
+        or_(User.id == owner,
+            deny(UserBlock, UserBlock.blocker_id == owner,
+                 UserBlock.blocked_id == User.id))
+    )
+
+    return {
+        uid: (bool(sid is not None and not locked),
+              bool(sid is None or muted))
+        for uid, sid, locked, muted in db.execute(query)
+    }
+
+
 def require_sfu_member(db, room, user):
+
+    from .room_sfu import cohort_enabled
+
+    if cohort_enabled() and room and user and user.is_active:
+
+        if user.id in sfu_member_states(db, room, [user.id]):
+            return
+
+        _require_sfu_member_legacy(db, room, user)
+
+        raise HTTPException(403, detail="Connection denied")
+
+    return _require_sfu_member_legacy(db, room, user)
+
+
+def _require_sfu_member_legacy(db, room, user):
     from .moderation import active_ban
     from . import ban_workflow, support_workflow
 

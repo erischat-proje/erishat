@@ -475,3 +475,300 @@ def test_emergency_disable(api,monkeypatch):
     ).status_code==404
 
     assert not calls
+
+
+def test_cohort_authorization_parity_v641021(api):
+
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import event
+
+    client, engine, calls = api
+
+    now = datetime.now(timezone.utc)
+    future = now + timedelta(hours=1)
+    past = now - timedelta(hours=1)
+    rid = "room-test-5"
+
+    def membership(db):
+        return db.scalar(
+            select(RoomMember).where(
+                RoomMember.room_id == rid,
+                RoomMember.user_id == "speaker"
+            )
+        )
+
+    def device_ban(db):
+        db.add_all([
+            UserBrowserDevice(
+                user_id="speaker",
+                device_hash="a" * 64
+            ),
+            UserBrowserDevice(
+                user_id="outsider",
+                device_hash="a" * 64
+            ),
+            UserBan(
+                user_id="outsider",
+                ban_type="device",
+                banned_by="owner",
+                active=True
+            )
+        ])
+
+    def fa_restriction(db):
+        db.add_all([
+            AdminRole(
+                user_id="speaker", role="FA"
+            ),
+            BanPresence(
+                user_id="speaker",
+                seen_at=now,
+                restricted_until=future
+            )
+        ])
+
+    def support_restriction(db, role):
+        db.add_all([
+            AdminRole(
+                user_id="speaker", role=role
+            ),
+            SupportAgent(
+                user_id="speaker",
+                seen_at=now,
+                restricted_until=future
+            )
+        ])
+
+    cases = [
+        ("normal", lambda db: None, True),
+        (
+            "inactive",
+            lambda db: setattr(
+                db.get(User, "speaker"),
+                "is_active", False
+            ), False
+        ),
+        (
+            "ghost membership",
+            lambda db: setattr(
+                membership(db), "ghost", True
+            ), False
+        ),
+        (
+            "removed membership",
+            lambda db: db.delete(membership(db)),
+            False
+        ),
+        (
+            "account ban",
+            lambda db: db.add(UserBan(
+                user_id="speaker",
+                ban_type="account",
+                banned_by="owner",
+                active=True
+            )), False
+        ),
+        (
+            "expired ban",
+            lambda db: db.add(UserBan(
+                user_id="speaker",
+                ban_type="account",
+                banned_by="owner",
+                active=True,
+                expires_at=past
+            )), True
+        ),
+        ("device ban", device_ban, False),
+        ("FA restriction", fa_restriction, False),
+        (
+            "support restriction",
+            lambda db: support_restriction(db, "SA"),
+            False
+        ),
+        (
+            "DA support exemption",
+            lambda db: support_restriction(db, "DA"),
+            True
+        ),
+        (
+            "DA ghost",
+            lambda db: db.add(AdminRole(
+                user_id="speaker",
+                role="DA",
+                ghost_mode=True
+            )), False
+        ),
+        (
+            "room ban",
+            lambda db: db.add(RoomBan(
+                room_id=rid,
+                user_id="speaker",
+                banned_by="owner"
+            )), False
+        ),
+        (
+            "room user admin ban",
+            lambda db: db.add(RoomUserBan(
+                room_id=rid,
+                user_id="speaker",
+                banned_by="owner",
+                active=True,
+                reason="test"
+            )), False
+        ),
+        (
+            "room admin ban",
+            lambda db: db.add(RoomAdminBan(
+                room_id=rid,
+                banned_by="owner",
+                active=True
+            )), False
+        ),
+        (
+            "owner block",
+            lambda db: db.add(UserBlock(
+                blocker_id="owner",
+                blocked_id="speaker"
+            )), False
+        )
+    ]
+
+    for name, mutate, expected in cases:
+
+        with Session(engine) as db:
+
+            mutate(db)
+            db.flush()
+
+            room = db.get(Room, rid)
+            user = db.get(User, "speaker")
+
+            legacy = True
+
+            try:
+                routes._require_sfu_member_legacy(
+                    db, room, user
+                )
+            except HTTPException as exc:
+                assert exc.status_code == 403
+                legacy = False
+
+            states = routes.sfu_member_states(
+                db, room, ["speaker"]
+            )
+
+            assert legacy == expected, name
+            assert ("speaker" in states) == expected, name
+
+            db.rollback()
+
+        print("PASS: Authorization parity", name)
+
+    queries = []
+
+    def count(*args):
+        queries.append(1)
+
+    with Session(engine) as db:
+
+        room = db.get(Room, rid)
+
+        event.listen(
+            engine, "before_cursor_execute", count
+        )
+
+        try:
+            states = routes.sfu_member_states(
+                db, room,
+                ["owner", "speaker", "listener", "outsider"]
+            )
+        finally:
+            event.remove(
+                engine, "before_cursor_execute", count
+            )
+
+        assert len(queries) == 1
+        assert set(states) == {
+            "owner", "speaker", "listener"
+        }
+        assert states["speaker"] == (True, False)
+        assert states["listener"] == (False, True)
+
+    print("PASS: Single SQL batch authorization")
+
+
+def test_cohort_reconciliation_v641021(api, monkeypatch):
+
+    from sqlalchemy.orm import sessionmaker
+    from backend.app import db as database
+    from backend.app import room_sfu_reconcile as reconcile
+
+    client, engine, calls = api
+
+    monkeypatch.setenv(
+        "LIDYA_VOICE_COHORT_ENABLED", "true"
+    )
+
+    monkeypatch.setattr(
+        database, "SessionLocal",
+        sessionmaker(bind=engine)
+    )
+
+    participants = [
+        {
+            "identity": "speaker",
+            "permission": {"canPublish": False}
+        },
+        {
+            "identity": "listener",
+            "permission": {"canPublish": True}
+        },
+        {
+            "identity": "outsider",
+            "permission": {"canPublish": False}
+        }
+    ]
+
+    monkeypatch.setattr(
+        control, "list_participants",
+        lambda *args: participants
+    )
+
+    actions = []
+
+    def action(node, rid, uid, required):
+
+        actions.append((uid, required))
+
+        return {
+            "remove": "disconnected",
+            "revoke": "revoked",
+            "none": "unchanged"
+        }[required]
+
+    monkeypatch.setattr(
+        reconcile, "apply_action", action
+    )
+
+    rid = "room-test-5"
+    node = route_room(rid, load_cluster())
+
+    result = reconcile.scan_room(node, rid)
+
+    assert result == {
+        "checked": 3,
+        "revoked": 1,
+        "removed": 1,
+        "errors": 0
+    }
+
+    assert actions == [
+        ("listener", "revoke"),
+        ("outsider", "remove")
+    ]
+
+    assert admit(client, "speaker").status_code == 200
+    assert admit(client, "outsider").status_code == 403
+
+    print("PASS: Healthy participant avoids mutation lock")
+    print("PASS: Suspicious participant locked recheck")
