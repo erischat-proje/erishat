@@ -1,0 +1,300 @@
+"""Staging API integration using disposable PostgreSQL."""
+
+import os
+import sys
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, inspect, select, func
+from sqlalchemy.engine import make_url
+
+ROOT = Path(__file__).resolve().parents[2]
+
+sys.path.insert(0, str(ROOT / "services/voice-load"))
+sys.path.insert(0, str(ROOT / "services/voice-smoke"))
+
+import cohort_api
+import uvicorn
+
+from secure_cohort import build_cohort
+
+from backend.app import db
+from backend.app import room_routes as routes
+from backend.app import room_sfu_reconcile as reconcile
+from backend.app import room_sfu_control as control
+
+from backend.app.models import User
+from backend.app.room_models import (
+    Room, RoomMember, RoomSeat
+)
+
+
+def test_staging_cohort_api(monkeypatch):
+
+    url = make_url(
+        os.environ["VOICE_TEST_DATABASE_URL"]
+    )
+
+    assert url.host in ("localhost", "127.0.0.1")
+    assert url.database == "lidyachat_voice_test"
+
+    monitor = create_engine(url)
+
+    before = set(inspect(monitor).get_schema_names())
+
+    run = "voice-v647-ci"
+
+    rooms = build_cohort(run)
+
+    keys = {
+        shard: shard * 64
+        for shard in "abcd"
+    }
+
+    config = {}
+
+    for shard in "abcd":
+
+        suffix = "" if shard == "a" else "-" + shard
+
+        config[shard] = {
+            "url": (
+                "wss://lidyachat-voice-sfu"
+                + suffix
+                + "-staging.up.railway.app"
+            ),
+            "key": "test-key-" + shard,
+            "secret": "test-sfu-secret-" + shard * 40
+        }
+
+    env = {
+        "RAILWAY_ENVIRONMENT_NAME": "staging",
+        "RAILWAY_ENVIRONMENT_ID":
+            cohort_api.STAGING_ID,
+        "RAILWAY_SERVICE_NAME":
+            cohort_api.SERVICE,
+        "VOICE_COHORT_API_ENABLED": "true",
+        "LOAD_COHORT_RUN_ID": run,
+        "VOICE_COHORT_AUTH_KEYS": json.dumps(keys),
+        "LIDYA_VOICE_SFU_CONFIG": json.dumps(config),
+        "LIDYA_VOICE_INGRESS_SECRET": "g" * 64
+    }
+
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+
+    for flag in (
+        "CLIENT", "PILOT", "LIFECYCLE",
+        "RECONCILE", "MIC_CONTROL", "COHORT"
+    ):
+        key = f"LIDYA_VOICE_{flag}_ENABLED"
+        monkeypatch.setenv(key, "false")
+
+    for key in (
+        "LIDYA_VOICE_SFU_SHARDS",
+        "LIDYA_VOICE_PILOT_ROOMS"
+    ):
+        monkeypatch.setenv(key, "")
+
+    monkeypatch.setattr(
+        cohort_api, "database_url",
+        lambda env: url
+    )
+
+    monkeypatch.setattr(
+        reconcile, "sweep",
+        lambda: None
+    )
+
+    for key in ("engine", "SessionLocal"):
+        monkeypatch.setattr(
+            db, key, getattr(db, key)
+        )
+
+    for key in (
+        "router",
+        "_room_auth_impl",
+        "_room_disconnect_user",
+        "_room_live_control"
+    ):
+        monkeypatch.setattr(
+            routes, key, getattr(routes, key)
+        )
+
+    grants = []
+
+    def microphone(node, rid, uid, enabled):
+
+        grants.append((rid, uid, enabled))
+
+        return {
+            "identity": uid,
+            "permission": {
+                "canPublish": enabled
+            }
+        }
+
+    monkeypatch.setattr(
+        control, "set_microphone", microphone
+    )
+
+    verified = []
+
+    def headers(room, index):
+
+        uid = room["members"][index]["id"]
+
+        token = cohort_api.participant_token(
+            keys[room["shard"]], run, uid
+        )
+
+        return {
+            "Authorization": "Bearer " + token
+        }
+
+    def verify_api(app, **kwargs):
+
+        with db.SessionLocal() as session:
+
+            for model, expected in (
+                (User, 1000),
+                (Room, 50),
+                (RoomMember, 1000),
+                (RoomSeat, 800)
+            ):
+                count = session.scalar(
+                    select(func.count())
+                    .select_from(model)
+                )
+
+                assert count == expected
+
+        print("PASS: Real PostgreSQL cohort seeded")
+
+        with TestClient(app) as client:
+
+            assert client.get("/health").status_code == 204
+
+            assert client.get("/docs").status_code == 404
+            assert client.get("/openapi.json").status_code == 404
+
+            for shard in "abcd":
+
+                room = next(
+                    r for r in rooms
+                    if r["shard"] == shard
+                )
+
+                rid = room["id"]
+
+                base = f"/v1/rooms/{rid}"
+
+                for index in (15, 19):
+
+                    response = client.post(
+                        base + "/sfu-admission",
+                        headers=headers(room, index)
+                    )
+
+                    assert response.status_code == 200
+
+                    data = response.json()
+
+                    assert data["can_publish"] is False
+                    assert data["url"] == config[shard]["url"]
+
+                    response = client.post(
+                        "/v1/rooms/sfu-ingress-check",
+                        headers={
+                            "X-Lidya-Voice-Guard": "g" * 64
+                        },
+                        json={
+                            "shard": shard,
+                            "token": data["token"]
+                        }
+                    )
+
+                    assert response.status_code == 204
+
+                response = client.post(
+                    base + "/sfu-microphone",
+                    headers=headers(room, 19),
+                    json={"enabled": True}
+                )
+
+                assert response.status_code == 403
+
+                for enabled in (True, False):
+
+                    response = client.post(
+                        base + "/sfu-microphone",
+                        headers=headers(room, 15),
+                        json={"enabled": enabled}
+                    )
+
+                    assert response.status_code == 200
+
+                    assert (
+                        response.json()["can_publish"]
+                        is enabled
+                    )
+
+                response = client.post(
+                    base + "/sfu-admission",
+                    headers={
+                        "Authorization": "Bearer invalid"
+                    }
+                )
+
+                assert response.status_code == 401
+
+                other = next(
+                    r for r in rooms
+                    if r["id"] != rid
+                )
+
+                response = client.post(
+                    base + "/sfu-admission",
+                    headers=headers(other, 0)
+                )
+
+                assert response.status_code == 403
+
+                response = client.post(
+                    base + "/lock",
+                    headers=headers(room, 0)
+                )
+
+                assert response.status_code == 404
+
+                verified.append(shard)
+
+        print("PASS: Four SFU admission")
+        print("PASS: Listener-only ingress")
+        print("PASS: Microphone grant and revoke")
+        print("PASS: Cross-room access denied")
+        print("PASS: Non-voice routes isolated")
+
+    monkeypatch.setattr(
+        uvicorn, "run", verify_api
+    )
+
+    try:
+
+        cohort_api.main()
+
+        assert verified == list("abcd")
+        assert len(grants) == 8
+
+        after = set(
+            inspect(monitor).get_schema_names()
+        )
+
+        assert before == after
+
+        print("PASS: Disposable schema removed")
+
+    finally:
+
+        monitor.dispose()

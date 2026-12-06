@@ -1,0 +1,12 @@
+FROM python:3.13-slim
+WORKDIR /app
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt httpx2 pytest
+COPY backend /app/backend
+COPY services/voice-load/secure_cohort.py /app/
+COPY services/voice-load/secure_fixtures.py /app/
+COPY services/voice-smoke/cohort_api.py /app/
+ENV PYTHONPATH=/app
+ENV DATABASE_URL=sqlite://
+ENV PYTHONUNBUFFERED=1
+CMD ["python","-u","cohort_api.py"]
