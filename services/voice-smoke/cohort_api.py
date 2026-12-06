@@ -1,5 +1,6 @@
 """Dedicated, isolated staging voice capacity API."""
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -27,6 +28,62 @@ STAGING_ID = "fe4c763d-f10b-4e7d-b1df-26e810c462da"
 SERVICE = "lidyachat-voice-control-smoke"
 
 SHARDS = "abcd"
+
+
+class CohortConcurrency:
+
+    def __init__(self, app):
+
+        self.app = app
+        self.gate = asyncio.Semaphore(12)
+
+    async def __call__(
+        self, scope, receive, send
+    ):
+
+        if (
+            scope["type"] != "http"
+            or scope.get("method") != "POST"
+        ):
+            return await self.app(
+                scope, receive, send
+            )
+
+        try:
+
+            await asyncio.wait_for(
+                self.gate.acquire(),
+                timeout=4
+            )
+
+        except TimeoutError:
+
+            print(
+                "COHORT_REQUEST_OVERLOAD",
+                flush=True
+            )
+
+            response = Response(
+                status_code=503,
+                headers={
+                    "Retry-After": "1",
+                    "Cache-Control": "no-store"
+                }
+            )
+
+            return await response(
+                scope, receive, send
+            )
+
+        try:
+
+            await self.app(
+                scope, receive, send
+            )
+
+        finally:
+
+            self.gate.release()
 
 
 def require_staging(env):
@@ -401,6 +458,10 @@ def main():
             return await call_next(request)
 
         app.include_router(routes.router)
+
+        app.add_middleware(
+            CohortConcurrency
+        )
 
         stop = threading.Event()
 

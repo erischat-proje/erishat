@@ -270,6 +270,78 @@ def test_staging_cohort_api(monkeypatch):
 
                 verified.append(shard)
 
+            from concurrent.futures import (
+                ThreadPoolExecutor
+            )
+
+            selected = [
+                (room, index)
+                for room in [
+                    next(
+                        r for r in rooms
+                        if r["shard"] == shard
+                    )
+                    for shard in "abcd"
+                ]
+                for index in range(16)
+            ]
+
+            def concurrent_admission(item):
+
+                room, index = item
+
+                response = client.post(
+                    f"/v1/rooms/{room['id']}/sfu-admission",
+                    headers=headers(room, index)
+                )
+
+                assert response.status_code == 200
+
+                return (
+                    room["shard"],
+                    response.json()["token"]
+                )
+
+            with ThreadPoolExecutor(
+                max_workers=32
+            ) as executor:
+
+                tokens = list(executor.map(
+                    concurrent_admission,
+                    selected
+                ))
+
+                def concurrent_ingress(item):
+
+                    shard, token = item
+
+                    response = client.post(
+                        "/v1/rooms/sfu-ingress-check",
+                        headers={
+                            "X-Lidya-Voice-Guard": "g" * 64
+                        },
+                        json={
+                            "shard": shard,
+                            "token": token
+                        }
+                    )
+
+                    assert response.status_code == 204
+
+                list(executor.map(
+                    concurrent_ingress,
+                    tokens
+                ))
+
+            print(
+                "PASS: 64 concurrent admissions"
+            )
+
+            print(
+                "PASS: 64 concurrent ingress checks"
+            )
+
+
         print("PASS: Four SFU admission")
         print("PASS: Listener-only ingress")
         print("PASS: Microphone grant and revoke")
