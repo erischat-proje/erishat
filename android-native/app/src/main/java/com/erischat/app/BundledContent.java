@@ -24,12 +24,25 @@ final class BundledContent {
     private final JSONObject bundled;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private volatile JSONObject current;
+    private volatile SmartMediaManifest premium;
+    private volatile long premiumUpdatedAt;
+    private static final long PREMIUM_TTL = 300_000L;
+    private final SmartMediaRuntime smartMedia;
     private long lastRefresh;
     private volatile boolean closed;
 
     BundledContent(Context context, String host) {
         this.context = context.getApplicationContext();
         this.host = host;
+        smartMedia = new SmartMediaRuntime(
+            new SmartMediaCache(
+                new File(
+                    context.getCacheDir(),
+                    "premium-media-v44"
+                ).toPath()
+            ),
+            new SmartMediaDownload()
+        );
         JSONObject entries = new JSONObject();
         try (InputStream stream = context.getAssets().open("static-pack/index.json")) {
             entries = readIndex(stream);
@@ -56,10 +69,21 @@ final class BundledContent {
         String path = mediaPath(request.getUrl(), host);
         if (path == null) return null;
         JSONObject entry = bundled.optJSONObject(path);
-        if (entry == null) return null;
         JSONObject remote = current;
+
+        if (entry == null) {
+            return interceptPremium(
+                request, path, remote
+            );
+        }
         // A newer deployed artwork must use the network until a matching APK is installed.
-        if (remote != null && !entry.optString("sha256").equals(remote.optString(path))) return null;
+        if (remote != null &&
+            !entry.optString("sha256")
+                .equals(remote.optString(path))) {
+            return interceptPremium(
+                request, path, remote
+            );
+        }
         try {
             String asset = entry.getString("asset");
             if (!asset.matches("media/[a-f0-9]{64}\\.[a-z0-9]+")) return null;
@@ -71,6 +95,89 @@ final class BundledContent {
             return new WebResourceResponse(mime, mime.equals("image/svg+xml") ? "UTF-8" : null,
                     200, "OK", headers, stream);
         } catch (Exception ignored) { return null; }
+    }
+
+    private WebResourceResponse interceptPremium(
+        WebResourceRequest request,
+        String path,
+        JSONObject remote
+    ) {
+        if (closed || remote == null ||
+            !SmartMediaDownload.HOST.equals(host) ||
+            !SmartMediaCache.allowedPath(path)) {
+            return null;
+        }
+
+        Uri uri = request.getUrl();
+
+        if (uri.getEncodedQuery() != null ||
+            uri.getFragment() != null ||
+            !("/" + path).equals(
+                uri.getEncodedPath()
+            )) {
+            return null;
+        }
+
+        for (String key :
+            request.getRequestHeaders().keySet()) {
+
+            if ("Range".equalsIgnoreCase(key) ||
+                "Authorization".equalsIgnoreCase(key) ||
+                key.toLowerCase(
+                    java.util.Locale.ROOT
+                ).startsWith("if-")) {
+                return null;
+            }
+        }
+
+        refresh();
+
+        long age = android.os.SystemClock.elapsedRealtime()
+            - premiumUpdatedAt;
+
+        if (premiumUpdatedAt == 0 ||
+            age < 0 || age > PREMIUM_TTL) {
+            return null;
+        }
+
+        SmartMediaManifest manifest = premium;
+
+        if (manifest == null ||
+            !manifest.permits(
+                path, remote.optString(path)
+            )) {
+            return null;
+        }
+
+        byte[] data = smartMedia.get(
+            manifest, path
+        );
+
+        if (data == null || closed ||
+            current != remote ||
+            premium != manifest ||
+            android.os.SystemClock.elapsedRealtime()
+                - premiumUpdatedAt > PREMIUM_TTL) {
+            return null;
+        }
+
+        Map<String, String> headers =
+            new HashMap<>();
+
+        headers.put("Cache-Control", "no-store");
+        headers.put(
+            "X-ErisChat-Content", "smart-media"
+        );
+        headers.put(
+            "Content-Length",
+            String.valueOf(data.length)
+        );
+
+        return new WebResourceResponse(
+            SmartMediaDownload.expectedMime(path),
+            null, 200, "OK", headers,
+            new java.io.ByteArrayInputStream(data)
+        );
     }
 
     synchronized void refresh() {
@@ -90,7 +197,38 @@ final class BundledContent {
                 try (InputStream stream = connection.getInputStream()) { data = read(stream); }
                 JSONObject next = parseIndex(data);
                 if (closed) return;
+                SmartMediaManifest validated = null;
+
+                try {
+                    Map<String, Object> files =
+                        new HashMap<>();
+
+                    java.util.Iterator<String> keys =
+                        next.keys();
+
+                    while (keys.hasNext()) {
+                        String key = keys.next();
+                        files.put(key, next.get(key));
+                    }
+
+                    validated =
+                        SmartMediaManifest.validate(
+                            1, files
+                        );
+
+                } catch (IllegalArgumentException ignored) {
+                    // Invalid premium manifest:
+                    // retain ordinary online fallback.
+                }
+
+                if (closed) return;
+
+                premium = null;
                 current = next;
+                premiumUpdatedAt =
+                    android.os.SystemClock.elapsedRealtime();
+
+                premium = validated;
                 File temp = new File(context.getFilesDir(), "public-content-index.tmp");
                 try (java.io.FileOutputStream output = new java.io.FileOutputStream(temp)) { output.write(data); }
                 temp.renameTo(new File(context.getFilesDir(), "public-content-index.json"));
@@ -111,7 +249,9 @@ final class BundledContent {
     }
     private static JSONObject parseIndex(byte[] data) throws Exception {
         JSONObject index = new JSONObject(new String(data, StandardCharsets.UTF_8));
-        if (index.getInt("schema") != 1) throw new java.io.IOException("Unknown index");
+        Object schema = index.get("schema");
+        if (!Integer.valueOf(1).equals(schema) &&
+            !Long.valueOf(1).equals(schema)) throw new java.io.IOException("Unknown index");
         return index.getJSONObject("files");
     }
     private static JSONObject readIndex(InputStream stream) throws Exception { return parseIndex(read(stream)); }
