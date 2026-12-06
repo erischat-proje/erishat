@@ -219,11 +219,16 @@ def generate_room_public_id(db: Session) -> str:
             return candidate
 
 
-def get_room_or_404(db: Session, room_id: str) -> Room:
+def lookup_room_or_404(db: Session, room_id: str) -> Room:
     room = db.get(Room, room_id) or db.scalar(select(Room).where(Room.public_id == room_id))
     if not room: raise HTTPException(status_code=404, detail="Oda bulunamadı")
     house=couple_gifts.room_house(db,room.id)
     if house and not house.active:raise HTTPException(410,'Çift odası kapatıldı.')
+    return room
+
+
+def get_room_or_404(db: Session, room_id: str) -> Room:
+    room = lookup_room_or_404(db, room_id)
     refresh_level(db, room)
     ensure_seats(db, room)
     return room
@@ -1588,7 +1593,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         if os.getenv("LIDYA_VOICE_PILOT_ENABLED") != "true":
             raise HTTPException(404, detail="Unavailable")
 
-        room = get_room_or_404(db, room_id)
+        room = lookup_room_or_404(db, room_id)
 
         if not pilot_allowed(room.id, user.id):
             raise HTTPException(404, detail="Unavailable")

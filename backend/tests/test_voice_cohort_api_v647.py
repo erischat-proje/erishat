@@ -270,6 +270,34 @@ def test_staging_cohort_api(monkeypatch):
 
                 verified.append(shard)
 
+            # Admission must not wait for the room
+            # mutation lock held by another transaction.
+            room = rooms[0]
+
+            with db.SessionLocal() as locked:
+
+                row = locked.scalar(
+                    select(Room).where(
+                        Room.id == room["id"]
+                    ).with_for_update()
+                )
+
+                assert row is not None
+
+                response = client.post(
+                    f"/v1/rooms/{room['id']}/sfu-admission",
+                    headers=headers(room, 19)
+                )
+
+                assert response.status_code == 200
+                assert response.json()["can_publish"] is False
+
+                locked.rollback()
+
+            print(
+                "PASS: Admission independent of room write lock"
+            )
+
             from concurrent.futures import (
                 ThreadPoolExecutor
             )
