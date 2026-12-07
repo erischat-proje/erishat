@@ -1,0 +1,136 @@
+name: LidyaChat Room Fire Security
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  room-fire-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: roomfire_test_runner
+          POSTGRES_PASSWORD: roomfire_ci_test_only
+          POSTGRES_DB: roomfire_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U roomfire_test_runner -d roomfire_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: "sqlite:///:memory:"
+      ROOM_FIRE_TEST_DATABASE_URL: "postgresql+psycopg://roomfire_test_runner:roomfire_ci_test_only@127.0.0.1:5432/roomfire_test"
+      ROOM_FIRE_ENABLED: "false"
+      ROOM_FIRE_START_ENABLED: "false"
+      ROOM_FIRE_DISPATCH_ENABLED: "false"
+      PYTHONPATH: backend
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+          pip install httpx httpx2
+          npm install --prefix "$RUNNER_TEMP/fire-deps" \
+            --no-save --ignore-scripts \
+            --no-audit --no-fund jsdom@26.1.0
+
+      - name: Python syntax verification
+        run: |
+          python -m py_compile \
+            backend/app/room_fire_*.py \
+            backend/app/room_routes.py \
+            backend/app/main.py \
+            backend/tests/test_room_fire*.py
+
+      - name: Real PostgreSQL security regression
+        run: |
+          python - <<'PY'
+          import unittest
+
+          suite=unittest.defaultTestLoader.discover(
+              "backend/tests",
+              pattern="test_room_fire*.py"
+          )
+
+          assert suite.countTestCases() >= 50
+
+          result=unittest.TextTestRunner(
+              verbosity=2
+          ).run(suite)
+
+          assert result.wasSuccessful()
+          assert result.testsRun >= 50
+          assert not result.skipped
+
+          print("PASS: All room fire tests")
+          print("PASS: Zero skipped tests")
+          PY
+
+      - name: Frontend syntax verification
+        run: |
+          for file in frontend/room-fire-*.js; do
+            node --check "$file"
+          done
+
+          node --check frontend/room-reference-ui.js
+          node --check frontend/lidya-android-back-v1.js
+
+      - name: Room fire DOM regression
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/fire-deps/node_modules"
+          node tests/room-fire-ui-v194.cjs
+
+      - name: Premium asset verification
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          root=Path("frontend/assets/room-fire")
+
+          for name in (
+              "normal.gif",
+              "purple.gif",
+              "normal-still.png",
+              "purple-still.png",
+              "fire-badge.png",
+              "member-icon.png",
+          ):
+              p=root/name
+              assert p.is_file(),name
+
+              with Image.open(p) as img:
+                  assert img.width>0
+                  assert img.height>0
+
+                  if p.suffix==".gif":
+                      assert img.n_frames>1
+                      for i in range(img.n_frames):
+                          img.seek(i)
+                          img.load()
+                  else:
+                      img.verify()
+
+              print("PASS:",name)
+          PY

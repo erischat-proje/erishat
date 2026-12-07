@@ -316,6 +316,14 @@ def bootstrap_initial_developer_admins(db: Session) -> None:
 def _initialize_database() -> None:
     logger.info("LidyaChat API startup: environment=%s", settings.environment)
     Base.metadata.create_all(bind=engine)
+
+    # ROOM_FIRE_CREDIT_V14B
+    from .room_fire_credit import install_room_fire_credit
+
+    with engine.begin() as fire_conn:
+        install_room_fire_credit(fire_conn)
+
+
     with engine.begin() as referral_conn:
         referral_models.widen_referral_code_column(referral_conn)
 
@@ -739,6 +747,30 @@ async def stop_room_rain_recovery():
             await task
         except asyncio.CancelledError:
             pass
+
+
+@app.on_event("startup")
+async def start_room_fire_worker():
+    from .room_fire_worker import enabled, worker_loop
+
+    if enabled() and engine.dialect.name == "postgresql":
+        app.state.room_fire_task = asyncio.create_task(
+            worker_loop()
+        )
+
+
+@app.on_event("shutdown")
+async def stop_room_fire_worker():
+    task = getattr(app.state, "room_fire_task", None)
+
+    if task:
+        task.cancel()
+
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
 
 app.include_router(ludo_live.router)
 app.include_router(okey101_live.router)
@@ -3083,6 +3115,22 @@ def _touch_room_live_presence_v2(room_id: str, user_id: str, ghost: bool = False
         else:
             row.last_seen_at = datetime.now(timezone.utc)
         db.commit()
+
+    # Fire tracking must not interrupt RTC presence.
+    try:
+        from .room_fire_worker import enabled
+
+        if enabled():
+            from .room_fire_arrivals import record_arrival
+
+            with Session(engine) as fire_db:
+                record_arrival(
+                    fire_db, room_id, user_id
+                )
+
+    except Exception:
+        logger.exception("Room fire arrival tracking failed")
+
 
 
 def _drop_room_live_presence_v2(room_id: str, user_id: str) -> None:

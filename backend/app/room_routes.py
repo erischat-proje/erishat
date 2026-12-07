@@ -26,6 +26,7 @@ from .db import get_db
 from .models import User
 from .room_models import RoomChatMessage, Room, RoomBan, RoomChatMute, RoomFollow, RoomGiftEvent, RoomMember, RoomModerator, RoomMusic, RoomMusicAccess, RoomSeat, RoomPassword, RoomWallpaper, RoomWallpaperState, RoomInvitation, RoomLivePresence
 from . import seat_workflow
+from . import room_fire_models
 from .platform_models import Notification, UserBlock, UserFollow, VipStatus
 from .platform_routes import vip_level_from_spend
 from .admin_models import AdminRole, RoomAdminBan, UserBan
@@ -142,6 +143,18 @@ class MusicPlaybackUpdate(BaseModel):
     playback_action: str = Field(alias="action")
     position_seconds: int = Field(default=0, ge=0, le=86400)
     model_config = {"populate_by_name": True}
+class RoomMembershipPrice(BaseModel):
+    price_lidya: int = Field(
+        strict=True, ge=0, le=1000000000
+    )
+
+
+class RoomMembershipJoin(BaseModel):
+    expected_price: int = Field(
+        strict=True, ge=0, le=1000000000
+    )
+
+
 class RoomInvite(BaseModel): user_id: str = Field(min_length=1, max_length=64)
 class GiftSend(BaseModel):
     recipient_id: str | None = Field(default=None, max_length=64)
@@ -732,6 +745,355 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             view["is_following"] = True
             result.append(view)
         return result
+    # ROOM_FIRE_MEMBERSHIP_V121
+
+    @router.get("/{room_id}/membership/status")
+    def membership_status(
+        room_id: str,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency),
+    ):
+        if os.getenv("ROOM_FIRE_ENABLED", "").lower() != "true":
+            return {"enabled": False}
+
+        room = lookup_room_or_404(db, room_id)
+        require_room_access(db, room.id, user.id)
+
+        price = db.get(
+            room_fire_models.RoomMembershipSettings,
+            room.id,
+        )
+
+        member = db.get(
+            room_fire_models.RoomPermanentMembership,
+            (room.id, user.id),
+        )
+
+        following = db.scalar(
+            select(RoomFollow.id).where(
+                RoomFollow.room_id == room.id,
+                RoomFollow.user_id == user.id,
+            )
+        )
+
+        moderator = db.scalar(
+            select(RoomModerator.id).where(
+                RoomModerator.room_id == room.id,
+                RoomModerator.user_id == user.id,
+            )
+        )
+
+        owner = room.owner_id == user.id
+
+        return {
+            "enabled": True,
+            "room_id": room.id,
+            "price_lidya": price.price_lidya if price else 0,
+            "is_permanent_member": bool(member),
+            "is_following": bool(following),
+            "can_set_price": owner,
+            "can_manage_fire": bool(
+                owner or (
+                    moderator and is_member(db, room.id, user.id)
+                )
+            ),
+            "can_subscribe": bool(
+                following and not member
+                and not owner and not moderator
+            ),
+        }
+
+    @router.put("/{room_id}/membership/price")
+    def set_membership_price(
+        room_id: str,
+        payload: RoomMembershipPrice,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency),
+    ):
+        if os.getenv("ROOM_FIRE_ENABLED", "").lower() != "true":
+            raise HTTPException(503, "Oda uyelik sistemi kapali")
+
+        if db.get_bind().dialect.name != "postgresql":
+            raise HTTPException(503, "Veritabani hazir degil")
+
+        room = lookup_room_or_404(db, room_id)
+
+        room = db.scalar(
+            select(Room).where(
+                Room.id == room.id
+            ).with_for_update().execution_options(
+                populate_existing=True
+            )
+        )
+
+        if room.owner_id != user.id:
+            raise HTTPException(
+                403, "Sadece oda sahibi fiyat belirleyebilir"
+            )
+
+        reject_ghost(db, user)
+        require_room_access(db, room.id, user.id)
+
+        row = db.get(
+            room_fire_models.RoomMembershipSettings,
+            room.id,
+        )
+
+        if row is None:
+            row = room_fire_models.RoomMembershipSettings(
+                room_id=room.id,
+                price_lidya=payload.price_lidya,
+            )
+            db.add(row)
+        else:
+            row.price_lidya = payload.price_lidya
+
+        db.commit()
+
+        return {
+            "room_id": room.id,
+            "price_lidya": row.price_lidya,
+        }
+
+    @router.post("/{room_id}/membership/join")
+    def join_permanent_membership(
+        room_id: str,
+        payload: RoomMembershipJoin,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency),
+    ):
+        if os.getenv("ROOM_FIRE_ENABLED", "").lower() != "true":
+            raise HTTPException(503, "Uyelik sistemi kapali")
+
+        if db.get_bind().dialect.name != "postgresql":
+            raise HTTPException(503, "Veritabani hazir degil")
+
+        room = lookup_room_or_404(db, room_id)
+        room = db.scalar(
+            select(Room).where(
+                Room.id == room.id
+            ).with_for_update().execution_options(
+                populate_existing=True
+            )
+        )
+
+        reject_ghost(db, user)
+        require_room_access(db, room.id, user.id)
+
+        if room.owner_id == user.id:
+            raise HTTPException(400, "Kendi odaniz")
+
+        if db.scalar(select(RoomModerator.id).where(
+            RoomModerator.room_id == room.id,
+            RoomModerator.user_id == user.id,
+        )):
+            raise HTTPException(400, "Oda yoneticisisiniz")
+
+        blocked = db.scalar(select(UserBlock.id).where(
+            (
+                (UserBlock.blocker_id == room.owner_id)
+                & (UserBlock.blocked_id == user.id)
+            ) | (
+                (UserBlock.blocker_id == user.id)
+                & (UserBlock.blocked_id == room.owner_id)
+            )
+        ).limit(1))
+
+        if blocked:
+            raise HTTPException(403, "Uyelik engellendi")
+
+        if db.scalar(select(RoomBan.id).where(
+            RoomBan.room_id == room.id,
+            RoomBan.user_id == user.id,
+        )):
+            raise HTTPException(403, "Oda yasagi mevcut")
+
+        now = datetime.now(timezone.utc)
+
+        if db.scalar(select(RoomAdminBan.id).where(
+            RoomAdminBan.room_id == room.id,
+            RoomAdminBan.active.is_(True),
+            (RoomAdminBan.expires_at.is_(None))
+            | (RoomAdminBan.expires_at > now),
+        ).limit(1)):
+            raise HTTPException(403, "Oda yasakli")
+
+        if db.scalar(select(UserBan.id).where(
+            UserBan.user_id == user.id,
+            UserBan.active.is_(True),
+            (UserBan.expires_at.is_(None))
+            | (UserBan.expires_at > now),
+        ).limit(1)):
+            raise HTTPException(403, "Hesap yasakli")
+
+        member = db.get(
+            room_fire_models.RoomPermanentMembership,
+            (room.id, user.id),
+        )
+
+        if member:
+            return {
+                "joined": True,
+                "already_member": True,
+                "paid_lidya": member.paid_lidya,
+            }
+
+        following = db.scalar(
+            select(RoomFollow.id).where(
+                RoomFollow.room_id == room.id,
+                RoomFollow.user_id == user.id,
+            ).with_for_update()
+        )
+
+        if not following:
+            raise HTTPException(
+                403, "Once odayi takip etmelisiniz"
+            )
+
+        settings = db.get(
+            room_fire_models.RoomMembershipSettings,
+            room.id,
+        )
+
+        price = settings.price_lidya if settings else 0
+
+        if payload.expected_price != price:
+            raise HTTPException(409, "Uyelik fiyati degisti")
+
+        if price != 0:
+            raise HTTPException(
+                503, "Ucretli uyelik henuz aktif degil"
+            )
+
+        db.add(
+            room_fire_models.RoomPermanentMembership(
+                room_id=room.id,
+                user_id=user.id,
+                paid_lidya=0,
+            )
+        )
+
+        db.commit()
+
+        return {
+            "joined": True,
+            "already_member": False,
+            "paid_lidya": 0,
+        }
+
+    @router.get("/{room_id}/fire/status")
+    def room_fire_status(
+        room_id: str,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency),
+    ):
+        if os.getenv("ROOM_FIRE_ENABLED", "").lower() != "true":
+            return {"enabled": False}
+
+        if db.get_bind().dialect.name != "postgresql":
+            return {"enabled": False}
+
+        room = lookup_room_or_404(db, room_id)
+
+        require_room_access(db, room.id, user.id)
+
+        if not is_member(db, room.id, user.id):
+            raise HTTPException(
+                403, "room_presence_required"
+            )
+
+        moderator = db.scalar(
+            select(RoomModerator.id).where(
+                RoomModerator.room_id == room.id,
+                RoomModerator.user_id == user.id,
+            )
+        )
+
+        can_manage = bool(
+            room.owner_id == user.id or moderator
+        ) and not ghost_active(db, user.id)
+
+        from .room_fire_service import fire_status
+
+        result = fire_status(
+            db, room.id, can_manage
+        )
+
+        if room_is_locked(room):
+            for key in (
+                "can_start_followers",
+                "can_start_normal",
+                "can_start_purple",
+            ):
+                if key in result:
+                    result[key] = False
+
+        return result
+
+    @router.post("/{room_id}/fire/start/{kind}")
+    def start_room_fire(
+        room_id: str,
+        kind: Literal["followers", "normal", "purple"],
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency),
+    ):
+        if os.getenv("ROOM_FIRE_ENABLED", "").lower() != "true":
+            raise HTTPException(503, "fire_disabled")
+
+        # Separate activation gate until dispatch is ready.
+        from .room_fire_worker import enabled
+
+        if not enabled():
+            raise HTTPException(503, "fire_start_disabled")
+
+        if db.get_bind().dialect.name != "postgresql":
+            raise HTTPException(503, "database_not_ready")
+
+        room = lookup_room_or_404(db, room_id)
+
+        room = db.scalar(
+            select(Room).where(
+                Room.id == room.id
+            ).with_for_update().execution_options(
+                populate_existing=True
+            )
+        )
+
+        reject_ghost(db, user)
+        require_room_access(db, room.id, user.id)
+        require_staff(db, room, user)
+
+        if not is_member(db, room.id, user.id):
+            raise HTTPException(403, "room_presence_required")
+
+        if room_is_locked(room):
+            raise HTTPException(409, "room_locked")
+
+        now = datetime.now(timezone.utc)
+
+        if db.scalar(select(RoomAdminBan.id).where(
+            RoomAdminBan.room_id == room.id,
+            RoomAdminBan.active.is_(True),
+            (RoomAdminBan.expires_at.is_(None))
+            | (RoomAdminBan.expires_at > now),
+        ).limit(1)):
+            raise HTTPException(403, "room_banned")
+
+        if db.scalar(select(UserBan.id).where(
+            UserBan.user_id == user.id,
+            UserBan.active.is_(True),
+            (UserBan.expires_at.is_(None))
+            | (UserBan.expires_at > now),
+        ).limit(1)):
+            raise HTTPException(403, "user_banned")
+
+        from .room_fire_service import start_campaign
+
+        result = start_campaign(db, room, user, kind)
+        db.commit()
+
+        return result
+
     @router.post("/{room_id}/follow", status_code=201)
     def follow_room(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)
@@ -858,8 +1220,45 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         for invite in rows:
             room = db.get(Room, invite.room_id)
             sender = db.get(User, invite.sender_id)
+            fire = db.scalar(
+                select(room_fire_models.RoomFireDelivery).where(
+                    room_fire_models.RoomFireDelivery.invitation_id
+                    == invite.id
+                )
+            )
+
+            fire_data = {}
+
+            if fire:
+                from .room_fire_worker import enabled
+
+                if not enabled():
+                    continue
+
+                campaign = db.get(
+                    room_fire_models.RoomFireCampaign,
+                    fire.campaign_id,
+                )
+
+                if (
+                    not campaign
+                    or campaign.status != "active"
+                    or fire.status != "sent"
+                    or not user.notifications_enabled
+                    or not room
+                    or room_is_locked(room)
+                ):
+                    continue
+
+                fire_data = {
+                    "fire_kind": campaign.kind,
+                    "fire_audience": fire.audience,
+                    "campaign_id": campaign.id,
+                }
+
             if room and sender and sender.is_active:
                 result.append({
+                    **fire_data,
                     "id": invite.id, "room_id": room.id, "room_name": room.name,
                     "sender_name": sender.nickname, "expires_at": invite.expires_at
                 })
@@ -867,6 +1266,15 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
 
     @router.post("/invites/{invite_id}/accept")
     def accept_room_invitation(invite_id: int, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
+        from .room_fire_answers import answer_invitation
+
+        fire_result = answer_invitation(
+            db, invite_id, user, accept=True
+        )
+
+        if fire_result is not None:
+            return fire_result
+
         invite = db.get(RoomInvitation, invite_id)
         if not invite or invite.recipient_id != user.id:
             raise HTTPException(status_code=404, detail="Davet bulunamadı")
@@ -878,6 +1286,15 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
 
     @router.post("/invites/{invite_id}/reject")
     def reject_room_invitation(invite_id: int, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
+        from .room_fire_answers import answer_invitation
+
+        fire_result = answer_invitation(
+            db, invite_id, user, accept=False
+        )
+
+        if fire_result is not None:
+            return fire_result
+
         invite = db.get(RoomInvitation, invite_id)
         if not invite or invite.recipient_id != user.id:
             raise HTTPException(status_code=404, detail="Davet bulunamadı")

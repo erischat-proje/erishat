@@ -465,6 +465,7 @@
         roomLevelText(node,node.textContent);
       }
 
+      window.LidyaRoomFirePrice?.mount(levelBody,r);
       levelBody.querySelector('[data-level-seat-permission]').onclick=()=>window.ErisSeatPermissions?.openSettings?.();
       levelBody.querySelector('[data-level-chat]').onclick=async()=>{try{await roomApi().setChat(r.id,r.chat_enabled===false);await openLevels()}catch(e){window.toast?.(roomLevelTr(e.message||'Chat değiştirilemedi'))}};
       levelBody.querySelector('[data-level-lock]').onclick=async()=>{try{if(r.locked)await roomApi().clearPassword(r.id);else{const password=await window.ErisRoomPasswordModal?.('Yeni şifre');if(password===null||!/^\d{4}$/.test(password||''))return;await roomApi().setPassword(r.id,password)}await window.ErisRoomUI?.refresh?.();await openLevels()}catch(e){window.toast?.(roomLevelTr(e.message||'Oda kilidi değiştirilemedi'))}};
@@ -1849,17 +1850,49 @@
     modal.id='eris-room-invitation-modal';
     modal.innerHTML='<section class="invite-card" role="dialog" aria-modal="true" aria-label="Oda daveti" data-l10n-aria-label="Oda daveti"><div class="invite-icon">✦</div><h2 data-l10n="Oda daveti">Oda daveti</h2><p data-message></p><div class="invite-room" data-room></div><div class="invite-actions"><button type="button" data-reject data-l10n="Reddet">Reddet</button><button type="button" class="accept" data-accept data-l10n="Kabul et">Kabul et</button></div></section>';
     const message=modal.querySelector('[data-message]');
+    if(invite.fire_kind){
+      const az=window.LidyaI18n?.language?.()==='az';
+      const name=String(invite.sender_name||'');
+
+      message.dataset.lidyaDynamic='1';
+
+      if(invite.fire_audience==='member'){
+        message.textContent=az
+          ? 'Üzvü olduğunuz otaq ('+name+') sizi otağa dəvət edir.'
+          : 'Üyesi olduğunuz oda ('+name+') sizi odaya davet ediyor.';
+      }else if(invite.fire_audience==='follower'){
+        message.textContent=az
+          ? 'İzlədiyiniz otaq ('+name+') sizi otağa dəvət edir.'
+          : 'Takip ettiğiniz oda ('+name+') sizi odaya davet ediyor.';
+      }else{
+        message.textContent=az
+          ? name+' sizi otağına dəvət edir. Qoşulmaq istəyirsiniz?'
+          : name+' sizi odasına davet ediyor. Katılmak ister misiniz?';
+      }
+    }else{
     const messageKey='{0} isimli, takipçisi olduğunuz kullanıcı sizi odasına çağırıyor.';
     if(window.LidyaI18n?.bindText){
       window.LidyaI18n.bindText(message,messageKey,[invite.sender_name]);
     }else{
       message.textContent=invite.sender_name+' isimli, takipçisi olduğunuz kullanıcı sizi odasına çağırıyor.';
     }
+    }
     modal.querySelector('[data-room]').textContent=invite.room_name;
     window.LidyaRoomUnicode?.mark(
       modal.querySelector('[data-room]')
     );
     document.body.append(modal);
+
+    if(invite.fire_kind){
+      const expiry=Date.parse(invite.expires_at);
+
+      if(Number.isFinite(expiry)){
+        window.setTimeout(()=>{
+          if(modal.isConnected)modal.remove();
+        },Math.max(0,expiry-Date.now()));
+      }
+    }
+
     window.LidyaI18n?.apply(modal);
     const buttons=[...modal.querySelectorAll('button')];
     const respond=async accept=>{

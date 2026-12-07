@@ -119,6 +119,25 @@
       return true;
     }
 
+    // ROOM_FIRE_ANDROID_BACK_V18A
+    const fireDialog = document.querySelector(
+      'dialog.lrf-dialog[open]'
+    );
+
+    if (fireDialog && fireDialog.isConnected) {
+      fireDialog.close();
+      return true;
+    }
+
+    const roomInvite = document.querySelector(
+      '#eris-room-invitation-modal'
+    );
+
+    if (roomInvite && roomInvite.isConnected) {
+      roomInvite.remove();
+      return true;
+    }
+
     // Oyun ve hayran siralamalari.
     const ranking = document.querySelector('dialog.lgr-dialog[open]');
     if (ranking) {
