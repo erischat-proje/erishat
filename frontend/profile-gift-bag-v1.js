@@ -605,7 +605,7 @@ function mountSurfaceBags(){
  const token=window.ErisPlatform?.getAccessToken?.();
 
  const headers=new Set(document.querySelectorAll(
-   '#erisRoomSurface .eris-room-top,'+
+   '#erischatGiftPanel .agora-picker-body,'+
    '#chat .chatHead,'+
    '.uno-header,.o101-head'
  ));
@@ -616,6 +616,10 @@ function mountSurfaceBags(){
    const header=game.querySelector('header,.eg-head');
    if(header)headers.add(header);
  }
+
+ document.querySelectorAll(
+   '#erisRoomSurface .eris-room-top .lidya-surface-bag'
+ ).forEach(button=>button.remove());
 
  for(const header of headers){
    let button=header.querySelector('.lidya-surface-bag');
@@ -636,11 +640,29 @@ function mountSurfaceBags(){
        '[data-close],[data-action="hide"],.close'
      );
 
-     if(close)close.before(button);
+     if(header.matches('.agora-picker-body')){
+       button.classList.add('lidya-room-gift-bag');
+       button.onclick=e=>{
+         e.preventDefault();
+         e.stopPropagation();
+
+         if(header.closest('[data-lrv-pick]'))return;
+
+         window.ErisRoomGiftUI?.close?.();
+         openGlobalBag(button);
+       };
+
+       header.prepend(button);
+     }
+     else if(close)close.before(button);
      else header.append(button);
    }
 
-   if(button)button.hidden=!token;
+   if(button){
+     button.hidden=!token;
+     button.querySelector('span').textContent=
+       tr('Çanta','Çanta');
+   }
  }
  paintBagBadges();
 }

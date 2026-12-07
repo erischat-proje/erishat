@@ -198,3 +198,16 @@ html[data-eris-theme="dark"] .lgb-popup{
 .o101-head .lidya-surface-bag .lgb-notice-count:not([hidden]){
  display:flex!important;
 }
+
+/* BAG PICKER V1.1 */
+#erischatGiftPanel .lidya-room-gift-bag:not([hidden]){
+ width:100%!important;
+ min-height:38px;
+ margin:0 0 12px;
+ justify-content:center;
+ font-size:13px!important;
+}
+#erischatGiftPanel[data-lrv-pick] .lidya-room-gift-bag,
+#erisRoomSurface .eris-room-top .lidya-surface-bag{
+ display:none!important;
+}
