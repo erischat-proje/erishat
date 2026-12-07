@@ -31,6 +31,25 @@
   }
 
   function handle() {
+    const shopGift=document.getElementById('shopGiftV13');
+
+    if(shopGift){
+      const close=shopGift.querySelector('.sg-head button');
+      if(close&&!close.disabled)close.click();
+      return true;
+    }
+
+    const bag=document.querySelector(
+      '.eph-overlay[data-global-bag="true"]:not([hidden])'
+    );
+
+    if(bag){
+      const close=bag.querySelector('.eph-close');
+      if(close&&!close.disabled)close.click();
+      return true;
+    }
+
+
     // Kritik DM onaylari diger pencerelerden once iptal edilir.
     const dmConfirmModal = document.querySelector('.dm-vault-modal');
 

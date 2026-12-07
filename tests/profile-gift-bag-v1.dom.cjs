@@ -69,7 +69,7 @@ w.eval(fs.readFileSync('frontend/profile-gift-bag-v1.js','utf8'));
 
     assert.equal(
      b.querySelector('span').textContent,
-     language==='az'?'Hədiyyə çantam':'Hediye Çantam'
+     'Çanta'
     );
 
     assert.equal(b.onclick,action);
@@ -86,12 +86,14 @@ const click=(label,root=body)=>{const b=[...root.querySelectorAll('button')].fin
 const search=async(label)=>{click(label);let inp=body.querySelector('input[type=search]');inp.value='Ark';click('Ara');await tick();assert(!body.textContent.includes('Kendim ·'));click('Arkadaş · 1234567890');};
 (async()=>{
  await w.LidyaProfileGiftBag.render(body,{id:'me'},()=>true);
+ assert(body.textContent.includes('Altın avatar'));
+ click('Hediyeler');
  assert(body.textContent.includes('Gül'));assert(!body.textContent.includes('Altın avatar'));assert.equal(actions.length,0);assert(!calls.some(p=>p.includes('/rooms/')));
- click('Market');assert(body.textContent.includes('Altın avatar'));assert(!body.textContent.includes('Gül'));click('Kendim kullan');await tick();await tick();assert.equal(actions[0].path,'/me/gift-bag/redeem');assert.equal(actions[0].payload.room_id,null);
+ click('Mağaza hediyeleri');await tick();assert(body.textContent.includes('Altın avatar'));assert(!body.textContent.includes('Gül'));click('Kendim kullan');await tick();await tick();assert.equal(actions[0].path,'/me/gift-bag/redeem');assert.equal(actions[0].payload.room_id,null);
  click('Hediyeler');await search('Başkasına gönder');fail=true;click('Gönder');await tick();await tick();assert(body.textContent.includes('Bekleyen işlem'));let first=actions.at(-1).payload.request_id;
  await w.LidyaProfileGiftBag.render(body,{id:'me'},()=>true);click('Aynı işlemi tekrar dene');await tick();await tick();assert.equal(actions.at(-1).payload.request_id,first);assert.equal(actions.at(-1).payload.recipient_id,'other');assert(!body.textContent.includes('Bekleyen işlem'));
- await search('DM hediyesi gönder');click('Gönder');await tick();await tick();assert.equal(actions.at(-1).path,'/messages/dm_me_other/gifts');assert(actions.at(-1).payload.bag_request_id);assert.equal(actions.at(-1).payload.quantity,1);
+ click('Hediyeler');await search('DM hediyesi gönder');click('Gönder');await tick();await tick();assert.equal(actions.at(-1).path,'/messages/dm_me_other/gifts');assert(actions.at(-1).payload.bag_request_id);assert.equal(actions.at(-1).payload.quantity,1);
  click('Geçmiş');await tick();assert(body.textContent.includes('-1'));click('Yenile');await tick();assert(![...body.querySelectorAll('button')].find(b=>b.textContent==='Yenile').disabled);
- lang='az';await w.LidyaProfileGiftBag.render(body,{id:'me'},()=>true);assert(body.textContent.includes('Hədiyyə çantam'));assert(body.textContent.includes('Hədiyyələr'));
+ lang='az';await w.LidyaProfileGiftBag.render(body,{id:'me'},()=>true);assert(body.textContent.includes('Çanta'));assert(body.textContent.includes('Hədiyyələr'));
  console.log('PASS: profile bag independent of room, categories, market activation, user search, persistent retry, DM, history, AZ');dom.window.close();
 })().catch(e=>{console.error(e);dom.window.close();process.exitCode=1});
