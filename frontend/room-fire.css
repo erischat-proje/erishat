@@ -1,0 +1,299 @@
+html body #erisRoomSurface #lidyaRoomFireControl{
+ display:grid!important;
+ place-items:center!important;
+ flex:0 0 34px!important;
+ width:34px!important;
+ min-width:34px!important;
+ height:38px!important;
+ padding:5px!important;
+ margin:0!important;
+ border:1px solid #bc9851!important;
+ border-radius:10px!important;
+ background:linear-gradient(
+  145deg,var(--ui-raised),var(--ui-panel)
+ )!important;
+ color:var(--ui-gold,#d4af65)!important;
+ box-sizing:border-box!important;
+}
+#lidyaRoomFireControl svg{
+ display:block;
+ width:25px;
+ height:25px;
+}
+#erisRoomSurface .eris-room-top:has(#lidyaRoomFireControl)
+ .eris-room-title{
+ min-width:0!important;
+ max-width:none!important;
+ flex:1 1 0!important;
+}
+.lrf-dialog{
+ width:min(340px,calc(100vw - 36px));
+ max-height:85dvh;
+ overflow:auto;
+ box-sizing:border-box;
+ padding:20px;
+ border:1px solid #bc9851;
+ border-radius:20px;
+ color:var(--ui-ink);
+ background:var(--ui-raised);
+}
+.lrf-dialog::backdrop{
+ background:rgba(0,0,0,.65);
+}
+.lrf-dialog h3{
+ text-align:center;
+ color:var(--ui-gold,#d4af65);
+ margin:0 0 16px;
+}
+.lrf-price{
+ display:block;
+ text-align:center;
+ font-size:24px;
+ padding:16px 0;
+}
+.lrf-dialog button{
+ width:100%;
+ min-height:42px;
+ margin-top:9px;
+ border-radius:12px;
+ border:1px solid #bc9851;
+ background:var(--ui-button);
+ color:var(--ui-ink);
+ font-weight:700;
+}
+.lrf-dialog button:disabled{
+ opacity:.45;
+}
+
+.lrf-option{
+ margin:10px 0;
+ padding:10px;
+ border:1px solid var(--ui-line);
+ border-radius:14px;
+}
+.lrf-dialog .lrf-option-button{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ text-align:left;
+ background:transparent;
+ border:0;
+ margin:0;
+ padding:5px;
+}
+.lrf-option-info{
+ display:grid;
+ gap:5px;
+ min-width:0;
+}
+.lrf-option-info small{
+ font-weight:400;
+ color:var(--ui-muted);
+}
+.lrf-option-icon{
+ flex:none;
+ font-size:25px;
+ color:#d6af61;
+}
+.lrf-option[data-fire-kind="normal"]{
+ border-color:#b97839;
+}
+.lrf-option[data-fire-kind="purple"]{
+ border-color:#a455d8;
+}
+.lrf-option[data-fire-kind="purple"] .lrf-option-icon{
+ filter:hue-rotate(250deg);
+}
+.lrf-progress{
+ height:7px;
+ margin:8px 0;
+ background:var(--ui-panel);
+ border-radius:10px;
+ overflow:hidden;
+}
+.lrf-progress i{
+ display:block;
+ height:100%;
+ background:linear-gradient(90deg,#7838be,#d56cff);
+ border-radius:10px;
+}
+
+#lidyaRoomFireActive,
+#erisRoomSurface #lidyaRoomFireControl[data-active-fire]{
+ display:flex!important;
+ flex-direction:column!important;
+ align-items:center!important;
+ justify-content:center!important;
+ gap:0!important;
+ width:34px!important;
+ min-width:34px!important;
+ height:48px!important;
+ flex:0 0 34px!important;
+ padding:0!important;
+}
+[data-active-fire="normal"]{
+ --lrf-fire-main:#ff7918;
+ --lrf-fire-inner:#ffed91;
+ --lrf-fire-glow:#ff9d28;
+}
+[data-active-fire="purple"]{
+ --lrf-fire-main:#a72af0;
+ --lrf-fire-inner:#f1b8ff;
+ --lrf-fire-glow:#cd62ff;
+}
+.lrf-burning{
+ display:block;
+ width:27px!important;
+ height:31px!important;
+ overflow:visible;
+ filter:drop-shadow(
+  0 0 4px var(--lrf-fire-glow)
+ );
+}
+.lrf-outer{
+ fill:var(--lrf-fire-main);
+ transform-box:fill-box;
+ transform-origin:50% 100%;
+ animation:lrf-outer-burn .85s infinite alternate;
+}
+.lrf-inner{
+ fill:var(--lrf-fire-inner);
+ transform-box:fill-box;
+ transform-origin:50% 100%;
+ animation:lrf-inner-burn .45s infinite alternate;
+}
+.lrf-counter{
+ font-size:10px!important;
+ line-height:12px!important;
+ font-weight:800!important;
+ color:var(--lrf-fire-glow)!important;
+ white-space:nowrap!important;
+}
+@keyframes lrf-outer-burn{
+ 0%{transform:scaleY(.89);opacity:.8}
+ 100%{transform:scaleY(1);opacity:1}
+}
+@keyframes lrf-inner-burn{
+ 0%{transform:scaleY(.76);opacity:.75}
+ 100%{transform:scaleY(1);opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+ .lrf-outer,.lrf-inner{
+  animation:none!important;
+ }
+}
+
+.lrf-price-card{
+ display:grid;
+ gap:10px;
+ border-color:var(--ui-gold,#bfa05a)!important;
+}
+.lrf-price-input{
+ display:flex;
+ align-items:center;
+ gap:10px;
+}
+.lrf-price-input input{
+ flex:1 1 auto;
+ width:0;
+ min-width:0;
+ height:42px;
+ padding:8px;
+ border:1px solid var(--ui-line);
+ border-radius:10px;
+ background:var(--ui-panel);
+ color:var(--ui-ink);
+ font-size:16px;
+ box-sizing:border-box;
+}
+
+
+/* Original approved flames, fixed centered canvas. */
+.lrf-approved-flame{
+ display:block;
+ position:relative;
+ flex:none;
+ width:32px;
+ height:32px;
+ overflow:hidden;
+ pointer-events:none;
+}
+.lrf-approved-flame img{
+ position:absolute;
+ width:42px!important;
+ height:42px!important;
+ max-width:none!important;
+ max-height:none!important;
+ left:-5px;
+ top:-4px;
+ object-fit:contain;
+ pointer-events:none;
+}
+
+
+/* ROOM_FIRE_PREMIUM_V18C */
+html body #erisRoomSurface #lidyaRoomFireControl[data-kind="fire"]:not([data-active-fire]){
+ background:transparent!important;
+ border:0!important;
+ padding:0!important;
+ box-shadow:none!important;
+}
+html body #erisRoomSurface #lidyaRoomFireControl[data-kind="member"]{
+ background:linear-gradient(145deg,#16332a,#081b15)!important;
+ border:1px solid #d8b46b!important;
+ box-shadow:inset 0 0 0 1px #6d5229!important;
+}
+#erisRoomSurface #lidyaRoomFireControl .lrf-premium-badge,
+#erisRoomSurface #lidyaRoomFireControl .lrf-premium-member{
+ display:block!important;
+ width:100%!important;
+ height:100%!important;
+ object-fit:contain!important;
+ pointer-events:none;
+}
+#erisRoomSurface #lidyaRoomFireControl .lrf-premium-member{
+ width:25px!important;
+ height:25px!important;
+}
+
+/* ROOM_FIRE_THEME_V18D */
+html[data-eris-theme="light"] body .lrf-dialog{
+ background:linear-gradient(145deg,#fffaf0,#eee2c8);
+ color:#473419;
+ border-color:#b39455;
+}
+html[data-eris-theme="dark"] body .lrf-dialog{
+ background:linear-gradient(145deg,#34291f,#1d1712);
+ color:#f3e2bd;
+ border-color:#a9864b;
+}
+html[data-eris-theme="light"] body .lrf-dialog h3{
+ color:#79541e;
+}
+html[data-eris-theme="dark"] body .lrf-dialog h3{
+ color:#e4c17b;
+}
+.lrf-dialog .lrf-option-icon{
+ width:34px;
+ height:34px;
+ object-fit:contain;
+ filter:none!important;
+}
+.lrf-counter{
+ text-shadow:0 1px 2px #000,0 0 3px #000;
+}
+.lrf-dialog button:focus-visible,
+#lidyaRoomFireControl:focus-visible,
+.lrf-price-input input:focus-visible{
+ outline:2px solid #d4af65;
+ outline-offset:2px;
+}
+@media(max-width:360px){
+ #erisRoomSurface #lidyaRoomFireControl,
+ #erisRoomSurface #lidyaRoomFireActive{
+  width:30px!important;
+  min-width:30px!important;
+  flex-basis:30px!important;
+ }
+}
