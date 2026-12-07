@@ -19,6 +19,62 @@
   const surface = () => document.getElementById('erisRoomSurface');
   const roomId = () => String(window.ErisCurrentRoomId || window.currentRoomId || '');
   const api = (id, period) => window.ErisPlatform.api(`/rooms/${encodeURIComponent(id)}/gift-leaderboard?period=${period}`);
+  // ROOM_CONTRIBUTION_V1_BEGIN
+  function formatContribution(value){
+    if(typeof value==='number' &&
+       (!Number.isSafeInteger(value)||value<0))
+      return '—';
+
+    if(!['number','string','bigint'].includes(typeof value))
+      return '—';
+
+    if(!/^[0-9]+$/.test(String(value)))return '—';
+
+    const total=BigInt(value);
+    const units=[
+      [1000000000000n,'T'],
+      [1000000000n,'B'],
+      [1000000n,'M'],
+      [1000n,'K']
+    ];
+
+    for(const [base,suffix] of units){
+      if(total>=base){
+        const whole=total/base;
+        const remainder=(total%base)*1000n/base;
+        const fraction=String(remainder)
+          .padStart(3,'0').replace(/0+$/,'');
+
+        return String(whole)
+          +(fraction?'.'+fraction:'')
+          +suffix;
+      }
+    }
+    return String(total);
+  }
+  // ROOM_CONTRIBUTION_V1_END
+
+  function updateContribution(event){
+    const room=event?.detail?.room;
+    const active=roomId();
+    if(!room||!active)return;
+
+    if(String(room.id)!==active &&
+       String(room.public_id)!==active)return;
+
+    const button=surface()?.querySelector(
+      '#erisRoomContributionButton'
+    );
+    const amount=button?.querySelector(
+      '.lidya-contribution-total'
+    );
+    if(!amount)return;
+
+    const formatted=formatContribution(room.spent_lidya);
+    if(amount.textContent!==formatted)
+      amount.textContent=formatted;
+  }
+
   let minimized = false;
   let activePeriod = 'daily';
   let requestNumber = 0;
@@ -199,7 +255,7 @@
     runRoomControl(button.dataset.erisMediaControl);
   });
 
-  function setup(){
+  function setup(event){
     const s=surface();if(!s)return;
     bindMediaControls();
     const icons={
@@ -231,11 +287,45 @@
       home.onclick=minimize;emblem.replaceWith(home);
     }
     let contribution=s.querySelector('#erisRoomContributionButton');
-    if(!contribution){contribution=document.createElement('button');contribution.id='erisRoomContributionButton';contribution.type='button';roomText(contribution,'◇ Oda katkısı');contribution.onclick=()=>{const d=dialog();d.hidden=false;load(activePeriod)};s.appendChild(contribution)}
+    if(!contribution){
+      contribution=document.createElement('button');
+      contribution.id='erisRoomContributionButton';
+      contribution.type='button';
+
+      contribution.dataset.lidyaDynamic='1';
+      roomAttr(contribution,'aria-label','Oda katkısı');
+
+      const amount=document.createElement('span');
+      amount.className='lidya-contribution-total';
+      amount.dataset.lidyaDynamic='1';
+      amount.textContent='—';
+
+      contribution.append(amount);
+
+      contribution.onclick=()=>{
+        const d=dialog();
+        d.hidden=false;
+        load(activePeriod);
+      };
+
+      s.appendChild(contribution);
+    }
+
+    updateContribution(event);
     bindMediaControls();
     if(minimized){minimized=false;bubble.hidden=true;hideExit();s.classList.add('show')}
   }
   window.addEventListener('erischat:room-opened',setup);
+  window.addEventListener(
+    'erischat:room-state-updated',
+    updateContribution
+  );
+  window.addEventListener('erischat:room-closed',()=>{
+    const amount=surface()?.querySelector(
+      '.lidya-contribution-total'
+    );
+    if(amount)amount.textContent='—';
+  });
   window.addEventListener('erischat:room-closed',()=>{clearSeatUi();bubble.hidden=true;hideExit();minimized=false;close()});
   window.addEventListener('erischat:ludo-view-closed',clearSeatUi);
   const originalClose=window.closeRealRoom;

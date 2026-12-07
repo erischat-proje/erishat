@@ -34,3 +34,72 @@ html body #erisRoomSurface #erisRoomMicInline[aria-pressed="false"]::after{conte
 html body #erisRoomSurface .eris-room-compose{box-sizing:border-box;width:100%;min-width:0}
 html body #erisRoomSurface .eris-room-compose input{flex:1 1 0!important;min-width:0!important;width:0!important}
 @media(max-width:360px){html body #erisRoomSurface .eris-room-compose{gap:4px!important;padding-left:6px!important;padding-right:6px!important}html body #erisRoomSurface .eris-room-compose #erisLiveSend{min-width:52px!important;padding:0 8px!important}}
+
+
+/* ROOM_CONTRIBUTION_V1 — Ivory / Emerald */
+
+html {
+  --rc-total-bg: #fff6e4;
+  --rc-total-edge: #c09a54;
+  --rc-total-ink: #69451e;
+}
+
+html[data-eris-theme="dark"] {
+  --rc-total-bg: #123b2e;
+  --rc-total-edge: #b99a58;
+  --rc-total-ink: #ffe4a3;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContributionButton[data-lidya-dynamic] {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  background: var(--rc-total-bg) !important;
+  border: 1px solid var(--rc-total-edge) !important;
+  color: var(--rc-total-ink) !important;
+  border-radius: 12px !important;
+  padding: 4px 8px !important;
+  white-space: nowrap !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContributionButton>.rp-icon {
+  order: -1 !important;
+  flex: 0 0 24px !important;
+  width: 24px !important;
+  height: 24px !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContributionButton>.lidya-contribution-total {
+  color: var(--rc-total-ink) !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
+
+@media(max-width:360px) {
+  html body #erisRoomSurface#erisRoomSurface
+  #erisRoomContributionButton[data-lidya-dynamic] {
+    gap: 3px !important;
+    padding: 4px 5px !important;
+  }
+
+  html body #erisRoomSurface#erisRoomSurface
+  #erisRoomContributionButton>.rp-icon {
+    flex-basis: 20px !important;
+    width: 20px !important;
+    height: 20px !important;
+  }
+
+  html body #erisRoomSurface#erisRoomSurface
+  #erisRoomContributionButton>.lidya-contribution-total {
+    font-size: 11px !important;
+  }
+}
