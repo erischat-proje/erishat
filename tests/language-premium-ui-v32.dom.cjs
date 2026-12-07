@@ -58,7 +58,14 @@ test('Profile uses approved catalog before insertion', () => {
 
     const art = JSON.parse(match[1]);
 
-    assert.equal(Object.keys(art).length, 16);
+    assert.equal(Object.keys(art).length, 17);
+
+    assert.deepEqual(art['gift-bag'], {
+        lubArt: 'profile-gifts',
+        lubKind: 'profile',
+        lubFormat: 'card',
+        lubMotif: 'gift'
+    });
 
     assert.equal(
         art['game-ranking'].lubMotif,
