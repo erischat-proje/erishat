@@ -318,10 +318,15 @@ def _initialize_database() -> None:
     Base.metadata.create_all(bind=engine)
 
     # ROOM_FIRE_CREDIT_V14B
-    from .room_fire_credit import install_room_fire_credit
+    from .room_fire_credit import (
+        credit_enabled, install_room_fire_credit,
+    )
 
     with engine.begin() as fire_conn:
-        install_room_fire_credit(fire_conn)
+        install_room_fire_credit(
+            fire_conn,
+            enabled=credit_enabled(),
+        )
 
 
     with engine.begin() as referral_conn:

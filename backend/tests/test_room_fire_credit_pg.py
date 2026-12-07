@@ -58,7 +58,7 @@ class FireCreditPostgresTest(unittest.TestCase):
             """)
 
             self.insert(c, "a", 1499)
-            self.install(c)
+            self.install(c, enabled=True)
 
     def scope(self, c):
         c.exec_driver_sql(
@@ -134,7 +134,7 @@ class FireCreditPostgresTest(unittest.TestCase):
 
         with self.engine.begin() as c:
             self.scope(c)
-            self.install(c)
+            self.install(c, enabled=True)
 
         self.gift("a", 1500)
         self.assertEqual(self.state("a"), (0, 2))
@@ -147,3 +147,51 @@ class FireCreditPostgresTest(unittest.TestCase):
     def test_zero_value(self):
         self.gift("a", 0)
         self.assertIsNone(self.state("a"))
+
+    def test_disabled_credit(self):
+        with self.engine.begin() as c:
+            self.scope(c)
+            self.assertFalse(self.install(c))
+
+        self.gift("a",3000)
+        self.assertIsNone(self.state("a"))
+
+    def test_disable_and_reenable(self):
+        self.gift("a",2250)
+        self.assertEqual(self.state("a"),(750,1))
+
+        with self.engine.begin() as c:
+            self.scope(c)
+            self.assertFalse(
+                self.install(c,enabled=False)
+            )
+
+        self.gift("a",3000)
+        self.assertEqual(self.state("a"),(750,1))
+
+        with self.engine.begin() as c:
+            self.scope(c)
+            self.assertTrue(
+                self.install(c,enabled=True)
+            )
+
+        self.gift("a",750)
+        self.assertEqual(self.state("a"),(0,2))
+
+    def test_credit_activation_flag(self):
+        from unittest.mock import patch
+        from app.room_fire_credit import credit_enabled
+
+        with patch.dict(os.environ,{},clear=True):
+            self.assertFalse(credit_enabled())
+
+        for value in ("false","0","invalid",""):
+            with patch.dict(os.environ,{
+                "ROOM_FIRE_CREDIT_ENABLED":value
+            }):
+                self.assertFalse(credit_enabled())
+
+        with patch.dict(os.environ,{
+            "ROOM_FIRE_CREDIT_ENABLED":"true"
+        }):
+            self.assertTrue(credit_enabled())

@@ -1,4 +1,13 @@
+import os
+
 from sqlalchemy import text
+
+
+def credit_enabled():
+    return os.getenv(
+        "ROOM_FIRE_CREDIT_ENABLED", "false"
+    ).strip().lower() == "true"
+
 
 
 CREDIT_FUNCTION = """
@@ -52,13 +61,21 @@ EXECUTE FUNCTION lidya_room_fire_credit_v1()
 """
 
 
-def install_room_fire_credit(conn):
+def install_room_fire_credit(conn, *, enabled=False):
     if conn.dialect.name != "postgresql":
         return False
 
     conn.execute(text(
         "SELECT pg_advisory_xact_lock(74150030)"
     ))
+
+    if not enabled:
+        conn.execute(text(
+            "DROP TRIGGER IF EXISTS "
+            "lidya_room_fire_credit_v1 "
+            "ON room_gift_events"
+        ))
+        return False
 
     conn.execute(text(CREDIT_FUNCTION))
     conn.execute(text(CREDIT_TRIGGER))
