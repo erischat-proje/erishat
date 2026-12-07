@@ -35,6 +35,7 @@ function duration(seconds){
 
 function ready(){
  return body?.isConnected&&
+  document.querySelector('#erisRoomSurface.show')&&
   current?.roomId===room()&&
   current?.fire?.can_manage;
 }
@@ -44,6 +45,14 @@ async function start(kind){
 
  const id=current.roomId;
  const state=current.fire;
+ const originBody=body;
+
+ const sameView=()=>Boolean(
+  originBody?.isConnected&&
+  body===originBody&&
+  room()===id&&
+  document.querySelector('#erisRoomSurface.show')
+ );
 
  if(!state['can_start_'+kind])return;
 
@@ -65,7 +74,7 @@ async function start(kind){
    }
   );
 
-  if(room()===id){
+  if(sameView()){
    window.LidyaRoomFireControls?.close();
 
    window.toast?.(t(
@@ -75,7 +84,7 @@ async function start(kind){
   }
 
  }catch(e){
-  window.toast?.(t(
+  if(sameView())window.toast?.(t(
    'Ateş başlatılamadı. Durumu yeniden kontrol edin.',
    'Alov başladılmadı. Vəziyyəti yenidən yoxlayın.'
   ));

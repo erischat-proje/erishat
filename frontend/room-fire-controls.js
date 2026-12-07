@@ -57,7 +57,10 @@ function openPanel(title){
 }
 
 function valid(){
- return state&&state.roomId===room();
+ return Boolean(
+  state&&state.roomId===room()&&
+  document.querySelector('#erisRoomSurface.show')
+ );
 }
 
 function openMembership(){
@@ -244,7 +247,8 @@ function render(){
   :valid()&&m?.enabled&&m.can_subscribe
    ?'member':null;
 
- if(!level){
+ if(!level||!valid()){
+  close();
   b?.remove();
   indicator?.remove();
   return;

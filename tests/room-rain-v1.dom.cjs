@@ -11,7 +11,11 @@ let lang='tr';w.LidyaI18n={
  rawText:(node,text)=>{
   if(node)node.textContent=text;
  }
-};w.eval(fs.readFileSync(path.join(__dirname,'../frontend/room-rain-v1.js'),'utf8'));await new Promise(r=>setTimeout(r,0));const q=s=>d.querySelector(s);assert.equal(q('#lrv-wrap').nextElementSibling.id,'erisRoomGift');assert.equal(q('#lrv-timer').textContent,'');q('#erisLiveSend').click();q('#erisRoomGift').click();assert.equal(sends,1);assert.equal(gifts,1);assert(q('#erisLiveSend').classList.contains('lrv-send'));q('#lrv-open').click();assert.equal(d.querySelectorAll('[data-lrv-choice^="amount-"]').length,4);assert.equal(d.querySelectorAll('[data-lrv-choice^="time-"]').length,2);w.ErisCurrentRoomId='test-room';
+};w.eval(fs.readFileSync(path.join(__dirname,'../frontend/room-rain-v1.js'),'utf8'));await new Promise(r=>setTimeout(r,0));const q=s=>d.querySelector(s);assert.equal(q('#lrv-wrap').nextElementSibling.id,'erisRoomGift');assert.equal(q('#lrv-timer').textContent,'');q('#erisLiveSend').click();q('#erisRoomGift').click();assert.equal(sends,1);assert.equal(gifts,1);assert(q('#erisLiveSend').classList.contains('lrv-send'));q('#lrv-open').click();assert.equal(d.querySelectorAll('[data-lrv-choice^="amount-"]').length,4);assert.equal(d.querySelectorAll('[data-lrv-choice^="time-"]').length,3);
+assert.equal(q('[data-lrv-choice="time-0"]').textContent,'Şimdi');
+assert.equal(q('[data-lrv-choice="time-0"]').getAttribute('aria-pressed'),'true');
+assert(q('[data-lrv-choice="time-5"]').disabled);
+assert(q('[data-lrv-choice="time-15"]').disabled);w.ErisCurrentRoomId='test-room';
 
 let giftPosts=0;
 
@@ -104,7 +108,7 @@ assert(
   .src.endsWith('test-rose.webp')
 );
 
-assert.match(q('[data-lrv-chest-total]').textContent,/1[.,]030 Lidya/);q('[data-lrv-choice="time-15"]').click();assert.equal(q('[data-lrv-choice="gift"]').getAttribute('aria-pressed'),'true');assert.equal(d.querySelectorAll('.lrv-chest-item').length,2);assert.equal(q('[data-lrv-choice="time-15"]').getAttribute('aria-pressed'),'true');assert(q('[data-lrv-purchase]').disabled);lang='az';w.dispatchEvent(new w.Event('lidyachat:language-change'));assert.equal(q('#lrv-heading').textContent,'Lidya Yağışı');q('.lrv-preview').click();assert.equal(d.querySelectorAll('.lrv-drop').length,1);assert(q('.lrv-drop img').src.endsWith('lidya-chest.webp'));
+assert.match(q('[data-lrv-chest-total]').textContent,/1[.,]030 Lidya/);q('[data-lrv-choice="time-0"]').click();assert.equal(q('[data-lrv-choice="gift"]').getAttribute('aria-pressed'),'true');assert.equal(d.querySelectorAll('.lrv-chest-item').length,2);assert.equal(q('[data-lrv-choice="time-0"]').getAttribute('aria-pressed'),'true');assert(q('[data-lrv-purchase]').disabled);lang='az';w.dispatchEvent(new w.Event('lidyachat:language-change'));assert.equal(q('#lrv-heading').textContent,'Lidya Yağışı');q('.lrv-preview').click();assert.equal(d.querySelectorAll('.lrv-drop').length,1);assert(q('.lrv-drop img').src.endsWith('lidya-chest.webp'));
 const giftSeen=new Set();
 for(let i=0;i<750;i++){
   const drops=d.querySelectorAll('.lrv-drop');
