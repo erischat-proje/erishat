@@ -4,3 +4,22 @@ from .db import Base
 from .gift_bag_core import define_gift_bag_tables
 
 GIFT_BAG_TABLES = define_gift_bag_tables(Base.metadata)
+
+
+from .room_rain_sessions import define_tables
+from .room_rain_settlement import define_settlements
+
+RAIN_TABLES = define_tables(Base.metadata)
+
+RAIN_SETTLEMENTS = define_settlements(
+    Base.metadata,
+    RAIN_TABLES[0],
+)
+
+
+from .room_rain_wallet import define_wallet_operations
+
+RAIN_WALLET_OPERATIONS = define_wallet_operations(
+    Base.metadata,
+    RAIN_TABLES[0],
+)

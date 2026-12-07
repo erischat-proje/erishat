@@ -75,3 +75,13 @@ jobs:
           python -m unittest discover \
             -s backend/tests \
             -p 'test_room_rain_allocation.py' -v
+
+
+      - name: Atomic rain settlement security
+        run: |
+          python -m unittest discover             -s backend/tests             -p 'test_room_rain_settlement.py' -v
+
+
+      - name: Transactional rain wallet security
+        run: |
+          python -m unittest discover             -s backend/tests             -p 'test_room_rain_wallet.py' -v
