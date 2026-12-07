@@ -35,7 +35,18 @@ function openPanel(title){
  d.dataset.lidyaDynamic='1';
 
  d.setAttribute('aria-label',title);
- d.append(element('h3',title));
+ const head=element('header');
+ head.className='lrf-heading';
+
+ const dismiss=element('button','×');
+ dismiss.type='button';
+ dismiss.className='lrf-close';
+ dismiss.dataset.lidyaDynamic='1';
+ dismiss.setAttribute('aria-label',t('Kapat','Bağla'));
+ dismiss.onclick=close;
+
+ head.append(element('h3',title),dismiss);
+ d.append(head);
 
  const x=element('button',t('Vazgeç','İmtina et'));
  x.type='button';

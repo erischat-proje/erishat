@@ -338,8 +338,17 @@ async function main(){
   /Normal Ateş/
  );
 
- w.LidyaRoomFireControls.close();
+ const dismiss=d.querySelector('.lrf-dialog .lrf-close');
+ assert.ok(dismiss);
+ assert.equal(dismiss.getAttribute('aria-label'),'Kapat');
 
+ const requestCount=requests.length;
+ dismiss.click();
+
+ assert.equal(d.querySelector('.lrf-dialog'),null);
+ assert.equal(requests.length,requestCount);
+
+ console.log('PASS: Close X without fire mutation');
  console.log('PASS: Three-option staff menu');
 
  publish(state({},{

@@ -9,7 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from .db import SessionLocal
 from .models import User
 from .room_models import (
-    Room, RoomInvitation, RoomModerator,
+    Room, RoomInvitation, RoomModerator, RoomMember,
 )
 from .admin_models import RoomAdminBan, UserBan
 from .room_fire_models import (
@@ -169,7 +169,25 @@ def dispatch_tick():
             db.commit()
             return 0
 
-        if not room.is_active or room_is_locked(room):
+        actor_present = db.scalar(
+            select(RoomMember.id).where(
+                RoomMember.room_id == room.id,
+                RoomMember.user_id == campaign.actor_id,
+                RoomMember.ghost.is_(False),
+            ).limit(1)
+        )
+
+        if not actor_present or not room.is_active:
+            close_campaign(db, campaign, now)
+            campaign.close_reason = (
+                "actor_left"
+                if not actor_present
+                else "room_empty"
+            )
+            db.commit()
+            return 0
+
+        if room_is_locked(room):
             campaign.next_dispatch_at = (
                 now + DISPATCH_INTERVAL
             )

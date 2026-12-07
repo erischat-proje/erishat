@@ -297,3 +297,32 @@ html[data-eris-theme="dark"] body .lrf-dialog h3{
   flex-basis:30px!important;
  }
 }
+
+
+/* Room Fire V1.20: accessible close control */
+.lrf-dialog .lrf-heading{
+ display:grid;
+ grid-template-columns:40px minmax(0,1fr) 40px;
+ align-items:center;
+ gap:6px;
+ margin:0 0 16px;
+}
+.lrf-dialog .lrf-heading h3{
+ grid-column:2;
+ margin:0;
+}
+.lrf-dialog .lrf-close{
+ grid-column:3;
+ width:40px!important;
+ min-width:40px!important;
+ min-height:40px!important;
+ height:40px!important;
+ margin:0!important;
+ padding:0!important;
+ display:grid!important;
+ place-items:center!important;
+ font-size:24px!important;
+ line-height:1!important;
+ color:var(--ui-ink)!important;
+ background:var(--ui-button)!important;
+}
