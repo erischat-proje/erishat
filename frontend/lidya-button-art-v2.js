@@ -84,6 +84,8 @@ function chooseDesign(key,kind){
 }
 const LG23_GAME_IDS=new Set(["wheel","crash","blackjack","slot","horse_race","vault","chess","dede","seker","balikci","prenses","dogparty","candy","kovboy","bastet","altin","kure","firavun","aztek","ares"]);
 function resolveExtended(b){
+ if(b.id==='lidyaGlobalBag'||
+    b.id==='lidyaHomeSearch')return null;
  if(b.matches('#games .eg-launcher-card[data-game][data-lg23]')&&LG23_GAME_IDS.has(b.dataset.game))return null;
  const old=resolve(b);
  if(old&&pick(old[0]))return {id:old[0],kind:old[1],extra:old[1]==='generic',textNode:old[1]==='generic'?b:null};

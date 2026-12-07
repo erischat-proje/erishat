@@ -605,7 +605,7 @@ function mountSurfaceBags(){
  const token=window.ErisPlatform?.getAccessToken?.();
 
  const headers=new Set(document.querySelectorAll(
-   '#erisRoomSurface .eris-room-top,'+
+   '#erischatGiftPanel .agora-picker-body,'+
    '#chat .chatHead,'+
    '.uno-header,.o101-head'
  ));
@@ -617,8 +617,18 @@ function mountSurfaceBags(){
    if(header)headers.add(header);
  }
 
+ document.querySelectorAll(
+   '#erisRoomSurface .eris-room-top .lidya-surface-bag'
+ ).forEach(button=>button.remove());
+
  for(const header of headers){
    let button=header.querySelector('.lidya-surface-bag');
+
+   if(header.matches('.agora-picker-body')&&
+      header.closest('[data-lrv-pick]')){
+     if(button)button.remove();
+     continue;
+   }
 
    if(!button&&token){
      button=template.cloneNode(true);
@@ -636,11 +646,29 @@ function mountSurfaceBags(){
        '[data-close],[data-action="hide"],.close'
      );
 
-     if(close)close.before(button);
+     if(header.matches('.agora-picker-body')){
+       button.classList.add('lidya-room-gift-bag');
+       button.onclick=e=>{
+         e.preventDefault();
+         e.stopPropagation();
+
+         if(header.closest('[data-lrv-pick]'))return;
+
+         window.ErisRoomGiftUI?.close?.();
+         openGlobalBag(button);
+       };
+
+       header.prepend(button);
+     }
+     else if(close)close.before(button);
      else header.append(button);
    }
 
-   if(button)button.hidden=!token;
+   if(button){
+     button.hidden=!token;
+     button.querySelector('span').textContent=
+       tr('Çanta','Çanta');
+   }
  }
  paintBagBadges();
 }
@@ -650,7 +678,13 @@ let surfaceBagQueued=false;
 function scheduleSurfaceBags(){
  if(surfaceBagQueued)return;
  surfaceBagQueued=true;
- requestAnimationFrame(()=>{
+
+ const schedule=
+   typeof window.requestAnimationFrame==='function'
+     ? window.requestAnimationFrame.bind(window)
+     : callback=>window.setTimeout(callback,0);
+
+ schedule(()=>{
    surfaceBagQueued=false;
    mountSurfaceBags();
  });
@@ -658,13 +692,19 @@ function scheduleSurfaceBags(){
 
 function startSurfaceBags(){
  new MutationObserver(records=>{
-   if(records.some(r=>r.type==='childList'&&
-      [...r.addedNodes].some(n=>n.nodeType===1))){
+   if(records.some(r=>
+      (r.type==='attributes'&&
+       r.attributeName==='data-lrv-pick')||
+      (r.type==='childList'&&
+       [...r.addedNodes].some(n=>n.nodeType===1))
+   )){
      scheduleSurfaceBags();
    }
  }).observe(document.body,{
    childList:true,
-   subtree:true
+   subtree:true,
+   attributes:true,
+   attributeFilter:['data-lrv-pick']
  });
 
  scheduleSurfaceBags();

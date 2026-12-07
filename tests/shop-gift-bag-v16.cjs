@@ -189,7 +189,17 @@ async function bagTest(){
    <svg viewBox="0 0 24 24"></svg>
   </button>
   <div id="erisRoomSurface">
-   <header class="eris-room-top"></header>
+   <header class="eris-room-top">
+    <button class="lidya-surface-bag">
+     <span>Old bag</span>
+    </button>
+   </header>
+  </div>
+  <div id="erischatGiftPanel">
+   <div class="agora-picker-body"></div>
+  </div>
+  <div id="chat">
+   <header class="chatHead"></header>
   </div>
   <div class="gv-fit">
    <header><button data-close>×</button></header>
@@ -243,8 +253,28 @@ async function bagTest(){
     .textContent,'3'
   );
 
+  assert.equal(
+   d.querySelector(
+    '.eris-room-top .lidya-surface-bag'
+   ),null
+  );
+
   const room=d.querySelector(
-   '.eris-room-top .lidya-surface-bag'
+   '#erischatGiftPanel .agora-picker-body .lidya-surface-bag'
+  );
+
+  const dm=d.querySelector(
+   '#chat .chatHead .lidya-surface-bag'
+  );
+
+  assert(dm);
+  assert(room);
+  assert(room.classList.contains('lidya-room-gift-bag'));
+
+  assert.equal(
+   d.querySelectorAll(
+    '#erischatGiftPanel .lidya-surface-bag'
+   ).length,1
   );
 
   const game=d.querySelector(
@@ -261,10 +291,41 @@ async function bagTest(){
 
   assert(d.querySelector('#lidyaGiftNotice'));
 
+  let pickerClosed=0;
+
+  w.ErisRoomGiftUI={
+   close(){pickerClosed++}
+  };
+
   room.click();
   game.click();
+  dm.click();
 
-  assert.equal(opened,2);
+  assert.equal(opened,3);
+  assert.equal(pickerClosed,1);
+
+  const panel=d.querySelector('#erischatGiftPanel');
+
+  panel.setAttribute('data-lrv-pick','1');
+
+  await new Promise(r=>setTimeout(r,100));
+
+  assert.equal(
+   panel.querySelector('.lidya-surface-bag'),null
+  );
+
+  panel.removeAttribute('data-lrv-pick');
+
+  await new Promise(r=>setTimeout(r,100));
+
+  assert.equal(
+   panel.querySelectorAll('.lidya-surface-bag').length,1
+  );
+
+  console.log('PASS: Room header bag removed');
+  console.log('PASS: Reward picker isolation');
+  console.log('PASS: DM bag access');
+  console.log('PASS: Gift picker closes before opening bag');
 
   token=null;
   unread=0;
@@ -282,7 +343,7 @@ async function bagTest(){
   );
 
   console.log('PASS: Global bag counter');
-  console.log('PASS: Room bag access');
+  console.log('PASS: Room gift picker bag access');
   console.log('PASS: Game bag access');
   console.log('PASS: Incoming gift popup');
   console.log('PASS: Logout clears badge and popup');
