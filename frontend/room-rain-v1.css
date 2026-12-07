@@ -49,3 +49,52 @@ html body #erisRoomSurface#erisRoomSurface button.lrv-drop {
 #erisRoomSurface .lrv-chest-item{display:grid;grid-template-columns:minmax(0,1fr) auto 35px;align-items:center;gap:6px;font-size:12px;overflow-wrap:anywhere;border-bottom:1px solid var(--ui-line,#bda15e);padding:5px 0}
 #erisRoomSurface .lrv-chest-item button{width:35px;min-height:32px;padding:0}
 #erisRoomSurface .lrv-chest-total{font-size:13px;color:var(--ui-gold,var(--lr-gold));line-height:1.5}
+
+
+/* V2.8.2 shared gift picker */
+
+html body #erischatGiftPanel[data-lrv-pick="1"] :is(
+  .agora-label,
+  #egpRecipients,
+  #egpBalance,
+  .agora-search,
+  #egpQuantity,
+  [data-target],
+  [data-budget]
+){
+  display:none!important;
+}
+
+#erisRoomSurface .lrv-gift-select{
+  width:100%;
+  min-height:58px;
+  justify-content:flex-start;
+  text-align:left;
+}
+
+#erisRoomSurface .lrv-gift-arrow{
+  margin-left:auto;
+  font-size:24px;
+}
+
+#erisRoomSurface .lrv-reward-art,
+#erisRoomSurface .lrv-reward-label .lrv-art{
+  display:block;
+  width:42px;
+  height:42px;
+  object-fit:contain;
+  flex:none;
+}
+
+#erisRoomSurface .lrv-reward-label{
+  display:flex;
+  align-items:center;
+  gap:7px;
+  min-width:0;
+}
+
+#erisRoomSurface .lrv-reward-label small{
+  display:block;
+  font-size:10px;
+  color:var(--ui-muted);
+}
