@@ -16,6 +16,17 @@ let revision=0;
 let busy=false;
 let snapshot=null;
 let timer=null;
+let openedRoom='';
+
+const visible=()=>Boolean(
+ document.querySelector('#erisRoomSurface.show')
+);
+
+const current=(id,rev)=>
+ revision===rev&&
+ openedRoom===id&&
+ room()===id&&
+ visible();
 
 function publish(data){
  snapshot=data;
@@ -33,7 +44,7 @@ async function refresh(){
 
  if(
   busy||!id||document.hidden||
-  !document.querySelector('#erisRoomSurface.show')||
+  !current(id,rev)||
   !window.ErisPlatform?.api
  )return;
 
@@ -42,7 +53,7 @@ async function refresh(){
  try{
   const membership=await api(id,'/membership/status');
 
-  if(revision!==rev||room()!==id)return;
+  if(!current(id,rev))return;
 
   if(!membership?.enabled){
    publish(null);
@@ -51,7 +62,7 @@ async function refresh(){
 
   const fire=await api(id,'/fire/status');
 
-  if(revision!==rev||room()!==id)return;
+  if(!current(id,rev))return;
 
   publish({
    roomId:id,
@@ -60,36 +71,68 @@ async function refresh(){
   });
 
  }catch(error){
-  if(revision===rev&&room()===id)publish(null);
+  if(current(id,rev))publish(null);
  }finally{
-  busy=false;
-
-  // An old room response must not delay the new room.
-  if(revision!==rev&&room()&&timer){
-   refresh();
-  }
+  // Old requests must never unlock a newer request.
+  if(revision===rev)busy=false;
  }
 }
 
 function clear(){
  revision++;
+ busy=false;
  clearInterval(timer);
  timer=null;
  publish(null);
 }
 
+function syncView(){
+ if(!openedRoom||
+    room()!==openedRoom||
+    !visible()){
+  if(timer!==null||snapshot||busy)clear();
+  return;
+ }
+
+ if(timer!==null)return;
+
+ timer=setInterval(refresh,5000);
+ refresh();
+}
+
 function opened(){
  clear();
- refresh();
- timer=setInterval(refresh,5000);
+ openedRoom=room();
+ syncView();
 }
+
+function closed(){
+ openedRoom='';
+ clear();
+}
+
+// Stop as soon as the room becomes hidden.
+// Do not wait for the server leave request.
+new MutationObserver(records=>{
+ if(records.some(r=>
+   r.target.id==='erisRoomSurface'||
+   r.type==='childList'
+ )){
+  syncView();
+ }
+}).observe(document.body,{
+ childList:true,
+ subtree:true,
+ attributes:true,
+ attributeFilter:['class','style']
+});
 
 window.addEventListener(
  'erischat:room-opened',opened
 );
 
 window.addEventListener(
- 'erischat:room-closed',clear
+ 'erischat:room-closed',closed
 );
 
 document.addEventListener(
@@ -100,7 +143,8 @@ document.addEventListener(
 
 window.addEventListener(
  'lidyachat:language-change',()=>{
-  if(snapshot&&snapshot.roomId===room()){
+  if(snapshot&&
+     current(snapshot.roomId,revision)){
    publish(snapshot);
   }
  }

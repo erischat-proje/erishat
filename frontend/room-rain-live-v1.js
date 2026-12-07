@@ -11,8 +11,8 @@ const button=(txt,fn)=>{const n=el('button',txt,'lrv-choice');n.type='button';n.
 const msg=(s)=>window.toast?.(s);
 const id=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
 let seenRoom='',shown='',resultShown='',busy=false,market=[],catalogRoom='',catalogAt=0,enabled=false,lastActivePoll=0;
-async function refresh(r){
- if(catalogRoom===r&&Date.now()-catalogAt<15000)return enabled;
+async function refresh(r,force=false){
+ if(!force&&catalogRoom===r&&Date.now()-catalogAt<15000)return enabled;
  const data=await api(path(r)+'/catalog');
  if(room()!==r)return false;
  catalogRoom=r;catalogAt=Date.now();enabled=data.enabled===true;market=Array.isArray(data.market)?data.market:[];return enabled;
@@ -54,7 +54,7 @@ setInterval(poll,1000);
 function selectField(options){const s=el('select');for(const [value,label] of options){const o=el('option',label);o.value=value;s.append(o);}return s;}
 function titleFor(x){return x.name||x.asset_key||x.key;}
 function quantity(){const q=el('input');q.type='number';q.min='1';q.max='1000';q.value='1';return q;}
-let pending=null;
+let pending=null,purchaseBusy=false;
 function purchaseRequest(r,payload){
  const serialized=JSON.stringify(payload), key='lidya-rain-pending-v1';
  try{pending=JSON.parse(sessionStorage.getItem(key)||'null');}catch{}
@@ -65,11 +65,37 @@ function purchaseRequest(r,payload){
 function clearPending(){pending=null;try{sessionStorage.removeItem('lidya-rain-pending-v1');}catch{}}
 async function decorate(sheet,context){
  const r=room();if(!r||!window.ErisPlatform?.api)return;
- try{if(!await refresh(r)||!sheet.isConnected||room()!==r)return;}catch{return;}
+ const sameView=()=>Boolean(
+  sheet.isConnected&&root()&&room()===r
+ );
+
+ const note=sheet.querySelector('.lrv-note');
+
+ try{
+  const available=await refresh(r,true);
+
+  if(!sameView())return;
+
+  if(!available){
+   if(note)note.textContent=t(
+    'Yağmur satın alma sunucuda aktif değil.',
+    'Yağış satınalması serverdə aktiv deyil.'
+   );
+   return;
+  }
+ }catch(e){
+  if(sameView()&&note)note.textContent=t(
+   'Satın alma durumu doğrulanamadı.',
+   'Satınalma vəziyyəti təsdiqlənmədi.'
+  );
+  return;
+ }
+
+ if(context.start!==0)return;
  const buy=sheet.querySelector('[data-lrv-purchase]');if(!buy)return;
  buy.disabled=false;buy.dataset.lrvPurchase='enabled';
  sheet.querySelector('.lrv-note').textContent=t('Gerçek Lidya harcanır. Yağmur 15 saniyedir.','Real Lidya xərclənir. Yağış 15 saniyədir.');
- sheet.querySelectorAll('[data-lrv-choice^="time-"]').forEach(n=>{n.disabled=true;n.hidden=true;});
+ sheet.querySelectorAll('[data-lrv-choice^="time-"]').forEach(n=>{n.disabled=n.dataset.lrvChoice!=='time-0';});
  if(context.kind==='gift'&&market.length){
   const box=el('div',undefined,'lrv-chest');box.append(el('strong',t('Market ödülü ekle','Market mükafatı əlavə et')));
   const s=selectField(market.map(m=>[m.key,`${titleFor(m)} · ${m.duration} ${m.duration_unit==='months'?t('ay','ay'):t('gün','gün')} · ${m.price} Lidya`]));
@@ -77,15 +103,38 @@ async function decorate(sheet,context){
   buy.before(box);
  }
  buy.onclick=async()=>{
-  if(buy.disabled)return;
+  if(buy.disabled||purchaseBusy||
+  !sameView()||context.start!==0)return;
   const lines=context.items();const total=context.kind==='coin'?context.amount:lines.reduce((n,x)=>n+x.price*x.quantity,0);
   if(!Number.isSafeInteger(total)||total<=0)return;
   const payload={kind:context.kind,expected_total:total,payload:context.kind==='coin'?context.amount:lines.map(x=>x.kind==='coin'?{kind:'coin',price:x.price,quantity:x.quantity}:{kind:'gift',gift_key:x.key,quantity:x.quantity})};
   if(!window.confirm(`${total.toLocaleString()} Lidya · 15 ${t('saniye','saniyə')}?`))return;
+  if(!sameView())return;
+
   buy.disabled=true;
-  try{await post(path(r)+'/purchase',purchaseRequest(r,payload));clearPending();context.close();poll();}
-  catch(e){msg(e.message||t('İşlem doğrulanamadı. Aynı seçimle yeniden dene.','Əməliyyat təsdiqlənmədi.'));}
-  finally{buy.disabled=false;}
+  purchaseBusy=true;
+
+  try{
+   await post(
+    path(r)+'/purchase',
+    purchaseRequest(r,payload)
+   );
+
+   clearPending();
+
+   if(sameView())context.close();
+
+   if(room()===r&&root())poll();
+
+  }catch(e){
+   if(sameView())msg(e.message||t(
+    'Satın alma doğrulanamadı. Tekrar deneyin.',
+    'Satınalma təsdiqlənmədi.'
+   ));
+  }finally{
+   purchaseBusy=false;
+   if(sameView())buy.disabled=false;
+  }
  };
  const bag=button(t('Hediye Çantam','Hədiyyə çantam'),()=>showBag(sheet,r));buy.before(bag);
 }
