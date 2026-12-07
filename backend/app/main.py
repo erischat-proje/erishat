@@ -722,6 +722,24 @@ register_call_auth(current_user)
 app.include_router(room_router)
 from . import gift_bag_api
 app.include_router(gift_bag_api.register_auth(current_user))
+from . import room_rain_live
+app.include_router(room_rain_live.register_auth(current_user))
+
+@app.on_event("startup")
+async def start_room_rain_recovery():
+    if engine.dialect.name == "postgresql":
+        app.state.room_rain_recovery_task = asyncio.create_task(room_rain_live.recovery_loop())
+
+@app.on_event("shutdown")
+async def stop_room_rain_recovery():
+    task = getattr(app.state, "room_rain_recovery_task", None)
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
 app.include_router(ludo_live.router)
 app.include_router(okey101_live.router)
 app.include_router(uno_live.router)

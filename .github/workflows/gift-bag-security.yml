@@ -95,3 +95,7 @@ jobs:
         run: |
           python -m unittest discover -s backend/tests -p 'test_gift_bag_transfer.py' -v
           python -m unittest discover -s backend/tests -p 'test_gift_bag_redeem.py' -v
+
+      - name: Live rain refund and recovery security
+        run: |
+          python -m unittest discover -s backend/tests -p 'test_room_rain_live_core.py' -v
