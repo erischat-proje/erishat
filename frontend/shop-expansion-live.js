@@ -886,6 +886,7 @@ shade.innerHTML='<section role="dialog" aria-modal="true" aria-label="Tasarım �
          ()=>openShopGift(null,me),
          'shop-gift-action'
        );
+       resume.dataset.shopGiftLabel='resume';
        giftIcon(resume);
        root.querySelector('.shop-tools').append(resume);
      }
@@ -917,6 +918,7 @@ window.LidyaI18n?.apply?.(root);
          ()=>openShopGift(item,me),
          'liveShopAction shop-gift-action'
        );
+       gift.dataset.shopGiftLabel='send';
        giftIcon(gift);
        giftStyle();
        card.append(gift);
@@ -979,5 +981,13 @@ window.LidyaI18n?.apply?.(root);
   }catch(e){if(ticket===epoch&&sameSession()){const note=root.querySelector('.shop-note');note.removeAttribute('data-l10n');if(e.message)shopRaw(note,e.message);else shopText(note,'Mağaza yüklenemedi.');const retry=button('Tekrar dene',render);shopText(retry,'Tekrar dene');root.append(retry)}}
  }
  window.ErisChatLiveShop={render,preview};
- window.addEventListener('lidyachat:language-change',render);window.addEventListener('erischat:cosmetics-updated',render);window.addEventListener('erischat:auth',e=>{if(e.detail?.state==='ready')render()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render,{once:true});else render();
+ window.addEventListener('lidyachat:language-change',()=>{
+   for(const b of document.querySelectorAll('[data-shop-gift-label]')){
+     const label=b.querySelector('span');
+     if(!label)continue;
+     uiRaw(label,b.dataset.shopGiftLabel==='resume'
+       ?giftTr('Bekleyen hediye','Gözləyən hədiyyə')
+       :giftTr('Hediye Et','Hədiyyə et'));
+   }
+ });window.addEventListener('erischat:cosmetics-updated',render);window.addEventListener('erischat:auth',e=>{if(e.detail?.state==='ready')render()});if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render,{once:true});else render();
 })();
