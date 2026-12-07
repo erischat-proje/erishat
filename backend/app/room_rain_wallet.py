@@ -341,20 +341,53 @@ def settle_wallet_rain(
     )
 
 
-def create_lidya_rain(db, **kwargs):
+def create_lidya_rain(db, *, kind, payload, **kwargs):
     from .models import User
     from .system_data import LidyaLedger
     from .gift_bag_models import (
         RAIN_TABLES,
         RAIN_WALLET_OPERATIONS,
+        RAIN_MARKET_REGISTRY,
     )
+    from .room_rain_market import market_catalog
+    from .room_rain_market_service import create_catalog_rain
 
-    return create_wallet_rain(
+    require_transaction(db)
+
+    if "catalog" in kwargs:
+        raise RainWalletError("External catalogue denied")
+
+    def create(**options):
+        return create_wallet_rain(
+            db,
+            RAIN_TABLES,
+            RAIN_WALLET_OPERATIONS,
+            User.__table__,
+            LidyaLedger.__table__,
+            **options,
+        )
+
+    if kind == "coin":
+        return create(
+            kind=kind,
+            payload=payload,
+            catalog={},
+            **kwargs,
+        )
+
+    if kind != "gift":
+        raise RainWalletError("Invalid rain category")
+
+    from .room_routes import GIFT_CATALOG
+
+    return create_catalog_rain(
         db,
-        RAIN_TABLES,
-        RAIN_WALLET_OPERATIONS,
-        User.__table__,
-        LidyaLedger.__table__,
+        RAIN_MARKET_REGISTRY,
+        gifts=GIFT_CATALOG,
+        market=market_catalog(),
+        create=create,
+        kind=kind,
+        payload=payload,
         **kwargs,
     )
 
@@ -367,6 +400,21 @@ def settle_lidya_rain(db, *, rain_id):
         RAIN_SETTLEMENTS,
         RAIN_WALLET_OPERATIONS,
         GIFT_BAG_TABLES,
+        RAIN_MARKET_REGISTRY,
+    )
+
+    from .room_rain_market_service import verify_market_rewards
+
+    require_transaction(db)
+
+    row = locked_session(
+        db, RAIN_TABLES, rain_id
+    )
+
+    verify_market_rewards(
+        db,
+        RAIN_MARKET_REGISTRY,
+        json.loads(row["payload"]),
     )
 
     return settle_wallet_rain(

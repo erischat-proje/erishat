@@ -23,3 +23,12 @@ RAIN_WALLET_OPERATIONS = define_wallet_operations(
     Base.metadata,
     RAIN_TABLES[0],
 )
+
+
+from .room_rain_market_registry import (
+    define_market_registry,
+)
+
+RAIN_MARKET_REGISTRY = define_market_registry(
+    Base.metadata
+)
