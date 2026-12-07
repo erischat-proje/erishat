@@ -527,3 +527,30 @@ for (const [selector, title] of unoCases) {
 }
 
 console.log('37 navigasyon testi basarili.');
+
+// SHOP_GIFT_BACK_V173
+for(const selector of [
+ '#shopGiftV13.shop-gift-overlay',
+ '.eph-overlay[data-global-bag="true"]:not([hidden])'
+]){
+ const t=setup();
+ const modal=t.make(selector);
+ modal.closeButton={
+  disabled:false,
+  click(){t.elements.delete(selector);}
+ };
+
+ t.elements.set(selector,modal);
+
+ t.elements.set(
+  '#erisRoomSurface.show',
+  t.make('active-room')
+ );
+
+ assert.equal(t.back(),true);
+ assert.equal(t.elements.has(selector),false);
+ assert.equal(t.elements.has('#erisRoomSurface.show'),true);
+ assert.equal(t.getExits(),0);
+
+ console.log('PASS: Shop gift back preserves room');
+}
