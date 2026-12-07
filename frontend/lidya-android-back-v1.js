@@ -70,6 +70,25 @@
       return true;
     }
 
+    const shopGift=document.querySelector('#shopGiftV13.shop-gift-overlay');
+
+    if(shopGift&&shopGift.isConnected){
+      const close=shopGift.querySelector('.sg-head button');
+      if(close&&!close.disabled)close.click();
+      return true;
+    }
+
+    const bag=document.querySelector(
+      '.eph-overlay[data-global-bag="true"]:not([hidden])'
+    );
+
+    if(bag){
+      const close=bag.querySelector('.eph-close');
+      if(close&&!close.disabled)close.click();
+      return true;
+    }
+
+
     // Magazada satin alma veya kiralama onayi.
     const shopConfirm = document.querySelector('.shop-buy-confirm');
     if (shopConfirm && shopConfirm.isConnected) {

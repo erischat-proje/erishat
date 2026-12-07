@@ -29,3 +29,4 @@ jobs:
           node --check frontend/profile-gift-bag-v1.js
           node tests/profile-gift-bag-v1.dom.cjs
           node tests/room-rain-v1.dom.cjs
+          node tests/shop-gift-bag-v16.cjs

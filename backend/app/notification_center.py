@@ -17,7 +17,7 @@ def category_conditions():
     kind=Notification.kind
     return {'messages':kind.in_(['dm_message','message_request','message_group_invite','message_group_reply']),
         'social':or_(kind.in_(['follow','story_like']),kind.startswith('relationship_',autoescape=True),kind.in_(['confession','marriage'])),
-        'gifts':kind.in_(['gift','dm_gift','couple_gift','donation','ring_credit']),
+        'gifts':kind.in_(['gift','dm_gift','couple_gift','donation','ring_credit','shop_gift']),
         'family':kind.startswith('family_',autoescape=True),
         'rooms':kind.in_(['room_invite','room_level'])}
 
