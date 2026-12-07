@@ -46,7 +46,7 @@ html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact) small {
 html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact) .follow-earn-art {
   display:block!important; position:static!important;
   width:100%!important; height:68px!important; min-width:0!important; margin:0!important;
-  background:var(--fe-art) center / contain no-repeat!important;
+  background:none!important;
   pointer-events:none!important;
 }
 html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact):focus-visible {outline:2px solid #b18b43!important;outline-offset:2px!important;}
@@ -54,6 +54,18 @@ html body #home :is(#lidyaHomeFollowEarn,#lidyaHomeContact):focus-visible {outli
 #followEarn .follow-earn-head .title {margin:0;min-width:0;}
 #followEarn .follow-earn-back {min-height:44px;flex-shrink:0;}
 #followEarn #lidyaFollowEarnRewardHost {min-width:0;}
+
+/* Independent social artwork */
+html body #home #lidyaHomeFollowEarn .follow-earn-art {
+  background:var(--fe-art) center / contain no-repeat!important;
+}
+
+/* Contact: SVG phone only, no shared artwork */
+html body #home #lidyaHomeContact .contact-art {
+  background:none!important;
+  background-image:none!important;
+  display:block!important;
+}
 
 /* Social Contact V2.1 */
 #lidyaHomeContact .contact-art {
