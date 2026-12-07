@@ -196,7 +196,7 @@ for(const channel of ['tiktok','instagram','telegram']){
 
 assert(feHtml.includes('id="socialRewardTotal"'));
 assert(feHtml.includes('id="socialRewardStatus"'));
-assert(feHtml.includes('social-rewards-live.js?v=1'));
+assert(feHtml.includes('social-rewards-live.js?v=2.5'));
 assert(socialSource.includes('stateAuth !== token()'));
 assert(socialSource.includes('auth !== token()'));
 assert(socialSource.includes("'/claim/'+channel"));
@@ -215,3 +215,9 @@ console.log('PASS: Three independent promotional rewards');
 console.log('PASS: Account-bound reward requests');
 console.log('PASS: Server-confirmed reward amount');
 console.log('PASS: Restricted support dialer');
+
+assert(socialSource.includes("'/open/'+channel"));
+assert(socialSource.includes(
+  "state.channels[channel]?.opened !== true"
+));
+console.log('PASS: Social reward unlock guard');
