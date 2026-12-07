@@ -178,6 +178,22 @@ assert(feHtml.includes('id="lidyaContact"'));
 assert(feHtml.includes("showView('lidyaContact')"));
 assert(feHtml.includes('data-l10n="Sosyal Medya"'));
 assert(feCss.includes('.lidya-social-grid'));
+assert.match(feCss,
+ /#lidyaHomeFollowEarn \.follow-earn-art\s*\{\s*background:var\(--fe-art\)/);
+
+assert.match(feCss,
+ /#lidyaHomeContact \.contact-art\s*\{\s*background:none!important;\s*background-image:none!important;\s*display:block!important;/);
+
+const contactCard=feHtml.split('id="lidyaHomeContact"')[1]
+ .split('</button>')[0];
+
+assert(contactCard.includes('follow-earn-art contact-art'));
+assert(contactCard.includes('<svg'));
+assert(contactCard.includes('<path'));
+
+console.log('PASS: Contact phone SVG preserved');
+console.log('PASS: Social artwork separated from contact');
+
 console.log('PASS: Social and contact channels');
 console.log('PASS: Fixed support phone number');
 console.log('PASS: Shared reward card preserved');
