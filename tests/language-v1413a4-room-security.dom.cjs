@@ -40,3 +40,126 @@ test('Legacy error copy and cache versions are safe across languages',()=>withDo
   assert.equal(f(null),w.LidyaI18n.t('İşlem yapılamadı.'));
   const html=read('erischat-main.html');for(const n of ['room-live','room-reference-ui','room-ban-live','room-hardening','lidya-i18n'])assert(new RegExp('\\./'+n+'\\.js\\?v=[^"\\s]+-v1413a4(?:-v1414final(?:-v1415deep-followearn-v21(?:-v2full(?:-v21visual)?(?:-v22final)?(?:-v22audit)?(?:-v22complete)?(?:-catalogfinal)?(?:-visualfinal)?)?)?)?'+(n==='room-hardening'?'-roomunicode-v13':['room-live','room-reference-ui'].includes(n)?'-roomunicode-v12':'')+(n==='lidya-i18n'?'-profile-v24-messages-v26-admin-v27-admob-v1552-discovery-v46-giftpayout-v21-social-safety-v212':'')+(n==='room-live'?'-avatarfit-v224-voice-v641-contribution-v1':'') +(n==='room-reference-ui'?'-roomfire-v18a':'')+'"').test(html),n);
 }));
+
+
+test('Room contribution lifetime total and period labels',
+  ()=>withDom(async w=>{
+
+    w.ErisCurrentRoomId='room-01';
+
+    const calls=[];
+
+    w.ErisPlatform={
+      api:async path=>{
+        calls.push(path);
+        return [];
+      }
+    };
+
+    w.eval(read('room-modern-controls.js'));
+
+    const emit=(type,room)=>{
+      w.dispatchEvent(new w.CustomEvent(
+        type,{detail:{room}}
+      ));
+    };
+
+    emit('erischat:room-opened',{
+      id:'room-01',
+      spent_lidya:25206577
+    });
+
+    const d=w.document;
+
+    const button=d.querySelector(
+      '#erisRoomContributionButton'
+    );
+
+    assert(button);
+
+    const amount=button.querySelector(
+      '.lidya-contribution-total'
+    );
+
+    assert(amount);
+    assert.equal(amount.textContent,'25.206M');
+    assert.equal(button.textContent.trim(),'25.206M');
+
+    const crown=d.createElement('img');
+    crown.className='rp-icon';
+    button.append(crown);
+
+    emit('erischat:room-state-updated',{
+      id:'room-01',
+      spent_lidya:999999
+    });
+
+    assert.equal(amount.textContent,'999.999K');
+    assert(button.contains(crown));
+
+    emit('erischat:room-state-updated',{
+      id:'another-room',
+      spent_lidya:10
+    });
+
+    assert.equal(amount.textContent,'999.999K');
+
+    emit('erischat:room-state-updated',{
+      id:'room-01',
+      spent_lidya:0
+    });
+
+    assert.equal(amount.textContent,'0');
+
+    emit('erischat:room-state-updated',{
+      id:'room-01'
+    });
+
+    assert.equal(amount.textContent,'—');
+
+    button.click();
+
+    const modal=d.querySelector(
+      '#erisRoomContribution'
+    );
+
+    assert.equal(modal.hidden,false);
+
+    const periods=[
+      ...modal.querySelectorAll('[data-period]')
+    ];
+
+    const keys=[
+      'Günlük','Haftalık','Aylık','Sezonluk'
+    ];
+
+    assert.equal(periods.length,4);
+
+    for(const lang of ['tr','az','tr']){
+      w.LidyaI18n.setLanguage(lang);
+
+      periods.forEach((b,i)=>{
+        assert.equal(
+          b.textContent.trim(),
+          w.LidyaI18n.t(keys[i])
+        );
+      });
+    }
+
+    periods[1].click();
+
+    assert.equal(
+      periods[1].getAttribute('aria-pressed'),
+      'true'
+    );
+
+    assert(calls.some(
+      path=>path.includes('period=weekly')
+    ));
+
+    modal.querySelector('.rc-close').click();
+
+    assert.equal(modal.hidden,true);
+
+    await Promise.resolve();
+}));

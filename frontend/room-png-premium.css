@@ -103,3 +103,206 @@ html body #erisRoomSurface#erisRoomSurface
     font-size: 11px !important;
   }
 }
+
+
+/* ROOM CONTRIBUTION V1.0.7 UI POLISH */
+
+html {
+  --rc-total-bg: #fff8ea;
+  --rc-total-edge: #c3a15d;
+  --rc-total-ink: #141414;
+  --rc-period-bg: #fff8ea;
+  --rc-period-edge: #c3a15d;
+  --rc-period-ink: #141414;
+  --rc-period-active-bg: #f4e1b1;
+}
+
+html[data-eris-theme="dark"] {
+  --rc-total-bg: #0e3b2f;
+  --rc-total-edge: #b99a58;
+  --rc-total-ink: #ffe7aa;
+  --rc-period-bg: #0e3b2f;
+  --rc-period-edge: #b99a58;
+  --rc-period-ink: #ffe7aa;
+  --rc-period-active-bg: #14523f;
+}
+
+/* Top room contribution button */
+html body #erisRoomSurface#erisRoomSurface #erisRoomContributionButton[data-lidya-dynamic] {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  min-height: 46px !important;
+  padding: 6px 12px !important;
+  background: var(--rc-total-bg) !important;
+  border: 1px solid var(--rc-total-edge) !important;
+  color: var(--rc-total-ink) !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface #erisRoomContributionButton .lidya-contribution-hidden-label {
+  display: none !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface #erisRoomContributionButton > .lidya-contribution-total {
+  color: var(--rc-total-ink) !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface #erisRoomContributionButton > .rp-icon {
+  flex: 0 0 22px !important;
+  width: 22px !important;
+  height: 22px !important;
+}
+
+/* Dialog period buttons */
+.lidya-contribution-dialog .lidya-contribution-period {
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  padding: 10px 14px !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--rc-period-edge) !important;
+  background: var(--rc-period-bg) !important;
+  color: var(--rc-period-ink) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  box-shadow: none !important;
+}
+
+.lidya-contribution-dialog .lidya-contribution-period .lidya-contribution-period-label {
+  color: var(--rc-period-ink) !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  white-space: nowrap !important;
+  line-height: 1.1 !important;
+}
+
+/* active/selected states if existing classes are applied by old code */
+.lidya-contribution-dialog .lidya-contribution-period.active,
+.lidya-contribution-dialog .lidya-contribution-period[aria-pressed="true"],
+.lidya-contribution-dialog .lidya-contribution-period[aria-selected="true"],
+.lidya-contribution-dialog .lidya-contribution-period.is-active {
+  background: var(--rc-period-active-bg) !important;
+}
+
+@media (max-width: 420px){
+  .lidya-contribution-dialog .lidya-contribution-period {
+    padding: 8px 10px !important;
+    border-radius: 12px !important;
+  }
+
+  .lidya-contribution-dialog .lidya-contribution-period .lidya-contribution-period-label {
+    font-size: 14px !important;
+  }
+}
+
+
+/* ROOM CONTRIBUTION V1.0.8 FINAL DUAL THEME */
+
+html {
+  --rc-window-bg: #fff8ea;
+  --rc-window-ink: #151515;
+  --rc-row-bg: #f8edd7;
+}
+
+html[data-eris-theme="dark"] {
+  --rc-window-bg: #0c281f;
+  --rc-window-ink: #ffe7aa;
+  --rc-row-bg: #12372b;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-panel {
+  background: var(--rc-window-bg) !important;
+  color: var(--rc-window-ink) !important;
+  border-color: var(--rc-period-edge) !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-panel>header :is(h2,small) {
+  color: var(--rc-window-ink) !important;
+  text-shadow: none !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-periods {
+  display: grid !important;
+  grid-template-columns: repeat(4,minmax(0,1fr)) !important;
+  gap: 5px !important;
+  padding: 10px 0 !important;
+  overflow: visible !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-periods button {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 40px !important;
+  padding: 6px 2px !important;
+  border-radius: 9px !important;
+  background: var(--rc-period-bg) !important;
+  background-image: none !important;
+  color: var(--rc-period-ink) !important;
+  border: 1px solid var(--rc-period-edge) !important;
+  box-shadow: none !important;
+  white-space: nowrap !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-periods button::before,
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-periods button::after {
+  display: none !important;
+  content: none !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-periods button span {
+  display: block !important;
+  width: auto !important;
+  color: var(--rc-period-ink) !important;
+  font: 700 12px/1.2 system-ui,sans-serif !important;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  text-shadow: none !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-periods button.active {
+  background: var(--rc-period-active-bg) !important;
+  border-color: #c79d42 !important;
+  box-shadow: inset 0 -2px #c79d42 !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution .rc-row {
+  background: var(--rc-row-bg) !important;
+  color: var(--rc-window-ink) !important;
+  border-color: var(--rc-period-edge) !important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#erisRoomContribution :is(.rc-name,.rc-rank,.rc-amount,.rc-list) {
+  color: var(--rc-window-ink) !important;
+}
+
+@media(max-width:360px){
+  html body #erisRoomSurface#erisRoomSurface
+  #erisRoomContribution .rc-periods button span {
+    font-size: 10px !important;
+  }
+
+  html body #erisRoomSurface#erisRoomSurface
+  #erisRoomContributionButton>.lidya-contribution-total {
+    font-size: 11px !important;
+  }
+}
