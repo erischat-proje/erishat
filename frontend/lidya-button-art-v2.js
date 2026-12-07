@@ -27,6 +27,7 @@ function resolve(b){
  if(b.closest('#profile #erisProfileHub .eph-tabs')){
   if(b.hasAttribute('data-payment-history'))return ['payments-history','profile'];
   if(b.hasAttribute('data-referral-open'))return ['profile-referral','profile'];
+  if(b.dataset.tab==='gift-bag')return ['profile-gifts','profile'];
   if(b.dataset.tab==='nobility')return ['nobility-privileges','profile'];
   const key=b.dataset.pngProfile||b.dataset.tab||b.dataset.modernMenu||(b.dataset.accountAction==='switch'?'account':b.dataset.accountAction==='logout'?'logout':null);
   if(key)return ['profile-'+key,'profile'];
