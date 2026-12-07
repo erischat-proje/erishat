@@ -1,8 +1,6 @@
 /* Profile gift bag: cream/gold by day, emerald/gold by night. Scoped to the bag. */
 .lgb-root,[data-tab="gift-bag"]{--bag-bg:#fff7e6;--bag-raised:#f5e8c9;--bag-line:#cfad67;--bag-ink:#382b19;--bag-gold:#89601f;--bag-soft:#725b3a;--bag-accent:#e7cc89}
 html[data-eris-theme="dark"] .lgb-root,html[data-eris-theme="dark"] [data-tab="gift-bag"]{--bag-bg:#0b3027;--bag-raised:#104438;--bag-line:#a68c51;--bag-ink:#f6ecd2;--bag-gold:#e6c780;--bag-soft:#c2d4bc;--bag-accent:#1a5945}
-#erisProfileHub button[data-tab="gift-bag"]{background:linear-gradient(145deg,var(--bag-raised),var(--bag-bg));border-color:var(--bag-line);color:var(--bag-ink);display:flex;justify-content:space-between;flex-direction:row-reverse}
-#erisProfileHub button[data-tab="gift-bag"] .eph-icon{color:var(--bag-gold)}
 .lgb-root{color:var(--bag-ink);display:grid;gap:13px;min-width:0;font-size:13px}
 .lgb-root *{box-sizing:border-box;min-width:0}.lgb-root p{margin:5px 0;line-height:1.45}.lgb-heading{padding:18px;border-radius:18px;border:1px solid var(--bag-line);background:radial-gradient(ellipse at 90% 0,var(--bag-accent),transparent 65%),var(--bag-bg)}.lgb-heading small{color:var(--bag-gold);font-size:10px;letter-spacing:1.5px;font-weight:700}.lgb-heading h3{font-size:23px;margin:7px 0!important}.lgb-heading p,.lgb-muted{color:var(--bag-soft)}
 .lgb-summary,.lgb-tabs,.lgb-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.lgb-summary>div{padding:13px;border-radius:14px;background:var(--bag-raised);border:1px solid var(--bag-line)}.lgb-summary b{display:block;font-size:23px;color:var(--bag-gold);font-variant-numeric:tabular-nums}.lgb-summary span{font-size:11px}

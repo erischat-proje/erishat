@@ -15,6 +15,72 @@ w.ErisPlatform={api:async(path,opts)=>{
  throw Error('Unexpected '+path);
 }};
 w.eval(fs.readFileSync('frontend/profile-gift-bag-v1.js','utf8'));
+
+{
+ const d=new JSDOM(
+  '<html><body><section id="profile"></section></body></html>',
+  {url:'https://www.lidyachat.com',
+   runScripts:'outside-only',
+   pretendToBeVisual:true}
+ );
+ const x=d.window;
+ let language='tr';
+
+ try {
+  x.LidyaI18n={
+   language:()=>language,
+   t:k=>k
+  };
+
+  for(const f of [
+   'lidya-button-catalog-v2.js',
+   'lidya-button-supplement-v21.js',
+   'lidya-button-art-v2.js',
+   'profile-gift-bag-v1.js',
+   'profile-hub.js'
+  ]) x.eval(fs.readFileSync('frontend/'+f,'utf8'));
+
+  x.document.dispatchEvent(
+   new x.Event('DOMContentLoaded')
+  );
+
+  const b=x.document.querySelector(
+   'button[data-tab="gift-bag"]'
+  );
+
+  assert(b);
+
+  const action=b.onclick;
+
+  for(const theme of ['light','dark']){
+   x.document.documentElement.dataset.erisTheme=theme;
+
+   for(language of ['tr','az']){
+    x.dispatchEvent(
+     new x.Event('lidyachat:language-change')
+    );
+
+    x.LidyaButtonArt.refresh();
+
+    assert.equal(b.dataset.lubArt,'profile-gifts');
+    assert.equal(b.dataset.lubKind,'profile');
+    assert.equal(b.dataset.lubFormat,'card');
+    assert.equal(b.dataset.lubMotif,'gift');
+
+    assert.equal(
+     b.querySelector('span').textContent,
+     language==='az'?'Hədiyyə çantam':'Hediye Çantam'
+    );
+
+    assert.equal(b.onclick,action);
+   }
+  }
+
+  console.log('PASS: Premium profile button TR/AZ, light/dark');
+ }finally{
+  x.close();
+ }
+}
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const click=(label,root=body)=>{const b=[...root.querySelectorAll('button')].find(b=>b.textContent===label);assert(b,label);assert(!b.disabled,label+' disabled');b.click()};
 const search=async(label)=>{click(label);let inp=body.querySelector('input[type=search]');inp.value='Ark';click('Ara');await tick();assert(!body.textContent.includes('Kendim ·'));click('Arkadaş · 1234567890');};
