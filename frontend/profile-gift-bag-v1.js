@@ -624,6 +624,12 @@ function mountSurfaceBags(){
  for(const header of headers){
    let button=header.querySelector('.lidya-surface-bag');
 
+   if(header.matches('.agora-picker-body')&&
+      header.closest('[data-lrv-pick]')){
+     if(button)button.remove();
+     continue;
+   }
+
    if(!button&&token){
      button=template.cloneNode(true);
      button.removeAttribute('id');
@@ -672,7 +678,13 @@ let surfaceBagQueued=false;
 function scheduleSurfaceBags(){
  if(surfaceBagQueued)return;
  surfaceBagQueued=true;
- requestAnimationFrame(()=>{
+
+ const schedule=
+   typeof window.requestAnimationFrame==='function'
+     ? window.requestAnimationFrame.bind(window)
+     : callback=>window.setTimeout(callback,0);
+
+ schedule(()=>{
    surfaceBagQueued=false;
    mountSurfaceBags();
  });
@@ -680,13 +692,19 @@ function scheduleSurfaceBags(){
 
 function startSurfaceBags(){
  new MutationObserver(records=>{
-   if(records.some(r=>r.type==='childList'&&
-      [...r.addedNodes].some(n=>n.nodeType===1))){
+   if(records.some(r=>
+      (r.type==='attributes'&&
+       r.attributeName==='data-lrv-pick')||
+      (r.type==='childList'&&
+       [...r.addedNodes].some(n=>n.nodeType===1))
+   )){
      scheduleSurfaceBags();
    }
  }).observe(document.body,{
    childList:true,
-   subtree:true
+   subtree:true,
+   attributes:true,
+   attributeFilter:['data-lrv-pick']
  });
 
  scheduleSurfaceBags();
