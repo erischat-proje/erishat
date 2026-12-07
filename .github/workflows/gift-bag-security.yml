@@ -90,3 +90,8 @@ jobs:
       - name: Rain market integration security
         run: |
           python -m unittest discover             -s backend/tests             -p 'test_room_rain_market*.py' -v
+
+      - name: Gift bag usage security
+        run: |
+          python -m unittest discover -s backend/tests -p 'test_gift_bag_transfer.py' -v
+          python -m unittest discover -s backend/tests -p 'test_gift_bag_redeem.py' -v

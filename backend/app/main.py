@@ -720,6 +720,8 @@ app.include_router(support_workflow.router)
 register_dm_folder_auth(current_user)
 register_call_auth(current_user)
 app.include_router(room_router)
+from . import gift_bag_api
+app.include_router(gift_bag_api.register_auth(current_user))
 app.include_router(ludo_live.router)
 app.include_router(okey101_live.router)
 app.include_router(uno_live.router)

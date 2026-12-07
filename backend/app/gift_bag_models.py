@@ -32,3 +32,7 @@ from .room_rain_market_registry import (
 RAIN_MARKET_REGISTRY = define_market_registry(
     Base.metadata
 )
+
+from .gift_bag_redeem import define_actions
+
+GIFT_BAG_ACTIONS = define_actions(Base.metadata)
