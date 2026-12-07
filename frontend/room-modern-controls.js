@@ -75,6 +75,65 @@
       amount.textContent=formatted;
   }
 
+
+  function cleanContributionButton(){
+    const button=surface()?.querySelector(
+      '#erisRoomContributionButton'
+    );
+    if(!button)return;
+
+    button.dataset.lidyaDynamic='1';
+    button.removeAttribute('data-l10n');
+    roomAttr(button,'aria-label','Oda katkısı');
+
+    let amount=button.querySelector(
+      '.lidya-contribution-total'
+    );
+
+    if(!amount){
+      amount=document.createElement('span');
+      amount.className='lidya-contribution-total';
+      amount.dataset.lidyaDynamic='1';
+      amount.textContent='—';
+      button.append(amount);
+    }
+
+    for(const node of [...button.childNodes]){
+      if(node===amount)continue;
+      if(node.nodeType===1 &&
+         node.classList.contains('rp-icon'))continue;
+      node.remove();
+    }
+  }
+
+  function polishContributionDialog(){
+    const d=dialog();
+    if(!d)return;
+
+    d.classList.add('lidya-contribution-dialog');
+
+    for(const button of d.querySelectorAll('[data-period]')){
+      const key=labels[button.dataset.period];
+      if(!key)continue;
+
+      button.dataset.lidyaDynamic='1';
+      button.removeAttribute('data-l10n');
+      button.classList.add('lidya-contribution-period');
+
+      let label=button.querySelector(
+        '.lidya-contribution-period-label'
+      );
+
+      if(!label){
+        label=document.createElement('span');
+        label.className='lidya-contribution-period-label';
+        button.replaceChildren(label);
+      }
+
+      roomText(label,key);
+    }
+  }
+
   let minimized = false;
   let activePeriod = 'daily';
   let requestNumber = 0;
@@ -305,20 +364,28 @@
       contribution.onclick=()=>{
         const d=dialog();
         d.hidden=false;
+        polishContributionDialog();
         load(activePeriod);
+        setTimeout(polishContributionDialog,0);
+        setTimeout(polishContributionDialog,150);
       };
 
       s.appendChild(contribution);
     }
 
+    cleanContributionButton();
     updateContribution(event);
+    polishContributionDialog();
     bindMediaControls();
     if(minimized){minimized=false;bubble.hidden=true;hideExit();s.classList.add('show')}
   }
   window.addEventListener('erischat:room-opened',setup);
   window.addEventListener(
     'erischat:room-state-updated',
-    updateContribution
+    e=>{
+      cleanContributionButton();
+      updateContribution(e);
+    }
   );
   window.addEventListener('erischat:room-closed',()=>{
     const amount=surface()?.querySelector(
