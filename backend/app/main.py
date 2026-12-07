@@ -36,6 +36,7 @@ from . import vip_spending, vip_privileges, vip_membership
 from . import room_emoji_access
 from .vip_presentation import visible_entry_level, entry_selection, entry_style
 from .db import Base, engine, get_db
+from . import gift_bag_models
 from .models import AuthOTP, AuthIdentity, Conversation, ConversationMember, Message, User, UserCosmetic
 from .repositories import ConversationRepository, MessageRepository, UserRepository
 from .room_fan_levels import level_for_total

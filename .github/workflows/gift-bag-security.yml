@@ -58,6 +58,18 @@ jobs:
             -s backend/tests \
             -p 'test_gift_bag_postgres.py' -v
 
+      - name: Persistent rain session security
+        run: |
+          python -m unittest discover \
+            -s backend/tests \
+            -p 'test_room_rain_sessions.py' -v
+
+      - name: Chest reward planning
+        run: |
+          python -m unittest discover \
+            -s backend/tests \
+            -p 'test_room_rain_reward_plan.py' -v
+
       - name: Existing allocation regression
         run: |
           python -m unittest discover \
