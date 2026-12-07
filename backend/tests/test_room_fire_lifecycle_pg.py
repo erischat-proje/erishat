@@ -22,7 +22,7 @@ from app.room_ban_models import RoomUserBan
 from app.room_models import (
     Room, RoomMember, RoomInvitation,
     RoomLivePresence, RoomModerator,
-    RoomBan, RoomFollow, RoomSeat,
+    RoomBan, RoomFollow, RoomSeat, RoomGiftEvent,
 )
 from app.room_fire_models import (
     RoomFireState, RoomFireCampaign,
@@ -64,7 +64,8 @@ class FireLifecycleTest(unittest.TestCase):
         tables = [
             User, Room, RoomMember, RoomInvitation,
             RoomLivePresence, RoomModerator,
-            RoomBan, RoomFollow, RoomSeat, UserBlock,
+            RoomBan, RoomFollow, RoomSeat,
+            RoomGiftEvent, UserBlock,
             AdminRole, UserBan, RoomAdminBan,
             RoomUserBan, RoomFireState,
             RoomFireCampaign, RoomFireDelivery,
