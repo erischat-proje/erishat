@@ -22,7 +22,7 @@ from app.room_ban_models import RoomUserBan
 from app.room_models import (
     Room, RoomMember, RoomInvitation,
     RoomLivePresence, RoomModerator,
-    RoomBan, RoomFollow,
+    RoomBan, RoomFollow, RoomSeat, RoomGiftEvent,
 )
 from app.room_fire_models import (
     RoomFireState, RoomFireCampaign,
@@ -64,7 +64,8 @@ class FireLifecycleTest(unittest.TestCase):
         tables = [
             User, Room, RoomMember, RoomInvitation,
             RoomLivePresence, RoomModerator,
-            RoomBan, RoomFollow, UserBlock,
+            RoomBan, RoomFollow, RoomSeat,
+            RoomGiftEvent, UserBlock,
             AdminRole, UserBan, RoomAdminBan,
             RoomUserBan, RoomFireState,
             RoomFireCampaign, RoomFireDelivery,
@@ -562,6 +563,82 @@ class FireLifecycleTest(unittest.TestCase):
         self.assertEqual(second.audience,"follower")
         self.assertNotIn(outsider,self.recipients())
 
+    def owner_presence(self):
+        self.db.add(RoomMember(
+            room_id=self.rid,
+            user_id=self.owner,
+            ghost=False,
+        ))
+        self.db.commit()
+
+    def test_worker_closes_missing_actor(self):
+        self.assertEqual(self.worker_tick(),0)
+        campaign=self.campaign()
+
+        self.assertEqual(campaign.status,"closed")
+        self.assertEqual(campaign.close_reason,"actor_left")
+        self.assertIsNone(campaign.next_dispatch_at)
+
+        self.assertEqual(
+            self.db.get(RoomInvitation,self.iid).status,
+            "cancelled",
+        )
+
+    def test_explicit_actor_leave_closes_fire(self):
+        self.owner_presence()
+        self.presence()
+
+        with patch.object(
+            room_routes,
+            "cleanup_sfu_departure",
+            return_value="legacy",
+        ):
+            for _ in range(2):
+                self.assert_status(
+                    self.api("POST","/leave",uid=self.owner),
+                    200,
+                )
+
+        campaign=self.campaign()
+
+        self.assertEqual(campaign.status,"closed")
+        self.assertEqual(campaign.close_reason,"actor_left")
+        self.assertIsNone(campaign.next_dispatch_at)
+        self.assertEqual(campaign.refunded_rights,0)
+
+        self.assertEqual(
+            self.db.get(RoomInvitation,self.iid).status,
+            "cancelled",
+        )
+
+        self.assertEqual(
+            self.db.get(
+                RoomFireDelivery,(self.cid,self.uid)
+            ).status,
+            "cancelled",
+        )
+
+    def test_guest_leave_preserves_owners_fire(self):
+        self.owner_presence()
+        self.presence()
+
+        with patch.object(
+            room_routes,
+            "cleanup_sfu_departure",
+            return_value="legacy",
+        ):
+            self.assert_status(
+                self.api("POST","/leave",uid=self.uid),
+                200,
+            )
+
+        self.assertEqual(self.campaign().status,"active")
+
+        self.assertEqual(
+            self.db.get(RoomInvitation,self.iid).status,
+            "pending",
+        )
+
     def worker_tick(self):
         from app import room_fire_worker
 
@@ -576,6 +653,7 @@ class FireLifecycleTest(unittest.TestCase):
         return result
 
     def test_worker_dispatch(self):
+        self.owner_presence()
         uid=self.candidate()
         self.db.commit()
 
@@ -589,6 +667,7 @@ class FireLifecycleTest(unittest.TestCase):
         self.assertEqual(delivery.status,"sent")
 
     def test_worker_locked_room(self):
+        self.owner_presence()
         uid=self.candidate()
 
         room=self.db.get(Room,self.rid)
@@ -624,6 +703,7 @@ class FireLifecycleTest(unittest.TestCase):
         self.assertEqual(invite.status,"cancelled")
 
     def test_worker_expired_delivery(self):
+        self.owner_presence()
         invite=self.db.get(
             RoomInvitation,self.iid
         )

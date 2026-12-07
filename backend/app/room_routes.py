@@ -1386,6 +1386,42 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         db.execute(delete(RoomLivePresence).where(RoomLivePresence.room_id == room.id, RoomLivePresence.user_id == user.id)); db.execute(delete(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id == user.id)); db.execute(update(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.user_id == user.id).values(user_id=None,muted=False))
         remaining = int(db.scalar(select(func.count(RoomMember.id)).where(RoomMember.room_id == room.id, RoomMember.ghost.is_(False))) or 0)
         room.is_active = remaining > 0
+
+        # ROOM_FIRE_V120: transactional departure cleanup.
+        if (
+            os.getenv("ROOM_FIRE_ENABLED", "").lower() == "true"
+            and db.get_bind().dialect.name == "postgresql"
+        ):
+            from .room_fire_worker import close_campaign
+
+            Campaign = room_fire_models.RoomFireCampaign
+
+            query = select(Campaign).where(
+                Campaign.room_id == room.id,
+                Campaign.status == "active",
+            )
+
+            if remaining > 0:
+                query = query.where(
+                    Campaign.actor_id == user.id
+                )
+
+            campaigns = db.scalars(
+                query.order_by(Campaign.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).all()
+
+            now = datetime.now(timezone.utc)
+
+            for campaign in campaigns:
+                if close_campaign(db, campaign, now):
+                    campaign.close_reason = (
+                        "actor_left"
+                        if campaign.actor_id == user.id
+                        else "room_empty"
+                    )
+
         canonical_room_id = str(room.id)
         departing_user_id = str(user.id)
 
