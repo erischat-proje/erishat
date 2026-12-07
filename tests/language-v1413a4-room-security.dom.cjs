@@ -163,3 +163,73 @@ test('Room contribution lifetime total and period labels',
 
     await Promise.resolve();
 }));
+
+test('Contribution survives menu repaint',
+  ()=>withDom(async w=>{
+
+    const frames=[];
+
+    w.requestAnimationFrame=fn=>{
+      frames.push(fn);
+      return frames.length;
+    };
+
+    w.ErisCurrentRoomId='room-01';
+
+    w.ErisPlatform={
+      api:async()=>[]
+    };
+
+    w.eval(read('room-modern-controls.js'));
+    w.eval(read('room-menu-polish.js'));
+
+    const emit=()=>{
+      w.dispatchEvent(new w.CustomEvent(
+        'erischat:room-opened',{
+          detail:{
+            room:{
+              id:'room-01',
+              spent_lidya:25206577
+            }
+          }
+        }
+      ));
+    };
+
+    const flush=()=>{
+      const jobs=frames.splice(0);
+      jobs.forEach(fn=>fn(0));
+    };
+
+    emit();
+    flush();
+
+    const b=w.document.querySelector(
+      '#erisRoomContributionButton'
+    );
+
+    assert(b);
+
+    const amount=b.querySelector(
+      '.lidya-contribution-total'
+    );
+
+    assert(amount);
+    assert.equal(amount.textContent,'25.206M');
+
+    const crown=w.document.createElement('img');
+    crown.className='rp-icon';
+    b.append(crown);
+
+    for(const lang of ['tr','az','tr']){
+      w.LidyaI18n.setLanguage(lang);
+      emit();
+      await Promise.resolve();
+      flush();
+
+      assert(b.contains(amount));
+      assert(b.contains(crown));
+      assert.equal(b.textContent.trim(),'25.206M');
+      assert.equal(b.querySelector('.erm-caption'),null);
+    }
+}));

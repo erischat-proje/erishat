@@ -76,6 +76,16 @@
   }
 
 
+  function contributionStyle(node,styles){
+    if(!node)return;
+    for(const [key,value] of Object.entries(styles)){
+      if(node.style.getPropertyValue(key)!==value ||
+         node.style.getPropertyPriority(key)!=='important'){
+        node.style.setProperty(key,value,'important');
+      }
+    }
+  }
+
   function cleanContributionButton(){
     const button=surface()?.querySelector(
       '#erisRoomContributionButton'
@@ -98,6 +108,22 @@
       button.append(amount);
     }
 
+    contributionStyle(button,{
+      'background':'var(--rc-total-bg)',
+      'background-image':'none',
+      'color':'var(--rc-total-ink)',
+      '-webkit-text-fill-color':'var(--rc-total-ink)',
+      'text-shadow':'none'
+    });
+
+    contributionStyle(amount,{
+      'color':'var(--rc-total-ink)',
+      '-webkit-text-fill-color':'var(--rc-total-ink)',
+      'white-space':'nowrap',
+      'font-weight':'800',
+      'text-shadow':'none'
+    });
+
     for(const node of [...button.childNodes]){
       if(node===amount)continue;
       if(node.nodeType===1 &&
@@ -111,6 +137,26 @@
     if(!d)return;
 
     d.classList.add('lidya-contribution-dialog');
+
+    contributionStyle(d.querySelector('.rc-panel'),{
+      'background':'var(--rc-window-bg)',
+      'color':'var(--rc-window-ink)'
+    });
+
+    for(const heading of d.querySelectorAll('header h2,header small,.rc-list')){
+      contributionStyle(heading,{
+        'color':'var(--rc-window-ink)',
+        '-webkit-text-fill-color':'var(--rc-window-ink)',
+        'text-shadow':'none'
+      });
+    }
+
+    contributionStyle(d.querySelector('.rc-periods'),{
+      'display':'grid',
+      'grid-template-columns':'repeat(4,minmax(0,1fr))',
+      'gap':'5px',
+      'overflow':'visible'
+    });
 
     for(const button of d.querySelectorAll('[data-period]')){
       const key=labels[button.dataset.period];
@@ -131,6 +177,32 @@
       }
 
       roomText(label,key);
+
+      contributionStyle(button,{
+        'background-image':'none',
+        'background':button.dataset.period===activePeriod
+          ?'var(--rc-period-active-bg)'
+          :'var(--rc-period-bg)',
+        'width':'100%',
+        'min-width':'0',
+        'padding':'6px 2px',
+        'justify-content':'center',
+        'color':'var(--rc-period-ink)',
+        '-webkit-text-fill-color':'var(--rc-period-ink)',
+        'white-space':'nowrap',
+        'text-shadow':'none'
+      });
+
+      contributionStyle(label,{
+        'color':'var(--rc-period-ink)',
+        '-webkit-text-fill-color':'var(--rc-period-ink)',
+        'font-family':'system-ui,sans-serif',
+        'font-size':'clamp(10px,3vw,12px)',
+        'white-space':'nowrap',
+        'word-break':'normal',
+        'overflow-wrap':'normal',
+        'text-shadow':'none'
+      });
     }
   }
 
@@ -239,6 +311,7 @@
         ?'Çift hediyesi':'Oda katkısı'
     );
     activePeriod=period;
+    polishContributionDialog();
     d.querySelectorAll('[data-period]').forEach(b=>{const selected=b.dataset.period===period;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected));});
     const list=d.querySelector('.rc-list');roomText(list,'Sıralama yükleniyor…');
     const request=++requestNumber;
