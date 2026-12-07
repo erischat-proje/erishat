@@ -1444,3 +1444,106 @@ class FireLifecycleTest(unittest.TestCase):
         self.assertEqual(
             self.campaign().status,"active"
         )
+
+    def assert_arrival_denied(self):
+        self.assertFalse(record_arrival(
+            self.db,self.rid,self.uid
+        ))
+
+        self.assertEqual(
+            self.campaign().arrived,0
+        )
+
+    def test_arrival_new_block(self):
+        self.answer()
+        self.presence()
+
+        self.db.add(UserBlock(
+            blocker_id=self.owner,
+            blocked_id=self.uid,
+        ))
+        self.db.commit()
+
+        self.assert_arrival_denied()
+
+    def test_arrival_new_room_ban(self):
+        self.answer()
+        self.presence()
+
+        self.db.add(RoomBan(
+            room_id=self.rid,
+            user_id=self.uid,
+            banned_by=self.owner,
+        ))
+        self.db.commit()
+
+        self.assert_arrival_denied()
+
+    def test_arrival_notifications_disabled(self):
+        self.answer()
+        self.presence()
+
+        self.db.get(
+            User,self.uid
+        ).notifications_enabled=False
+
+        self.db.commit()
+
+        self.assert_arrival_denied()
+
+    def test_arrival_revoked_staff(self):
+        self.answer()
+        self.presence()
+
+        self.campaign().actor_id=self.candidate()
+        self.db.commit()
+
+        self.assert_arrival_denied()
+
+    def test_dispatch_real_member_priority(self):
+        campaign=self.campaign()
+        campaign.kind="followers"
+        campaign.target=0
+
+        ids=[
+            "a"+str(i).zfill(31)
+            for i in range(6)
+        ]
+
+        member="f"*32
+
+        for uid in ids+[member]:
+            self.db.add(User(
+                id=uid,
+                public_id=uid,
+                _nickname="PriorityTest",
+                _avatar="X",
+                is_active=True,
+                notifications_enabled=True,
+            ))
+
+        self.db.flush()
+
+        for uid in ids:
+            self.db.add(RoomFollow(
+                room_id=self.rid,
+                user_id=uid,
+            ))
+
+        self.db.add(RoomPermanentMembership(
+            room_id=self.rid,
+            user_id=member,
+            paid_lidya=0,
+        ))
+
+        self.db.commit()
+
+        self.assertEqual(self.dispatch(),5)
+
+        recipients=self.recipients()-{self.uid}
+
+        self.assertIn(member,recipients)
+        self.assertEqual(len(recipients),5)
+        self.assertEqual(
+            recipients-{member},set(ids[:4])
+        )

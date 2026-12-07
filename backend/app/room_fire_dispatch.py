@@ -102,6 +102,7 @@ def audience_query(campaign, room, now):
 
     if campaign.kind == "followers":
         q = q.where(or_(member, follower))
+        return q.order_by(member.desc(), User.id)
 
     return q.order_by(User.id)
 

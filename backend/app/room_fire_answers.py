@@ -96,6 +96,39 @@ def answer_invitation(db, invite_id, user, accept):
 
         return {"rejected": True}
 
+    require_eligible_recipient(
+        db, room, campaign, user, now
+    )
+
+    if (
+        delivery.status == "accepted"
+        and invite.status == "accepted"
+    ):
+        return {"room_id": room.id}
+
+    if (
+        delivery.status != "sent"
+        or invite.status != "pending"
+    ):
+        raise HTTPException(409, "invite_answered")
+
+    if db.scalar(select(RoomMember.id).where(
+        RoomMember.room_id == room.id,
+        RoomMember.user_id == user.id,
+    )):
+        raise HTTPException(409, "already_in_room")
+
+    invite.status = "accepted"
+    delivery.status = "accepted"
+    delivery.answered_at = now
+
+    db.commit()
+
+    return {"room_id": room.id}
+
+def require_eligible_recipient(
+    db, room, campaign, user, now
+):
     from .room_fire_worker import enabled
     from .room_routes import (
         room_is_locked, reject_ghost,
@@ -166,29 +199,3 @@ def answer_invitation(db, invite_id, user, accept):
         ),
     ).limit(1)):
         raise HTTPException(403, "room_banned")
-
-    if (
-        delivery.status == "accepted"
-        and invite.status == "accepted"
-    ):
-        return {"room_id": room.id}
-
-    if (
-        delivery.status != "sent"
-        or invite.status != "pending"
-    ):
-        raise HTTPException(409, "invite_answered")
-
-    if db.scalar(select(RoomMember.id).where(
-        RoomMember.room_id == room.id,
-        RoomMember.user_id == user.id,
-    )):
-        raise HTTPException(409, "already_in_room")
-
-    invite.status = "accepted"
-    delivery.status = "accepted"
-    delivery.answered_at = now
-
-    db.commit()
-
-    return {"room_id": room.id}

@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import select, update
+from fastapi import HTTPException
+from .models import User
+from .room_fire_answers import require_eligible_recipient
 
 from .room_models import (
     Room, RoomMember, RoomInvitation,
@@ -160,6 +163,20 @@ def record_arrival(db, room_id, user_id):
         or invite.status != "accepted"
         or invite.expires_at <= now
     ):
+        return False
+
+    user = db.get(
+        User, user_id, populate_existing=True
+    )
+
+    if not user:
+        return False
+
+    try:
+        require_eligible_recipient(
+            db, room, campaign, user, now
+        )
+    except HTTPException:
         return False
 
     delivery.status = "arrived"

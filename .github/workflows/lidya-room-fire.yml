@@ -75,14 +75,14 @@ jobs:
               pattern="test_room_fire*.py"
           )
 
-          assert suite.countTestCases() >= 68
+          assert suite.countTestCases() >= 73
 
           result=unittest.TextTestRunner(
               verbosity=2
           ).run(suite)
 
           assert result.wasSuccessful()
-          assert result.testsRun >= 68
+          assert result.testsRun >= 73
           assert not result.skipped
 
           print("PASS: All room fire tests")
