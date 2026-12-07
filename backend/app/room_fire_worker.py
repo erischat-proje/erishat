@@ -48,6 +48,9 @@ def expire_deliveries(db, campaign, now):
 
 
 def close_campaign(db, campaign, now):
+    if campaign.status != "active":
+        return False
+
     ids = select(RoomFireDelivery.invitation_id).where(
         RoomFireDelivery.campaign_id == campaign.id
     )
@@ -64,9 +67,11 @@ def close_campaign(db, campaign, now):
         ),
     ).values(status="cancelled"))
 
+    campaign.close_reason = "eligibility_lost"
     campaign.status = "closed"
     campaign.completed_at = now
     campaign.next_dispatch_at = None
+    return True
 
 
 def dispatch_tick():

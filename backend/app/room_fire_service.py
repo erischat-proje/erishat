@@ -196,3 +196,88 @@ def fire_status(db, room_id, can_manage):
     })
 
     return result
+
+
+
+def cancel_system_campaign(db, campaign_id, incident_id):
+    """Trusted server operation; caller owns transaction."""
+    import re
+
+    from .room_models import Room
+    from .room_fire_worker import close_campaign
+
+    if (
+        not isinstance(incident_id,str)
+        or not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
+            incident_id
+        )
+    ):
+        raise ValueError("Valid system incident required")
+
+    if db.get_bind().dialect.name != "postgresql":
+        raise RuntimeError("PostgreSQL required")
+
+    room_id = db.scalar(
+        select(RoomFireCampaign.room_id).where(
+            RoomFireCampaign.id==campaign_id
+        )
+    )
+
+    if not room_id:
+        return False
+
+    room = db.scalar(
+        select(Room).where(
+            Room.id==room_id
+        ).with_for_update()
+    )
+
+    if not room:
+        return False
+
+    campaign = db.scalar(
+        select(RoomFireCampaign).where(
+            RoomFireCampaign.id==campaign_id,
+            RoomFireCampaign.room_id==room_id,
+        ).with_for_update().execution_options(
+            populate_existing=True
+        )
+    )
+
+    if not campaign or campaign.status!="active":
+        return False
+
+    if (
+        campaign.kind in ("normal","purple")
+        and campaign.arrived>=campaign.target
+    ):
+        return False
+
+    if campaign.refunded_rights:
+        return False
+
+    if campaign.kind=="purple":
+        state=db.get(
+            RoomFireState,room_id,
+            with_for_update=True,
+            populate_existing=True,
+        )
+
+        if state is None:
+            raise RuntimeError("Missing fire credit state")
+
+    if not close_campaign(
+        db,campaign,datetime.now(timezone.utc)
+    ):
+        raise RuntimeError("Campaign cancellation failed")
+
+    campaign.close_reason="system_incident"
+    campaign.refund_incident=incident_id
+
+    if campaign.kind=="purple":
+        state.purple_rights+=1
+        campaign.refunded_rights=1
+
+    db.flush()
+    return True

@@ -65,6 +65,12 @@ function openMembership(){
 
  const id=state.roomId;
  const price=Number(state.membership.price_lidya);
+ const sessionToken=window.ErisAuth?.getToken?.();
+
+ const sameSession=()=>Boolean(
+  sessionToken&&
+  window.ErisAuth?.getToken?.()===sessionToken
+ );
 
  if(!Number.isSafeInteger(price)||price<0)return;
 
@@ -86,15 +92,42 @@ function openMembership(){
 
  const join=element('button',t('Üye Ol','Üzv ol'));
  join.type='button';
- join.disabled=price>0;
+ const paidAvailable=()=>price===0||
+  state?.membership?.paid_membership_enabled===true;
 
- if(price>0)body.append(element('p',t(
+ const currentOffer=()=>sameSession()&&valid()&&
+  state.roomId===id&&
+  state.membership.enabled===true&&
+  state.membership.can_subscribe===true&&
+  Number(state.membership.price_lidya)===price&&
+  paidAvailable();
+
+ join.disabled=pending||!paidAvailable();
+
+ if(price>0&&!paidAvailable())body.append(element('p',t(
   'Ücretli üyelik henüz aktif değil.',
   'Ödənişli üzvlük hələ aktiv deyil.'
  )));
 
+ if(price>0&&paidAvailable()){
+  body.append(element('p',t(
+   'Üyelik kalıcıdır. Belirtilen ücret bakiyenizden bir kez düşülür.',
+   'Üzvlük daimidir. Göstərilən məbləğ balansınızdan bir dəfə çıxılır.'
+  )));
+ }
+
  join.onclick=async()=>{
-  if(pending||room()!==id||price!==0)return;
+  if(pending||!body.isConnected)return;
+
+  if(!currentOffer()){
+   close();
+   window.toast?.(t(
+    'Üyelik bilgileri değişti. Tekrar kontrol edin.',
+    'Üzvlük məlumatları dəyişdi. Yenidən yoxlayın.'
+   ));
+   window.LidyaRoomFire?.refresh();
+   return;
+  }
 
   pending=true;
   join.disabled=true;
@@ -108,14 +141,30 @@ function openMembership(){
     }
    );
 
-   if(room()===id){
-    close();
+   if(!sameSession())return;
+
+   // Wallet refresh is independent of purchase success.
+   if(price>0){
+    Promise.resolve().then(()=>{
+     if(sameSession()){
+      return window.ErisProfile?.refresh?.();
+     }
+    }).catch(error=>{
+     console.warn('[Room Fire] Wallet refresh failed',error);
+    });
+   }
+
+   if(room()===id&&valid()){
+    if(panel===body.parentElement)close();
     window.toast?.(t('Üyelik tamamlandı','Üzvlük tamamlandı'));
     window.LidyaRoomFire?.refresh();
    }
   }catch(e){
-   window.toast?.(e.message);
-   join.disabled=false;
+   if(sameSession()&&body.isConnected&&room()===id){
+    window.toast?.(e.message);
+    join.disabled=!currentOffer();
+    window.LidyaRoomFire?.refresh();
+   }
   }finally{
    pending=false;
   }

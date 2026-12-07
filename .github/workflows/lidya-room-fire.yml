@@ -32,6 +32,7 @@ jobs:
       ROOM_FIRE_TEST_DATABASE_URL: "postgresql+psycopg://roomfire_test_runner:roomfire_ci_test_only@127.0.0.1:5432/roomfire_test"
       ROOM_FIRE_ENABLED: "false"
       ROOM_FIRE_CREDIT_ENABLED: "false"
+      ROOM_MEMBERSHIP_PAID_ENABLED: "false"
       ROOM_FIRE_START_ENABLED: "false"
       ROOM_FIRE_DISPATCH_ENABLED: "false"
       PYTHONPATH: backend
@@ -74,14 +75,14 @@ jobs:
               pattern="test_room_fire*.py"
           )
 
-          assert suite.countTestCases() >= 53
+          assert suite.countTestCases() >= 68
 
           result=unittest.TextTestRunner(
               verbosity=2
           ).run(suite)
 
           assert result.wasSuccessful()
-          assert result.testsRun >= 53
+          assert result.testsRun >= 68
           assert not result.skipped
 
           print("PASS: All room fire tests")

@@ -19,6 +19,20 @@ const d=w.document;
 
 let language='tr';
 let requests=[];
+let walletRefreshes=0;
+let token='test-session';
+let failWalletRefresh=false;
+
+w.ErisAuth={getToken:()=>token};
+
+w.ErisProfile={
+ refresh:async()=>{
+  walletRefreshes++;
+  if(failWalletRefresh){
+   throw new Error('Simulated refresh error');
+  }
+ }
+};
 
 w.ErisCurrentRoomId='test-room';
 w.LidyaI18n={language:()=>language};
@@ -135,6 +149,8 @@ async function main(){
   0
  );
 
+ assert.equal(walletRefreshes,0);
+
  console.log('PASS: Free membership request');
 
  publish(state({
@@ -154,6 +170,144 @@ async function main(){
  w.LidyaRoomFireControls.close();
 
  console.log('PASS: Paid membership remains disabled');
+
+ publish(state({
+  can_subscribe:true,
+  paid_membership_enabled:true,
+  price_lidya:1500
+ }));
+
+ control().click();
+
+ const paidButton=d.querySelector(
+  '.lrf-dialog div button'
+ );
+
+ assert.equal(paidButton.disabled,false);
+
+ assert.match(
+  d.querySelector('.lrf-price').textContent,
+  /1[.,]500 Lidya/
+ );
+
+ failWalletRefresh=true;
+
+ paidButton.click();
+ paidButton.click();
+
+ await tick();
+
+ assert.equal(requests.length,2);
+
+ assert.equal(
+  JSON.parse(requests[1].options.body).expected_price,
+  1500
+ );
+
+ assert.equal(walletRefreshes,1);
+ assert.equal(d.querySelector('.lrf-dialog'),null);
+
+ failWalletRefresh=false;
+
+ console.log('PASS: Wallet refresh requested after payment');
+ console.log('PASS: Refresh failure cannot reverse successful purchase');
+ console.log('PASS: Paid confirmation and duplicate protection');
+
+ publish(state({
+  can_subscribe:true,
+  paid_membership_enabled:true,
+  price_lidya:1500
+ }));
+
+ control().click();
+
+ const stale=d.querySelector('.lrf-dialog div button');
+
+ publish(state({
+  can_subscribe:true,
+  paid_membership_enabled:true,
+  price_lidya:2000
+ }));
+
+ stale.click();
+ await tick();
+
+ assert.equal(requests.length,2);
+ assert.equal(d.querySelector('.lrf-dialog'),null);
+
+ console.log('PASS: Changed price requires new confirmation');
+
+ publish(state({
+  can_subscribe:true,
+  paid_membership_enabled:true,
+  price_lidya:1500
+ }));
+
+ control().click();
+
+ const disabled=d.querySelector('.lrf-dialog div button');
+
+ publish(state({
+  can_subscribe:true,
+  paid_membership_enabled:false,
+  price_lidya:1500
+ }));
+
+ disabled.click();
+ await tick();
+
+ assert.equal(requests.length,2);
+
+ console.log('PASS: Server activation change prevents payment');
+
+ language='az';
+
+ publish(state({
+  can_subscribe:true,
+  paid_membership_enabled:true,
+  price_lidya:1500
+ }));
+
+ control().click();
+
+ assert.match(
+  d.querySelector('.lrf-dialog').textContent,
+  /Otağa üzv ol/
+ );
+
+ assert.match(
+  d.querySelector('.lrf-dialog').textContent,
+  /Üzvlük daimidir/
+ );
+
+ w.LidyaRoomFireControls.close();
+
+ language='tr';
+
+ console.log('PASS: Azerbaijani paid membership confirmation');
+
+ publish(state({
+  can_subscribe:true,
+  paid_membership_enabled:true,
+  price_lidya:1500
+ }));
+
+ control().click();
+
+ const oldSessionButton=d.querySelector(
+  '.lrf-dialog div button'
+ );
+
+ token='new-session';
+
+ oldSessionButton.click();
+ await tick();
+
+ assert.equal(requests.length,2);
+ assert.equal(walletRefreshes,1);
+
+ console.log('PASS: Stale session cannot purchase');
+
 
  const staff={
   can_manage:true,

@@ -149,6 +149,7 @@ class FireLifecycleTest(unittest.TestCase):
 
         self.flags = patch.dict(os.environ,{
             "ROOM_FIRE_ENABLED":"true",
+            "ROOM_MEMBERSHIP_PAID_ENABLED":"false",
             "ROOM_FIRE_START_ENABLED":"true",
             "ROOM_FIRE_DISPATCH_ENABLED":"true",
         })
@@ -999,3 +1000,447 @@ class FireLifecycleTest(unittest.TestCase):
             "/v1/rooms/"+self.rid+"/fire/start/normal"
         )
         self.assert_status(response,401)
+
+    def setup_paid(self,price=1000,balance=5000):
+        self.follow()
+
+        self.db.add(RoomMembershipSettings(
+            room_id=self.rid,
+            price_lidya=price,
+        ))
+
+        self.db.get(User,self.uid).lidya=balance
+        self.db.commit()
+
+    def purchase(self,price=1000):
+        with patch.dict(os.environ,{
+            "ROOM_MEMBERSHIP_PAID_ENABLED":"true"
+        }):
+            return self.api(
+                "POST","/membership/join",
+                json={"expected_price":price},
+            )
+
+    def test_paid_membership_split(self):
+        self.setup_paid()
+
+        response=self.purchase()
+        self.assert_status(response,200)
+
+        result=response.json()
+        self.assertEqual(result["owner_share"],500)
+        self.assertEqual(result["system_share"],500)
+
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,4000
+        )
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,500
+        )
+        self.assertEqual(
+            self.db.get(
+                RoomPermanentMembership,
+                (self.rid,self.uid)
+            ).paid_lidya,1000
+        )
+
+        ledger=list(self.db.scalars(
+            select(LidyaLedger).where(
+                LidyaLedger.operation==
+                    "room_membership_purchase"
+            )
+        ))
+
+        self.assertEqual(len(ledger),2)
+        self.assertEqual(
+            sorted(row.delta for row in ledger),
+            [-1000,500]
+        )
+        self.assertEqual(
+            len({row.reference_id for row in ledger}),1
+        )
+
+    def test_paid_membership_duplicate(self):
+        self.setup_paid()
+
+        self.assert_status(self.purchase(),200)
+
+        response=self.purchase()
+        self.assert_status(response,200)
+        self.assertTrue(response.json()["already_member"])
+
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,4000
+        )
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,500
+        )
+
+    def test_paid_membership_insufficient(self):
+        self.setup_paid(balance=999)
+
+        self.assert_status(self.purchase(),402)
+
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,999
+        )
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,0
+        )
+        self.assertIsNone(self.db.get(
+            RoomPermanentMembership,
+            (self.rid,self.uid)
+        ))
+
+    def test_paid_membership_odd_price(self):
+        self.setup_paid(price=1001)
+
+        response=self.purchase(1001)
+        self.assert_status(response,200)
+
+        self.assertEqual(
+            response.json()["owner_share"],500
+        )
+        self.assertEqual(
+            response.json()["system_share"],501
+        )
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,3999
+        )
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,500
+        )
+
+    def test_paid_membership_price_change(self):
+        self.setup_paid(price=1500)
+
+        self.assert_status(self.purchase(1000),409)
+
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,5000
+        )
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,0
+        )
+        self.assertIsNone(self.db.get(
+            RoomPermanentMembership,
+            (self.rid,self.uid)
+        ))
+
+    def concurrent_purchases(self,rooms,price):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        barrier=Barrier(len(rooms))
+
+        def purchase_room(rid):
+            barrier.wait(timeout=20)
+
+            return self.client.post(
+                "/v1/rooms/"+rid+"/membership/join",
+                headers={
+                    "X-Fire-Test-User":self.uid
+                },
+                json={"expected_price":price},
+            )
+
+        with patch.dict(os.environ,{
+            "ROOM_MEMBERSHIP_PAID_ENABLED":"true"
+        }):
+            with ThreadPoolExecutor(
+                max_workers=len(rooms)
+            ) as pool:
+                responses=list(pool.map(
+                    purchase_room,rooms
+                ))
+
+        self.db.expire_all()
+        return responses
+
+    def test_paid_membership_concurrent(self):
+        self.setup_paid()
+
+        responses=self.concurrent_purchases(
+            [self.rid]*8,1000
+        )
+
+        for response in responses:
+            self.assert_status(response,200)
+
+        self.assertEqual(sum(
+            not r.json()["already_member"]
+            for r in responses
+        ),1)
+
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,4000
+        )
+
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,500
+        )
+
+        ledger=list(self.db.scalars(
+            select(LidyaLedger).where(
+                LidyaLedger.operation==
+                    "room_membership_purchase"
+            )
+        ))
+
+        self.assertEqual(len(ledger),2)
+
+    def test_paid_membership_concurrent_balance(self):
+        self.setup_paid(balance=1500)
+
+        second=uuid4().hex
+
+        self.db.add(Room(
+            id=second,
+            public_id=second[:12],
+            owner_id=self.owner,
+            name="Second Fire Test",
+        ))
+
+        self.db.flush()
+
+        self.db.add(RoomFollow(
+            room_id=second,
+            user_id=self.uid,
+        ))
+
+        self.db.add(RoomMembershipSettings(
+            room_id=second,
+            price_lidya=1000,
+        ))
+
+        self.db.commit()
+
+        responses=self.concurrent_purchases(
+            [self.rid,second],1000
+        )
+
+        self.assertEqual(
+            sorted(r.status_code for r in responses),
+            [200,402]
+        )
+
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,500
+        )
+
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,500
+        )
+
+        rows=list(self.db.scalars(
+            select(RoomPermanentMembership).where(
+                RoomPermanentMembership.user_id==
+                    self.uid
+            )
+        ))
+
+        self.assertEqual(len(rows),1)
+
+    def test_paid_membership_rollback(self):
+        self.setup_paid()
+
+        def fail_commit(db):
+            db.flush()
+            db.flush()
+
+            raise HTTPException(
+                503,"Simulated transaction failure"
+            )
+
+        with patch.object(
+            Session,"commit",fail_commit
+        ):
+            response=self.purchase()
+
+        self.assert_status(response,503)
+
+        self.db.expire_all()
+
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,5000
+        )
+
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,0
+        )
+
+        self.assertIsNone(self.db.get(
+            RoomPermanentMembership,
+            (self.rid,self.uid)
+        ))
+
+        ledger=list(self.db.scalars(
+            select(LidyaLedger).where(
+                LidyaLedger.operation==
+                    "room_membership_purchase"
+            )
+        ))
+
+        self.assertEqual(len(ledger),0)
+
+    def refund_fixture(self):
+        self.prepare_start()
+
+        self.db.add(RoomFireState(
+            room_id=self.rid,
+            gift_progress=750,
+            purple_rights=3,
+        ))
+
+        self.db.commit()
+
+        response=self.api(
+            "POST","/fire/start/purple",
+            uid=self.owner,
+        )
+
+        self.assert_status(response,200)
+
+        self.cid=response.json()["campaign_id"]
+
+        self.assertEqual(self.rights(),2)
+
+    def rights(self):
+        self.db.expire_all()
+
+        return self.db.get(
+            RoomFireState,self.rid
+        ).purple_rights
+
+    def system_cancel(self):
+        from app.room_fire_service import cancel_system_campaign
+
+        result=cancel_system_campaign(
+            self.db,self.cid,"INC-FIRE-001"
+        )
+
+        self.db.commit()
+        return result
+
+    def test_refund_system_once(self):
+        self.refund_fixture()
+
+        self.assertTrue(self.system_cancel())
+        self.assertFalse(self.system_cancel())
+
+        self.assertEqual(self.rights(),3)
+
+        campaign=self.campaign()
+
+        self.assertEqual(campaign.status,"closed")
+        self.assertEqual(campaign.refunded_rights,1)
+        self.assertEqual(
+            campaign.close_reason,"system_incident"
+        )
+        self.assertEqual(
+            campaign.refund_incident,"INC-FIRE-001"
+        )
+
+        self.assertEqual(
+            self.db.get(
+                RoomFireState,self.rid
+            ).gift_progress,750
+        )
+
+    def test_refund_completed_denied(self):
+        self.refund_fixture()
+
+        campaign=self.campaign()
+        campaign.arrived=30
+        campaign.status="completed"
+        campaign.next_dispatch_at=None
+        self.db.commit()
+
+        self.assertFalse(self.system_cancel())
+        self.assertEqual(self.rights(),2)
+
+    def test_refund_normal_no_credit(self):
+        self.assertTrue(self.system_cancel())
+
+        self.assertEqual(
+            self.campaign().refunded_rights,0
+        )
+
+        self.assertIsNone(self.db.get(
+            RoomFireState,self.rid
+        ))
+
+    def test_refund_revoked_staff_denied(self):
+        self.refund_fixture()
+
+        self.campaign().actor_id=self.uid
+        self.db.commit()
+
+        self.worker_tick()
+
+        self.assertEqual(
+            self.campaign().status,"closed"
+        )
+        self.assertEqual(
+            self.campaign().close_reason,
+            "eligibility_lost"
+        )
+        self.assertFalse(self.system_cancel())
+        self.assertEqual(self.rights(),2)
+
+    def test_refund_rollback(self):
+        from app.room_fire_service import cancel_system_campaign
+
+        self.refund_fixture()
+
+        self.assertTrue(cancel_system_campaign(
+            self.db,self.cid,"INC-ROLLBACK"
+        ))
+
+        self.db.rollback()
+
+        self.assertEqual(self.rights(),2)
+        self.assertEqual(
+            self.campaign().status,"active"
+        )
+
+    def test_refund_concurrent(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from app.room_fire_service import cancel_system_campaign
+
+        self.refund_fixture()
+
+        barrier=Barrier(8)
+
+        def cancel(_):
+            with Session(self.engine) as db:
+                barrier.wait(timeout=20)
+
+                result=cancel_system_campaign(
+                    db,self.cid,"INC-CONCURRENT"
+                )
+
+                db.commit()
+                return result
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results=list(pool.map(cancel,range(8)))
+
+        self.assertEqual(results.count(True),1)
+        self.assertEqual(self.rights(),3)
+
+    def test_refund_invalid_incident(self):
+        from app.room_fire_service import cancel_system_campaign
+
+        self.refund_fixture()
+
+        with self.assertRaises(ValueError):
+            cancel_system_campaign(
+                self.db,self.cid,""
+            )
+
+        self.assertEqual(self.rights(),2)
+        self.assertEqual(
+            self.campaign().status,"active"
+        )

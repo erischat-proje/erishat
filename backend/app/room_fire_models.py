@@ -119,6 +119,19 @@ class RoomFireState(Base):
 class RoomFireCampaign(Base):
     __tablename__ = "room_fire_campaigns"
 
+    close_reason: Mapped[str | None] = mapped_column(
+        String(32), nullable=True,
+    )
+
+    refund_incident: Mapped[str | None] = mapped_column(
+        String(128), nullable=True,
+    )
+
+    refunded_rights: Mapped[int] = mapped_column(
+        Integer, default=0,
+        server_default="0", nullable=False,
+    )
+
     __table_args__ = (
         CheckConstraint(
             "kind IN ('followers','normal','purple')",
@@ -137,6 +150,15 @@ class RoomFireCampaign(Base):
         CheckConstraint(
             "arrived >= 0 AND arrived <= target",
             name="ck_fire_campaign_arrived",
+        ),
+        CheckConstraint(
+            "refunded_rights IN (0,1) AND "
+            "(refunded_rights=0 OR "
+            "(kind='purple' AND status='closed' AND "
+            "close_reason IS NOT NULL AND "
+            "close_reason='system_incident' AND "
+            "refund_incident IS NOT NULL))",
+            name="ck_fire_campaign_refund",
         ),
         Index(
             "uq_room_active_fire_campaign",

@@ -789,6 +789,11 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             "enabled": True,
             "room_id": room.id,
             "price_lidya": price.price_lidya if price else 0,
+            "paid_membership_enabled": (
+                os.getenv(
+                    "ROOM_MEMBERSHIP_PAID_ENABLED","false"
+                ).lower() == "true"
+            ),
             "is_permanent_member": bool(member),
             "is_following": bool(following),
             "can_set_price": owner,
@@ -960,16 +965,73 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         if payload.expected_price != price:
             raise HTTPException(409, "Uyelik fiyati degisti")
 
-        if price != 0:
-            raise HTTPException(
-                503, "Ucretli uyelik henuz aktif degil"
-            )
+        owner_share = price // 2
+        system_share = price - owner_share
+
+        if price > 0:
+            if os.getenv(
+                "ROOM_MEMBERSHIP_PAID_ENABLED","false"
+            ).lower() != "true":
+                raise HTTPException(
+                    503, "Ücretli üyelik henüz aktif değil"
+                )
+
+            accounts = {
+                account.id: account
+                for account in db.scalars(
+                    select(User).where(
+                        User.id.in_(
+                            [user.id, room.owner_id]
+                        )
+                    ).order_by(User.id)
+                    .with_for_update()
+                    .execution_options(
+                        populate_existing=True
+                    )
+                )
+            }
+
+            buyer = accounts.get(user.id)
+            owner_account = accounts.get(room.owner_id)
+
+            if (
+                not buyer or not buyer.is_active
+                or not owner_account
+                or not owner_account.is_active
+            ):
+                raise HTTPException(403, "Hesap aktif değil")
+
+            if int(buyer.lidya or 0) < price:
+                raise HTTPException(402, "Yeterli Lidya yok")
+
+            if (
+                int(owner_account.lidya or 0)
+                > 9223372036854775807 - owner_share
+            ):
+                raise HTTPException(409, "Bakiye sınırı")
+
+            db.info.update({
+                "lidya_operation": "room_membership_purchase",
+                "lidya_actor_id": buyer.id,
+                "lidya_reference_id": uuid4().hex,
+                "lidya_details": json.dumps({
+                    "room_id": room.id,
+                    "buyer_id": buyer.id,
+                    "owner_id": owner_account.id,
+                    "price": price,
+                    "owner_share": owner_share,
+                    "system_share": system_share,
+                }),
+            })
+
+            buyer.lidya -= price
+            owner_account.lidya += owner_share
 
         db.add(
             room_fire_models.RoomPermanentMembership(
                 room_id=room.id,
                 user_id=user.id,
-                paid_lidya=0,
+                paid_lidya=price,
             )
         )
 
@@ -978,7 +1040,9 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         return {
             "joined": True,
             "already_member": False,
-            "paid_lidya": 0,
+            "paid_lidya": price,
+            "owner_share": owner_share,
+            "system_share": system_share,
         }
 
     @router.get("/{room_id}/fire/status")
