@@ -10,7 +10,7 @@ const post=(p,data)=>api(p,{method:'POST',body:JSON.stringify(data)});
 const button=(txt,fn)=>{const n=el('button',txt,'lrv-choice');n.type='button';n.dataset.lidyaDynamic='1';n.onclick=fn;return n;};
 const msg=(s)=>window.toast?.(s);
 const id=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
-let seenRoom='',shown='',resultShown='',busy=false,market=[],catalogRoom='',catalogAt=0,enabled=false;
+let seenRoom='',shown='',resultShown='',busy=false,market=[],catalogRoom='',catalogAt=0,enabled=false,lastActivePoll=0;
 async function refresh(r){
  if(catalogRoom===r&&Date.now()-catalogAt<15000)return enabled;
  const data=await api(path(r)+'/catalog');
@@ -22,7 +22,9 @@ async function poll(){
  const r=room();busy=true;
  try{
   if(seenRoom!==r){seenRoom=r;shown='';resultShown='';catalogRoom='';enabled=false;}
-  if(!await refresh(r))return;
+  await refresh(r);
+  if(!enabled&&Date.now()-lastActivePoll<5000)return;
+  lastActivePoll=Date.now();
   const data=await api(path(r)+'/active');
   if(room()!==r||!root())return;
   const x=data.rain;if(!x)return;
@@ -93,7 +95,9 @@ async function showBag(sheet,r){
  async function draw(){
   panel.replaceChildren(el('strong',t('Hediye Çantam','Hədiyyə çantam')));
   try{
-   const [data,members]=await Promise.all([api('/me/gift-bag'),api('/rooms/'+encodeURIComponent(r)+'/members')]);
+   const [data,members,me]=await Promise.all([api('/me/gift-bag'),api('/rooms/'+encodeURIComponent(r)+'/members'),window.ErisPlatform.getMe()]);
+   if(!sheet.isConnected||room()!==r)return;
+   const account=String(me?.id||me?.user_id||'');
    const recipients=(Array.isArray(members)?members:[]).map(m=>[String(m.user_id),m.nickname||m.user_id]);
    if(!(data.items||[]).length)panel.append(el('p',t('Çantan boş.','Çantan boşdur.')));
    for(const item of data.items||[]){
@@ -101,9 +105,12 @@ async function showBag(sheet,r){
     const m=item.entitlement;row.append(el('strong',`${m?`${m.asset_key} · ${m.duration} ${m.duration_unit==='months'?t('ay','ay'):t('gün','gün')}`:item.gift_key} × ${item.quantity}`));
     const send=selectField(recipients),q=quantity();q.max=String(Math.min(1000,item.quantity));
     let sending=false,attempt=null;
-    async function action(p,data){if(sending)return;const signature=JSON.stringify([p,data]);if(attempt&&attempt.signature!==signature){msg(t('Önce aynı işlemi tekrar deneyin.','Əvvəl eyni əməliyyatı təkrarlayın.'));return;}if(!attempt)attempt={signature,request_id:id()};sending=true;try{await post('/me/gift-bag/'+p,{...data,request_id:attempt.request_id});attempt=null;await draw();}catch(e){msg(e.message||'İşlem başarısız');}finally{sending=false;}}
+    const requestSlot=account?'lidya-bag-action:'+account+':'+item.gift_key:null;
+    try{if(requestSlot)attempt=JSON.parse(sessionStorage.getItem(requestSlot)||'null');}catch{}
+    async function action(p,data){if(sending)return;const signature=JSON.stringify([p,data]);if(attempt&&attempt.signature!==signature){msg(t('Önce aynı işlemi tekrar deneyin.','Əvvəl eyni əməliyyatı təkrarlayın.'));return;}if(!attempt){attempt={signature,request_id:id()};try{if(requestSlot)sessionStorage.setItem(requestSlot,JSON.stringify(attempt));}catch{}}sending=true;try{if(p==='room-gift'){await post('/rooms/'+encodeURIComponent(r)+'/gifts',{target:'user',recipient_id:data.recipient_id,gift_key:data.item_key,quantity:data.quantity,bag_request_id:attempt.request_id});}else{await post('/me/gift-bag/'+p,{...data,request_id:attempt.request_id});}attempt=null;try{if(requestSlot)sessionStorage.removeItem(requestSlot);}catch{}await draw();}catch(e){msg(e.message||'İşlem başarısız');}finally{sending=false;}}
     if(m)row.append(button(t('Kendim kullan','Özüm istifadə et'),()=>{if(window.confirm(t('Kullanım süresi başlasın mı?','Müddət başlasın?')))action('redeem',{item_key:item.gift_key,room_id:m.type==='room_wallpaper'?r:null});}));
     if(recipients.length){row.append(send,q,button(t('Çantaya gönder','Çantaya göndər'),()=>{if(window.confirm(t('Bu nesneyi göndermek istiyor musun?','Bu əşyanı göndərmək istəyirsən?')))action('transfer',{item_key:item.gift_key,recipient_id:send.value,quantity:Number(q.value)});}));}
+    if(!m&&item.sendable_quantity>0&&recipients.length){row.append(button(t('Odada hediye gönder','Otaqda hədiyyə göndər'),()=>{const n=Number(q.value);if(!Number.isInteger(n)||n<1||n>Math.min(99,item.sendable_quantity)){msg(t('Geçerli adet seçin.','Düzgün say seçin.'));return;}if(window.confirm(t('Çantadan hediye gönderilsin mi?','Çantadan hədiyyə göndərilsin?')))action('room-gift',{item_key:item.gift_key,recipient_id:send.value,quantity:n,room_id:r});}));}
     panel.append(row);
    }
   }catch(e){panel.append(el('p',e.message||t('Çanta açılmadı.','Çanta açılmadı.')));}

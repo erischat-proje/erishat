@@ -27,6 +27,7 @@ def transfer_market_item(
     item_key,
     quantity=1,
     normal_catalog=None,
+    value_table=None,
 ):
     require_transaction(db)
 
@@ -101,5 +102,9 @@ def transfer_market_item(
             raise TransferError(
                 "Transfer state conflict"
             )
+
+        if removed and not is_market and value_table is not None:
+            from .gift_bag_value import move_value
+            move_value(db, value_table, sender_id, recipient_id, item_key, quantity)
 
         return removed

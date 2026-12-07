@@ -4,15 +4,16 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy import select, or_, and_
 from sqlalchemy.orm import Session
-from .db import get_db
+from .db import get_db, engine
 from .models import User, UserCosmetic
 from .platform_models import UserBlock
 from .room_models import Room
 from .cosmetic_leases import CosmeticLease
-from .gift_bag_models import GIFT_BAG_TABLES, RAIN_MARKET_REGISTRY, GIFT_BAG_ACTIONS
+from .gift_bag_models import GIFT_BAG_TABLES, RAIN_MARKET_REGISTRY, GIFT_BAG_ACTIONS, GIFT_BAG_VALUES
 from .gift_bag_core import inventory, BagError
 from .gift_bag_transfer import transfer_market_item
 from .gift_bag_redeem import redeem_market_item
+from .gift_bag_value import backed_quantity, begin_send, complete_send
 from .room_rain_market import market_catalog
 from .room_rain_market_registry import get_market_item
 from .moderation import require_feature
@@ -31,7 +32,7 @@ class RedeemRequest(BaseModel):
 
 
 def guard():
-    if os.environ.get('GIFT_BAG_API_ENABLED', '').lower() != 'true':
+    if os.environ.get('GIFT_BAG_API_ENABLED', '').lower() != 'true' or engine.dialect.name != 'postgresql':
         raise HTTPException(404, 'Hediye çantası henüz aktif değil.')
 
 
@@ -49,6 +50,7 @@ def register_auth(current_user):
                 row.update(kind='gift', available=key in GIFT_CATALOG)
                 if key in GIFT_CATALOG:
                     row['presentation'] = gift_visual(key)
+                    row['sendable_quantity'] = min(row['quantity'], backed_quantity(db, GIFT_BAG_VALUES, user.id, key, GIFT_CATALOG[key])) if prepaid_enabled() else 0
             items.append(row)
         return {'items': items}
 
@@ -66,7 +68,7 @@ def register_auth(current_user):
         if db.scalar(select(UserBlock.id).where(or_(and_(UserBlock.blocker_id == uid, UserBlock.blocked_id == rid), and_(UserBlock.blocker_id == rid, UserBlock.blocked_id == uid)))) is not None:
             raise HTTPException(403, 'Bu kullanıcıya hediye gönderilemez.')
         try:
-            fresh = transfer_market_item(db, GIFT_BAG_TABLES, RAIN_MARKET_REGISTRY, User.__table__, sender_id=uid, recipient_id=rid, request_id=payload.request_id, item_key=payload.item_key, quantity=payload.quantity, normal_catalog=GIFT_CATALOG)
+            fresh = transfer_market_item(db, GIFT_BAG_TABLES, RAIN_MARKET_REGISTRY, User.__table__, sender_id=uid, recipient_id=rid, request_id=payload.request_id, item_key=payload.item_key, quantity=payload.quantity, normal_catalog=GIFT_CATALOG, value_table=GIFT_BAG_VALUES)
             db.commit()
         except ValueError as exc:
             db.rollback()
@@ -92,3 +94,36 @@ def register_auth(current_user):
             raise HTTPException(409, str(exc)) from exc
         return {'ok': True, 'fresh': fresh, **result}
     return router
+
+def prepaid_enabled():
+    return (engine.dialect.name == 'postgresql' and
+            os.environ.get('GIFT_BAG_API_ENABLED', '').lower() == 'true' and
+            os.environ.get('GIFT_BAG_PREPAID_SEND_ENABLED', '').lower() == 'true')
+
+
+def authorize_prepaid(db, user, recipient):
+    if not prepaid_enabled():
+        raise HTTPException(404, 'Çantadan hediye gönderimi aktif değil.')
+    reject_ghost(db, user, 'Hediye göndermek')
+    uid = user.id
+    if uid == recipient:
+        raise HTTPException(403, 'Kendinize normal hediye gönderemezsiniz.')
+    target = db.get(User, recipient)
+    if target is None or not target.is_active:
+        raise HTTPException(403, 'Alıcı bulunamadı.')
+    reject_ghost(db, target, 'Hediye almak')
+    require_feature(db, uid, [recipient])
+    if db.scalar(select(UserBlock.id).where(or_(and_(UserBlock.blocker_id == uid, UserBlock.blocked_id == recipient), and_(UserBlock.blocker_id == recipient, UserBlock.blocked_id == uid)))) is not None:
+        raise HTTPException(403, 'Bu kullanıcıya hediye gönderilemez.')
+
+
+def take_prepaid(db, **kwargs):
+    try:
+        return begin_send(db, GIFT_BAG_TABLES, GIFT_BAG_VALUES, GIFT_BAG_ACTIONS, **kwargs)
+    except ValueError as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from exc
+
+
+def finish_prepaid(db, op, result):
+    complete_send(db, GIFT_BAG_ACTIONS, op, result)

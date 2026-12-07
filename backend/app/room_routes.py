@@ -148,6 +148,7 @@ class GiftSend(BaseModel):
     target: Literal["user", "mic", "room"] = "user"
     gift_key: str = Field(min_length=1, max_length=64)
     quantity: int = Field(ge=1, le=99)
+    bag_request_id: str | None = Field(default=None, min_length=1, max_length=128)
 class MusicCreate(BaseModel):
     title: str = Field(min_length=1, max_length=128); source_url: str = Field(min_length=1, max_length=2000)
 class RTCSignal(BaseModel):
@@ -1928,6 +1929,16 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         else:
             if not payload.recipient_id: raise HTTPException(status_code=400, detail="Alıcı seçmelisiniz")
             recipient_ids = {payload.recipient_id}
+        prepaid = payload.bag_request_id is not None
+        if prepaid:
+            from .gift_bag_api import authorize_prepaid, take_prepaid, finish_prepaid
+            from .room_rain_live import member as rain_member
+            if payload.target != 'user' or len(recipient_ids) != 1:
+                raise HTTPException(400, 'Çantadan yalnızca tek kişiye gönderilebilir.')
+            recipient = next(iter(recipient_ids))
+            authorize_prepaid(db, user, recipient)
+            rain_member(db, room.id, user)
+            rain_member(db, room.id, db.get(User, recipient))
         recipient_ids.discard(None)
         active_ids = set(db.scalars(select(RoomMember.user_id).where(RoomMember.room_id == room.id)))
         if not recipient_ids or not recipient_ids.issubset(active_ids):
@@ -1938,6 +1949,8 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         house=couple_gifts.room_house(db,room.id)
         couple_targets={house.male_id,house.female_id} if house and house.active else set()
         if couple_targets.intersection(recipient_ids):
+            if prepaid:
+                raise HTTPException(409, 'Ortak çift hediyesi için çanta kullanılamaz; stok korundu.')
             if recipient_ids-couple_targets:
                 raise HTTPException(400,'Çift odasında ortak hediye için partnerlerden birini seçiniz.')
             from .relationship_routes import lock_users
@@ -1953,9 +1966,17 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         # Balance check and subtraction happen in one transaction, before any gifts are created.
         from .relationship_routes import lock_users
         lock_users(db, [user.id, *recipient_ids])
-        charged = db.execute(update(User).where(User.id == user.id, User.lidya >= total).values(lidya=User.lidya - total))
-        if charged.rowcount != 1:
-            db.rollback(); raise HTTPException(status_code=400, detail="Yeterli Lidya yok")
+        if prepaid:
+            authorize_prepaid(db, user, recipient)
+            op, previous = take_prepaid(db, uid=user.id, recipient=recipient, request_id=payload.bag_request_id,
+                scope='room:'+room.id, key=payload.gift_key, price=unit_price, quantity=payload.quantity)
+            if previous is not None:
+                db.commit()
+                return previous
+        else:
+            charged = db.execute(update(User).where(User.id == user.id, User.lidya >= total).values(lidya=User.lidya - total))
+            if charged.rowcount != 1:
+                db.rollback(); raise HTTPException(status_code=400, detail="Yeterli Lidya yok")
         from .gift_payout import recipient_gift_payout
         payout_at = datetime.now(timezone.utc)
         payouts = {
@@ -1967,7 +1988,8 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         for recipient_id in sorted(recipient_ids):
             db.execute(update(User).where(User.id == recipient_id).values(lidya=User.lidya + payouts[recipient_id]))
         from .vip_spending import record_spend
-        record_spend(db,user.id,total,"room_gift")
+        if not prepaid:
+            record_spend(db,user.id,total,"room_gift")
         # Bir gönderim, bir animasyon kimliği.
         # Birden fazla alıcıya yayınlanan yüzükler aynı kimliği taşır.
         ring_delivery_id = (
@@ -1984,6 +2006,9 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             db.add(event); events.append(event)
             db.add(Notification(user_id=recipient_id, kind="gift", title="Yeni hediye",
                 body=f"{user.nickname} size {payload.gift_key} ({per_person} 🪙 ×{payload.quantity}) gönderdi; {payouts[recipient_id]} 🪙 kazandınız."))
+        if prepaid:
+            finish_prepaid(db, op, {"gift_key":payload.gift_key,"quantity":payload.quantity,"unit_price":unit_price,
+                "total_price":total,"recipient_count":1,"recipient_amount":payouts[recipient], **gift_presentation(unit_price)})
         db.commit(); refresh_level(db, room)
         from .main import _broadcast_room_chat, _broadcast_global_gift_announcement
         presentation = gift_presentation(unit_price)

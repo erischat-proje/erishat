@@ -305,6 +305,7 @@ def settle_wallet_rain(
     ledger,
     *,
     rain_id,
+    value_table=None,
 ):
     require_transaction(db)
 
@@ -331,6 +332,16 @@ def settle_wallet_rain(
                 "Unexpected duplicate reward"
             )
 
+    record_value = None
+    if value_table is not None:
+        from .gift_bag_value import add_value
+        if row['status'] == 'planned':
+            # Same user-lock ordering as transfers and prepaid sends.
+            for uid in sorted(json.loads(row['result'])['awards']):
+                db.execute(select(users.c.id).where(users.c.id == uid).with_for_update()).scalar_one_or_none()
+        def record_value(db, uid, key, price, quantity):
+            add_value(db, value_table, uid, key, price, quantity)
+
     return settle_rain(
         db,
         rain_tables,
@@ -338,6 +349,7 @@ def settle_wallet_rain(
         bag_tables,
         rain_id=rain_id,
         credit_coin=credit,
+        record_gift_value=record_value,
     )
 
 
@@ -400,6 +412,7 @@ def settle_lidya_rain(db, *, rain_id):
         RAIN_SETTLEMENTS,
         RAIN_WALLET_OPERATIONS,
         GIFT_BAG_TABLES,
+        GIFT_BAG_VALUES,
         RAIN_MARKET_REGISTRY,
     )
 
@@ -426,4 +439,5 @@ def settle_lidya_rain(db, *, rain_id):
         User.__table__,
         LidyaLedger.__table__,
         rain_id=rain_id,
+        value_table=GIFT_BAG_VALUES,
     )
