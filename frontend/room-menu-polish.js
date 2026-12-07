@@ -64,6 +64,10 @@
       for(const [id,[key,label]] of Object.entries(controls)){
         const button=document.getElementById(id);
 
+        // Contribution content belongs to room-modern-controls.
+        // Never replace the live amount with a static caption.
+        if(id==='erisRoomContributionButton')continue;
+
         paint(button,key,label,[
           'erisRoomContributionButton',
           'erisRoomGift',
