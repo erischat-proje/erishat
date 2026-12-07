@@ -65,6 +65,7 @@ jobs:
             /backend/
             /tests/security_guard/
             /tests/admob-v1532-single-wallet.cjs
+            /tests/social-reward-lock-v25.cjs
             /tests/admob-native-placement-v3.cjs
             /tests/admob-native-inline-v11.cjs
             /frontend/lidya-native-inline-v11.js
@@ -350,6 +351,7 @@ jobs:
           node --check frontend/profile-live.js
           node --check frontend/profile-ui-live.js
           node tests/admob-v1532-single-wallet.cjs
+          node tests/social-reward-lock-v25.cjs
           PYTHONPATH=. python -m pytest -q backend/tests/test_admob_native_policy_v3.py
           node --check frontend/lidya-native-placement-v3.js
           node tests/admob-native-placement-v3.cjs

@@ -15,7 +15,18 @@
     ).replace(/\/$/,'').replace(/\/v1$/,'') +
     '/v1/social-rewards';
 
-  const tr = key => window.LidyaI18n?.t?.(key) ?? key;
+  const localAZ = {
+    'Önce ilgili sosyal medya hesabını aç.':
+      'Əvvəl müvafiq sosial media hesabını aç.',
+    'Bağlantı kaydedilemedi. Tekrar dene.':
+      'Keçid qeydə alınmadı. Yenidən cəhd et.'
+  };
+
+  const tr = key =>
+    window.LidyaI18n?.language?.()==='az' &&
+    Object.hasOwn(localAZ,key)
+      ? localAZ[key]
+      : (window.LidyaI18n?.t?.(key) ?? key);
 
   let state = null;
   let stateAuth = '';
@@ -23,6 +34,7 @@
   let loading = false;
   let epoch = 0;
   let notice = '';
+  const pendingOpens = new Map();
 
   function visible() {
     return document.getElementById('followEarn')
@@ -46,15 +58,21 @@
       const claimed =
         state?.channels?.[channel]?.claimed === true;
 
+      const opened =
+        state?.channels?.[channel]?.opened === true;
+
+      const opening = pendingOpens.has(channel);
+
       if (claimed) earned += 100;
 
       button.disabled =
-        claimed || busy || loading ||
+        claimed || !opened || opening || busy || loading ||
         !state?.enabled || !token();
 
       button.textContent = tr(
         claimed ? 'Ödül alındı ✓' :
         busy || loading ? 'Ödül durumu kontrol ediliyor…' :
+        opening || !opened ? '🔒 100 Lidya' :
         '100 Lidya al'
       );
     }
@@ -70,6 +88,10 @@
         (loading ? 'Ödül durumu kontrol ediliyor…' :
         !token() ? 'Giriş yap.' :
         !state?.enabled ? 'Tanıtım ödülleri şu anda kapalı.' :
+        channels.some(c =>
+          !state.channels[c]?.claimed &&
+          !state.channels[c]?.opened
+        ) ? 'Önce ilgili sosyal medya hesabını aç.' :
         'Her tanıtım ödülü bir kez alınabilir.')
       );
     }
@@ -82,6 +104,7 @@
     const response = await fetch(api()+path, {
       method,
       cache:'no-store',
+      keepalive:path.startsWith('/open/'),
       timeout:15000,
       headers:{
         Accept:'application/json',
@@ -114,6 +137,7 @@
 
       if (!channels.every(channel =>
         typeof data.channels?.[channel]?.claimed === 'boolean'
+        && typeof data.channels[channel].opened === 'boolean'
         && data.channels[channel].amount === 100
       )) throw new Error('invalid_status');
 
@@ -132,10 +156,50 @@
     }
   }
 
+  async function openChannel(channel) {
+    if (!channels.includes(channel)) return;
+
+    const auth = token();
+
+    if (!auth || pendingOpens.has(channel)) return;
+
+    const marker = {};
+    pendingOpens.set(channel,marker);
+
+    render();
+
+    let message = '';
+
+    try {
+      const data = await request(
+        '/open/'+channel,auth,'POST'
+      );
+
+      if (data.opened !== true ||
+          data.channel !== channel) {
+        throw new Error('invalid_open');
+      }
+
+    } catch (_) {
+      message = 'Bağlantı kaydedilemedi. Tekrar dene.';
+    } finally {
+      if (pendingOpens.get(channel) === marker) {
+        pendingOpens.delete(channel);
+
+        if (auth === token()) {
+          render();
+          await refresh(message);
+        }
+      }
+    }
+  }
+
   async function claim(channel) {
     if (!channels.includes(channel) ||
         !state?.enabled ||
         stateAuth !== token() || busy || loading ||
+        state.channels[channel]?.opened !== true ||
+        pendingOpens.has(channel) ||
         state.channels[channel]?.claimed) return;
 
     const auth = token();
@@ -185,6 +249,16 @@
     const root = document.getElementById('followEarn');
     if (!root) return;
 
+    root.querySelectorAll('a[data-channel]')
+      .forEach(link => {
+        link.addEventListener('click',event=>{
+          if (event.defaultPrevented) return;
+
+          // Preserve the real external link navigation.
+          openChannel(link.dataset.channel);
+        });
+      });
+
     root.querySelectorAll('[data-social-claim]')
       .forEach(button => {
         button.addEventListener('click',() =>
@@ -205,12 +279,17 @@
       loading = false;
       state = null;
       stateAuth = '';
+      pendingOpens.clear();
       notice = '';
       render();
       if (visible()) refresh();
     });
 
     window.addEventListener('lidyachat:language-change',render);
+
+    window.addEventListener('pageshow',()=>{
+      if (visible()) refresh();
+    });
 
     window.addEventListener('focus',()=>{
       if (visible()) refresh();

@@ -20,7 +20,8 @@ TABLES = [
     User.__table__,
     AdminRole.__table__,
     LidyaLedger.__table__,
-    rewards.SocialRewardClaim.__table__
+    rewards.SocialRewardClaim.__table__,
+    rewards.SocialRewardVisit.__table__
 ]
 
 
@@ -73,6 +74,7 @@ def test_single_credit_and_total(sqlite_db):
     db = sqlite_db
 
     for channel in rewards.CHANNELS:
+        rewards.open_for(db, "u1", channel)
         assert rewards.claim_for(
             db, "u1", channel
         )["amount"] == 100
@@ -119,6 +121,9 @@ def test_disabled_and_invalid(sqlite_db, monkeypatch):
 
 def test_account_isolation(sqlite_db):
     db = sqlite_db
+
+    rewards.open_for(db, "u1", "telegram")
+    rewards.open_for(db, "u2", "telegram")
 
     assert rewards.claim_for(
         db, "u1", "telegram"
@@ -174,6 +179,7 @@ def test_postgres_parallel(monkeypatch):
         def claim(channel):
             with Session(engine) as db:
                 barrier.wait(timeout=30)
+                rewards.open_for(db, "u1", channel)
                 return rewards.claim_for(db, "u1", channel)
 
         channels = list(rewards.CHANNELS) * 2
@@ -233,6 +239,7 @@ def test_missing_user(sqlite_db):
 
 def test_balance_overflow(sqlite_db):
     db = sqlite_db
+    rewards.open_for(db, "u1", "instagram")
     user = db.get(User, "u1")
     user.lidya = 9223372036854775807
     db.commit()
@@ -247,6 +254,7 @@ def test_balance_overflow(sqlite_db):
 
 def test_failed_commit_rolls_back(sqlite_db, monkeypatch):
     db = sqlite_db
+    rewards.open_for(db, "u1", "telegram")
 
     def failure():
         raise RuntimeError("Simulated commit failure")
@@ -295,3 +303,77 @@ def test_public_contact_routes():
         assert "https://wa.me/908502418453" in phone.text
         assert phone.headers["cache-control"] == "no-store"
         assert "<script" not in phone.text
+
+
+def test_locked_rewards_and_channel_isolation(sqlite_db):
+    db = sqlite_db
+
+    for channel in rewards.CHANNELS:
+        assert not rewards.status_for(
+            db, "u1"
+        )["channels"][channel]["opened"]
+
+        with pytest.raises(HTTPException) as err:
+            rewards.claim_for(db, "u1", channel)
+
+        assert err.value.status_code == 403
+
+    assert db.get(User, "u1").lidya == 0
+
+    for _ in range(3):
+        assert rewards.open_for(
+            db, "u1", "tiktok"
+        )["opened"] is True
+
+    assert db.get(User, "u1").lidya == 0
+
+    status = rewards.status_for(db, "u1")
+
+    assert status["channels"]["tiktok"]["opened"]
+    assert not status["channels"]["instagram"]["opened"]
+    assert not status["channels"]["telegram"]["opened"]
+
+    for uid, channel in [
+        ("u1", "instagram"),
+        ("u1", "telegram"),
+        ("u2", "tiktok")
+    ]:
+        with pytest.raises(HTTPException) as err:
+            rewards.claim_for(db, uid, channel)
+
+        assert err.value.status_code == 403
+
+    assert rewards.claim_for(
+        db, "u1", "tiktok"
+    )["amount"] == 100
+
+    assert rewards.claim_for(
+        db, "u1", "tiktok"
+    )["amount"] == 0
+
+    assert db.get(User, "u1").lidya == 100
+    assert db.get(User, "u2").lidya == 0
+
+
+def test_legacy_claim_preserved(sqlite_db):
+    db = sqlite_db
+
+    db.add(rewards.SocialRewardClaim(
+        user_id="u1",
+        channel="telegram",
+        amount=100
+    ))
+
+    db.get(User, "u1").lidya = 100
+    db.commit()
+
+    status = rewards.status_for(db, "u1")
+
+    assert status["channels"]["telegram"]["claimed"]
+    assert status["channels"]["telegram"]["opened"]
+
+    assert rewards.claim_for(
+        db, "u1", "telegram"
+    )["amount"] == 0
+
+    assert db.get(User, "u1").lidya == 100
