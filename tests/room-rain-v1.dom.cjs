@@ -4,7 +4,13 @@ const assert=require('node:assert/strict');const fs=require('node:fs');const pat
 const timer=(f,ms,repeat)=>{const id=++nextTimer;timers.set(id,{f,at:clock+ms,ms,repeat});return id;};
 w.setTimeout=(f,ms)=>timer(f,ms,false);w.setInterval=(f,ms)=>timer(f,ms,true);w.clearTimeout=w.clearInterval=id=>timers.delete(id);
 const advance=ms=>{const end=clock+ms;while(true){const pending=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at);if(!pending.length)break;const [id,t]=pending[0];clock=t.at;if(t.repeat)t.at+=t.ms;else timers.delete(id);t.f();}clock=end;};
-let lang='tr';w.LidyaI18n={language:()=>lang};w.eval(fs.readFileSync(path.join(__dirname,'../frontend/room-rain-v1.js'),'utf8'));await new Promise(r=>setTimeout(r,0));const q=s=>d.querySelector(s);assert.equal(q('#lrv-wrap').nextElementSibling.id,'erisRoomGift');assert.equal(q('#lrv-timer').textContent,'');q('#erisLiveSend').click();q('#erisRoomGift').click();assert.equal(sends,1);assert.equal(gifts,1);assert(q('#erisLiveSend').classList.contains('lrv-send'));q('#lrv-open').click();assert.equal(d.querySelectorAll('[data-lrv-choice^="amount-"]').length,4);assert.equal(d.querySelectorAll('[data-lrv-choice^="time-"]').length,2);q('[data-lrv-choice="gift"]').click();q('[data-lrv-choice="amount-9600"]').click();q('[data-lrv-choice="time-15"]').click();assert.equal(q('[data-lrv-choice="gift"]').getAttribute('aria-pressed'),'true');assert.equal(q('[data-lrv-choice="amount-9600"]').getAttribute('aria-pressed'),'true');assert.equal(q('[data-lrv-choice="time-15"]').getAttribute('aria-pressed'),'true');assert(q('[data-lrv-purchase]').disabled);lang='az';w.dispatchEvent(new w.Event('lidyachat:language-change'));assert.equal(q('#lrv-heading').textContent,'Lidya Yağışı');q('.lrv-preview').click();assert.equal(d.querySelectorAll('.lrv-drop').length,1);assert(q('.lrv-drop img').src.endsWith('gift.svg'));
+let lang='tr';w.LidyaI18n={language:()=>lang};w.eval(fs.readFileSync(path.join(__dirname,'../frontend/room-rain-v1.js'),'utf8'));await new Promise(r=>setTimeout(r,0));const q=s=>d.querySelector(s);assert.equal(q('#lrv-wrap').nextElementSibling.id,'erisRoomGift');assert.equal(q('#lrv-timer').textContent,'');q('#erisLiveSend').click();q('#erisRoomGift').click();assert.equal(sends,1);assert.equal(gifts,1);assert(q('#erisLiveSend').classList.contains('lrv-send'));q('#lrv-open').click();assert.equal(d.querySelectorAll('[data-lrv-choice^="amount-"]').length,4);assert.equal(d.querySelectorAll('[data-lrv-choice^="time-"]').length,2);w.ErisCurrentRoomId='test-room';w.ErisRoomGift={catalog:async id=>{assert.equal(id,'test-room');return [{gift_key:'test-rose',name:'Test Rose',unit_price:10}];}};q('[data-lrv-choice="gift"]').click();await new Promise(resolve=>setImmediate(resolve));
+assert.equal(q('[data-lrv-chest-catalog]').disabled,false);
+assert([...q('[data-lrv-chest-catalog]').options].some(o=>o.value==='test-rose'));
+q('[data-lrv-chest-add="coin"]').click();const giftSelect=q('[data-lrv-chest-catalog]');giftSelect.value='test-rose';giftSelect.dispatchEvent(new w.Event('change'));
+assert.equal(giftSelect.value,'test-rose');
+assert.equal(q('[data-lrv-chest-add="gift"]').disabled,false);
+q('[data-lrv-chest-field="giftQty"]').value='3';q('[data-lrv-chest-add="gift"]').click();assert.equal(d.querySelectorAll('.lrv-chest-item').length,2);assert.match(q('[data-lrv-chest-total]').textContent,/1[.,]030 Lidya/);q('[data-lrv-choice="time-15"]').click();assert.equal(q('[data-lrv-choice="gift"]').getAttribute('aria-pressed'),'true');assert.equal(d.querySelectorAll('.lrv-chest-item').length,2);assert.equal(q('[data-lrv-choice="time-15"]').getAttribute('aria-pressed'),'true');assert(q('[data-lrv-purchase]').disabled);lang='az';w.dispatchEvent(new w.Event('lidyachat:language-change'));assert.equal(q('#lrv-heading').textContent,'Lidya Yağışı');q('.lrv-preview').click();assert.equal(d.querySelectorAll('.lrv-drop').length,1);assert(q('.lrv-drop img').src.endsWith('lidya-chest.webp'));
 const giftSeen=new Set();
 for(let i=0;i<750;i++){
   const drops=d.querySelectorAll('.lrv-drop');
@@ -13,7 +19,7 @@ for(let i=0;i<750;i++){
     giftSeen.add(drop);
     assert.equal(drop.tagName,'DIV');
     assert.equal(drop.getAttribute('aria-hidden'),'true');
-    assert(drop.querySelector('img').src.endsWith('gift.svg'));
+    assert(drop.querySelector('img').src.endsWith('lidya-chest.webp'));
     const size=parseInt(drop.style.getPropertyValue('--size'),10);
     const speed=parseInt(drop.style.getPropertyValue('--dur'),10);
     const delay=parseInt(drop.style.getPropertyValue('--delay'),10);
