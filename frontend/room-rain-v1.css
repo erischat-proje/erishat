@@ -98,3 +98,7 @@ html body #erischatGiftPanel[data-lrv-pick="1"] :is(
   font-size:10px;
   color:var(--ui-muted);
 }
+
+#erisRoomSurface .lrv-primary[data-lrv-purchase="enabled"]:not(:disabled){opacity:1;cursor:pointer!important}
+#erisRoomSurface button.lrv-drop{pointer-events:auto;background:transparent;border:0;padding:0;cursor:pointer}
+#erisRoomSurface [data-live-bag] select,#erisRoomSurface [data-live-bag] input,#erisRoomSurface .lrv-chest>select,#erisRoomSurface .lrv-chest>input{max-width:100%;background:var(--ui-panel);color:var(--ui-ink);border:1px solid var(--lr-line);border-radius:8px;padding:8px}
