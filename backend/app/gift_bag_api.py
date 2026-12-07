@@ -42,10 +42,16 @@ def register_auth(current_user):
     @router.get('')
     def contents(db: Session = Depends(get_db), user: User = Depends(current_user)):
         items = []
+        display_catalog = None
         for row in inventory(db, GIFT_BAG_TABLES, user.id):
             key = row['gift_key']
             if key.startswith('market:'):
                 row.update(kind='market', entitlement=get_market_item(db, RAIN_MARKET_REGISTRY, key))
+                if display_catalog is None:
+                    display_catalog = market_catalog()
+                display = display_catalog.get(key)
+                if display is not None:
+                    row['market_display'] = {k: display[k] for k in ('name', 'asset_url')}
             else:
                 row.update(kind='gift', available=key in GIFT_CATALOG)
                 if key in GIFT_CATALOG:

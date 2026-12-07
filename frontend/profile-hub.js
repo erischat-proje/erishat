@@ -159,12 +159,13 @@ const raw=(node,value)=>{
     overlay.querySelector('.eph-close').onclick=close;
     overlay.onclick=e=>{if(e.target===overlay)close()};
     overlay.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();close()}else if(e.key==='Tab'){const focusables=Array.from(overlay.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex="0"]')).filter(el=>!el.closest('[hidden]'));const first=focusables[0],last=focusables[focusables.length-1];if(!first)return;if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}};
-    const tabs = [['info','Bilgilerim'],['posts','Gönderilerim'],['fan-ranking','Hayran sıralamam'],['game-ranking','Oyun sıralaması'],['collection','Koleksiyon'],['tasks','Görevler'],['vip','VIP'],['nobility','Lidya Asaleti'],['topup','Lidya Yükleme'],['calls','Arama geçmişleri'],['notifications','Bildirimler'],['privacy','Gizlilik'],['blocked','Engellenenler'],['rooms','Odalarım'],['suggestion','Gelişim Fikri'],['settings','Ayarlar']];
+    const tabs = [['info','Bilgilerim'],['posts','Gönderilerim'],['fan-ranking','Hayran sıralamam'],['game-ranking','Oyun sıralaması'],['collection','Koleksiyon'],['gift-bag','Hediye Çantam'],['tasks','Görevler'],['vip','VIP'],['nobility','Lidya Asaleti'],['topup','Lidya Yükleme'],['calls','Arama geçmişleri'],['notifications','Bildirimler'],['privacy','Gizlilik'],['blocked','Engellenenler'],['rooms','Odalarım'],['suggestion','Gelişim Fikri'],['settings','Ayarlar']];
     const strip = hub.querySelector('.eph-tabs');
-    const icons={info:'profile',posts:'posts',social:'family','fan-ranking':'family',tasks:'posts',collection:'collection',vip:'vip',nobility:'vip',calls:'bell',gifts:'gifts',notifications:'bell',privacy:'privacy',blocked:'blocked',rooms:'discover',suggestion:'posts',settings:'security'};
+    const icons={info:'profile',posts:'posts',social:'family','fan-ranking':'family',tasks:'posts',collection:'collection','gift-bag':'gifts',vip:'vip',nobility:'vip',calls:'bell',gifts:'gifts',notifications:'bell',privacy:'privacy',blocked:'blocked',rooms:'discover',suggestion:'posts',settings:'security'};
     const premiumProfileArt = {"info": {"lubArt": "profile-info", "lubKind": "profile", "lubFormat": "card", "lubMotif": "receipt"}, "posts": {"lubArt": "profile-posts", "lubKind": "profile", "lubFormat": "card", "lubMotif": "scroll"}, "fan-ranking": {"lubArt": "profile-fan-ranking", "lubKind": "profile", "lubFormat": "card", "lubMotif": "trophy"}, "game-ranking": {"lubArt": "profile-game-ranking", "lubKind": "profile", "lubFormat": "card", "lubMotif": "trophy"}, "collection": {"lubArt": "profile-collection", "lubKind": "profile", "lubFormat": "card", "lubMotif": "treasure"}, "tasks": {"lubArt": "profile-tasks", "lubKind": "profile", "lubFormat": "card", "lubMotif": "receipt"}, "vip": {"lubArt": "profile-vip", "lubKind": "profile", "lubFormat": "card", "lubMotif": "ring"}, "nobility": {"lubArt": "nobility-privileges", "lubKind": "profile", "lubFormat": "card", "lubMotif": "crown"}, "topup": {"lubArt": "profile-topup", "lubKind": "profile", "lubFormat": "card", "lubMotif": "coins"}, "calls": {"lubArt": "profile-calls", "lubKind": "profile", "lubFormat": "card", "lubMotif": "microphone"}, "notifications": {"lubArt": "profile-notifications", "lubKind": "profile", "lubFormat": "card", "lubMotif": "bell"}, "privacy": {"lubArt": "profile-privacy", "lubKind": "profile", "lubFormat": "card", "lubMotif": "eye"}, "blocked": {"lubArt": "profile-blocked", "lubKind": "profile", "lubFormat": "card", "lubMotif": "lock"}, "rooms": {"lubArt": "profile-rooms", "lubKind": "profile", "lubFormat": "card", "lubMotif": "temple"}, "suggestion": {"lubArt": "profile-suggestion", "lubKind": "profile", "lubFormat": "card", "lubMotif": "scroll"}, "settings": {"lubArt": "profile-settings", "lubKind": "profile", "lubFormat": "card", "lubMotif": "settings"}};
     for (const [key,label] of tabs) {
       const button = document.createElement('button');button.type='button';button.role='tab';button.dataset.tab=key;Object.assign(button.dataset,premiumProfileArt[key]);button.innerHTML=(key==='game-ranking'?'<img class="eph-icon pp-icon" src="./assets/lidya-wheel/leaderboard-v1.png" alt="">':key==='topup'?'<img class="eph-icon" src="./lidya-coin.png" alt="">':'<svg class="eph-icon" aria-hidden="true"><use href="#home-'+icons[key]+'"></use></svg>')+'<span data-l10n="'+escape(label)+'">'+escape(label)+'</span>';
+      if(key==='gift-bag'){button.dataset.lidyaDynamic='1';const label=button.querySelector('span');label.removeAttribute('data-l10n');const sync=()=>label.textContent=window.LidyaProfileGiftBag?.label()||'Hediye Çantam';sync();window.addEventListener('lidyachat:language-change',sync);}
       button.onclick=()=>{if(key==='game-ranking'){window.LidyaGameRanking?.open();return}if(key==='nobility'){window.LidyaNobility?.open();return}if(key==='vip'){window.ErisChatVIP?.open?.();return}if(key==='topup'){window.ErisPurchases?.open?.();return}if(key==='suggestion'){window.ErisSuggestions?.open?.();return}if(key==='fan-ranking'){window.ErisPlatform.getMe().then(me=>window.ErisPersonalFanRanking?.(me.id)).catch(e=>window.toast?.(e.message));return}show(key,false,button)};strip.append(button);
     }
     show('overview');
@@ -180,7 +181,7 @@ const raw=(node,value)=>{
     const index=++requestIndex,session=sessionToken(),isCurrent=()=>index===requestIndex&&session===sessionToken(), overlay=document.querySelector('.eph-overlay'),body=overlay.querySelector('.eph-body');
     window.ErisSocialFeed?.release?.(body);
     body.classList.remove('epv','en-center','epl','eps');
-    const labels={info:'Bilgilerim',posts:'Gönderilerim',social:'Takip ve hayranlar',tasks:'Görevler',collection:'Koleksiyon',vip:'VIP',calls:'Arama geçmişleri',gifts:'Hediyeler',notifications:'Bildirimler',privacy:'Gizlilik',blocked:'Engellenenler',rooms:'Odalarım',settings:'Ayarlar'};
+    const labels={info:'Bilgilerim',posts:'Gönderilerim',social:'Takip ve hayranlar',tasks:'Görevler',collection:'Koleksiyon','gift-bag':'Hediye Çantam',vip:'VIP',calls:'Arama geçmişleri',gifts:'Hediyeler',notifications:'Bildirimler',privacy:'Gizlilik',blocked:'Engellenenler',rooms:'Odalarım',settings:'Ayarlar'};
     hub.closest('#profile')?.setAttribute('data-profile-section',key);
     hub.querySelectorAll('[data-tab]').forEach(button=>button.setAttribute('aria-selected',String(button.dataset.tab===key)));
     body.hidden=key==='overview';
@@ -189,7 +190,8 @@ const raw=(node,value)=>{
     if(key==='overview'){window.ErisSocialFeed?.release?.(body);body.replaceChildren();return;}
     overlay.hidden=false;document.body.classList.add('eph-dialog-open');{
 const heading=overlay.querySelector('#ephDialogTitle');
-if(window.LidyaI18n)window.LidyaI18n.setText(heading,labels[key]);
+if(key==='gift-bag'){heading.removeAttribute('data-l10n');heading.textContent=window.LidyaProfileGiftBag?.label()||labels[key];}
+else if(window.LidyaI18n)window.LidyaI18n.setText(heading,labels[key]);
 else heading.textContent=labels[key];
 }overlay.querySelector('.eph-close').focus();
     if(key==='settings'){await window.ErisSettings.render(body,isCurrent);return;}
@@ -197,6 +199,7 @@ else heading.textContent=labels[key];
     body.textContent=(globalThis.window?.LidyaI18n?.t?.("Yükleniyor…")??"Yükleniyor…");
     try {
       const me=await window.ErisAuth.getMe();if(!isCurrent())return;
+      if(key==='gift-bag'){if(!window.LidyaProfileGiftBag)throw Error('Hediye çantası yüklenemedi.');await window.LidyaProfileGiftBag.render(body,me,isCurrent);return;}
       if(key==='calls'){await renderCalls(body,isCurrent);return;}
       if(key==='info'&&window.ErisProfileWorkspace){await window.ErisProfileWorkspace.info(body,me,isCurrent);return;}
       if(key==='posts'&&window.ErisProfileWorkspace){await window.ErisProfileWorkspace.posts(body,me,isCurrent);return;}

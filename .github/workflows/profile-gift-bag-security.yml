@@ -1,0 +1,31 @@
+name: LidyaChat Profile Gift Bag
+on:
+  pull_request:
+    branches: [auth-unified-v1]
+    paths:
+      - 'frontend/profile-gift-bag-v1.*'
+      - 'frontend/profile-hub.js'
+      - 'frontend/erischat-main.html'
+      - 'backend/app/gift_bag*.py'
+      - 'tests/profile-gift-bag-v1.dom.cjs'
+      - '.github/workflows/profile-gift-bag-security.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profile-gift-bag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install isolated DOM test dependency
+        run: npm install --prefix "$RUNNER_TEMP/lidya-test" --no-audit --no-fund jsdom@26.1.0
+      - name: Test profile gift bag
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/lidya-test/node_modules"
+          node --check frontend/profile-hub.js
+          node --check frontend/profile-gift-bag-v1.js
+          node tests/profile-gift-bag-v1.dom.cjs
+          node tests/room-rain-v1.dom.cjs
