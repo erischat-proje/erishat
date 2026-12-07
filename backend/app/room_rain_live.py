@@ -31,7 +31,8 @@ def now_ms():
 
 
 def enabled():
-    return os.environ.get('ROOM_RAIN_LIVE_ENABLED', '').lower() == 'true' and engine.dialect.name == 'postgresql'
+    return (os.environ.get('ROOM_RAIN_LIVE_ENABLED', '').lower() == 'true' and
+            os.environ.get('GIFT_BAG_API_ENABLED', '').lower() == 'true' and engine.dialect.name == 'postgresql')
 
 
 class Purchase(BaseModel):
@@ -102,12 +103,17 @@ def register_auth(current_user):
                 return view(db, previous, uid)
             if db.scalar(select(sessions.c.id).where(sessions.c.room_id==room_id, ~select(RAIN_SETTLEMENTS.c.rain_id).where(RAIN_SETTLEMENTS.c.rain_id==sessions.c.id).exists()).limit(1)):
                 raise RainConflict('Odada zaten yağmur var.')
+            if db.scalar(select(User.id).where(User.id == uid, User.is_active.is_(True)).with_for_update()) is None:
+                raise RainConflict('User unavailable')
+            member(db, room_id, user)
             cat = combine_catalog(GIFT_CATALOG, market_catalog()) if payload.kind=='gift' else {}
             frozen = freeze_payload(payload.kind, payload.payload, cat)
             if funding_amount(payload.kind, frozen) != payload.expected_total:
                 raise RainConflict('Fiyat değişti. Kataloğu yenileyin.')
             rain_id, fresh = create_lidya_rain(db, room_id=room_id, payer_id=uid, request_id=payload.request_id, kind=payload.kind, payload=payload.payload, starts_ms=now_ms()+2000)
             row = locked_session(db, RAIN_TABLES, rain_id)
+            if fresh and now_ms() >= row['starts_ms']:
+                raise RainConflict('Purchase timed out; no debit committed')
             if row['payload'] != encode(frozen):
                 raise RainConflict('Catalogue changed')
             result = view(db, row, uid)
@@ -124,7 +130,8 @@ def register_auth(current_user):
             row = locked_session(db, RAIN_TABLES, rain_id)
             if row['room_id'] != room_id:
                 raise RainConflict('Wrong room')
-            # Recheck server time after taking the session lock.
+            # Recheck membership and server time after taking the session lock.
+            member(db, room_id, user)
             uid = user.id
             already = db.scalar(select(entries.c.user_id).where(entries.c.rain_id==rain_id, entries.c.user_id==uid))
             if already is None:

@@ -2608,13 +2608,28 @@ async def send_direct_gift(conversation_id: str, payload: dict, x_eris_dm_vault:
         if gift_key != required_key:
             raise HTTPException(status_code=402, detail=f"Bu kullanıcı için {required_key} hediyesi gerekli")
     total_price = price * quantity
+    bag_request_id = payload.get('bag_request_id')
+    prepaid = bag_request_id is not None
+    if prepaid:
+        from .gift_bag_api import authorize_prepaid, take_prepaid, finish_prepaid
+        authorize_prepaid(db, user, recipient_id)
     from .gift_payout import recipient_gift_payout
     relationship_routes.lock_users(db, [user.id, recipient_id])
+    if prepaid:
+        authorize_prepaid(db, user, recipient_id)
+        op, previous = take_prepaid(db, uid=user.id, recipient=recipient_id, request_id=bag_request_id,
+            scope='dm:'+conversation_id, key=gift_key, price=price, quantity=quantity)
+        if previous is not None:
+            prior_message = db.get(Message, previous['message_id'])
+            response = _message_out(db, prior_message, user.id) if prior_message else {'id': previous['message_id'], 'sent': True}
+            db.commit()
+            return response
     receiver_amount = recipient_gift_payout(
         db, recipient_id, total_price
     )
-    charged = db.execute(update(User).where(User.id == user.id, User.lidya >= total_price).values(lidya=User.lidya - total_price))
-    if charged.rowcount != 1: db.rollback(); raise HTTPException(status_code=400, detail="Yetersiz Lidya")
+    if not prepaid:
+        charged = db.execute(update(User).where(User.id == user.id, User.lidya >= total_price).values(lidya=User.lidya - total_price))
+        if charged.rowcount != 1: db.rollback(); raise HTTPException(status_code=400, detail="Yetersiz Lidya")
     db.execute(update(User).where(User.id == recipient_id).values(lidya=User.lidya + receiver_amount))
     message = Message(conversation_id=conversation_id, sender_id=user.id, text="🎁 " + gift_key + (" ×" + str(quantity) if quantity > 1 else ""))
     conversation = db.get(Conversation, conversation_id)
@@ -2629,7 +2644,10 @@ async def send_direct_gift(conversation_id: str, payload: dict, x_eris_dm_vault:
         db.add(Notification(user_id=recipient_id, kind="dm_gift", title="Yeni hediye",
             body="Kilitli sohbette yeni hediye" if locked_gift_folder and locked_gift_folder.locked else f"{user.nickname} size {gift_key} ({total_price} 🪙 ×{quantity}) gönderdi; {receiver_amount} 🪙 kazandınız."))
     from .vip_spending import record_spend
-    record_spend(db,user.id,total_price,"dm_gift",str(message.id))
+    if prepaid:
+        finish_prepaid(db, op, {'message_id': message.id})
+    else:
+        record_spend(db,user.id,total_price,"dm_gift",str(message.id))
     db.commit(); db.refresh(message)
     event = {"type":"dm_message", "conversation_id":conversation_id, "message_id":message.id, "sender_id":user.id,
         "sender_nickname":user.nickname, "recipient_nickname":db.get(User, recipient_id).nickname, "text":message.text, "gift_key":gift_key, "gift_id":GIFT_META[gift_key]["id"], "gift_image_url":GIFT_META[gift_key]["image_url"], "gift_price":total_price,"gift_received":receiver_amount,"gift_quantity":quantity,"quantity":quantity,

@@ -99,3 +99,7 @@ jobs:
       - name: Live rain refund and recovery security
         run: |
           python -m unittest discover -s backend/tests -p 'test_room_rain_live_core.py' -v
+
+      - name: Prepaid gift price and replay security
+        run: |
+          python -m unittest discover -s backend/tests -p 'test_gift_bag_value.py' -v

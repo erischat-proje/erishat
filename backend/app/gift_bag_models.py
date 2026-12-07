@@ -36,3 +36,7 @@ RAIN_MARKET_REGISTRY = define_market_registry(
 from .gift_bag_redeem import define_actions
 
 GIFT_BAG_ACTIONS = define_actions(Base.metadata)
+
+from .gift_bag_value import define_values
+
+GIFT_BAG_VALUES = define_values(Base.metadata)

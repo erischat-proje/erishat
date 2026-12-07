@@ -149,6 +149,7 @@ def settle_rain(
     *,
     rain_id,
     credit_coin,
+    record_gift_value=None,
 ):
     """Settle a previously committed reward plan.
 
@@ -256,5 +257,10 @@ def settle_rain(
                     gift_key=key,
                     delta=gifts[key],
                 )
+
+            if record_gift_value is not None:
+                for item in reward:
+                    if item['kind'] == 'gift' and not item['key'].startswith('market:'):
+                        record_gift_value(db, uid, item['key'], item['price'], item['quantity'])
 
         return result, True
