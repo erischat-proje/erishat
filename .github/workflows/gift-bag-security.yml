@@ -85,3 +85,8 @@ jobs:
       - name: Transactional rain wallet security
         run: |
           python -m unittest discover             -s backend/tests             -p 'test_room_rain_wallet.py' -v
+
+
+      - name: Rain market integration security
+        run: |
+          python -m unittest discover             -s backend/tests             -p 'test_room_rain_market*.py' -v
