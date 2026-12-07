@@ -8,7 +8,7 @@ const words={
 const tr=k=>words[k][window.LidyaI18n?.language?.()==='az'?1:0];
 let host=null, modal=null, opener=null, rain=null, session=null, localResult=null, type='coin', amount=480, duration=5;
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
-function art(kind){const img=el('img','lrv-art '+(kind==='coin'?'lrv-coin':''));img.src=new URL(kind==='coin'?'coin.webp':'gift.svg',asset).href;img.alt='';img.draggable=false;return img;}
+function art(kind){const img=el('img','lrv-art '+(kind==='coin'?'lrv-coin':''));img.src=new URL(kind==='coin'?'coin.webp':'lidya-chest.webp',asset).href;img.alt='';img.draggable=false;return img;}
 function btn(cls,label){const b=el('button',cls,label);b.type='button';b.dataset.lidyaDynamic='1';return b;}
 // Local preview only. No wallet, network or authoritative participation.
 const MAX_DROPS=5, GIFT_COUNT=35,
@@ -57,7 +57,7 @@ function spawnDrop(active){
  function remove(){if(removed)return;removed=true;clearTimeout(timer);active.removals.delete(timer);active.lanes.delete(lane);d.remove();}
  d.addEventListener('animationend',remove,{once:true});timer=setTimeout(remove,fallMs+delayMs+20);active.removals.add(timer);
 }
-function close(restore=true){modal?.remove();modal=null;if(restore&&opener?.isConnected)opener.focus();}
+function close(restore=true){chestRequest++;modal?.remove();modal=null;if(restore&&opener?.isConnected)opener.focus();}
 function preview(){
  close(false);clearRain();clearResult();if(!host?.classList.contains('show'))return;
  const active={host,kind:type,amount,joined:false,lanes:new Set(),removals:new Set(),spawn:null,end:null,
@@ -73,16 +73,60 @@ function preview(){
  active.end=setTimeout(()=>{if(session!==active)return;clearRain();showPreviewResult(active);},active.previewMs);
 }
 
+// V2.8: local chest composition; catalogue is read-only, no purchase.
+let chestItems=[], chestCatalog=[], chestCatalogRoom='', chestRequest=0;
+const chestWords={
+ heading:['Sandık içeriği','Sandıq məzmunu'], lidya:['Lidya miktarı','Lidya miqdarı'], qty:['Adet','Ədəd'], add:['Ekle','Əlavə et'], catalog:['Hediye seç','Hədiyyə seç'], loading:['Hediyeler yükleniyor…','Hədiyyələr yüklənir…'], failed:['Katalog yüklenemedi.','Kataloq yüklənmədi.'], retry:['Tekrar dene','Yenidən cəhd et'], remove:['Kaldır','Sil'], total:['Toplam maliyet','Ümumi xərc'], units:['Toplam ödül adedi','Ümumi mükafat sayı'], empty:['Henüz ödül eklenmedi.','Hələ mükafat əlavə edilməyib.'], invalid:['Geçerli miktar ve adet gir.','Düzgün miqdar və say daxil et.'], limit:['Sandık sınırına ulaşıldı.','Sandıq həddinə çatıldı.'], search:['Hediye ara','Hədiyyə axtar']
+};
+const ct=k=>chestWords[k][window.LidyaI18n?.language?.()==='az'?1:0];
+const chestRoom=()=>String(window.ErisCurrentRoomId||window.currentRoomId||'');
+const fmt=n=>n.toLocaleString(window.LidyaI18n?.language?.()==='az'?'az-AZ':'tr-TR');
+function chestComposer(){
+ const panel=el('section','lrv-chest');panel.dataset.lrvChest='1';
+ panel.append(el('h3','',ct('heading')));
+ const note=el('div','lrv-chest-status');note.setAttribute('role','status');
+ function numberField(label,field,max,value){const lab=el('label','lrv-chest-field',label);const n=el('input');n.type='number';n.min='1';n.max=String(max);n.step='1';n.inputMode='numeric';n.value=String(value);n.dataset.lrvChestField=field;lab.append(n);return [lab,n];}
+ const [valueLabel,value]=numberField(ct('lidya'),'value',1000000,100);
+ const [qtyLabel,qty]=numberField(ct('qty'),'coinQty',1000,10);
+ const addCoin=btn('lrv-choice',ct('add'));addCoin.dataset.lrvChestAdd='coin';
+ const coinRow=el('div','lrv-chest-fields');coinRow.append(valueLabel,qtyLabel,addCoin);panel.append(coinRow);
+ const search=el('input');search.type='search';search.placeholder=ct('search');search.setAttribute('aria-label',ct('search'));
+ const select=el('select');select.setAttribute('aria-label',ct('catalog'));select.dataset.lrvChestCatalog='1';
+ const [giftQtyLabel,giftQty]=numberField(ct('qty'),'giftQty',1000,1);
+ const addGift=btn('lrv-choice',ct('add'));addGift.dataset.lrvChestAdd='gift';addGift.disabled=true;
+ const retry=btn('lrv-choice',ct('retry'));retry.hidden=true;
+ const giftRow=el('div','lrv-chest-fields');giftRow.append(giftQtyLabel,addGift);panel.append(search,select,giftRow,retry,note);
+ const list=el('div','lrv-chest-list');const total=el('strong','lrv-chest-total');total.dataset.lrvChestTotal='1';panel.append(list,total);
+ const valid=(v,max)=>Number.isSafeInteger(v)&&v>=1&&v<=max;
+ function display(g){const i=window.LidyaI18n,k=i?.giftNameKey?.(g.key,g.name);return k?i.catalogText(k):g.name;}
+ function totals(){return chestItems.reduce((a,g)=>({units:a.units+g.quantity,cost:a.cost+g.quantity*g.price}),{units:0,cost:0});}
+ function draw(){list.replaceChildren();if(!chestItems.length)list.append(el('p','',ct('empty')));
+  for(const [index,g] of chestItems.entries()){const row=el('div','lrv-chest-item');const name=g.kind==='coin'?`${fmt(g.price)} Lidya`:display(g);row.append(el('span','',`${name} × ${fmt(g.quantity)}`),el('strong','',`${fmt(g.price*g.quantity)} Lidya`));const b=btn('lrv-choice','×');b.setAttribute('aria-label',`${ct('remove')} ${name}`);b.onclick=()=>{chestItems.splice(index,1);draw();};row.append(b);list.append(row);}
+  const t=totals();total.textContent=`${ct('units')}: ${fmt(t.units)} · ${ct('total')}: ${fmt(t.cost)} Lidya`;
+ }
+ function add(g,q){note.textContent='';if(!valid(g.price,1000000)||!valid(q,1000)){note.textContent=ct('invalid');return;}const t=totals();if(t.units+q>1000||t.cost+g.price*q>1000000000){note.textContent=ct('limit');return;}
+  const existing=chestItems.find(i=>i.kind===g.kind&&i.key===g.key&&i.price===g.price);if(existing)existing.quantity+=q;else{if(chestItems.length>=50){note.textContent=ct('limit');return;}chestItems.push({...g,quantity:q});}draw();}
+ addCoin.onclick=()=>add({kind:'coin',key:'lidya',price:Number(value.value)},Number(qty.value));
+ addGift.onclick=()=>{const g=chestCatalog.find(x=>x.key===select.value);if(g)add({...g,kind:'gift'},Number(giftQty.value));};
+ function choices(){const previous=select.value;select.replaceChildren();const p=el('option','',ct('catalog'));p.value='';select.append(p);const query=search.value.trim().toLocaleLowerCase('tr-TR');for(const g of chestCatalog){if(query&&!display(g).toLocaleLowerCase('tr-TR').includes(query))continue;const o=el('option','',`${display(g)} · ${fmt(g.price)} Lidya`);o.value=g.key;select.append(o);}select.value=[...select.options].some(o=>o.value===previous)?previous:'';addGift.disabled=!select.value;}
+ search.oninput=choices;select.onchange=()=>{addGift.disabled=!select.value;};
+ async function load(){const room=chestRoom(),owner=modal,request=++chestRequest;note.textContent=ct('loading');retry.hidden=true;select.disabled=true;addGift.disabled=true;chestCatalog=[];choices();
+  try{if(!room||!window.ErisRoomGift?.catalog)throw Error('catalog unavailable');const result=await window.ErisRoomGift.catalog(room);if(owner!==modal||request!==chestRequest||room!==chestRoom())return;const rows=Array.isArray(result)?result:result?.items||result?.gifts||[];const seen=new Set();chestCatalog=rows.flatMap(g=>{const key=String(g.gift_key||g.id||''),price=Number(g.unit_price??g.price),name=String(g.name||key);if(!key||seen.has(key)||!valid(price,1000000))return [];seen.add(key);return [{key,price,name}];});chestCatalogRoom=room;select.disabled=false;note.textContent='';choices();}
+  catch(e){if(owner!==modal||request!==chestRequest||room!==chestRoom())return;note.textContent=ct('failed');retry.hidden=false;}
+ }
+ retry.onclick=load;draw();if(chestCatalogRoom===chestRoom()&&chestCatalog.length){choices();}else load();return panel;
+}
+
 function render(){if(!modal)return;const old=modal.querySelector('.lrv-sheet');const focused=document.activeElement?.dataset.lrvChoice;const sheet=el('section','lrv-sheet');sheet.setAttribute('role','dialog');sheet.setAttribute('aria-modal','true');sheet.setAttribute('aria-labelledby','lrv-heading');
  const head=el('div','lrv-head'),title=el('h2','',tr('title'));title.id='lrv-heading';const x=btn('lrv-close','×');x.setAttribute('aria-label',tr('close'));x.onclick=()=>close();head.append(title,x);sheet.append(head,el('p','lrv-sub',tr('sub')));
- const types=el('div','lrv-grid');for(const k of ['coin','gift']){const b=btn('lrv-choice lrv-type');b.dataset.lrvChoice=k;b.setAttribute('aria-pressed',String(type===k));b.append(art(k),el('span','',tr(k)));b.onclick=()=>{type=k;render();};types.append(b);}sheet.append(types,el('div','lrv-section',tr('amount')));
- const opts=el('div','lrv-grid');for(const n of amounts){const b=btn('lrv-choice');b.dataset.lrvChoice='amount-'+n;b.setAttribute('aria-pressed',String(amount===n));b.append(art(type),el('span','',n.toLocaleString('tr-TR')));b.onclick=()=>{amount=n;render();};opts.append(b);}sheet.append(opts,el('div','lrv-section',tr('duration')));
+ const types=el('div','lrv-grid');for(const k of ['coin','gift']){const b=btn('lrv-choice lrv-type');b.dataset.lrvChoice=k;b.setAttribute('aria-pressed',String(type===k));b.append(art(k),el('span','',tr(k)));b.onclick=()=>{type=k;render();};types.append(b);}sheet.append(types);if(type==='gift')sheet.append(chestComposer());else{sheet.append(el('div','lrv-section',tr('amount')));
+ const opts=el('div','lrv-grid');for(const n of amounts){const b=btn('lrv-choice');b.dataset.lrvChoice='amount-'+n;b.setAttribute('aria-pressed',String(amount===n));b.append(art(type),el('span','',n.toLocaleString('tr-TR')));b.onclick=()=>{amount=n;render();};opts.append(b);}sheet.append(opts);}sheet.append(el('div','lrv-section',tr('duration')));
  const times=el('div','lrv-grid');for(const n of durations){const b=btn('lrv-choice',`${n} ${tr('minute')}`);b.dataset.lrvChoice='time-'+n;b.setAttribute('aria-pressed',String(duration===n));b.onclick=()=>{duration=n;render();};times.append(b);}sheet.append(times);
  const buy=btn('lrv-primary',tr('buy'));buy.disabled=true;buy.dataset.lrvPurchase='disabled';const demo=btn('lrv-preview',tr('preview'));demo.onclick=preview;sheet.append(buy,demo,el('p','lrv-note',tr('note')));if(old)old.replaceWith(sheet);else modal.append(sheet);if(focused){[...sheet.querySelectorAll('[data-lrv-choice]')].find(b=>b.dataset.lrvChoice===focused)?.focus();}}
-function open(){if(!host?.classList.contains('show')||modal)return;type='coin';amount=480;duration=5;modal=el('div','lrv-overlay');modal.addEventListener('click',e=>{if(e.target===modal)close();});host.append(modal);render();modal.querySelector('.lrv-close').focus();}
+function open(){if(!host?.classList.contains('show')||modal)return;type='coin';amount=480;duration=5;chestItems=[];chestCatalog=[];chestCatalogRoom='';chestRequest++;modal=el('div','lrv-overlay');modal.addEventListener('click',e=>{if(e.target===modal)close();});host.append(modal);render();modal.querySelector('.lrv-close').focus();}
 function mount(){const s=document.getElementById('erisRoomSurface'),gift=s?.querySelector('#erisRoomGift');if(!s?.classList.contains('show')||!gift){if(host){close(false);clearRain();clearResult();host=null;opener=null;}return;}if(host&&host!==s){close(false);clearRain();clearResult();}host=s;let wrap=s.querySelector('#lrv-wrap');if(!wrap){wrap=el('div','lrv-wrap');wrap.id='lrv-wrap';const b=btn('lrv-open');b.id='lrv-open';b.append(art('coin'));b.onclick=open;const timer=el('div','lrv-timer');timer.id='lrv-timer';wrap.append(b,timer);}if(wrap.parentNode!==gift.parentNode||wrap.nextElementSibling!==gift)gift.before(wrap);opener=wrap.querySelector('button');opener.setAttribute('aria-label',tr('open'));opener.title=tr('open');wrap.querySelector('.lrv-timer').setAttribute('aria-label',tr('timer'));const send=s.querySelector('#erisLiveSend');if(send){if(!send.classList.contains('lrv-send'))send.classList.add('lrv-send');send.dataset.lidyaDynamic='1';send.setAttribute('aria-label',tr('send'));}}
 let queued=false;function schedule(){if(queued)return;queued=true;queueMicrotask(()=>{queued=false;mount();});}
 function start(){mount();new MutationObserver(records=>{if(records.some(r=>r.target.id==='erisRoomSurface'||r.target.classList?.contains('eris-room-quick-actions')||[...r.addedNodes].some(n=>n.nodeType===1&&(n.id==='erisRoomSurface'||n.id==='erisRoomGift'||n.id==='erisLiveSend'||n.querySelector?.('#erisRoomSurface,#erisRoomGift,#erisLiveSend')))))schedule();}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});}
-window.addEventListener('erischat:room-opened',schedule);window.addEventListener('erischat:room-closed',()=>{close(false);clearRain();clearResult();host=null;opener=null;});window.addEventListener('lidyachat:language-change',()=>{mount();render();});document.addEventListener('keydown',e=>{if(!modal)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}else if(e.key==='Tab'){const bs=[...modal.querySelectorAll('button:not(:disabled)')];const first=bs[0],last=bs.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}},true);
+window.addEventListener('erischat:room-opened',schedule);window.addEventListener('erischat:room-closed',()=>{close(false);clearRain();clearResult();host=null;opener=null;});window.addEventListener('lidyachat:language-change',()=>{mount();render();});document.addEventListener('keydown',e=>{if(!modal)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}else if(e.key==='Tab'){const bs=[...modal.querySelectorAll('button:not(:disabled):not([hidden]),input:not(:disabled),select:not(:disabled)')];const first=bs[0],last=bs.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}},true);
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
