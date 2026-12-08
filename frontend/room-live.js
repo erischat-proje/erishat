@@ -425,18 +425,77 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
       node.setAttribute(attr,value);
   }
 
+  // ROOM TURBO V1.5 - Preserve unchanged seat nodes.
+  let roomSeatRenderKeys=new WeakMap();
+  let roomSeatRenderAuth=null;
+
+  function roomSeatRenderKey(seat,context){
+    return JSON.stringify([context,seat]);
+  }
+
+  function reusableRoomSeat(node,key){
+    return node&&roomSeatRenderKeys.get(node)===key
+      ?node:null;
+  }
+
+  function reconcileRoomSeatNodes(box,nodes){
+    const keep=new Set(nodes);
+
+    for(const child of Array.from(box.childNodes)){
+      if(!keep.has(child))child.remove();
+    }
+
+    let cursor=box.firstChild;
+
+    for(const node of nodes){
+      if(node===cursor){
+        cursor=cursor.nextSibling;
+      }else{
+        box.insertBefore(node,cursor);
+      }
+    }
+  }
+
   function renderRoomSeats(roomId,name,list,forcedCount){
     const box=document.getElementById('erisLiveSeats');if(!box)return;
     const count=([12,16].includes(Number(forcedCount))?Number(forcedCount):seatCountForRoom(null,list));
     const byNumber=new Map((Array.isArray(list)?list:[]).map(seat=>[Number(seat.seat_number),seat]));
     const seats=Array.from({length:count},(_,i)=>byNumber.get(i+1)||{seat_number:i+1,user_id:null,locked:false});
     const ludoBoard=box.querySelector('.ludo-room');
-    box.innerHTML='';box.dataset.seatCount=String(count);
+    const auth=token();
+
+    if(roomSeatRenderAuth!==auth){
+      roomSeatRenderKeys=new WeakMap();
+      roomSeatRenderAuth=auth;
+    }
+
+    const previous=new Map(
+      Array.from(box.children)
+        .filter(node=>node.classList.contains('eris-seat'))
+        .map(node=>[node.dataset.seatNumber,node])
+    );
+
+    const currentId=window.ErisCurrentUserId||
+      localStorage.getItem('eris_user_id')||
+      String(window.__erisCurrentRoomUserId||'');
+
+    const context=[
+      roomOpenRequest,
+      String(roomId),
+      String(currentId),
+      Boolean(window.__erisRoomPermissions?.seat_permission),
+      window.LidyaI18n?.language?.()||''
+    ];
+
+    const nextNodes=[];
+
+    if(box.dataset.seatCount!==String(count))
+      box.dataset.seatCount=String(count);
+
     seats.forEach((seat,i)=>{
       const num=seat.seat_number??i+1;
       const occupied=!!seat.user_id;
       const locked=!!seat.locked;
-      const currentId=window.ErisCurrentUserId||localStorage.getItem('eris_user_id')||String(window.__erisCurrentRoomUserId||'');
       const isMe=occupied&&String(seat.user_id)===String(currentId);
       const user=seat.user||seat.profile||{};
       const avatarRaw=seat.avatar_url||seat.avatar_asset||seat.avatar||seat.profile_image||seat.photo_url||seat.user_avatar||user.avatar_url||user.avatar_asset||user.avatar||user.profile_image||(isMe?window.ErisChatCosmetics?.state?.user?.avatar_asset:'')||'';
@@ -473,6 +532,38 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
         (frameRaw&&window.ErisChatCosmetics?.assetUrl
           ?window.ErisChatCosmetics.assetUrl(frameRaw)
           :frameRaw);
+      const staff=Boolean(
+        window.ErisStaffIdentity?.isStaff(user)||
+        String(frameRaw||'').includes('/role-icons/management-v1/')||
+        String(avatarRaw||'').includes('/role-icons/management-v1/')
+      );
+
+      const badgeAsset=occupied
+        ?window.LidyaNobilityAppearance?.resolve(
+          seat.nobility,'badge'
+        )
+        :null;
+
+      const key=roomSeatRenderKey(seat,[
+        ...context,
+        num,
+        avatarRaw,
+        frameRaw,
+        avatarUrl,
+        frameUrl,
+        staff,
+        badgeAsset
+      ]);
+
+      const existing=reusableRoomSeat(
+        previous.get(String(num)),key
+      );
+
+      if(existing){
+        nextNodes.push(existing);
+        return;
+      }
+
       const b=document.createElement('button');b.type='button';
       b.dataset.seatNumber=String(num);b.dataset.userId=String(seat.user_id||'');
       b.dataset.seatNickname=occupied?String(seat.nickname||seat.user_name||''):'';
@@ -522,16 +613,6 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
         );
       }
       if(occupied){
-        const staff=Boolean(
-          window.ErisStaffIdentity?.isStaff(user) ||
-          String(frameRaw||'').includes(
-            '/role-icons/management-v1/'
-          ) ||
-          String(avatarRaw||'').includes(
-            '/role-icons/management-v1/'
-          )
-        );
-
         renderSeatNobilityBadge(b,seat,staff);
       }
 
@@ -607,9 +688,13 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
           'Boş • otur'
       );
       /* Koltuk davranışının tek kaynağı room-reference-ui.js / seatMenu(). */
-      box.appendChild(b);
+      roomSeatRenderKeys.set(b,key);
+      nextNodes.push(b);
     });
-    if(ludoBoard)box.appendChild(ludoBoard);
+
+    if(ludoBoard)nextNodes.push(ludoBoard);
+
+    reconcileRoomSeatNodes(box,nextNodes);
   }
   function attachRoomChat(roomId){
     const chatTr=key=>
