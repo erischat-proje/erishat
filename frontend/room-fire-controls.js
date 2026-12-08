@@ -74,7 +74,7 @@ function valid(){
  );
 }
 
-function openMembership(){
+function openMembershipJoin(){
  if(!valid()||!state.membership.can_subscribe)return;
 
  const id=state.roomId;
@@ -187,6 +187,84 @@ function openMembership(){
  body.append(join);
 }
 
+function openMembership(){
+ if(!valid()||!state.membership?.enabled)return;
+ const id=state.roomId, token=window.ErisAuth?.getToken?.();
+ if(!token)return;
+ const body=openPanel(t('Oda Üyeleri','Otaq üzvləri'));
+ const current=()=>body.isConnected&&valid()&&room()===id&&
+  window.ErisAuth?.getToken?.()===token;
+ const api=(path,options)=>window.ErisPlatform.api(
+  '/rooms/'+encodeURIComponent(id)+'/membership'+path,options);
+ const controls=element('section');
+ const list=element('section');list.className='lrf-members-list';
+ body.append(controls,list);
+ const m=state.membership;
+ if(m.is_permanent_member){
+  controls.append(element('p',t('Üyeliğiniz aktif','Üzvlüyünüz aktivdir')));
+  const leave=element('button',t('Üyelikten ayrıl','Üzvlükdən çıx'));leave.type='button';
+  leave.onclick=async()=>{
+   if(!current()||pending)return;
+   if(!window.confirm(t('Üyelikten ayrılmak istiyor musunuz? Ödenen ücret iade edilmez.','Üzvlükdən çıxmaq istəyirsiniz? Ödənilmiş məbləğ geri qaytarılmır.')))return;
+   if(!current())return;
+   pending=true;leave.disabled=true;
+   try{
+    await api('/leave',{method:'POST',body:JSON.stringify({})});
+    if(current()){
+     close();window.toast?.(t('Üyelikten ayrıldınız','Üzvlükdən çıxdınız'));
+    }
+   }catch(e){if(current())window.toast?.(t('İşlem başarısız. Tekrar deneyin.','Əməliyyat uğursuz oldu. Yenidən cəhd edin.'));}
+   finally{pending=false;if(current())leave.disabled=false;window.LidyaRoomFire?.refresh();}
+  };
+  controls.append(leave);
+ }else if(m.can_subscribe){
+  const join=element('button',t('Üye ol','Üzv ol'));join.type='button';
+  join.onclick=()=>{if(current())openMembershipJoin();};controls.append(join);
+ }else if(!m.is_following&&!m.can_manage_fire){
+  controls.append(element('p',t('Üye olmak için önce odayı takip edin.','Üzv olmaq üçün əvvəlcə otağı izləyin.')));
+ }
+ let offset=0,loading=false;
+ const seen=new Set();
+ const more=element('button',t('Daha fazla','Daha çox'));more.type='button';
+ const message=element('p');
+ body.append(message,more);
+ function person(p){
+  const row=element('div');row.className='lrf-member-row';
+  const avatar=element('span','♟');avatar.className='lrf-member-avatar';
+  const raw=p.avatar_asset||p.avatar;
+  if(raw){try{
+   const u=new URL(window.ErisChatCosmetics?.assetUrl?.(raw)||raw,location.href);
+   if(['http:','https:'].includes(u.protocol)){
+    const img=element('img');img.src=u.href;img.alt='';img.loading='lazy';
+    img.onerror=()=>img.remove();avatar.append(img);
+   }
+  }catch{}}
+  const info=element('div');info.append(element('strong',p.nickname||t('Kullanıcı','İstifadəçi')),
+   element('small',p.role==='owner'?t('Oda sahibi','Otaq sahibi'):p.role==='moderator'?t('Moderatör','Moderator'):t('Üye','Üzv')));
+  row.append(avatar,info);return row;
+ }
+ async function load(){
+  if(!current()||loading||offset===null)return;
+  loading=true;more.disabled=true;message.textContent=t('Yükleniyor…','Yüklənir…');
+  try{
+   const r=await api('/members?offset='+offset+'&limit=50');
+   if(!current())return;
+   if(offset===0){
+    const staff=Array.isArray(r.staff)?r.staff:[];
+    if(staff.length){list.append(element('h4',t('Oda yönetimi','Otaq idarəetməsi')));for(const p of staff)list.append(person(p));}
+    list.append(element('h4',t('Kalıcı üyeler','Daimi üzvlər')));
+   }
+   const rows=Array.isArray(r.members)?r.members:[];
+   for(const p of rows){if(!seen.has(p.user_id)){seen.add(p.user_id);list.append(person(p));}}
+   if(offset===0&&!rows.length)list.append(element('p',t('Henüz üye yok','Hələ üzv yoxdur')));
+   offset=r.next_offset??null;message.textContent='';more.hidden=offset===null;
+   more.textContent=t('Daha fazla','Daha çox');
+  }catch(e){if(current()){message.textContent=t('Üyeler yüklenemedi.','Üzvlər yüklənmədi.');more.hidden=false;more.textContent=t('Tekrar dene','Yenidən cəhd et');}}
+  finally{loading=false;if(current())more.disabled=false;}
+ }
+ more.onclick=load;load();
+}
+
 function openFire(){
  if(!valid()||!state.fire?.can_manage)return;
 
@@ -196,6 +274,8 @@ function openFire(){
   'Takipçi daveti, Normal Ateş ve Mor Ateş',
   'İzləyici dəvəti, Normal alov və Bənövşəyi alov'
  )));
+ const members=element('button',t('Oda Üyeleri','Otaq üzvləri'));
+ members.type='button';members.onclick=openMembership;body.parentElement.insertBefore(members,body);
 
  window.dispatchEvent(new CustomEvent(
   'lidyachat:room-fire-menu-opened',{
@@ -255,7 +335,7 @@ function render(){
 
  const kind=valid()&&f?.enabled&&f.can_manage
   ?'fire'
-  :valid()&&m?.enabled&&m.can_subscribe
+  :valid()&&m?.enabled
    ?'member':null;
 
  if(!level||!valid()){
@@ -294,7 +374,7 @@ function render(){
 
    b.setAttribute('aria-label',kind==='fire'
     ?t('Oda Ateşi','Otaq alovu')
-    :t('Üye Ol','Üzv ol'));
+    :t('Oda Üyeleri','Otaq üzvləri'));
   }
 
   b.onclick=kind==='fire'?openFire:openMembership;
