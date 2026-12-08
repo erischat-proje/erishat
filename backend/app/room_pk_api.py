@@ -39,6 +39,9 @@ def room_for(db, identifier, user):
         raise HTTPException(404, 'room_pk_disabled')
     room = lookup_room_or_404(db, identifier)
     pk.lock_for_gift(db, room.id)
+    if not room.is_active:
+        raise HTTPException(409, 'pk_room_inactive')
+    require_feature(db, user.id)
     if not is_member(db, room.id, user.id) or not pk._member(db, room.id, user.id):
         raise HTTPException(403, 'not_room_member')
     reject_ghost(db, user, 'PK')
@@ -53,6 +56,9 @@ def validate_rival(db, room, actor, rival_id):
     if rival is None or not rival.is_active or not is_member(db, room.id, rival_id) or ghost_active(db, rival_id):
         raise HTTPException(403, 'pk_rival_unavailable')
     require_feature(db, actor, [rival_id])
+    from .room_rain_live import member as live_member
+    live_member(db, room.id, db.get(User, actor))
+    live_member(db, room.id, rival)
     if db.scalar(select(UserBlock.id).where(
         ((UserBlock.blocker_id == actor) & (UserBlock.blocked_id == rival_id)) |
         ((UserBlock.blocker_id == rival_id) & (UserBlock.blocked_id == actor))

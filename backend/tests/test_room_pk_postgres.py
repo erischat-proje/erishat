@@ -101,3 +101,33 @@ class RoomPKPostgresTests(base.RoomPKCreditTests):
         self.db.expire_all()
         self.assertEqual((self.row().status,self.row().result,self.row().right_score),('finished','right',123))
         self.assertEqual(recover_once(self.factory),0)
+
+    def test_parallel_explicit_support_debits_once(self):
+        from sqlalchemy import MetaData
+        from app.room_pk_models import RoomPKSupportRequest
+        from app import room_pk_support as support
+        m = MetaData()
+        m.reflect(bind=self.engine)
+        RoomPKSupportRequest.__table__.to_metadata(m)
+        m.create_all(self.engine)
+        self.db.execute(text('ALTER TABLE users ADD COLUMN lidya BIGINT NOT NULL DEFAULT 1000'))
+        self.db.commit()
+        sig = support.signature('r', self.id, 'a', 'rose', 1, None)
+        def send(db):
+            pk._lock_room(db, 'r')
+            db.execute(text("SELECT id FROM users WHERE id='c' FOR UPDATE"))
+            req, previous = support.reserve(db, 'c', 'same-request', sig)
+            if previous is not None:
+                return previous
+            at, battle = pk.gift_window(db, 'r')
+            support.validate_window(battle, self.id, 'r', 'a', at)
+            db.execute(text("UPDATE users SET lidya=lidya-100 WHERE id='c'"))
+            db.execute(insert(self.gifts).values(id=101,room_id='r',sender_id='c',recipient_id='a',total_price=100,created_at=at))
+            pk.credit_room_gift(db,'r',101,transaction_at=at)
+            support.complete(req, {'total_price':100})
+            return {'total_price':100}
+        self.assertEqual(self.parallel(send,send), [{'total_price':100}]*2)
+        self.db.expire_all()
+        self.assertEqual(self.db.scalar(text("SELECT lidya FROM users WHERE id='c'")),900)
+        self.assertEqual(self.row().left_score,100)
+        self.assertEqual(len(self.db.scalars(select(RoomPKCredit)).all()),1)

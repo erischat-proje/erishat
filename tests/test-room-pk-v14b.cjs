@@ -32,7 +32,7 @@ assert.equal(h.resultTitle({result:'no_contest'}),'Sonuçsuz savaş');
 console.log('PASS: 6 result transition and label assertions');
 if(process.argv[2])process.exit(0);
 const read=p=>fs.readFileSync(path.join(root,p),'utf8');
-assert.match(read('erischat-main.html'),/room-pk-live\.js\?v=18a/);
+assert.match(read('erischat-main.html'),/room-pk-live\.js\?v=18b/);
 assert.match(read('erischat-main.html'),/room-pk-live\.css\?v=18a/);
 assert.match(read('room-gift-ui-live.js'),/openForRecipient\(room,recipient\)/);
 assert.match(read('room-live.js'),/lidyachat:pk-gift/);

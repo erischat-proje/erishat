@@ -162,6 +162,8 @@ class GiftSend(BaseModel):
     gift_key: str = Field(min_length=1, max_length=64)
     quantity: int = Field(ge=1, le=99)
     bag_request_id: str | None = Field(default=None, min_length=1, max_length=128)
+    pk_battle_id: str | None = Field(default=None, min_length=1, max_length=64)
+    pk_request_id: str | None = Field(default=None, min_length=1, max_length=128)
 class MusicCreate(BaseModel):
     title: str = Field(min_length=1, max_length=128); source_url: str = Field(min_length=1, max_length=2000)
 class RTCSignal(BaseModel):
@@ -2447,6 +2449,40 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             if not payload.recipient_id: raise HTTPException(status_code=400, detail="Alıcı seçmelisiniz")
             recipient_ids = {payload.recipient_id}
         prepaid = payload.bag_request_id is not None
+        # PK V1.8B: explicit support may address a departed contestant, never an arbitrary offline user.
+        from . import room_pk_api, room_pk_service, room_pk_support
+        scoped_pk = payload.pk_battle_id is not None
+        if scoped_pk != (payload.pk_request_id is not None):
+            raise HTTPException(422, 'pk_support_identity_required')
+        house=couple_gifts.room_house(db,room.id)
+        pk_enabled = room_pk_api.enabled(db) and not house
+        if pk_enabled:
+            room_pk_service.lock_for_gift(db, room.id)
+        if scoped_pk:
+            if not pk_enabled or not room.is_active or payload.target != 'user' or len(recipient_ids) != 1:
+                raise HTTPException(409, 'pk_support_unavailable')
+            if prepaid and payload.bag_request_id != payload.pk_request_id:
+                raise HTTPException(422, 'pk_support_identity_required')
+            from .room_rain_live import member as live_member
+            live_member(db, room.id, user)
+            recipient = next(iter(recipient_ids))
+            target_user = db.get(User, recipient)
+            if target_user is None or not target_user.is_active:
+                raise HTTPException(403, 'pk_support_target_unavailable')
+            reject_ghost(db, target_user, 'Hediye almak')
+            require_room_access(db, room.id, recipient)
+            if db.scalar(select(RoomAdminBan.id).where(RoomAdminBan.room_id == room.id, RoomAdminBan.active.is_(True), (RoomAdminBan.expires_at.is_(None)) | (RoomAdminBan.expires_at > datetime.now(timezone.utc))).limit(1)):
+                raise HTTPException(403, 'pk_room_banned')
+            if db.scalar(select(RoomBan.id).where(RoomBan.room_id == room.id, RoomBan.user_id.in_([user.id, recipient])).limit(1)):
+                raise HTTPException(403, 'pk_support_target_unavailable')
+            if db.scalar(select(RoomMember.id).where(RoomMember.room_id == room.id, RoomMember.user_id == recipient, RoomMember.ghost.is_(True)).limit(1)):
+                raise HTTPException(403, 'pk_support_target_unavailable')
+            if db.scalar(select(UserBlock.id).where(
+                ((UserBlock.blocker_id == user.id) & (UserBlock.blocked_id == recipient)) |
+                ((UserBlock.blocker_id == recipient) & (UserBlock.blocked_id == user.id)) |
+                ((UserBlock.blocker_id == room.owner_id) & (UserBlock.blocked_id == recipient))
+            ).limit(1)):
+                raise HTTPException(403, 'pk_support_target_unavailable')
         if prepaid:
             from .gift_bag_api import authorize_prepaid, take_prepaid, finish_prepaid
             from .room_rain_live import member as rain_member
@@ -2455,15 +2491,15 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             recipient = next(iter(recipient_ids))
             authorize_prepaid(db, user, recipient)
             rain_member(db, room.id, user)
-            rain_member(db, room.id, db.get(User, recipient))
+            if not scoped_pk:
+                rain_member(db, room.id, db.get(User, recipient))
         recipient_ids.discard(None)
         active_ids = set(db.scalars(select(RoomMember.user_id).where(RoomMember.room_id == room.id)))
-        if not recipient_ids or not recipient_ids.issubset(active_ids):
+        if not recipient_ids or (not scoped_pk and not recipient_ids.issubset(active_ids)):
             raise HTTPException(status_code=400, detail="Aktif alıcı bulunamadı")
         require_feature(db, user.id, recipient_ids)
         unit_price = GIFT_CATALOG.get(payload.gift_key)
         if unit_price is None: raise HTTPException(status_code=400, detail="Geçersiz hediye")
-        house=couple_gifts.room_house(db,room.id)
         couple_targets={house.male_id,house.female_id} if house and house.active else set()
         if couple_targets.intersection(recipient_ids):
             if prepaid:
@@ -2478,21 +2514,35 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             row,_=couple_gifts.process_gift(db,house,user,payload.gift_key,payload.quantity,uuid4().hex,room.id)
             db.commit();await couple_gifts.broadcast_gift(db,row,user)
             return {'gift_key':payload.gift_key,'quantity':payload.quantity,'total_price':row.gross,'recipient_count':2,'recipient_amount':row.each_amount,'percent':row.percent,'couple_id':house.id}
-        # PK V1.4A: opt-in only; acquire room before wallet locks.
-        from . import room_pk_api, room_pk_service
-        pk_enabled = room_pk_api.enabled(db) and not house
-        if pk_enabled:
-            room_pk_service.lock_for_gift(db, room.id)
         per_person = unit_price * payload.quantity
         total = per_person * len(recipient_ids)
         # Balance check and subtraction happen in one transaction, before any gifts are created.
         from .relationship_routes import lock_users
         lock_users(db, [user.id, *recipient_ids])
+        pk_request = None
+        payout_at = None
+        pk_battle = None
+        if scoped_pk:
+            try:
+                sig = room_pk_support.signature(room.id, payload.pk_battle_id, recipient,
+                    payload.gift_key, payload.quantity, payload.bag_request_id)
+                pk_request, previous = room_pk_support.reserve(db, user.id, payload.pk_request_id, sig)
+                if previous is not None:
+                    db.commit()
+                    return previous
+                payout_at, pk_battle = room_pk_service.gift_window(db, room.id)
+                room_pk_support.validate_window(pk_battle, payload.pk_battle_id, room.id, recipient, payout_at)
+            except room_pk_service.PKError as exc:
+                db.rollback()
+                raise HTTPException(409, str(exc)) from exc
         if prepaid:
             authorize_prepaid(db, user, recipient)
             op, previous = take_prepaid(db, uid=user.id, recipient=recipient, request_id=payload.bag_request_id,
-                scope='room:'+room.id, key=payload.gift_key, price=unit_price, quantity=payload.quantity)
+                scope='room:'+room.id+(':pk:'+payload.pk_battle_id if scoped_pk else ''), key=payload.gift_key, price=unit_price, quantity=payload.quantity)
             if previous is not None:
+                # No new event/credit on a committed bag replay.
+                if pk_request is not None:
+                    room_pk_support.complete(pk_request, previous)
                 db.commit()
                 return previous
         else:
@@ -2500,19 +2550,15 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             if charged.rowcount != 1:
                 db.rollback(); raise HTTPException(status_code=400, detail="Yeterli Lidya yok")
         from .gift_payout import recipient_gift_payout
-        payout_at = datetime.now(timezone.utc)
-        pk_battle = None
-        if pk_enabled:
-            payout_at, pk_battle = room_pk_service.gift_window(db, room.id)
+        if not scoped_pk:
+            payout_at = datetime.now(timezone.utc)
+            if pk_enabled:
+                payout_at, pk_battle = room_pk_service.gift_window(db, room.id)
         payouts = {
-            recipient_id: recipient_gift_payout(
-                db, recipient_id, per_person, at=payout_at
-            )
+            recipient_id: (0 if room_pk_support.self_support(pk_battle, user.id, recipient_id)
+                           else recipient_gift_payout(db, recipient_id, per_person, at=payout_at))
             for recipient_id in sorted(recipient_ids)
         }
-        # An active PK self-support gift must never credit its sender's wallet.
-        if pk_battle is not None and user.id in (pk_battle.left_id, pk_battle.right_id) and user.id in payouts:
-            payouts[user.id] = 0
         for recipient_id in sorted(recipient_ids):
             db.execute(update(User).where(User.id == recipient_id).values(lidya=User.lidya + payouts[recipient_id]))
         from .vip_spending import record_spend
@@ -2529,20 +2575,24 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         for recipient_id in sorted(recipient_ids):
             event = RoomGiftEvent(room_id=room.id, sender_id=user.id, recipient_id=recipient_id,
                 gift_key=payload.gift_key, unit_price=unit_price, quantity=payload.quantity,
-                total_price=per_person, recipient_percent=GIFT_RECIPIENT_PERCENT,
+                total_price=per_person, recipient_percent=0 if room_pk_support.self_support(pk_battle, user.id, recipient_id) else GIFT_RECIPIENT_PERCENT,
                 recipient_amount=payouts[recipient_id])
             if pk_enabled:
                 event.created_at = payout_at
             db.add(event); events.append(event)
             db.add(Notification(user_id=recipient_id, kind="gift", title="Yeni hediye",
                 body=f"{user.nickname} size {payload.gift_key} ({per_person} 🪙 ×{payload.quantity}) gönderdi; {payouts[recipient_id]} 🪙 kazandınız."))
+        response = {"gift_key":payload.gift_key,"quantity":payload.quantity,"unit_price":unit_price,
+            "total_price":total,"recipient_count":len(recipient_ids),"recipient_amount":payouts[next(iter(recipient_ids))] if len(recipient_ids)==1 else None,
+            **gift_presentation(unit_price)}
         if prepaid:
-            finish_prepaid(db, op, {"gift_key":payload.gift_key,"quantity":payload.quantity,"unit_price":unit_price,
-                "total_price":total,"recipient_count":1,"recipient_amount":payouts[recipient], **gift_presentation(unit_price)})
+            finish_prepaid(db, op, response)
         if pk_battle is not None:
             db.flush()
             for event in events:
                 room_pk_service.credit_room_gift(db, room.id, event.id, transaction_at=payout_at)
+        if pk_request is not None:
+            room_pk_support.complete(pk_request, response)
         db.commit(); refresh_level(db, room)
         from .main import _broadcast_room_chat, _broadcast_global_gift_announcement
         presentation = gift_presentation(unit_price)
@@ -2580,9 +2630,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             await _broadcast_room_chat(room.id, room_payload)
             if presentation["global_announcement"]:
                 await _broadcast_global_gift_announcement({**room_payload,"room_name":room.name,"room_public_id":room.public_id})
-        return {"gift_key":payload.gift_key,"quantity":payload.quantity,"unit_price":unit_price,
-            "total_price":total,"recipient_count":len(recipient_ids),"recipient_amount":payouts[next(iter(recipient_ids))] if len(recipient_ids)==1 else None,
-            **presentation}
+        return response
     @router.get("/{room_id}/gift-catalog")
     def gift_catalog(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = get_room_or_404(db, room_id)

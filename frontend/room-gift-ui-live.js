@@ -62,7 +62,7 @@
   const isRing=g=>/^(copper|silver|gold)-(?:[1-9]|1[0-9]|20)$/.test(key(g));
   function notice(message,raw=false){const el=root()?.querySelector('[data-note]');if(!el)return;if(raw&&window.LidyaI18n?.rawText)window.LidyaI18n.rawText(el,message);else if(raw)el.textContent=message;else giftText(el,message);}
   let opener=null,savedOverflow=null;
-  let selectionMode=null;
+  let selectionMode=null,pkScope=null;
 
   const selectionLabel=()=>
     window.LidyaI18n?.language?.()==='az'
@@ -76,7 +76,7 @@
   function unlockPage(){if(savedOverflow===null)return;document.body.style.overflow=savedOverflow;savedOverflow=null;if(opener?.isConnected)opener.focus({preventScroll:true});opener=null}
   function close(){
     const selection=selectionMode;
-    selectionMode=null;
+    selectionMode=null;pkScope=null;
     const panel=root();
 
     if(selection){
@@ -223,7 +223,7 @@
 
     sendButton.disabled=
       state.loading||state.sending||
-      !g||!recipient||total>state.balance;
+      !g||!recipient||total>state.balance||Boolean(pkScope&&!pkScope.valid());
 
     giftText(
       sendButton,
@@ -324,7 +324,7 @@
 
   async function refresh(){
     if(selectionMode)return refreshSelection();const room=state.roomId,request=++state.request;state.loading=true;renderCards();renderSummary();notice('');try{
-const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getMe(),window.ErisPlatform.api('/rooms/'+encodeURIComponent(room)+'/members'),window.ErisRoomGift.catalog(room),window.ErisPlatform.api('/me/vip/benefits/favorites/gifts').catch(()=>({items:[]}))]);if(room!==state.roomId||request!==state.request)return;state.balance=Number(me.lidya||0);state.gifts=Array.isArray(catalog)?catalog:catalog.items||catalog.gifts||[];const favoritesSet=new Set((favorites.items||[]).map(i=>i.id));state.favoriteIds=favoritesSet;const favTab=root().querySelector('[data-cat="favorites"]');if(favTab)favTab.hidden=!favoritesSet.size;if(!favoritesSet.size&&state.category==='favorites')state.category='agora';root().querySelectorAll('[data-cat]').forEach(b=>b.classList.toggle('active',b.dataset.cat===state.category));state.gifts.sort((a,b)=>Number(favoritesSet.has(key(b)))-Number(favoritesSet.has(key(a))));state.recipients=[{id:'@mic',name:'Mikrofondaki herkes'},{id:'@room',name:'Odadaki herkes'},...(Array.isArray(members)?members:[]).map(m=>({id:String(m.user_id),name:m.nickname||'Kullanıcı',fallback:!m.nickname}))];if(!state.recipients.some(r=>r.id===state.recipient))state.recipient=null;state.loading=false;renderRecipients();renderCards();renderSummary();}catch(e){if(room===state.roomId&&request===state.request){state.loading=false;renderCards();renderSummary();notice(e.message||'Hediyeler yüklenemedi. Yenile düğmesiyle tekrar dene.',!!e.message)}}}
+const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getMe(),window.ErisPlatform.api('/rooms/'+encodeURIComponent(room)+'/members'),window.ErisRoomGift.catalog(room),window.ErisPlatform.api('/me/vip/benefits/favorites/gifts').catch(()=>({items:[]}))]);if(room!==state.roomId||request!==state.request)return;state.balance=Number(me.lidya||0);state.gifts=Array.isArray(catalog)?catalog:catalog.items||catalog.gifts||[];const favoritesSet=new Set((favorites.items||[]).map(i=>i.id));state.favoriteIds=favoritesSet;const favTab=root().querySelector('[data-cat="favorites"]');if(favTab)favTab.hidden=!favoritesSet.size;if(!favoritesSet.size&&state.category==='favorites')state.category='agora';root().querySelectorAll('[data-cat]').forEach(b=>b.classList.toggle('active',b.dataset.cat===state.category));state.gifts.sort((a,b)=>Number(favoritesSet.has(key(b)))-Number(favoritesSet.has(key(a))));state.recipients=[{id:'@mic',name:'Mikrofondaki herkes'},{id:'@room',name:'Odadaki herkes'},...(Array.isArray(members)?members:[]).map(m=>({id:String(m.user_id),name:m.nickname||'Kullanıcı',fallback:!m.nickname}))];if(pkScope){state.recipients=[{id:pkScope.uid,name:pkScope.name,fallback:!pkScope.name}];state.recipient=pkScope.uid;}if(!state.recipients.some(r=>r.id===state.recipient))state.recipient=null;state.loading=false;renderRecipients();renderCards();renderSummary();}catch(e){if(room===state.roomId&&request===state.request){state.loading=false;renderCards();renderSummary();notice(e.message||'Hediyeler yüklenemedi. Yenile düğmesiyle tekrar dene.',!!e.message)}}}
   async function send(){
     if(selectionMode){
       const item=gift();
@@ -342,7 +342,7 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
 
       close();
       return;
-    }const g=gift(),r=state.recipients.find(r=>r.id===state.recipient),room=state.roomId;if(state.sending||state.loading||!g||!r||price(g)*state.quantity>state.balance)return;const quantity=state.quantity,target=r.id==='@mic'?'mic':r.id==='@room'?'room':'user';state.sending=true;renderSummary();try{await window.ErisPlatform.api('/rooms/'+encodeURIComponent(room)+'/gifts',{method:'POST',body:JSON.stringify({target,recipient_id:target==='user'?r.id:null,gift_key:key(g),quantity})});if(state.roomId===room){state.balance=Math.max(0,state.balance-price(g)*quantity);close();}window.toast?.(giftTr('Hediye gönderildi'));}catch(e){if(state.roomId===room)notice(e.message||'Hediye gönderilemedi.',!!e.message)}finally{state.sending=false;renderSummary();}}
+    }const g=gift(),r=state.recipients.find(r=>r.id===state.recipient),room=state.roomId;if(state.sending||state.loading||!g||!r||price(g)*state.quantity>state.balance)return;const quantity=state.quantity,target=r.id==='@mic'?'mic':r.id==='@room'?'room':'user';const scope=pkScope;if(scope&&(!scope.valid()||r.id!==scope.uid||target!=='user'))return;state.sending=true;renderSummary();try{const request=scope?scope.request('wallet',key(g),quantity):null;await window.ErisPlatform.api('/rooms/'+encodeURIComponent(room)+'/gifts',{method:'POST',body:JSON.stringify({target,recipient_id:target==='user'?r.id:null,gift_key:key(g),quantity,...(scope?{pk_battle_id:scope.id,pk_request_id:request}:{})})});if(scope)scope.complete('wallet',key(g),quantity,request);if(state.roomId===room&&(!scope||pkScope===scope)){state.balance=Math.max(0,state.balance-price(g)*quantity);close();}window.toast?.(giftTr('Hediye gönderildi'));}catch(e){if(state.roomId===room)notice(e.message||'Hediye gönderilemedi.',!!e.message)}finally{state.sending=false;renderSummary();}}
   function ensureUi(){if(root()||!document.body)return;const shade=document.createElement('button');shade.id='erisGiftPickerShade';shade.type='button';shade.hidden=true;shade.setAttribute('aria-label','Hediye menüsünü kapat');shade.onclick=close;document.body.append(shade);const p=document.createElement('section');p.id='erischatGiftPanel';p.className='agora-picker';p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');p.setAttribute('aria-label','Hediye gönder');p.innerHTML='<header class="egp-head"><div><small>LİDYACHAT · HEDİYELER</small><h2>Bir hediye, bir mutluluk.</h2><div class="egp-balance" id="egpBalance">Bakiye yükleniyor…</div></div><button class="egp-close" type="button" aria-label="Kapat">×</button></header><div class="agora-picker-body"><div class="agora-label">Kime göndermek istersin?</div><div class="egp-row" id="egpRecipients"></div><div class="egp-cats" id="egpCategories"></div><div class="agora-category-head"><div><b data-category-title></b><small data-category-count></small></div><button type="button" data-gift-sound aria-pressed="true">Ses açık</button></div><label class="agora-search"><span data-l10n="Hediye ara">Hediye ara</span><input type="search" placeholder="Örn. Zeytin Dalı" aria-label="Hediye ara" maxlength="80"></label><div class="egp-grid" id="egpGifts"></div><div class="egp-note" data-note role="status"></div><button type="button" data-retry>Listeyi yenile</button></div><footer class="agora-footer"><div class="egp-qty" id="egpQuantity"><span>Adet</span></div><div class="agora-summary"><div><b data-selected>Bir hediye seç</b><small data-target>Alıcı seç</small></div><strong data-total>0 Lidya</strong></div><button type="button" class="egp-send">Hediye gönder</button><small data-budget>Önizlemeler ücretsizdir.</small></footer>';
     for(const node of p.querySelectorAll(
       '.egp-head small,.egp-head h2,'
@@ -391,7 +391,7 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
     p.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{if(state.sending)return;state.category=b.dataset.cat;p.querySelectorAll('[data-cat]').forEach(el=>el.classList.toggle('active',el===b));renderCards()});
     for(const q of [1,3,5,9,49,99]){const b=document.createElement('button');b.type='button';b.dataset.qty=q;b.textContent=q;b.onclick=()=>{if(state.sending)return;state.quantity=q;p.querySelectorAll('[data-qty]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b))});renderSummary()};p.querySelector('#egpQuantity').append(b)}
   }
-  function setRoom(id,open=false,selection=null,recipient=null){
+  function setRoom(id,open=false,selection=null,recipient=null,scope=null){
     ensureUi();
 
     if(selectionMode){
@@ -399,7 +399,7 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
 
       if(String(id||'')!==String(state.roomId||''))
         close();
-    }if(String(id||'')!==String(state.roomId||''))state.request++;state.roomId=id?String(id):null;if(!open){if(!id)close();return}if(state.sending)return window.toast?.(giftTr('Hediye gönderimi tamamlanıyor.'));selectionMode=selection;
+    }if(String(id||'')!==String(state.roomId||''))state.request++;state.roomId=id?String(id):null;if(!open){if(!id)close();return}if(state.sending)return window.toast?.(giftTr('Hediye gönderimi tamamlanıyor.'));selectionMode=selection;pkScope=scope;
 
     if(selectionMode){
       selectionMode.previousCategory=state.category;
@@ -428,6 +428,17 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
       return setRoom(room,true,null,recipient)===true;
     },
 
+    openForPK(room,recipient,scope){
+      if(!scope||!scope.valid()||String(recipient)!==scope.uid||state.sending||selectionMode||root()?.classList.contains('show'))return false;
+      return setRoom(room,true,null,recipient,scope)===true;
+    },
+    openPKBag(){
+      const scope=pkScope;
+      if(!scope)return false;
+      if(state.sending||!scope.valid())return true;
+      close();scope.openBag();return true;
+    },
+    closePK(){if(pkScope&&!pkScope.valid())close();},
     openSelection(room,onDone){
       ensureUi();
 
@@ -453,4 +464,3 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root()?.classList.contains('show')&&!document.querySelector('.eris-gift-cinema'))close()});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ensureUi,{once:true});else ensureUi();
 })();
-

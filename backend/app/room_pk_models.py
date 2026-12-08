@@ -1,6 +1,6 @@
 """PK V1.1 schema only. Not imported by production until reviewed."""
 from datetime import datetime
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -46,3 +46,10 @@ class RoomPKCredit(Base):
     side: Mapped[str] = mapped_column(String(5))
     points: Mapped[int] = mapped_column(BigInteger)
     credited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+class RoomPKSupportRequest(Base):
+    __tablename__ = 'room_pk_support_requests'
+    sender_id: Mapped[str] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    request_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    signature: Mapped[str] = mapped_column(Text, nullable=False)
+    result: Mapped[str] = mapped_column(Text, nullable=False)

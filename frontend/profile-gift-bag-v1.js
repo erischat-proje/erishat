@@ -653,6 +653,7 @@ function mountSurfaceBags(){
          e.stopPropagation();
 
          if(header.closest('[data-lrv-pick]'))return;
+         if(window.ErisRoomGiftUI?.openPKBag?.())return;
 
          window.ErisRoomGiftUI?.close?.();
          openGlobalBag(button);

@@ -25,11 +25,50 @@ function time(n){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60
 function running(c){return c?.battle?.status==='running';}
 function toastError(){window.toast?.(t('PK işlemi tamamlanamadı. Tekrar deneyin.','PK əməliyyatı tamamlanmadı. Yenidən cəhd edin.'));}
 function close(){clearInterval(profileWatch);profileWatch=null;if(dialog){dialog.remove();dialog=null;}}
-function clear(){clearTimeout(timer);clearInterval(clock);timer=clock=null;close();ctx=null;const s=$('#erisRoomSurface');s?.classList.remove('lpk-enabled','lpk-active');$('#erisRoomPKButton')?.remove();$('#erisRoomPKPanel')?.remove();}
+function clear(){ctx=null;window.ErisRoomGiftUI?.closePK?.();clearTimeout(timer);clearInterval(clock);timer=clock=null;close();ctx=null;const s=$('#erisRoomSurface');s?.classList.remove('lpk-enabled','lpk-active');$('#erisRoomPKButton')?.remove();$('#erisRoomPKPanel')?.remove();}
 function avatar(p){const a=el('span','lpk-avatar','♟');const raw=p?.avatar_asset||p?.avatar;if(raw){const img=el('img');img.alt='';const value=window.ErisChatCosmetics?.assetUrl?.(raw)||raw;try{const u=new URL(value,location.href);if(['http:','https:'].includes(u.protocol)){img.src=u.href;img.onerror=()=>img.remove();a.append(img);}}catch{}}return a;}
 function ensure(c){const s=surface();if(!s||!active(c))return;const q=$('.eris-room-quick-actions',s);if(!q)return;let b=$('#erisRoomPKButton',s);if(!b){b=btn('PK ⚔',()=>open(c),'room-action lpk-top');b.id='erisRoomPKButton';q.prepend(b);}b.setAttribute('aria-label',t('PK Hediye Savaşı','PK Hədiyyə Döyüşü'));b.disabled=!c.enabled||c.action;if(s.classList.contains('lpk-enabled')!==c.enabled)s.classList.toggle('lpk-enabled',c.enabled);if(b.hidden===c.enabled)b.hidden=!c.enabled;}
-function refreshClock(){const c=ctx;if(!active(c)){if(c)sync();return;}const b=c.battle;if(!b)return;const countdown=remain(c,b.starts_at),left=remain(c,b.ends_at);for(const n of document.querySelectorAll('#lpkClock,.lpk-dialog .lpk-live-clock')){n.textContent=countdown?String(countdown):time(left);n.classList.toggle('lpk-last',running(c)&&!countdown&&left<=10);}for(const x of document.querySelectorAll('#erisRoomPKPanel .lpk-support,.lpk-dialog .lpk-support'))x.disabled=!c.fresh||!running(c)||countdown>0||left===0;}
-function support(c,uid){if(!active(c)||!c.fresh||!running(c)||remain(c,c.battle.starts_at)>0||!remain(c,c.battle.ends_at))return;if(dialog)close();window.ErisRoomGiftUI?.openForRecipient?.(c.id,uid);}
+function refreshClock(){window.ErisRoomGiftUI?.closePK?.();if(dialog?.pkBagValid&&!dialog.pkBagValid())close();const c=ctx;if(!active(c)){if(c)sync();return;}const b=c.battle;if(!b)return;const countdown=remain(c,b.starts_at),left=remain(c,b.ends_at);for(const n of document.querySelectorAll('#lpkClock,.lpk-dialog .lpk-live-clock')){n.textContent=countdown?String(countdown):time(left);n.classList.toggle('lpk-last',running(c)&&!countdown&&left<=10);}for(const x of document.querySelectorAll('#erisRoomPKPanel .lpk-support,.lpk-dialog .lpk-support'))x.disabled=!c.fresh||!running(c)||countdown>0||left===0;}
+function support(c,uid){
+  const b=c.battle,p=[b?.left,b?.right].find(x=>x?.user_id===uid);
+  const valid=()=>active(c)&&c.fresh&&running(c)&&c.battle.id===b?.id&&remain(c,c.battle.starts_at)===0&&remain(c,c.battle.ends_at)>0;
+  if(!p||!valid())return;
+  const storageKey=(kind,key,qty)=>'lidya-pk-gift-v1:'+JSON.stringify([c.uid,c.id,b.id,uid,kind,key,qty]);
+  const scope={id:b.id,uid,name:p.nickname,valid,
+    request(kind,key,qty){const k=storageKey(kind,key,qty);let id=sessionStorage.getItem(k);if(!id){id=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');sessionStorage.setItem(k,id);}return id;},
+    complete(kind,key,qty,id){const k=storageKey(kind,key,qty);try{if(sessionStorage.getItem(k)===id)sessionStorage.removeItem(k);}catch{}},
+    openBag:()=>openSupportBag(c,scope)};
+  if(dialog)close();window.ErisRoomGiftUI?.openForPK?.(c.id,uid,scope);
+}
+function openSupportBag(c,scope){
+  if(!scope.valid())return;
+  const d=modal(t('PK Çanta Desteği','PK Çanta Dəstəyi'));d.dataset.pkBag=scope.id;d.pkBagValid=scope.valid;d.pkReopen=()=>openSupportBag(c,scope);
+  d.append(el('p','',scope.name||t('Kullanıcı','İstifadəçi')));
+  const body=el('div','lpk-candidates');d.append(body);
+  if(c.uid===scope.uid){body.append(el('p','',t('Kendine çantadan hediye gönderemezsin. Lidya ile destekleyebilirsin.','Özünə çantadan hədiyyə göndərə bilməzsən. Lidya ilə dəstək ola bilərsən.')));return;}
+  let busy=false;
+  const valid=()=>dialog===d&&scope.valid();
+  async function load(){
+    body.replaceChildren(el('p','',t('Yükleniyor…','Yüklənir…')));
+    try{
+      const data=await window.ErisPlatform.api('/me/gift-bag');if(!valid())return;
+      body.replaceChildren();
+      for(const item of data.items||[]){
+        if(item.kind!=='gift'||!item.available||!Number.isSafeInteger(item.sendable_quantity)||item.sendable_quantity<1||typeof item.gift_key!=='string')continue;
+        const row=el('div','lpk-bag-row'),label=el('label','',`${item.presentation?.name||item.gift_key} · ${item.sendable_quantity}`),q=el('input');q.type='number';q.min='1';q.max=String(Math.min(99,item.sendable_quantity));q.step='1';q.value='1';q.setAttribute('aria-label',t('Adet','Say'));label.append(q);
+        const send=btn(t('Gönder 🎁','Göndər 🎁'),async()=>{
+          if(busy||!valid())return;const qty=Number(q.value);if(!Number.isSafeInteger(qty)||qty<1||qty>Math.min(99,item.sendable_quantity))return;
+          if(!window.confirm(t('Çantadan PK desteği gönderilsin mi?','Çantadan PK dəstəyi göndərilsin?')))return;
+          busy=true;for(const n of body.querySelectorAll('button,input'))n.disabled=true;
+          try{const request=scope.request('bag',item.gift_key,qty);await window.ErisPlatform.api('/rooms/'+encodeURIComponent(c.id)+'/gifts',{method:'POST',body:JSON.stringify({target:'user',recipient_id:scope.uid,gift_key:item.gift_key,quantity:qty,bag_request_id:request,pk_battle_id:scope.id,pk_request_id:request})});scope.complete('bag',item.gift_key,qty,request);if(valid()){close();refresh(c);window.toast?.(t('PK desteği gönderildi.','PK dəstəyi göndərildi.'));}}catch{if(valid()){toastError();for(const n of body.querySelectorAll('button,input'))n.disabled=false;}}finally{busy=false;}
+        });row.append(label,send);body.append(row);
+      }
+      if(!body.children.length)body.append(el('p','',t('Gönderilebilir çanta hediyesi yok.','Göndərilə bilən çanta hədiyyəsi yoxdur.')));
+    }catch{if(valid())body.replaceChildren(el('p','',t('Çanta yüklenemedi.','Çanta yüklənmədi.')),btn(t('Yenile','Yenilə'),load));}
+  }
+  load();
+}
+
 function person(c,p,side,v){const col=el('div','lpk-person lpk-'+side);const name=el('b','lpk-name',p?.nickname||t('Kullanıcı','İstifadəçi'));const total=el('strong','lpk-score',fmt(v));total.title=fmt(v);col.append(avatar(p),name,total,btn(t('Destekle 🎁','Dəstək ol 🎁'),()=>support(c,p.user_id),'lpk-btn lpk-support'));return col;}
 function paintBattle(c,host){
   const b=c.battle,a=b.left_score_exact??b.left_score,d=b.right_score_exact??b.right_score;

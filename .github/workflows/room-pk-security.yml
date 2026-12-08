@@ -54,6 +54,9 @@ jobs:
           node --test tests/test-room-pk-v14b.cjs
           node --test tests/test-room-pk-admin-v17b.cjs
           node --test tests/test-room-pk-v18a.cjs
+          node --test tests/test-room-pk-v18b.cjs
+          node --check frontend/room-gift-ui-live.js
+          node --check frontend/profile-gift-bag-v1.js
 
       - name: Browser fixture regression
         run: |

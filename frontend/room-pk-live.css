@@ -27,3 +27,6 @@ html body #erisRoomSurface.room-layout-v6.lpk-active:not(.ludo-mode):not(.okey-m
 html[data-eris-theme="dark"] body #erisRoomSurface#erisRoomSurface .eris-room-quick-actions>#erisRoomPKButton{background:linear-gradient(145deg,#795430,#432b1c)!important;color:#fae7ca!important;-webkit-text-fill-color:#fae7ca!important;border-color:#b68a54!important}
 .lpk-modal-battle{padding:12px 0}.lpk-modal-battle .lpk-support{min-height:36px}.lpk-modal-battle .lpk-avatar{width:42px;height:42px}.lpk-dialog button:focus-visible,#erisRoomPKButton:focus-visible{outline:2px solid var(--lpk-gold)!important;outline-offset:2px}.lpk-dialog{max-width:calc(100vw - 20px)}
 @media(prefers-reduced-motion:reduce){.lpk-track i{transition:none}}
+
+/* V1.8B: scoped bag gift selection */
+.lpk-bag-row{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--ui-line,#aa8954)}.lpk-bag-row label{flex:1;min-width:0;display:grid;gap:4px;overflow-wrap:anywhere;font-size:12px}.lpk-bag-row input{width:70px;max-width:100%;box-sizing:border-box;border:1px solid var(--ui-line,#aa8954);border-radius:7px;background:var(--lpk-panel,#fff7e8);color:inherit;padding:5px}.lpk-bag-row .lpk-btn{flex:none}
