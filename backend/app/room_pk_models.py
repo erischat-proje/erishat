@@ -1,6 +1,6 @@
 """PK V1.1 schema only. Not imported by production until reviewed."""
 from datetime import datetime
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Index, String, Text, text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 from .db import Base
 
@@ -53,3 +53,11 @@ class RoomPKSupportRequest(Base):
     request_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     signature: Mapped[str] = mapped_column(Text, nullable=False)
     result: Mapped[str] = mapped_column(Text, nullable=False)
+
+class RoomPKInvitation(Base):
+    """Additive consent metadata. Missing row means a legacy invitation."""
+    __tablename__ = 'room_pk_invitations'
+    battle_id: Mapped[str] = mapped_column(ForeignKey('room_pk_battles.id', ondelete='CASCADE'), primary_key=True)
+    organizer_id: Mapped[str | None] = mapped_column(ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    left_accepted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text('false'))
+    right_accepted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text('false'))
