@@ -733,6 +733,8 @@ app.include_router(support_workflow.router)
 register_dm_folder_auth(current_user)
 register_call_auth(current_user)
 app.include_router(room_router)
+from . import room_pk_api
+app.include_router(room_pk_api.register_auth(current_user))
 from . import gift_bag_api
 app.include_router(gift_bag_api.register_auth(current_user))
 from . import room_rain_live

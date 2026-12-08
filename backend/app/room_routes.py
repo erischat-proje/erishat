@@ -2478,6 +2478,11 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             row,_=couple_gifts.process_gift(db,house,user,payload.gift_key,payload.quantity,uuid4().hex,room.id)
             db.commit();await couple_gifts.broadcast_gift(db,row,user)
             return {'gift_key':payload.gift_key,'quantity':payload.quantity,'total_price':row.gross,'recipient_count':2,'recipient_amount':row.each_amount,'percent':row.percent,'couple_id':house.id}
+        # PK V1.4A: opt-in only; acquire room before wallet locks.
+        from . import room_pk_api, room_pk_service
+        pk_enabled = room_pk_api.enabled(db) and not house
+        if pk_enabled:
+            room_pk_service.lock_for_gift(db, room.id)
         per_person = unit_price * payload.quantity
         total = per_person * len(recipient_ids)
         # Balance check and subtraction happen in one transaction, before any gifts are created.
@@ -2496,12 +2501,18 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 db.rollback(); raise HTTPException(status_code=400, detail="Yeterli Lidya yok")
         from .gift_payout import recipient_gift_payout
         payout_at = datetime.now(timezone.utc)
+        pk_battle = None
+        if pk_enabled:
+            payout_at, pk_battle = room_pk_service.gift_window(db, room.id)
         payouts = {
             recipient_id: recipient_gift_payout(
                 db, recipient_id, per_person, at=payout_at
             )
             for recipient_id in sorted(recipient_ids)
         }
+        # An active PK self-support gift must never credit its sender's wallet.
+        if pk_battle is not None and user.id in (pk_battle.left_id, pk_battle.right_id) and user.id in payouts:
+            payouts[user.id] = 0
         for recipient_id in sorted(recipient_ids):
             db.execute(update(User).where(User.id == recipient_id).values(lidya=User.lidya + payouts[recipient_id]))
         from .vip_spending import record_spend
@@ -2520,12 +2531,18 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 gift_key=payload.gift_key, unit_price=unit_price, quantity=payload.quantity,
                 total_price=per_person, recipient_percent=GIFT_RECIPIENT_PERCENT,
                 recipient_amount=payouts[recipient_id])
+            if pk_enabled:
+                event.created_at = payout_at
             db.add(event); events.append(event)
             db.add(Notification(user_id=recipient_id, kind="gift", title="Yeni hediye",
                 body=f"{user.nickname} size {payload.gift_key} ({per_person} 🪙 ×{payload.quantity}) gönderdi; {payouts[recipient_id]} 🪙 kazandınız."))
         if prepaid:
             finish_prepaid(db, op, {"gift_key":payload.gift_key,"quantity":payload.quantity,"unit_price":unit_price,
                 "total_price":total,"recipient_count":1,"recipient_amount":payouts[recipient], **gift_presentation(unit_price)})
+        if pk_battle is not None:
+            db.flush()
+            for event in events:
+                room_pk_service.credit_room_gift(db, room.id, event.id, transaction_at=payout_at)
         db.commit(); refresh_level(db, room)
         from .main import _broadcast_room_chat, _broadcast_global_gift_announcement
         presentation = gift_presentation(unit_price)

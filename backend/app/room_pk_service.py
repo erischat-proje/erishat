@@ -119,7 +119,7 @@ def lock_for_gift(db, room_id):
     _lock_room(db, room_id)
 
 
-def credit_room_gift(db, room_id, event_id):
+def credit_room_gift(db, room_id, event_id, *, transaction_at=None):
     """Credit a canonical room gift in its originating transaction.
 
     Internal only: never expose as an endpoint. Caller locks room BEFORE
@@ -132,7 +132,7 @@ def credit_room_gift(db, room_id, event_id):
     if type(event_id) is not int or event_id <= 0:
         raise PKError('invalid_gift_event')
     _lock_room(db, room_id)
-    now = _now()
+    now = _now() if transaction_at is None else utc(transaction_at)
     row = _open(db, room_id, now)
     if row is None or row.status != 'running':
         return None
@@ -171,3 +171,13 @@ def settle_room(db, room_id):
     _open(db, room_id, _now())
     return db.scalar(select(RoomPKBattle).where(RoomPKBattle.room_id == room_id)
                      .order_by(RoomPKBattle.created_at.desc(), RoomPKBattle.id.desc()).limit(1))
+
+
+def gift_window(db, room_id):
+    """Server-only transaction timestamp and eligible battle; room lock retained."""
+    _lock_room(db, room_id)
+    now = _now()
+    row = _open(db, room_id, now)
+    if row is None or row.status != 'running' or not eligible_event(row.starts_at, row.ends_at, now):
+        return now, None
+    return now, row

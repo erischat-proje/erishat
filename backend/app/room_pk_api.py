@@ -1,0 +1,130 @@
+"""Feature-gated PK API; only the gift transaction can credit points."""
+import os
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field, StrictBool, StrictInt
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from .db import get_db
+from .models import User
+from .platform_models import UserBlock
+from .moderation import require_feature
+from .room_pk_models import RoomPKBattle
+from . import room_pk_service as pk
+from .room_pk_policy import utc
+
+
+def enabled(db):
+    return (os.getenv('ROOM_PK_ENABLED', '').lower() == 'true'
+            and db.get_bind().dialect.name == 'postgresql')
+
+
+class Invite(BaseModel):
+    rival_id: str = Field(min_length=1, max_length=64)
+    duration: StrictInt
+
+
+class Decision(BaseModel):
+    accept: StrictBool
+
+
+def room_for(db, identifier, user):
+    from .room_routes import lookup_room_or_404, is_member, reject_ghost, couple_gifts
+    if not enabled(db):
+        raise HTTPException(404, 'room_pk_disabled')
+    room = lookup_room_or_404(db, identifier)
+    pk.lock_for_gift(db, room.id)
+    if not is_member(db, room.id, user.id) or not pk._member(db, room.id, user.id):
+        raise HTTPException(403, 'not_room_member')
+    reject_ghost(db, user, 'PK')
+    if couple_gifts.room_house(db, room.id):
+        raise HTTPException(409, 'pk_couple_room_not_supported')
+    return room
+
+
+def validate_rival(db, room, actor, rival_id):
+    from .room_routes import is_member, ghost_active
+    rival = db.get(User, rival_id)
+    if rival is None or not rival.is_active or not is_member(db, room.id, rival_id) or ghost_active(db, rival_id):
+        raise HTTPException(403, 'pk_rival_unavailable')
+    require_feature(db, actor, [rival_id])
+    if db.scalar(select(UserBlock.id).where(
+        ((UserBlock.blocker_id == actor) & (UserBlock.blocked_id == rival_id)) |
+        ((UserBlock.blocker_id == rival_id) & (UserBlock.blocked_id == actor))
+    ).limit(1)) is not None:
+        raise HTTPException(403, 'pk_rival_unavailable')
+
+
+def person(db, uid):
+    u = db.get(User, uid)
+    return {'user_id': uid, 'nickname': u.nickname if u else '', 'avatar': u.avatar if u else None,
+            'avatar_asset': u.avatar_asset if u else None}
+
+
+def snapshot(db, row):
+    if row is None:
+        return None
+    def stamp(t):
+        return utc(t).isoformat() if t else None
+    return {'id': row.id, 'room_id': row.room_id, 'status': row.status,
+            'left': person(db, row.left_id), 'right': person(db, row.right_id),
+            'left_score': row.left_score, 'right_score': row.right_score,
+            'duration_seconds': row.duration_seconds, 'invite_expires_at': stamp(row.invite_expires_at),
+            'starts_at': stamp(row.starts_at), 'ends_at': stamp(row.ends_at), 'result': row.result}
+
+
+def call(db, fn, *args):
+    try:
+        row = fn(db, *args)
+        result = snapshot(db, row)
+        db.commit()
+        return {'battle': result, 'server_time': pk._now().isoformat()}
+    except pk.PKError as exc:
+        db.rollback()
+        raise HTTPException(409, str(exc)) from exc
+
+
+def register_auth(current_user):
+    router = APIRouter(prefix='/v1/rooms', tags=['room-pk'])
+
+    @router.get('/{room_id}/pk')
+    def state(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+        room = room_for(db, room_id, user)
+        return call(db, pk.settle_room, room.id)
+
+    @router.get('/{room_id}/pk/candidates')
+    def candidates(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+        room = room_for(db, room_id, user)
+        ids = pk.candidates(db, room.id, user.id)
+        result = []
+        for uid in ids:
+            try:
+                validate_rival(db, room, user.id, uid)
+            except HTTPException as exc:
+                if exc.status_code != 403:
+                    raise
+                continue
+            result.append(person(db, uid))
+        return {'candidates': result}
+
+    @router.post('/{room_id}/pk/invite')
+    def invite(room_id: str, payload: Invite, db: Session = Depends(get_db), user: User = Depends(current_user)):
+        room = room_for(db, room_id, user)
+        validate_rival(db, room, user.id, payload.rival_id)
+        return call(db, pk.invite, room.id, user.id, payload.rival_id, payload.duration)
+
+    @router.post('/{room_id}/pk/{battle_id}/decision')
+    def decision(room_id: str, battle_id: str, payload: Decision, db: Session = Depends(get_db), user: User = Depends(current_user)):
+        room = room_for(db, room_id, user)
+        row = db.get(RoomPKBattle, battle_id)
+        if row is None or row.room_id != room.id or row.right_id != user.id:
+            raise HTTPException(404, 'invite_not_found')
+        if payload.accept:
+            validate_rival(db, room, user.id, row.left_id)
+        return call(db, pk.decide, room.id, battle_id, user.id, payload.accept)
+
+    @router.post('/{room_id}/pk/{battle_id}/cancel')
+    def cancel(room_id: str, battle_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
+        room = room_for(db, room_id, user)
+        return call(db, pk.cancel_invite, room.id, battle_id, user.id)
+
+    return router
