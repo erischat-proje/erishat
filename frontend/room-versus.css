@@ -269,3 +269,170 @@
     gap:4px;
   }
 }
+
+/* Room Versus V1.2: independent live room scoreboard */
+
+.lrv-live-panel{
+  position:absolute;
+  box-sizing:border-box;
+  top:calc(var(--fit-header,72px) + 49px);
+  left:8px;
+  right:8px;
+  height:88px;
+  z-index:4;
+  display:grid;
+  align-content:center;
+  gap:5px;
+  padding:6px 8px;
+  border:1px solid var(--lpk-line,#b88d4d);
+  border-radius:13px;
+  background:var(--lpk-panel,var(--ui-panel));
+  color:var(--lpk-ink,var(--ui-ink));
+  box-shadow:0 4px 12px #0002;
+  overflow:hidden;
+  text-align:center;
+  cursor:pointer;
+}
+
+.lrv-live-grid{
+  display:grid;
+  grid-template-columns:
+    minmax(0,1fr) minmax(75px,1fr) minmax(0,1fr);
+  gap:5px;
+  align-items:center;
+}
+
+.lrv-live-team{
+  display:grid;
+  gap:5px;
+  min-width:0;
+}
+
+.lrv-live-name{
+  font-size:11px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.lrv-live-score{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:15px;
+  font-weight:900;
+  font-variant-numeric:tabular-nums;
+}
+
+.lrv-live-left .lrv-live-score{
+  color:var(--lpk-left,#a91f45);
+}
+
+.lrv-live-right .lrv-live-score{
+  color:var(--lpk-right,#2058ac);
+}
+
+.lrv-live-center{
+  display:grid;
+  gap:4px;
+  justify-items:center;
+  color:var(--lpk-gold,#866026);
+}
+
+.lrv-live-center small{
+  font-size:9px;
+  font-weight:800;
+}
+
+.lrv-live-clock{
+  font-size:22px;
+  font-weight:900;
+  font-variant-numeric:tabular-nums;
+}
+
+.lrv-live-clock.lrv-live-last{
+  color:var(--lpk-left,#a91f45);
+}
+
+.lrv-live-track{
+  height:7px;
+  overflow:hidden;
+  border-radius:8px;
+  background:#3979d8;
+}
+
+.lrv-live-track i{
+  display:block;
+  height:100%;
+  background:#e64870;
+  transition:width .25s;
+}
+
+html.eris-adaptive body
+#erisRoomSurface.room-layout-v6.room-screen-fit.lrv-live-active:not(.lpk-active):not(.ludo-mode):not(.okey-mode):not(.okey101-mode):not(.uno-mode)
+>#erisLiveSeats,
+html body
+#erisRoomSurface.room-layout-v6.lrv-live-active:not(.lpk-active):not(.ludo-mode):not(.okey-mode):not(.okey101-mode):not(.uno-mode)
+>#erisLiveSeats{
+  top:calc(var(--fit-header,72px) + 143px)!important;
+  min-height:0!important;
+  overflow:auto!important;
+}
+
+#erisRoomSurface .lrv-live-panel.lrv-live-compact{
+  height:40px;
+  padding:3px 5px;
+  gap:2px;
+}
+
+#erisRoomSurface .eris-room-quick-actions
+>.lrv-live-panel.lrv-live-compact{
+  position:relative!important;
+  inset:auto!important;
+  flex:0 0 94px!important;
+  width:94px!important;
+  min-width:94px!important;
+  margin:0!important;
+}
+
+.lrv-live-compact .lrv-live-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:2px;
+}
+
+.lrv-live-compact .lrv-live-center{
+  grid-column:1/-1;
+  grid-row:1;
+  display:flex;
+  justify-content:center;
+}
+
+.lrv-live-compact .lrv-live-center small,
+.lrv-live-compact .lrv-live-name{
+  display:none;
+}
+
+.lrv-live-compact .lrv-live-clock{
+  font-size:13px;
+  line-height:14px;
+}
+
+.lrv-live-compact .lrv-live-score{
+  font-size:9px;
+  line-height:10px;
+}
+
+.lrv-live-compact .lrv-live-track{
+  height:3px;
+}
+
+.lrv-live-panel:focus-visible{
+  outline:2px solid var(--lpk-gold,#866026);
+}
+
+@media(prefers-reduced-motion:reduce){
+  .lrv-live-track i{
+    transition:none;
+  }
+}
