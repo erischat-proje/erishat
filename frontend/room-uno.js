@@ -290,11 +290,39 @@
     window.dispatchEvent(new CustomEvent('erischat:uno-active'));
     render();
   }
-  function leave(){epoch++;rid='';data=null;flight=null;visible=false;pending=false;retry=null;error='';selected=null;armed=false;hiddenRound='';lastRound='';confirmClose=false;rulesOpen=false;revealOpen=false;handPage=0;window.ErisUnoActive=false;clear();}
+
+  // ROOM TURBO V1.3 - Adaptive game polling.
+  let turboNextIdlePoll=0;
+
+  function turboPollTick(){
+    if(!rid)return;
+
+    const now=Date.now();
+    const status=state()?.status;
+
+    const active=
+      ['lobby','playing','hand_finished'].includes(status)||
+      pending||Boolean(visible);
+
+    if(active){
+      turboNextIdlePoll=now+5000;
+      poll();
+      return;
+    }
+
+    if(document.hidden)return;
+
+    if(now<turboNextIdlePoll)return;
+
+    turboNextIdlePoll=now+5000;
+    poll();
+  }
+
+function leave(){turboNextIdlePoll=Date.now()+5000;epoch++;rid='';data=null;flight=null;visible=false;pending=false;retry=null;error='';selected=null;armed=false;hiddenRound='';lastRound='';confirmClose=false;rulesOpen=false;revealOpen=false;handPage=0;window.ErisUnoActive=false;clear();}
   window.addEventListener('erischat:room-opened',e=>{const id=String(e.detail?.room?.id||window.ErisCurrentRoomId||'');if(!id)return;if(id!==rid){leave();rid=id;}poll();});
   window.addEventListener('erischat:room-closed',leave);
   window.addEventListener('erischat:room-state-updated',syncSeats);
   for(const name of ['erischat:ludo-active','erischat:okey101-active'])window.addEventListener(name,()=>{if(state()?.status==='finished'||!state()){hide();}});
-  setInterval(()=>{poll();clock();},1000);
+  setInterval(()=>{turboPollTick();clock();},1000);
   window.ErisUno={open};
 })();
