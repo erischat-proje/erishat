@@ -178,3 +178,94 @@
   align-items:center!important;
   justify-content:space-between!important;
 }
+
+/* Room Versus V1.1 discovery */
+.lrv-discovery-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-top:16px;
+}
+
+.lrv-discovery-heading .lrv-btn{
+  min-height:34px;
+  padding:5px 9px;
+}
+
+.lrv-rival{
+  gap:8px;
+  align-items:center;
+}
+
+.lrv-rival-avatar{
+  width:40px;
+  height:40px;
+  flex:0 0 40px;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  border:1px solid var(--ui-gold,#c5a165);
+  border-radius:50%;
+  background:var(--ui-raised,var(--ui-panel));
+  color:var(--ui-gold,#c5a165);
+  font-size:23px;
+}
+
+.lrv-rival-image{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+
+.lrv-rival-info{
+  flex:1;
+  min-width:0;
+}
+
+.lrv-rival-name{
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:13px;
+}
+
+.lrv-rival-info .lrv-info{
+  margin:4px 0;
+  font-size:10px;
+}
+
+.lrv-ready{
+  color:var(--ui-gold,#c5a165);
+  font-weight:800;
+  font-size:10px;
+}
+
+.lrv-unavailable{
+  color:var(--ui-muted);
+  font-size:10px;
+}
+
+.lrv-rival .lrv-btn{
+  flex-shrink:0;
+  padding:7px 9px;
+  font-size:11px;
+}
+
+.lrv-auto-refresh{
+  text-align:center;
+  font-size:10px;
+}
+
+@media(max-width:350px){
+  .lrv-rival-avatar{
+    width:32px;
+    height:32px;
+    flex-basis:32px;
+  }
+  .lrv-rival .lrv-btn{
+    padding:6px;
+    gap:4px;
+  }
+}

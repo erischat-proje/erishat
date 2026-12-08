@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, func
 
 from .models import User
 from .admin_models import RoomAdminBan
@@ -126,7 +126,28 @@ def available_manager(db, room, exclude=None):
 def candidates(db, room, actor_id, query="", offset=0):
     from .relationship_models import CoupleRoom
 
+    from .room_unicode import room_search_key
+
     query = query.strip()
+    cutoff = v.now() - timedelta(seconds=48)
+
+    live_count = (
+        select(func.count(RoomLivePresence.user_id))
+        .join(
+            RoomMember,
+            (RoomMember.room_id == RoomLivePresence.room_id)
+            & (RoomMember.user_id == RoomLivePresence.user_id),
+        )
+        .join(User, User.id == RoomLivePresence.user_id)
+        .where(
+            RoomLivePresence.room_id == Room.id,
+            RoomLivePresence.last_seen_at >= cutoff,
+            RoomMember.ghost.is_(False),
+            User.is_active.is_(True),
+        )
+        .correlate(Room)
+        .scalar_subquery()
+    )
 
     stmt = select(Room).where(
         Room.id != room.id,
@@ -143,22 +164,33 @@ def candidates(db, room, actor_id, query="", offset=0):
         Room.id.not_in(
             select(CoupleRoom.room_id)
         ),
-        Room.id.in_(
-            select(RoomLivePresence.room_id).where(
-                RoomLivePresence.last_seen_at >=
-                v.now()-timedelta(seconds=48)
-            )
-        ),
+        ~Room.id.startswith("couple_", autoescape=True),
     )
 
     if query:
-        stmt = stmt.where(or_(
-            Room.name.icontains(query,autoescape=True),
+        conditions = [
+            Room.name.icontains(query, autoescape=True),
             Room.public_id == query,
-        ))
+        ]
 
-    rows = list(db.scalars(
-        stmt.order_by(Room.created_at.desc(),Room.id)
+        folded = room_search_key(query)
+
+        if folded:
+            conditions.append(
+                Room.name_search_key.contains(
+                    folded, autoescape=True
+                )
+            )
+
+        stmt = stmt.where(or_(*conditions))
+
+    rows = list(db.execute(
+        stmt.add_columns(live_count.label("live_count"))
+        .order_by(
+            live_count.desc(),
+            Room.created_at.desc(),
+            Room.id,
+        )
         .offset(offset)
         .limit(80)
     ))
@@ -166,7 +198,7 @@ def candidates(db, room, actor_id, query="", offset=0):
     result = []
     scanned = 0
 
-    for rival in rows:
+    for rival, count in rows:
         scanned += 1
 
         try:
@@ -175,12 +207,19 @@ def candidates(db, room, actor_id, query="", offset=0):
         except HTTPException:
             continue
 
-        if not available_manager(
-            db,rival,exclude=actor_id
-        ):
-            continue
+        ready = bool(count) and available_manager(
+            db, rival, exclude=actor_id
+        )
+
+        owner = db.get(User, rival.owner_id)
 
         result.append({
+            "ready": bool(ready),
+            "member_count": int(count or 0),
+            "owner_avatar": (
+                getattr(owner, "avatar_asset", None)
+                or getattr(owner, "avatar", None)
+            ),
             "room_id":rival.id,
             "public_id":rival.public_id,
             "name":rival.name,

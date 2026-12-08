@@ -42,7 +42,9 @@ async function send(path,payload){
   }finally{
     if(dialog===d&&core().valid(c)){
       for(const n of d.querySelectorAll('button,input,select'))
-        n.disabled=false;
+        n.disabled=(
+          n.dataset.versusUnavailable==='1'
+        );
 
       render();
     }
