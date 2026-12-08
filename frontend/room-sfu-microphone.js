@@ -41,6 +41,7 @@
     let published = false;
     let busy = false;
     let queue = Promise.resolve();
+    let permissionWake = null;
 
     function state() {
 
@@ -66,6 +67,89 @@
         isActive() &&
         ticket === epoch
       );
+    }
+
+    // ROOM TURBO V2.3
+    // React immediately to confirmed SFU permissions.
+    // Keep polling as a compatibility fallback.
+    function waitForPublish(ticket) {
+      return new Promise(resolve=>{
+        let finished=false;
+        let timer=null;
+        let listening=false;
+        let attempts=0;
+
+        const event=
+          sdk.RoomEvent?.ParticipantPermissionsChanged;
+
+        function finish(value){
+          if(finished)return;
+          finished=true;
+
+          clearTimeout(timer);
+
+          if(listening){
+            try {
+              room.off(event,onPermission);
+            }catch{}
+          }
+
+          if(permissionWake===cancel)
+            permissionWake=null;
+
+          resolve(value);
+        }
+
+        function cancel(){
+          finish(false);
+        }
+
+        function check(){
+          if(!valid(ticket)){
+            finish(false);
+            return true;
+          }
+
+          if(room.localParticipant.permissions
+               ?.canPublish===true){
+            finish(true);
+            return true;
+          }
+
+          return false;
+        }
+
+        function onPermission(_,participant){
+          if(participant===room.localParticipant)
+            check();
+        }
+
+        function poll(){
+          if(finished||check())return;
+
+          if(attempts++>=100){
+            finish(false);
+            return;
+          }
+
+          timer=setTimeout(poll,20);
+        }
+
+        permissionWake=cancel;
+
+        if(check())return;
+
+        if(event&&
+           typeof room.on==='function'&&
+           typeof room.off==='function'){
+          try {
+            room.on(event,onPermission);
+            listening=true;
+          }catch{}
+        }
+
+        poll();
+      });
     }
 
     function silence() {
@@ -182,6 +266,7 @@
     function stop() {
 
       epoch++;
+      permissionWake?.();
       silence();
 
       return enqueue(async () => {
@@ -307,22 +392,7 @@
             return false;
           }
 
-          // Wait for LiveKit's permission update.
-          for (let attempt = 0;
-               attempt < 100;
-               attempt++) {
-
-            if (!valid(ticket)) break;
-
-            if (
-              room.localParticipant.permissions
-                ?.canPublish === true
-            ) break;
-
-            await new Promise(
-              resolve => setTimeout(resolve, 20)
-            );
-          }
+          const granted=await waitForPublish(ticket);
 
           if (!valid(ticket)) {
 
@@ -332,6 +402,7 @@
           }
 
           if (
+            !granted ||
             room.localParticipant.permissions
               ?.canPublish !== true
           ) {
@@ -352,6 +423,14 @@
             await cleanup();
 
             return false;
+          }
+
+          // Permission may have changed while publishing.
+          if(room.localParticipant.permissions
+               ?.canPublish!==true){
+            throw new Error(
+              'Publication permission revoked'
+            );
           }
 
           track.mediaStreamTrack.enabled = true;
@@ -382,6 +461,7 @@
 
       disposed = true;
       epoch++;
+      permissionWake?.();
       silence();
 
       busy = false;

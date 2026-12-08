@@ -97,11 +97,18 @@
       try { item.element.remove(); } catch {}
     }
 
-    function syncAudio(session) {
+    function syncAudio(session,only=null) {
 
       if (!valid(session)) return;
 
-      for (const item of session.audio.values()) {
+      const items=only
+        ?[only]
+        :session.audio.values();
+
+      for (const item of items) {
+
+        if(session.audio.get(item.track)!==item)
+          continue;
 
         item.element.muted = (
           !output || isBlocked(item.identity)
@@ -284,7 +291,8 @@
               track.attach(element);
               audioHost.appendChild(element);
 
-              syncAudio(session);
+              // Start only the newly subscribed track.
+              syncAudio(session,session.audio.get(track));
 
             } catch {
 
