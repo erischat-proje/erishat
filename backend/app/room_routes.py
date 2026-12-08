@@ -286,7 +286,7 @@ def is_member(db: Session, room_id: str, user_id: str) -> bool:
     )): return False
     return True
 
-def ensure_seats(db: Session, room: Room) -> None:
+def ensure_seats(db: Session, room: Room) -> list[RoomSeat] | None:
     # Lock before converting so concurrent room reads cannot move users twice.
     room = seat_workflow.lock_room(db, room)
     allowed = LEVELS[room.level]["seats"]
@@ -299,7 +299,9 @@ def ensure_seats(db: Session, room: Room) -> None:
     rows = list(db.scalars(select(RoomSeat).where(RoomSeat.room_id == room.id).order_by(RoomSeat.seat_number)))
     by_number = {row.seat_number: row for row in rows}
     if not migrating and target == current and all(n in by_number for n in range(1, target + 1)) and not any(n > target for n in by_number):
-        return
+        # ROOM TURBO V1.6:
+        # Reuse rows already loaded under the room lock.
+        return rows
     for number in range(1, target + 1):
         if number not in by_number:
             row = RoomSeat(room_id=room.id, seat_number=number, locked=False, muted=False)
@@ -337,25 +339,71 @@ def room_live_count_v2(db: Session, room_id: str) -> int:
     )) or 0)
 
 
+def room_view_users(db, owner_id, seats):
+    # Request-local batch lookup. No cross-request cache.
+    user_ids = {
+        seat.user_id
+        for seat in seats
+        if seat.user_id
+    }
+
+    if owner_id:
+        user_ids.add(owner_id)
+
+    if not user_ids:
+        return {}
+
+    return {
+        row.id: row
+        for row in db.scalars(
+            select(User).where(
+                User.id.in_(sorted(user_ids))
+            )
+        )
+    }
+
+
 def room_view(db: Session, room: Room, user: User | None = None) -> dict:
     from .vip_privileges import room_style
     from .nobility_appearance import public_appearance
     nobility_at = datetime.now(timezone.utc)
 
-    ensure_seats(db, room)
+    validated_seats = ensure_seats(db, room)
     spend = db.scalar(select(func.coalesce(func.sum(RoomGiftEvent.total_price), 0)).where(RoomGiftEvent.room_id == room.id)) or 0
     members = room_live_count_v2(db, room.id)
     moderators = list(db.scalars(select(RoomModerator.user_id).where(RoomModerator.room_id == room.id)))
-    seats = list(db.scalars(select(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.seat_number <= room.seat_count).order_by(RoomSeat.seat_number)))
+    if validated_seats is not None:
+        seats = validated_seats
+    else:
+        # A layout migration may have moved or removed occupants.
+        # Reload the authoritative committed seat layout.
+        seats = list(db.scalars(
+            select(RoomSeat)
+            .where(
+                RoomSeat.room_id == room.id,
+                RoomSeat.seat_number <= room.seat_count,
+            )
+            .order_by(RoomSeat.seat_number)
+        ))
+
+    users_by_id = room_view_users(
+        db, room.owner_id, seats
+    )
+
+    owner_user = users_by_id.get(room.owner_id)
     current_id = str(user.id) if user else ""
     couple_house=couple_gifts.room_house(db,room.id)
     is_owner = bool(user and (str(room.owner_id) == current_id or (couple_house and couple_house.active and current_id in (couple_house.male_id,couple_house.female_id))))
-    is_moderator = bool(user and is_member(db,room.id,user.id) and any(str(x) == current_id for x in moderators))
+    is_moderator = bool(
+        user
+        and any(str(x) == current_id for x in moderators)
+        and is_member(db,room.id,user.id)
+    )
     current_seat = next((s.seat_number for s in seats if user and str(s.user_id or "") == current_id), None)
     can_manage = bool(is_owner or is_moderator)
     public_seats = []
     for s in seats:
-        seat_user = db.get(User, s.user_id) if s.user_id else None
+        seat_user = users_by_id.get(s.user_id) if s.user_id else None
         public_seats.append({
             "nobility": public_appearance(
                 db, seat_user.id if seat_user else None,
@@ -385,9 +433,9 @@ def room_view(db: Session, room: Room, user: User | None = None) -> dict:
         "vip_benefits": room_style(db,room), "room_type": "couple" if (
             couple_house is not None or
             room.id.startswith("couple_")
-        ) else "personal", "couple_id":couple_house.id if couple_house and couple_house.active else None, "id": room.id, "public_id": room.public_id, "name": room.name, "owner_id": room.owner_id, "owner_name": (getattr(db.get(User, room.owner_id), "nickname", None) or getattr(db.get(User, room.owner_id), "username", None) or str(room.owner_id)), "owner_avatar_asset": getattr(db.get(User, room.owner_id), "avatar_asset", None), "owner_frame_asset": _welcome_key(db, db.get(User, room.owner_id), "frame"), "owner_avatar": getattr(db.get(User, room.owner_id), "avatar", None), "level": room.level,
+        ) else "personal", "couple_id":couple_house.id if couple_house and couple_house.active else None, "id": room.id, "public_id": room.public_id, "name": room.name, "owner_id": room.owner_id, "owner_name": (getattr(owner_user, "nickname", None) or getattr(owner_user, "username", None) or str(room.owner_id)), "owner_avatar_asset": getattr(owner_user, "avatar_asset", None), "owner_frame_asset": _welcome_key(db, owner_user, "frame"), "owner_avatar": getattr(owner_user, "avatar", None), "level": room.level,
         "seat_count": int(room.seat_count or LEVELS[room.level]["seats"]), "seat_permission":seat_workflow.enabled(db,room.id),
-        "theme": room.theme, "is_active": room.is_active, "is_following": is_following, "capacity": LEVELS[room.level]["capacity"], "chat_enabled": room.chat_enabled, "locked": room_is_locked(room), "password_set": db.get(RoomPassword, room.id) is not None, "member_count": members, "spent_lidya": int(spend), "wallpaper_asset": wallpaper.asset_key if wallpaper_active and wallpaper_applied else None, "wallpaper_asset_path": wallpaper_item["asset"] if wallpaper_active and wallpaper_applied and wallpaper_item else default_wallpaper(db.get(User, room.owner_id)), "wallpaper_owned_asset": wallpaper.asset_key if wallpaper_active else None, "wallpaper_owned_asset_path": wallpaper_item["asset"] if wallpaper_active and wallpaper_item else None, "wallpaper_applied": bool(wallpaper_active and wallpaper_applied), "wallpaper_expires_at": wallpaper.paid_until if wallpaper_active and not vip_unlocked else None, "moderators": moderators if can_manage else [], "seats": public_seats, "current_user_id": current_id or None, "current_user_seat": current_seat, "is_owner": is_owner, "is_moderator": is_moderator, "can_manage": can_manage, "management": {"rename": can_manage and is_owner, "lock_room": can_manage, "password": can_manage, "moderators": is_owner, "seat_controls": can_manage, "chat_settings": can_manage}}
+        "theme": room.theme, "is_active": room.is_active, "is_following": is_following, "capacity": LEVELS[room.level]["capacity"], "chat_enabled": room.chat_enabled, "locked": room_is_locked(room), "password_set": db.get(RoomPassword, room.id) is not None, "member_count": members, "spent_lidya": int(spend), "wallpaper_asset": wallpaper.asset_key if wallpaper_active and wallpaper_applied else None, "wallpaper_asset_path": wallpaper_item["asset"] if wallpaper_active and wallpaper_applied and wallpaper_item else default_wallpaper(owner_user), "wallpaper_owned_asset": wallpaper.asset_key if wallpaper_active else None, "wallpaper_owned_asset_path": wallpaper_item["asset"] if wallpaper_active and wallpaper_item else None, "wallpaper_applied": bool(wallpaper_active and wallpaper_applied), "wallpaper_expires_at": wallpaper.paid_until if wallpaper_active and not vip_unlocked else None, "moderators": moderators if can_manage else [], "seats": public_seats, "current_user_id": current_id or None, "current_user_seat": current_seat, "is_owner": is_owner, "is_moderator": is_moderator, "can_manage": can_manage, "management": {"rename": can_manage and is_owner, "lock_room": can_manage, "password": can_manage, "moderators": is_owner, "seat_controls": can_manage, "chat_settings": can_manage}}
 
 @router.post("", status_code=201)
 def create_room_placeholder(payload: RoomCreate, db: Session = Depends(get_db), user: User = Depends(lambda: None)):
