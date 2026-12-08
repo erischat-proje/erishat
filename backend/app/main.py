@@ -315,6 +315,8 @@ def bootstrap_initial_developer_admins(db: Session) -> None:
 
 def _initialize_database() -> None:
     logger.info("LidyaChat API startup: environment=%s", settings.environment)
+    # ROOM_CHARISMA_V105_SCHEMA
+    from . import room_charisma_models
     Base.metadata.create_all(bind=engine)
 
     # ROOM_FIRE_CREDIT_V14B
@@ -733,6 +735,38 @@ app.include_router(support_workflow.router)
 register_dm_folder_auth(current_user)
 register_call_auth(current_user)
 app.include_router(room_router)
+
+# ROOM_CHARISMA_V106_API
+from . import room_charisma_api
+from . import room_charisma_recovery
+
+app.include_router(
+    room_charisma_api.register_auth(current_user)
+)
+
+
+@app.on_event("startup")
+async def start_room_charisma_recovery():
+    if engine.dialect.name == "postgresql":
+        app.state.room_charisma_task = asyncio.create_task(
+            room_charisma_recovery.recovery_loop()
+        )
+
+
+@app.on_event("shutdown")
+async def stop_room_charisma_recovery():
+    task = getattr(
+        app.state, "room_charisma_task", None
+    )
+
+    if task:
+        task.cancel()
+
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
 from . import room_pk_api
 app.include_router(room_pk_api.register_auth(current_user))
 from . import room_pk_admin, room_pk_recovery
@@ -3178,11 +3212,31 @@ def _clear_disconnected_room_seat(room_id: str, user_id: str) -> None:
         room = db.get(Room, room_id)
         if not room:
             return
+
+        from . import room_charisma_flags
+        from . import room_charisma_service
+
+        charisma_enabled = room_charisma_flags.enabled(db)
+
+        if charisma_enabled:
+            room_charisma_service._lock_room(
+                db, room_id
+            )
+
         db.execute(update(RoomSeat).where(RoomSeat.room_id == room_id, RoomSeat.user_id == user_id).values(user_id=None, muted=False))
         db.execute(delete(RoomMember).where(RoomMember.room_id == room_id, RoomMember.user_id == user_id))
         remaining = db.scalar(select(func.count(RoomMember.id)).where(
             RoomMember.room_id == room_id, RoomMember.ghost.is_(False))) or 0
         room.is_active = remaining > 0
+
+        if charisma_enabled:
+            room_charisma_service.on_departure(
+                db,
+                room_id,
+                user_id,
+                room_empty=remaining == 0,
+            )
+
         db.commit()
 
 
