@@ -9,6 +9,7 @@ from .models import User
 from .platform_models import UserBlock
 from .moderation import require_feature
 from .room_pk_models import RoomPKBattle
+from .room_models import RoomModerator
 from . import room_pk_service as pk
 from . import room_pk_pair as pair
 from .room_pk_policy import utc
@@ -32,8 +33,12 @@ class PairInvite(BaseModel):
     duration: StrictInt
 
 
+def pair_enabled():
+    return os.getenv('ROOM_PK_PAIR_ENABLED', '').lower() == 'true'
+
+
 def require_pair_enabled():
-    if os.getenv('ROOM_PK_PAIR_ENABLED', '').lower() != 'true':
+    if not pair_enabled():
         raise HTTPException(404, 'pk_pair_disabled')
 
 
@@ -60,6 +65,24 @@ def room_for(db, identifier, user):
     if couple_gifts.room_house(db, room.id):
         raise HTTPException(409, 'pk_couple_room_not_supported')
     return room
+
+
+def can_manage_pk(db, room, user):
+    # room_for has already verified membership, restrictions and Ghost Mode.
+    # Global staff roles and client-provided permission flags are NOT sufficient.
+    if not user.is_active:
+        return False
+    if room.owner_id == user.id:
+        return True
+    return db.scalar(select(RoomModerator.id).where(
+        RoomModerator.room_id == room.id,
+        RoomModerator.user_id == user.id,
+    ).limit(1)) is not None
+
+
+def require_pk_manager(db, room, user):
+    if not can_manage_pk(db, room, user):
+        raise HTTPException(403, 'pk_room_staff_required')
 
 
 def validate_rival(db, room, actor, rival_id):
@@ -133,11 +156,14 @@ def register_auth(current_user):
     @router.get('/{room_id}/pk')
     def state(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
         room = room_for(db, room_id, user)
-        return call(db, pk.settle_room, room.id)
+        manager = can_manage_pk(db, room, user)
+        result = call(db, pk.settle_room, room.id)
+        return {**result, 'can_manage_pk': manager, 'pair_enabled': pair_enabled()}
 
     @router.get('/{room_id}/pk/candidates')
     def candidates(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
         room = room_for(db, room_id, user)
+        require_pk_manager(db, room, user)
         ids = pk.candidates(db, room.id, user.id)
         result = []
         for uid in ids:
@@ -153,12 +179,14 @@ def register_auth(current_user):
     @router.post('/{room_id}/pk/invite')
     def invite(room_id: str, payload: Invite, db: Session = Depends(get_db), user: User = Depends(current_user)):
         room = room_for(db, room_id, user)
+        require_pk_manager(db, room, user)
         validate_rival(db, room, user.id, payload.rival_id)
         return call(db, pk.invite, room.id, user.id, payload.rival_id, payload.duration)
 
     @router.get('/{room_id}/pk/pair-candidates')
     def pair_candidates(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
         room = room_for(db, room_id, user)
+        require_pk_manager(db, room, user)
         require_pair_enabled()
         from .room_rain_live import member as live_member
         live_member(db, room.id, user)
@@ -176,6 +204,7 @@ def register_auth(current_user):
     @router.post('/{room_id}/pk/pair-invite')
     def pair_invite(room_id: str, payload: PairInvite, db: Session = Depends(get_db), user: User = Depends(current_user)):
         room = room_for(db, room_id, user)
+        require_pk_manager(db, room, user)
         require_pair_enabled()
         if payload.left_id == payload.right_id:
             raise HTTPException(409, 'invalid_pair')
@@ -185,6 +214,7 @@ def register_auth(current_user):
     @router.post('/{room_id}/pk/{battle_id}/pair-rematch')
     def pair_rematch(room_id: str, battle_id: str, payload: Rematch, db: Session = Depends(get_db), user: User = Depends(current_user)):
         room = room_for(db, room_id, user)
+        require_pk_manager(db, room, user)
         require_pair_enabled()
         try:
             left, right = pair.rematch_pair(db, room.id, battle_id, user.id)
@@ -222,6 +252,7 @@ def register_auth(current_user):
     @router.post('/{room_id}/pk/{battle_id}/rematch')
     def rematch(room_id: str, battle_id: str, payload: Rematch, db: Session = Depends(get_db), user: User = Depends(current_user)):
         room = room_for(db, room_id, user)
+        require_pk_manager(db, room, user)
         row = pair.locked_battle(db, room.id, battle_id)
         if row is not None and pair.invitation(db, row.id) is not None:
             require_pair_enabled()
