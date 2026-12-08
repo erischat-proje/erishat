@@ -1100,13 +1100,66 @@
     },row));
   }
   async function moderators(body,r){
-    const rows=(await roomApi().moderators(r.id)).filter(row=>row.role==='moderator');
+    const revision=roomMenuRevision;
+    const requestedRoom=roomId();
+    const access=window.ErisPlatform?.getAccessToken?.();
+
+    const stillOpen=()=>Boolean(
+      revision===roomMenuRevision
+      &&requestedRoom===roomId()
+      &&access===window.ErisPlatform?.getAccessToken?.()
+      &&body.isConnected
+      &&body.closest('.room-v3-panel.show')
+    );
+
+    const rows=(await roomApi().moderators(r.id))
+      .filter(row=>row.role==='moderator');
+
+    if(!stillOpen())return;
+
     body.replaceChildren();
-    if(!rows.length){roomMemberEmpty(body,'Henüz moderatör yok.');return}
-    rows.forEach(row=>managementRow(body,row.nickname,'🛡️ Moderatör','× Yetkiyi kaldır',async()=>{
-      await roomApi().removeModerator(r.id,row.user_id);await openMenu('moderators');
-    },row));
+
+    if(!rows.length){
+      roomMemberEmpty(body,'Henüz moderatör yok.');
+      return;
+    }
+
+    const entries=[];
+
+    for(const row of rows){
+      managementRow(
+        body,
+        row.nickname,
+        '🛡️ Moderatör',
+        '× Yetkiyi kaldır',
+        async()=>{
+          if(!stillOpen())return;
+
+          await roomApi().removeModerator(
+            r.id,row.user_id
+          );
+
+          if(stillOpen()){
+            await openMenu('moderators');
+          }
+        },
+        row
+      );
+
+      entries.push([
+        String(row.user_id),
+        body.lastElementChild
+      ]);
+    }
+
+    if(r.is_owner&&stillOpen()){
+      await window.LidyaRoomCharismaMenu
+        ?.attachPermissions?.(
+          r.id,entries,stillOpen
+        );
+    }
   }
+
   async function promote(body,r){
     const rows=(await roomApi().members(r.id)).filter(row=>row.role==='user');
     body.replaceChildren();
@@ -1400,6 +1453,11 @@
       ['mutes','♧','Chatte susturulanlar'],
       ['settings','⚙','Oda kilidi ve chat']
     ]]);
+    if(staff&&window.LidyaRoomCharismaMenu?.allowed()){
+      groups.find(g=>g[0]==='ODA YÖNETİMİ')?.[1].push([
+        'charisma','◆','Karizma Yönetimi'
+      ]);
+    }
     if(owner)groups.push(['ODA SAHİBİ',[
       ['moderators','♛','Moderatörler'],
       ['promote','＋','Moderatör yap'],
@@ -1442,7 +1500,12 @@
       +'.room-center-section h3,'
       +'[data-v5] b'
     )){
-      roomCenterText(node,node.textContent);
+      if(node.closest('[data-v5="charisma"]')){
+        node.dataset.lidyaDynamic='1';
+        node.textContent=window.LidyaI18n?.language?.()==='az'
+          ?'Karizma idarəetməsi':'Karizma Yönetimi';
+      }else roomCenterText(node,node.textContent);
+
     }
 
     roomCenterText(
@@ -1463,6 +1526,14 @@
     if(Number(r.level||1)<4){const ludo=p.querySelector('[data-v5="ludo"]');if(ludo)ludo.style.opacity='.4';}
     p.querySelectorAll('[data-v5]').forEach(button=>button.onclick=()=>{
       const tab=button.dataset.v5;
+      if(tab==='charisma'){
+        if(window.LidyaRoomCharismaMenu?.allowed()){
+          closePanels();
+          window.LidyaRoomCharismaMenu.open();
+        }
+        return;
+      }
+
       if(['staff','guests','bans','mutes','settings'].includes(tab)&&!staff)return;
       if(['moderators','promote','theme'].includes(tab)&&!owner)return;
       closePanels();

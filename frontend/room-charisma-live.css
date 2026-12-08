@@ -1,0 +1,253 @@
+#erisRoomSurface .eris-seat .lrc-badge {
+  position:absolute!important;
+  left:50%!important;
+  bottom:0!important;
+  transform:translateX(-50%)!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:3px!important;
+  height:14px!important;
+  min-height:14px!important;
+  max-width:100%!important;
+  box-sizing:border-box!important;
+  padding:0 5px!important;
+  border:1px solid #c6a565!important;
+  border-radius:8px!important;
+  background:var(--ui-panel,#34271c)!important;
+  color:var(--ui-ink,#f5d48f)!important;
+  font-size:9px!important;
+  font-weight:700!important;
+  line-height:12px!important;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap!important;
+  pointer-events:none!important;
+  z-index:9!important;
+}
+
+#erisRoomSurface .lrc-gem {
+  color:#d3ad5f!important;
+  font-size:9px!important;
+}
+
+#erisRoomSurface .eris-seat.empty .lrc-badge {
+  display:none!important;
+}
+
+#erisRoomSurface .lrc-badge.lrc-pulse {
+  animation:lrc-glow .65s ease-out;
+}
+
+@keyframes lrc-glow {
+  0%,100% {
+    box-shadow:none;
+  }
+  35% {
+    box-shadow:0 0 9px #e5bc68;
+  }
+}
+
+@media(prefers-reduced-motion:reduce) {
+  #erisRoomSurface .lrc-badge {
+    animation:none!important;
+  }
+}
+
+/* Shared timer: no seat or chat layout changes. */
+
+#erisRoomSurface > .lrc-clock {
+  position:absolute!important;
+  display:inline-flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:4px!important;
+  height:14px!important;
+  box-sizing:border-box!important;
+  padding:0 6px!important;
+  transform:translateX(-50%);
+  border:1px solid #c6a565;
+  border-radius:8px;
+  background:var(--ui-panel,#34271c);
+  color:var(--ui-ink,#f5d48f);
+  font-size:9px!important;
+  font-weight:700;
+  line-height:12px;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  pointer-events:none!important;
+  z-index:10;
+}
+
+#erisRoomSurface > .lrc-clock.lrc-ending {
+  border-color:#dc8c54;
+}
+
+#erisRoomSurface .lrc-clock-gem {
+  color:#d3ad5f;
+}
+
+.lrc-manager-dialog {
+  width:min(92vw,390px);
+  max-height:85dvh;
+  overflow:auto;
+  box-sizing:border-box;
+  padding:18px;
+  border:1px solid var(--ui-line,#c6a565);
+  border-radius:20px;
+  background:var(--ui-panel,#34271c);
+  color:var(--ui-ink,#f5dcae);
+  font-family:inherit;
+}
+
+.lrc-manager-dialog::backdrop {
+  background:rgba(0,0,0,.55);
+}
+
+.lrc-menu-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+
+.lrc-manager-dialog .lrc-btn {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-height:42px;
+  padding:9px 12px;
+  border:1px solid var(--ui-line,#c6a565);
+  border-radius:11px;
+  background:var(--ui-raised,#493622);
+  color:var(--ui-ink,#f5dcae);
+  font-weight:600;
+}
+
+.lrc-duration-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+}
+
+.lrc-manager-dialog .selected,
+.lrc-manager-dialog .lrc-primary {
+  background:linear-gradient(145deg,#f5e4b7,#bd944e);
+  color:#39270f;
+}
+
+.lrc-manager-dialog .lrc-primary {
+  width:100%;
+  margin:15px 0 10px;
+}
+
+.lrc-manager-dialog button:disabled {
+  opacity:.5;
+}
+
+.lrc-menu-time {
+  text-align:center;
+  padding:15px 0;
+  font-size:28px;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+  color:var(--ui-gold,#c6a565);
+}
+
+.lrc-menu-status {
+  text-align:center;
+}
+
+#erisRoomSurface.room-menu-polished
+.room-center-item[data-v5="charisma"] {
+  flex-direction:row-reverse!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+}
+
+#erisRoomSurface .lrc-permission {
+  display:flex!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:10px!important;
+  width:100%!important;
+  min-height:54px!important;
+  margin-top:12px!important;
+  padding:9px 11px!important;
+  box-sizing:border-box!important;
+  border:1px solid var(--ui-line,#b59a63)!important;
+  border-radius:12px!important;
+  background:var(--ui-panel,#34271c)!important;
+  color:var(--ui-ink,#f1d6a7)!important;
+  text-align:left!important;
+}
+
+#erisRoomSurface .lrc-permission-words {
+  flex:1;
+  min-width:0;
+}
+
+#erisRoomSurface .lrc-permission-label {
+  display:block;
+  font-size:12px;
+}
+
+#erisRoomSurface .lrc-permission-detail {
+  display:block;
+  font-size:10px;
+  margin-top:4px;
+  color:var(--ui-muted,#c1b49e);
+}
+
+#erisRoomSurface .lrc-permission-switch {
+  position:relative;
+  flex:0 0 42px;
+  width:42px;
+  height:24px;
+  border-radius:15px;
+  background:#68635b;
+  transition:background .2s;
+}
+
+#erisRoomSurface .lrc-permission-switch::after {
+  content:"";
+  position:absolute;
+  top:3px;
+  left:3px;
+  width:18px;
+  height:18px;
+  border-radius:50%;
+  background:#fff5e4;
+  transition:transform .2s;
+}
+
+#erisRoomSurface .lrc-permission.enabled
+.lrc-permission-switch {
+  background:linear-gradient(145deg,#e7cf96,#b48c48);
+}
+
+#erisRoomSurface .lrc-permission.enabled
+.lrc-permission-switch::after {
+  transform:translateX(18px);
+}
+
+#erisRoomSurface .lrc-permission:disabled {
+  opacity:.55;
+}
+
+@media(prefers-reduced-motion:reduce) {
+  #erisRoomSurface .lrc-permission-switch,
+  #erisRoomSurface .lrc-permission-switch::after {
+    transition:none;
+  }
+}
+
+#erisRoomSurface .lrc-badge .lrc-value {
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+#erisRoomSurface .lrc-badge .lrc-gem {
+  flex-shrink:0;
+}

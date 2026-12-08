@@ -1453,6 +1453,19 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         remaining = int(db.scalar(select(func.count(RoomMember.id)).where(RoomMember.room_id == room.id, RoomMember.ghost.is_(False))) or 0)
         room.is_active = remaining > 0
 
+        # ROOM_CHARISMA_V106_EXPLICIT_LEAVE
+        from . import room_charisma_flags
+        from . import room_charisma_service
+
+        if room_charisma_flags.enabled(db):
+            room_charisma_service.on_departure(
+                db,
+                room.id,
+                user.id,
+                room_empty=remaining == 0,
+            )
+
+
         # ROOM_FIRE_V120: transactional departure cleanup.
         if (
             os.getenv("ROOM_FIRE_ENABLED", "").lower() == "true"
@@ -1833,7 +1846,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         return room_view(db, room, user)
     @router.delete("/{room_id}/moderators/{moderator_id}")
     def remove_moderator(room_id: str, moderator_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
-        room = get_room_or_404(db, room_id); require_owner(db, room, user); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == moderator_id)); db.commit(); return {"removed": True}
+        room = seat_workflow.lock_room(db, get_room_or_404(db, room_id)); require_owner(db, room, user); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == moderator_id)); db.commit(); return {"removed": True}
     @router.post("/{room_id}/bans")
     async def add_ban(room_id: str, payload: BanUpdate, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = seat_workflow.lock_room(db, get_room_or_404(db, room_id)); require_staff(db, room, user)
@@ -1856,7 +1869,17 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
 
         if not db.get(User, payload.user_id): raise HTTPException(status_code=404, detail="Kullanıcı bulunamadı")
         if not db.scalar(select(RoomBan.id).where(RoomBan.room_id == room.id, RoomBan.user_id == payload.user_id)):
-            db.add(RoomBan(room_id=room.id, user_id=payload.user_id, banned_by=user.id)); db.execute(delete(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id == payload.user_id)); db.execute(delete(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.user_id == payload.user_id)); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == payload.user_id)); db.execute(delete(RoomChatMute).where(RoomChatMute.room_id == room.id, RoomChatMute.user_id == payload.user_id)); db.commit()
+            db.add(RoomBan(room_id=room.id, user_id=payload.user_id, banned_by=user.id)); db.execute(delete(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id == payload.user_id)); db.execute(delete(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.user_id == payload.user_id)); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == payload.user_id)); db.execute(delete(RoomChatMute).where(RoomChatMute.room_id == room.id, RoomChatMute.user_id == payload.user_id))
+
+            from . import room_charisma_flags
+            from . import room_charisma_service
+
+            if room_charisma_flags.enabled(db):
+                room_charisma_service.on_departure(
+                    db, room.id, payload.user_id
+                )
+
+            db.commit()
         import asyncio
 
         canonical_room_id = str(room.id)
@@ -2082,6 +2105,16 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 remaining=remaining,
             ))
 
+            from . import room_charisma_flags
+            from . import room_charisma_service
+
+            charisma_enabled = room_charisma_flags.enabled(db)
+
+            if charisma_enabled:
+                room_charisma_service.on_departure(
+                    db, room.id, target_id
+                )
+
             canonical_room_id = str(room.id)
 
             db.commit()
@@ -2089,6 +2122,10 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         except Exception:
             db.rollback()
             raise
+
+        if charisma_enabled:
+            from .room_charisma_events import notify
+            await notify(canonical_room_id)
 
         import asyncio
 
@@ -2515,12 +2552,15 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         prepaid = payload.bag_request_id is not None
         # PK V1.8B: explicit support may address a departed contestant, never an arbitrary offline user.
         from . import room_pk_api, room_pk_service, room_pk_support
+        from . import room_charisma_flags
+        from . import room_charisma_service
         scoped_pk = payload.pk_battle_id is not None
         if scoped_pk != (payload.pk_request_id is not None):
             raise HTTPException(422, 'pk_support_identity_required')
         house=couple_gifts.room_house(db,room.id)
         pk_enabled = room_pk_api.enabled(db) and not house
-        if pk_enabled:
+        charisma_enabled = room_charisma_flags.enabled(db) and not house
+        if pk_enabled or charisma_enabled:
             room_pk_service.lock_for_gift(db, room.id)
         if scoped_pk:
             if not pk_enabled or not room.is_active or payload.target != 'user' or len(recipient_ids) != 1:
@@ -2641,7 +2681,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 gift_key=payload.gift_key, unit_price=unit_price, quantity=payload.quantity,
                 total_price=per_person, recipient_percent=0 if room_pk_support.self_support(pk_battle, user.id, recipient_id) else GIFT_RECIPIENT_PERCENT,
                 recipient_amount=payouts[recipient_id])
-            if pk_enabled:
+            if pk_enabled or charisma_enabled:
                 event.created_at = payout_at
             db.add(event); events.append(event)
             db.add(Notification(user_id=recipient_id, kind="gift", title="Yeni hediye",
@@ -2655,6 +2695,16 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             db.flush()
             for event in events:
                 room_pk_service.credit_room_gift(db, room.id, event.id, transaction_at=payout_at)
+        # ROOM_CHARISMA_V105_CANONICAL_CREDIT
+        if charisma_enabled:
+            db.flush()
+            for event in events:
+                room_charisma_service.credit_room_gift(
+                    db,
+                    room.id,
+                    event.id,
+                    transaction_at=payout_at,
+                )
         if pk_request is not None:
             room_pk_support.complete(pk_request, response)
         db.commit(); refresh_level(db, room)
