@@ -18,6 +18,9 @@ function close(){
  active=null;
 
  clearTimeout(state.timer);
+ clearTimeout(state.progressTimer);
+ state.progressTimer=null;
+
  document.removeEventListener('keydown',state.key,true);
 
  state.video.onerror=null;
@@ -88,9 +91,9 @@ function play(rank,nickname,onDone,options={}){
 
  if(timed)video.volume=1;
  video.playsInline=true;
- video.preload='metadata';
+ video.preload=live?'auto':'metadata';
  video.poster=assets.resolve(rank,'entrance');
- video.src=duke?src+'?v=duke-v1213':src;
+ const videoSource=duke?src+'?v=duke-v1213':src;
 
  const name=document.createElement('div');
  name.className='ln-entrance-name';
@@ -146,7 +149,7 @@ function play(rank,nickname,onDone,options={}){
  overlay.append(stage,exit);
 
  const state={
-  overlay,video,timer:null,onDone,
+  overlay,video,timer:null,progressTimer:null,onDone,
   knight,timed,live,userId:String(options.userId||''),
   key:e=>{
    if(live)return;
@@ -166,10 +169,28 @@ function play(rank,nickname,onDone,options={}){
  }
 
  let fallbackUsed=false;
+ let lastPosition=0;
+
+ function watchProgress(timeout){
+  if(!live||active!==state||fallbackUsed)return;
+
+  clearTimeout(state.progressTimer);
+
+  state.progressTimer=setTimeout(()=>{
+   state.progressTimer=null;
+   if(active===state&&!fallbackUsed){
+    fallback();
+   }
+  },timeout);
+ }
 
  function fallback(){
   if(active!==state||fallbackUsed)return;
   fallbackUsed=true;
+
+  clearTimeout(state.progressTimer);
+  state.progressTimer=null;
+
   video.onerror=null;
   video.onended=null;
   video.pause();
@@ -183,6 +204,7 @@ function play(rank,nickname,onDone,options={}){
 
    const poster=document.createElement('img');
    poster.className='lidya-knight-entrance-poster';
+   poster.decoding='async';
    poster.src=assets.resolve(rank,'entrance')||'';
    poster.alt='';
    poster.draggable=false;
@@ -193,6 +215,26 @@ function play(rank,nickname,onDone,options={}){
 
   clearTimeout(state.timer);
   state.timer=setTimeout(finish,3000);
+ }
+
+ // Preserve original nickname timing while
+ // monitoring actual video progress.
+ if(live){
+  const originalTimeUpdate=video.ontimeupdate;
+
+  video.ontimeupdate=event=>{
+   if(active!==state||fallbackUsed)return;
+
+   const position=video.currentTime;
+
+   if(Number.isFinite(position)&&
+      position>lastPosition+0.01){
+    lastPosition=position;
+    watchProgress(2500);
+   }
+
+   originalTimeUpdate?.call(video,event);
+  };
  }
 
  video.onended=finish;
@@ -211,6 +253,10 @@ function play(rank,nickname,onDone,options={}){
   fallback();
  }else{
   try{
+   watchProgress(3500);
+
+   video.src=videoSource;
+
    Promise.resolve(video.play()).catch(fallback);
   }catch{
    fallback();
