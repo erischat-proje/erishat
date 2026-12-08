@@ -391,7 +391,7 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
     p.querySelectorAll('[data-cat]').forEach(b=>b.onclick=()=>{if(state.sending)return;state.category=b.dataset.cat;p.querySelectorAll('[data-cat]').forEach(el=>el.classList.toggle('active',el===b));renderCards()});
     for(const q of [1,3,5,9,49,99]){const b=document.createElement('button');b.type='button';b.dataset.qty=q;b.textContent=q;b.onclick=()=>{if(state.sending)return;state.quantity=q;p.querySelectorAll('[data-qty]').forEach(el=>{el.classList.toggle('active',el===b);el.setAttribute('aria-pressed',String(el===b))});renderSummary()};p.querySelector('#egpQuantity').append(b)}
   }
-  function setRoom(id,open=false,selection=null){
+  function setRoom(id,open=false,selection=null,recipient=null){
     ensureUi();
 
     if(selectionMode){
@@ -414,7 +414,7 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
     }
 
     state.gift=null;
-    state.recipient=null;
+    state.recipient=recipient?String(recipient):null;
     state.quantity=1;
     state.search='';state.gifts=[];state.favoriteIds=new Set();const favTab=root().querySelector('[data-cat="favorites"]');if(favTab)favTab.hidden=true;state.recipients=[];root().querySelector('input[type=search]').value='';root().querySelectorAll('[data-qty]').forEach(b=>b.classList.toggle('active',b.dataset.qty==='1'));lockPage();root().classList.add('show');root().querySelector('.egp-close').focus({preventScroll:true});document.getElementById('erisGiftPickerShade').hidden=false;const enabled=window.ErisGiftStage?.soundEnabled?.()!==false;giftText(
       root().querySelector('[data-gift-sound]'),
@@ -423,6 +423,10 @@ const [me,members,catalog,favorites]=await Promise.all([window.ErisPlatform.getM
   window.openRoomGift=id=>setRoom(id||window.ErisCurrentRoomId||window.currentRoomId,true);
   window.ErisRoomGiftUI={
     close,
+    openForRecipient(room,recipient){
+      if(!room||!recipient||state.sending||selectionMode||root()?.classList.contains('show'))return false;
+      return setRoom(room,true,null,recipient)===true;
+    },
 
     openSelection(room,onDone){
       ensureUi();

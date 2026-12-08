@@ -119,6 +119,11 @@
       return true;
     }
 
+    if (window.LidyaRoomPK?.isOpen?.()) {
+      window.LidyaRoomPK.close();
+      return true;
+    }
+
     // ROOM_FIRE_ANDROID_BACK_V18A
     const fireDialog = document.querySelector(
       'dialog.lrf-dialog[open]'

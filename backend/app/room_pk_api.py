@@ -68,6 +68,7 @@ def snapshot(db, row):
     return {'id': row.id, 'room_id': row.room_id, 'status': row.status,
             'left': person(db, row.left_id), 'right': person(db, row.right_id),
             'left_score': row.left_score, 'right_score': row.right_score,
+            'left_score_exact': str(row.left_score), 'right_score_exact': str(row.right_score),
             'duration_seconds': row.duration_seconds, 'invite_expires_at': stamp(row.invite_expires_at),
             'starts_at': stamp(row.starts_at), 'ends_at': stamp(row.ends_at), 'result': row.result}
 
