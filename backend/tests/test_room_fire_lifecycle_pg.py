@@ -776,6 +776,90 @@ class FireLifecycleTest(unittest.TestCase):
 
         self.db.commit()
 
+    def test_membership_v122_roster_leave(self):
+        self.presence()
+        self.follow()
+
+        other = self.candidate()
+        moderator = self.candidate()
+
+        self.db.add(RoomModerator(
+            room_id=self.rid,
+            user_id=moderator,
+        ))
+
+        self.db.add(RoomPermanentMembership(
+            room_id=self.rid,
+            user_id=other,
+            paid_lidya=500,
+        ))
+
+        self.db.commit()
+
+        for uid in (self.uid,self.owner,moderator):
+            response=self.api(
+                "GET","/membership/members",uid=uid
+            )
+            self.assert_status(response,200)
+            ids={r["user_id"]
+                 for r in response.json()["members"]}
+            self.assertIn(other,ids)
+
+        response=self.api(
+            "POST","/membership/join",
+            json={"expected_price":0}
+        )
+        self.assert_status(response,200)
+
+        response=self.api(
+            "GET","/membership/members"
+        )
+        self.assert_status(response,200)
+        self.assertIn(self.uid,{
+            r["user_id"]
+            for r in response.json()["members"]
+        })
+
+        balance=self.db.get(User,self.uid).lidya
+        owner_balance=self.db.get(User,self.owner).lidya
+
+        for expected in (False,True):
+            response=self.api(
+                "POST","/membership/leave",json={}
+            )
+            self.assert_status(response,200)
+            self.assertEqual(
+                response.json()["already_left"],expected
+            )
+
+        self.assertIsNone(self.db.get(
+            RoomPermanentMembership,
+            (self.rid,self.uid)
+        ))
+
+        self.assertIsNotNone(self.db.get(
+            RoomPermanentMembership,
+            (self.rid,other)
+        ))
+
+        self.assertEqual(
+            self.db.get(User,self.uid).lidya,balance
+        )
+        self.assertEqual(
+            self.db.get(User,self.owner).lidya,
+            owner_balance
+        )
+
+        self.assertTrue(room_routes.is_member(
+            self.db,self.rid,self.uid
+        ))
+
+        response=self.api("GET","/membership/status")
+        self.assert_status(response,200)
+        self.assertFalse(response.json()["is_permanent_member"])
+        self.assertTrue(response.json()["is_following"])
+        self.assertTrue(response.json()["can_subscribe"])
+
     def test_api_free_membership(self):
         self.follow()
 

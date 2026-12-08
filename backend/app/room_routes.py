@@ -797,6 +797,7 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 ).lower() == "true"
             ),
             "is_permanent_member": bool(member),
+            "can_leave": bool(member),
             "is_following": bool(following),
             "can_set_price": owner,
             "can_manage_fire": bool(
@@ -809,6 +810,69 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 and not owner and not moderator
             ),
         }
+
+    @router.get("/{room_id}/membership/members")
+    def list_permanent_membership(
+        room_id: str, offset: int = 0, limit: int = 50,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency),
+    ):
+        if os.getenv("ROOM_FIRE_ENABLED", "").lower() != "true":
+            raise HTTPException(503, "Uyelik sistemi kapali")
+        if offset < 0 or not 1 <= limit <= 100:
+            raise HTTPException(422, "Invalid pagination")
+        room = lookup_room_or_404(db, room_id)
+        require_room_access(db, room.id, user.id)
+        reject_ghost(db, user)
+        moderator_ids = set(db.scalars(select(RoomModerator.user_id).where(
+            RoomModerator.room_id == room.id)))
+        if (user.id != room.owner_id and user.id not in moderator_ids
+                and not is_member(db, room.id, user.id)):
+            raise HTTPException(403, "Once odaya katilmalisiniz")
+        if db.scalar(select(RoomBan.id).where(RoomBan.room_id == room.id,
+                RoomBan.user_id == user.id).limit(1)):
+            raise HTTPException(403, "Oda yasagi mevcut")
+        Membership = room_fire_models.RoomPermanentMembership
+        blocked_by_me = select(UserBlock.blocked_id).where(UserBlock.blocker_id == user.id)
+        blocked_me = select(UserBlock.blocker_id).where(UserBlock.blocked_id == user.id)
+        ghosts = select(AdminRole.user_id).where(AdminRole.role == "DA", AdminRole.ghost_mode.is_(True))
+        visible = (User.is_active.is_(True), ~User.id.in_(blocked_by_me),
+                   ~User.id.in_(blocked_me), ~User.id.in_(ghosts))
+        def public_member(person):
+            return {"user_id": person.id, "nickname": person.nickname,
+                    "avatar": person.avatar, "avatar_asset": person.avatar_asset,
+                    "role": "owner" if person.id == room.owner_id else (
+                        "moderator" if person.id in moderator_ids else "member")}
+        rows = list(db.scalars(select(User).join(Membership, Membership.user_id == User.id)
+            .where(Membership.room_id == room.id, *visible)
+            .order_by(Membership.joined_at, Membership.user_id)
+            .offset(offset).limit(limit + 1)))
+        staff = []
+        if offset == 0:
+            staff = [public_member(p) for p in db.scalars(select(User).where(
+                User.id.in_({room.owner_id, *moderator_ids}), *visible).order_by(User.id))]
+            staff.sort(key=lambda p: p["role"] != "owner")
+        return {"members": [public_member(p) for p in rows[:limit]], "staff": staff,
+                "next_offset": offset + limit if len(rows) > limit else None}
+
+    @router.post("/{room_id}/membership/leave")
+    def leave_permanent_membership(
+        room_id: str, db: Session = Depends(get_db),
+        user: User = Depends(current_user_dependency),
+    ):
+        # Own membership only; allow departure even if banned or sales disabled.
+        # Serialize with the existing join/price lock. No balance changes or refund.
+        if db.get_bind().dialect.name != "postgresql":
+            raise HTTPException(503, "Veritabani hazir degil")
+        room = lookup_room_or_404(db, room_id)
+        locked = db.scalar(select(Room).where(Room.id == room.id).with_for_update())
+        if locked is None:
+            raise HTTPException(404, "Oda bulunamadi")
+        result = db.execute(delete(room_fire_models.RoomPermanentMembership).where(
+            room_fire_models.RoomPermanentMembership.room_id == locked.id,
+            room_fire_models.RoomPermanentMembership.user_id == user.id))
+        db.commit()
+        return {"left": True, "already_left": result.rowcount == 0}
 
     @router.put("/{room_id}/membership/price")
     def set_membership_price(

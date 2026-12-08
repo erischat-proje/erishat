@@ -42,6 +42,14 @@ w.confirm=()=>true;
 
 w.ErisPlatform={
  api:async(path,options)=>{
+  if(path.includes('/membership/members?')){
+   return {
+    staff:[{user_id:'owner',nickname:'Owner',role:'owner'}],
+    members:[{user_id:'member',nickname:'Member',role:'member'}],
+    next_offset:null
+   };
+  }
+
   requests.push({path,options});
 
   return {
@@ -104,11 +112,23 @@ const tick=()=>new Promise(resolve=>
  setImmediate(resolve)
 );
 
+function openJoin(){
+ control().click();
+ const join=[...d.querySelectorAll('.lrf-dialog button')]
+  .find(b=>['Üye ol','Üzv ol'].includes(b.textContent));
+ assert.ok(join);
+ join.click();
+}
+
 async function main(){
 
  publish(state());
- assert.equal(control(),null);
- console.log('PASS: Unauthorized control hidden');
+ assert.equal(control().dataset.kind,'member');
+ control().click();
+ await tick();
+ assert.match(d.querySelector('.lrf-dialog').textContent,/Member/);
+ w.LidyaRoomFireControls.close();
+ console.log('PASS: Nonmember can view permanent members');
 
  publish(state({can_subscribe:true}));
 
@@ -124,7 +144,7 @@ async function main(){
 
  console.log('PASS: Avatar plus only and correct placement');
 
- control().click();
+ openJoin();
 
  assert.match(
   d.querySelector('.lrf-dialog').textContent,
@@ -158,7 +178,7 @@ async function main(){
   price_lidya:1500
  }));
 
- control().click();
+ openJoin();
 
  assert.equal(
   d.querySelector('.lrf-dialog div button').disabled,
@@ -177,7 +197,7 @@ async function main(){
   price_lidya:1500
  }));
 
- control().click();
+ openJoin();
 
  const paidButton=d.querySelector(
   '.lrf-dialog div button'
@@ -219,7 +239,7 @@ async function main(){
   price_lidya:1500
  }));
 
- control().click();
+ openJoin();
 
  const stale=d.querySelector('.lrf-dialog div button');
 
@@ -243,7 +263,7 @@ async function main(){
   price_lidya:1500
  }));
 
- control().click();
+ openJoin();
 
  const disabled=d.querySelector('.lrf-dialog div button');
 
@@ -268,7 +288,7 @@ async function main(){
   price_lidya:1500
  }));
 
- control().click();
+ openJoin();
 
  assert.match(
   d.querySelector('.lrf-dialog').textContent,
@@ -292,7 +312,7 @@ async function main(){
   price_lidya:1500
  }));
 
- control().click();
+ openJoin();
 
  const oldSessionButton=d.querySelector(
   '.lrf-dialog div button'
@@ -351,6 +371,51 @@ async function main(){
  console.log('PASS: Close X without fire mutation');
  console.log('PASS: Three-option staff menu');
 
+ publish(state({},staff));
+ control().click();
+
+ const roster=[...d.querySelectorAll('.lrf-dialog button')]
+  .find(b=>b.textContent==='Oda Üyeleri');
+ assert.ok(roster);
+ roster.click();
+ await tick();
+
+ assert.match(d.querySelector('.lrf-dialog').textContent,/Member/);
+ assert.match(d.querySelector('.lrf-dialog').textContent,/Owner/);
+ w.LidyaRoomFireControls.close();
+
+ console.log('PASS: Staff can view members');
+
+ publish(state({is_permanent_member:true,can_leave:true}));
+ assert.equal(control().dataset.kind,'member');
+ control().click();
+ await tick();
+
+ assert.match(d.querySelector('.lrf-dialog').textContent,/Member/);
+
+ const leave=[...d.querySelectorAll('.lrf-dialog button')]
+  .find(b=>b.textContent==='Üyelikten ayrıl');
+ assert.ok(leave);
+
+ const before=requests.length;
+
+ w.confirm=()=>false;
+ leave.click();
+ assert.equal(requests.length,before);
+
+ w.confirm=()=>true;
+ leave.click();
+ leave.click();
+ await tick();
+
+ assert.equal(requests.length,before+1);
+ assert.equal(requests.at(-1).path,
+  '/rooms/test-room/membership/leave');
+ assert.equal(d.querySelector('.lrf-dialog'),null);
+
+ console.log('PASS: Member leave confirmation and duplicate protection');
+
+
  publish(state({},{
   ...staff,
   active_fire:{
@@ -387,7 +452,7 @@ async function main(){
   }
  }));
 
- assert.equal(control(),null);
+ assert.equal(control().dataset.kind,'member');
  assert.ok(active().querySelector(
   'img[src$="purple.gif"]'
  ));
