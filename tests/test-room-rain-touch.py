@@ -430,6 +430,106 @@ with sync_playwright() as pw:
 
     print("PASS: Rain cleanup and no page errors")
 
+
+    # V2.12.7: actual moving coin and chest tests.
+    page.emulate_media(
+        reduced_motion="no-preference"
+    )
+
+    page.evaluate("window.movingJoins=0")
+
+    for kind in ("coin", "gift"):
+        page.evaluate("""kind=>{
+          window.dispatchEvent(
+            new CustomEvent('lidyachat:live-rain',{
+              detail:{
+                id:'moving-'+kind,
+                kind,
+                total:480,
+                remaining:15000,
+                join:async()=>{
+                  movingJoins++;
+                  return {joined:true};
+                }
+              }
+            })
+          );
+        }""", kind)
+
+        point = page.wait_for_function("""()=>{
+          const drop=document.querySelector(
+            'dialog.lrv-rain-live button.lrv-drop'
+          );
+
+          if(!drop)return null;
+
+          const art=drop.querySelector('img');
+
+          if(!art?.complete||!art.naturalWidth)
+            return null;
+
+          const animation=drop.getAnimations()[0];
+
+          if(!animation||
+             animation.playState!=='running')
+            return null;
+
+          const r=drop.getBoundingClientRect();
+
+          if(r.top<180||r.top>350)return null;
+
+          window.movingTarget=drop;
+
+          return {
+            x:r.x+r.width/2,
+            y:r.y+r.height/2
+          };
+        }""").json_value()
+
+        assert page.evaluate("""
+          getComputedStyle(movingTarget)
+            .filter==='none'
+        """)
+
+        assert page.evaluate("""
+          movingTarget.offsetWidth >=
+          movingTarget.querySelector('img')
+            .offsetWidth + 13
+        """)
+
+        page.touchscreen.tap(
+            point["x"], point["y"]
+        )
+
+        assert page.evaluate(
+            "!movingTarget.isConnected"
+        )
+
+        page.wait_for_selector(
+            '.lrv-join-status[data-state="joined"]'
+        )
+
+        assert page.evaluate("movingJoins") == (
+            1 if kind=="coin" else 2
+        )
+
+        assert page.evaluate(
+            "backgroundClicks"
+        ) == 3
+
+        page.evaluate("""
+          window.dispatchEvent(
+            new Event('erischat:auth')
+          )
+        """)
+
+        print(
+            "PASS: Moving",kind,
+            "first-touch capture"
+        )
+
+    assert not errors,errors
+
     browser.close()
 
 print("=== RAIN TOUCH BROWSER TESTS PASSED ===")

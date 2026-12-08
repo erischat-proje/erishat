@@ -164,12 +164,14 @@ function spawnDrop(active){
  active.lanes.add(lane);
  const fallMs=active.dropMs-200+Math.floor(Math.random()*201);
  const delayMs=Math.floor(Math.random()*61);
+ // V2.12.7: expanded live touch target.
+ const hitSize=size+(active.live?14:0);
  const center=(lane+.5)*20;
  const x=active.kind==='coin'
    ?center:center+(Math.random()*12-6);
  d.style.left=active.kind==='coin'
-   ?`calc(${center}% - ${size/2}px)`
-   :`clamp(0px, calc(${x}% - ${size/2}px), calc(100% - ${size}px))`;
+   ?`calc(${center}% - ${hitSize/2}px)`
+   :`clamp(0px, calc(${x}% - ${hitSize/2}px), calc(100% - ${hitSize}px))`;
  d.style.setProperty('--size',size+'px');d.style.setProperty('--delay',delayMs+'ms');d.style.setProperty('--dur',fallMs+'ms');
  const drift=active.kind==='coin'?24:56;
  d.style.setProperty('--drift',(Math.random()*drift-drift/2)+'px');d.style.setProperty('--static-top',(22+lane*12)+'%');

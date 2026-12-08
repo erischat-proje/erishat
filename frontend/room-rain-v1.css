@@ -201,3 +201,18 @@ dialog.lrv-rain-live button.lrv-drop{
  pointer-events:auto!important;
  touch-action:none!important;
 }
+
+
+/* RAIN V2.12.7 - FAST TOUCH */
+
+html body #erisRoomSurface#erisRoomSurface
+dialog.lrv-rain-live button.lrv-drop{
+ width:calc(var(--size) + 14px)!important;
+ height:calc(var(--size) + 14px)!important;
+ padding:7px!important;
+ border-radius:0!important;
+ filter:none!important;
+ will-change:transform,opacity;
+ touch-action:none!important;
+ pointer-events:auto!important;
+}
