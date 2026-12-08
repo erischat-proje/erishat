@@ -158,3 +158,46 @@ html body #erisRoomSurface#erisRoomSurface
 .lrv-join-status[data-state="retry"]{
  font-weight:800;
 }
+
+
+/* RAIN V2.12.6 - BLUR AND TOUCH LOCK */
+
+html body #erisRoomSurface#erisRoomSurface
+dialog.lrv-rain-live[open]{
+ position:fixed!important;
+ inset:0!important;
+ width:100%!important;
+ height:100%!important;
+ max-width:none!important;
+ max-height:none!important;
+ margin:0!important;
+ padding:0!important;
+ border:0!important;
+ border-radius:0!important;
+ box-sizing:border-box!important;
+ background:transparent!important;
+ overflow:hidden!important;
+ pointer-events:auto!important;
+ touch-action:none!important;
+ overscroll-behavior:none!important;
+ user-select:none!important;
+ -webkit-user-select:none!important;
+}
+
+html body #erisRoomSurface
+dialog.lrv-rain-live::backdrop{
+ background:rgba(5,16,12,.13);
+ backdrop-filter:blur(3px);
+ -webkit-backdrop-filter:blur(3px);
+}
+
+html body #erisRoomSurface
+dialog.lrv-rain-live .lrv-demo{
+ pointer-events:none!important;
+}
+
+html body #erisRoomSurface
+dialog.lrv-rain-live button.lrv-drop{
+ pointer-events:auto!important;
+ touch-action:none!important;
+}
