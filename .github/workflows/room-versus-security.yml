@@ -1,0 +1,84 @@
+name: LidyaChat Room Versus Security
+
+on:
+  pull_request:
+    branches: [auth-unified-v1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versus-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: versustest
+          POSTGRES_PASSWORD: versustest
+          POSTGRES_DB: versustest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U versustest -d versustest"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      PYTHONPATH: backend
+      DATABASE_URL: 'sqlite:///:memory:'
+      ROOM_VERSUS_ENABLED: 'false'
+      ROOM_VERSUS_TEST_DATABASE_URL: postgresql+psycopg://versustest:versustest@127.0.0.1:5432/versustest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: python -m pip install -r backend/requirements.txt httpx==0.28.1
+
+      - name: Versus SQLite and PostgreSQL security
+        run: |
+          python - <<'PYTEST'
+          import unittest
+
+          suite = unittest.defaultTestLoader.discover(
+              'backend/tests',
+              pattern='test_room_versus_*.py'
+          )
+
+          result = unittest.TextTestRunner(
+              verbosity=2
+          ).run(suite)
+
+          assert result.testsRun >= 62
+          assert result.wasSuccessful()
+          assert not result.skipped
+          PYTEST
+
+      - name: Versus frontend syntax
+        run: |
+          for file in frontend/room-versus-*.js; do
+            node --check "$file"
+          done
+          node --check frontend/room-live.js
+          node --check frontend/room-reference-ui.js
+
+      - name: Versus Chromium regression
+        run: |
+          python -m pip install playwright==1.55.0
+          if command -v google-chrome >/dev/null; then
+            export VERSUS_CHROMIUM_PATH="$(command -v google-chrome)"
+          elif command -v chromium >/dev/null; then
+            export VERSUS_CHROMIUM_PATH="$(command -v chromium)"
+          else
+            python -m playwright install --with-deps chromium
+          fi
+          python tests/test-room-versus-browser.py

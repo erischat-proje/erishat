@@ -1157,6 +1157,13 @@
         ?.attachPermissions?.(
           r.id,entries,stillOpen
         );
+
+      if(stillOpen()){
+        await window.LidyaRoomVersusPermissions
+          ?.attachPermissions?.(
+            r.id,entries,stillOpen
+          );
+      }
     }
   }
 
@@ -1458,6 +1465,19 @@
         'charisma','◆','Karizma Yönetimi'
       ]);
     }
+    if(window.LidyaRoomVersus?.allowed()){
+      const management=groups.find(
+        g=>g[0]==='ODA YÖNETİMİ'
+      );
+
+      const group=staff&&management
+        ?management:groups[0];
+
+      group[1].push([
+        'versus','⚔','Odalar Arası PK'
+      ]);
+    }
+
     if(owner)groups.push(['ODA SAHİBİ',[
       ['moderators','♛','Moderatörler'],
       ['promote','＋','Moderatör yap'],
@@ -1500,7 +1520,11 @@
       +'.room-center-section h3,'
       +'[data-v5] b'
     )){
-      if(node.closest('[data-v5="charisma"]')){
+      if(node.closest('[data-v5="versus"]')){
+        node.dataset.lidyaDynamic='1';
+        node.textContent=window.LidyaI18n?.language?.()==='az'
+          ?'Otaqlar Arası PK':'Odalar Arası PK';
+      }else if(node.closest('[data-v5="charisma"]')){
         node.dataset.lidyaDynamic='1';
         node.textContent=window.LidyaI18n?.language?.()==='az'
           ?'Karizma idarəetməsi':'Karizma Yönetimi';
@@ -1526,6 +1550,14 @@
     if(Number(r.level||1)<4){const ludo=p.querySelector('[data-v5="ludo"]');if(ludo)ludo.style.opacity='.4';}
     p.querySelectorAll('[data-v5]').forEach(button=>button.onclick=()=>{
       const tab=button.dataset.v5;
+      if(tab==='versus'){
+        if(window.LidyaRoomVersus?.allowed()){
+          closePanels();
+          window.LidyaRoomVersusUI?.open();
+        }
+        return;
+      }
+
       if(tab==='charisma'){
         if(window.LidyaRoomCharismaMenu?.allowed()){
           closePanels();
