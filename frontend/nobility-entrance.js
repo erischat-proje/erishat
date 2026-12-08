@@ -21,6 +21,13 @@ function close(){
  clearTimeout(state.progressTimer);
  state.progressTimer=null;
 
+ state.dockObserver?.disconnect();
+ if(state.dockResize){
+  window.removeEventListener(
+   'resize',state.dockResize
+  );
+ }
+
  document.removeEventListener('keydown',state.key,true);
 
  state.video.onerror=null;
@@ -163,6 +170,109 @@ function play(rank,nickname,onDone,options={}){
  };
 
  active=state;
+
+ // ROOM TURBO V2.4B
+ // Keep full-screen artwork until the user chooses
+ // to return to the interactive room.
+ if(live){
+  const back=document.createElement('button');
+
+  back.type='button';
+  back.className='ln-entrance-return';
+
+  vlText(back,'Odaya dön');
+
+  overlay.append(back);
+
+  function dock(){
+   if(active!==state)return;
+
+   const chat=document.getElementById(
+    'erisLiveChat'
+   );
+
+   const rect=chat?.getBoundingClientRect();
+
+   if(!rect||
+      rect.width<100||
+      rect.height<75){
+    close();
+    return;
+   }
+
+   const height=Math.floor(
+    Math.min(180,rect.height-8,(rect.width-8)*16/9)
+   );
+
+   const width=Math.floor(height*9/16);
+
+   const x=Math.floor(rect.right-width-4);
+   const y=Math.floor(rect.bottom-height-4);
+
+   if(x<0||y<0||
+      x+width>window.innerWidth||
+      y+height>window.innerHeight){
+    close();
+    return;
+   }
+
+   overlay.style.setProperty(
+    '--ln-dock-x',x+'px'
+   );
+
+   overlay.style.setProperty(
+    '--ln-dock-y',y+'px'
+   );
+
+   overlay.style.setProperty(
+    '--ln-dock-width',width+'px'
+   );
+
+   overlay.style.setProperty(
+    '--ln-dock-height',height+'px'
+   );
+
+   overlay.setAttribute(
+    'data-room-docked','true'
+   );
+
+   // Keep a bounded, visible touch target.
+   // Never forward touches through opaque video.
+   back.hidden=true;
+
+   if(!name.hidden)
+    name.style.fontSize='';
+  }
+
+  back.onclick=()=>{
+   if(active!==state)return;
+
+   dock();
+
+   if(active!==state)return;
+
+   if(!state.dockResize){
+    state.dockResize=dock;
+
+    window.addEventListener(
+     'resize',dock,{passive:true}
+    );
+
+    if(typeof ResizeObserver==='function'){
+     const chat=document.getElementById(
+      'erisLiveChat'
+     );
+
+     if(chat){
+      state.dockObserver=
+       new ResizeObserver(dock);
+
+      state.dockObserver.observe(chat);
+     }
+    }
+   }
+  };
+ }
 
  function finish(){
   if(active===state)close();
