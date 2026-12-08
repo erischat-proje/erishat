@@ -17,24 +17,71 @@ async function refresh(r,force=false){
  if(room()!==r)return false;
  catalogRoom=r;catalogAt=Date.now();enabled=data.enabled===true;market=Array.isArray(data.market)?data.market:[];return enabled;
 }
+let rainEpoch=0;
+
+const rainAccount=()=>String(
+ window.ErisCurrentUserId
+ ||window.__erisCurrentRoomUserId
+ ||''
+);
+
 async function poll(){
  if(busy||!root()||!room()||!window.ErisPlatform?.api)return;
- const r=room();busy=true;
+ const r=room();
+ const surface=root();
+ const account=rainAccount();
+ const epoch=rainEpoch;
+
+ const valid=()=>rainEpoch===epoch
+  &&room()===r
+  &&root()===surface
+  &&rainAccount()===account;
+
+ busy=true;
  try{
   if(seenRoom!==r){seenRoom=r;shown='';resultShown='';catalogRoom='';enabled=false;}
   await refresh(r);
+  if(!valid())return;
   if(!enabled&&Date.now()-lastActivePoll<5000)return;
   lastActivePoll=Date.now();
   const data=await api(path(r)+'/active');
-  if(room()!==r||!root())return;
+  if(!valid())return;
   const x=data.rain;if(!x)return;
   if(!x.settled&&x.now_ms>=x.starts_ms&&x.now_ms<x.ends_ms&&shown!==x.id){
-   shown=x.id;
-   window.dispatchEvent(new CustomEvent('lidyachat:live-rain',{detail:{...x,remaining:x.ends_ms-x.now_ms,join:async()=>{
-     if(room()!==r)throw Error('Room changed');
-     await post(path(r)+'/'+encodeURIComponent(x.id)+'/join',{});
-   }}}));
+   const detail={
+    ...x,
+    accepted:false,
+    remaining:x.ends_ms-x.now_ms,
+    join:async()=>{
+     if(!valid())throw Error('Room changed');
+
+     const result=await post(
+      path(r)+'/'+encodeURIComponent(x.id)+'/join',
+      {}
+     );
+
+     if(!valid())throw Error('Room changed');
+
+     if(result?.joined!==true)
+      throw Error('join_not_confirmed');
+
+     return result;
+    }
+   };
+
+   window.dispatchEvent(new CustomEvent(
+    'lidyachat:live-rain',{detail}
+   ));
+
+   if(detail.accepted===true)shown=x.id;
   }
+  if(!x.settled&&x.joined===true){
+   window.dispatchEvent(new CustomEvent(
+    'lidyachat:rain-joined',
+    {detail:{id:x.id}}
+   ));
+  }
+
   if(x.settled&&resultShown!==x.id){
    resultShown=x.id;
    const list=root()?.querySelector('#erisLiveChat');if(!list)return;
@@ -48,7 +95,23 @@ async function poll(){
   }
  }catch(e){/* transient presence/network failure; next poll retries */}finally{busy=false;}
 }
-window.addEventListener('erischat:room-closed',()=>{seenRoom='';catalogRoom='';shown='';resultShown='';enabled=false;});
+function resetRainContext(){
+ rainEpoch++;
+ seenRoom='';
+ catalogRoom='';
+ shown='';
+ resultShown='';
+ enabled=false;
+ lastActivePoll=0;
+}
+
+window.addEventListener(
+ 'erischat:room-closed',resetRainContext
+);
+
+window.addEventListener(
+ 'erischat:auth',resetRainContext
+);
 window.addEventListener('erischat:room-opened',poll);
 setInterval(poll,1000);
 function selectField(options){const s=el('select');for(const [value,label] of options){const o=el('option',label);o.value=value;s.append(o);}return s;}

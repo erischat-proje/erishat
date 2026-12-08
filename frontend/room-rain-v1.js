@@ -32,14 +32,131 @@ function showPreviewResult(active){
    el('div','',`${tr('demoUser')} ${tr('won')} ${active.amount.toLocaleString('tr-TR')} Coin ${tr('earned')}`));
  list.append(card);localResult=card;if(atBottom)list.scrollTop=list.scrollHeight;
 }
+function rainText(t,a){
+ return window.LidyaI18n?.language?.()==='az'
+   ?a:t;
+}
+
+function paintJoin(active,state){
+ if(session!==active||!active.live||!rain)return;
+
+ const status=rain.querySelector(
+   '.lrv-join-status'
+ );
+
+ if(!status)return;
+
+ const labels={
+  waiting:rainText(
+    active.kind==='coin'
+      ?'Coin yakala ve katıl'
+      :'Sandığa dokun ve katıl',
+    active.kind==='coin'
+      ?'Coin tut və qoşul'
+      :'Sandığa toxun və qoşul'
+  ),
+  pending:rainText(
+    'Katılım doğrulanıyor…',
+    'İştirak təsdiqlənir…'
+  ),
+  joined:rainText(
+    '✓ Yağmura katıldın',
+    '✓ Yağışa qoşuldun'
+  ),
+  retry:rainText(
+    'Tekrar dokun ve katıl',
+    'Yenidən toxun və qoşul'
+  )
+ };
+
+ status.dataset.state=state;
+ status.textContent=labels[state];
+}
+
+window.addEventListener(
+ 'lidyachat:rain-joined',e=>{
+  const active=session;
+
+  if(!active?.live
+    ||active.id!==e.detail?.id)return;
+
+  active.joined=true;
+  paintJoin(active,'joined');
+ }
+);
+
 function spawnDrop(active){
  if(session!==active||!rain||!active.host.classList.contains('show')||active.spawned>=active.limit)return;
  const lanes=[0,1,2,3,4].filter(i=>!active.lanes.has(i));if(!lanes.length||rain.querySelectorAll('.lrv-drop').length>=MAX_DROPS)return;
  const lane=lanes[Math.floor(Math.random()*lanes.length)],size=46+Math.floor(Math.random()*9);
  const d=(active.kind==='coin'||active.live)?btn('lrv-drop'):el('div','lrv-drop');
  if(active.kind==='coin'||active.live){
-  d.setAttribute('aria-label',tr('catchCoin'));
-  d.addEventListener('click',e=>{e.stopPropagation();if(session!==active||removed)return;if(active.live){if(!active.joined&&!active.joining){active.joining=true;Promise.resolve(active.join()).then(()=>{active.joined=true;}).catch(e=>window.toast?.(e.message||'Yağmur katılımı doğrulanamadı')).finally(()=>{active.joining=false;});}}else active.joined=true;remove();});
+  d.setAttribute('aria-label',
+    active.kind==='coin'
+      ?tr('catchCoin')
+      :rainText('Sandığı yakala','Sandığı tut')
+  );
+
+  function catchDrop(e){
+    if(e.type==='pointerdown'
+      &&e.button!==0)return;
+
+    if(session!==active||removed)return;
+
+    if(e.cancelable)e.preventDefault();
+    e.stopPropagation();
+
+    // Remove immediately, regardless of network latency.
+    remove();
+
+    if(!active.live){
+      active.joined=true;
+      return;
+    }
+
+    if(active.joined||active.joining)return;
+
+    active.joining=true;
+    paintJoin(active,'pending');
+
+    Promise.resolve()
+      .then(()=>active.join())
+      .then(result=>{
+        if(result?.joined!==true)
+          throw Error('join_not_confirmed');
+
+        if(session!==active)return;
+
+        active.joined=true;
+        paintJoin(active,'joined');
+      })
+      .catch(()=>{
+        if(session!==active||active.joined)return;
+
+        paintJoin(active,'retry');
+      })
+      .finally(()=>{
+        active.joining=false;
+      });
+  }
+
+  if(active.live){
+    if(window.PointerEvent){
+      d.addEventListener(
+        'pointerdown',catchDrop,
+        {passive:false}
+      );
+    }else{
+      d.addEventListener(
+        'touchstart',catchDrop,
+        {passive:false}
+      );
+    }
+  }
+
+  // Mouse, keyboard and accessibility fallback.
+  d.addEventListener('click',catchDrop);
+
  }else d.setAttribute('aria-hidden','true');
  active.lanes.add(lane);
  const fallMs=active.dropMs-200+Math.floor(Math.random()*201);
@@ -269,12 +386,39 @@ let queued=false;function schedule(){if(queued)return;queued=true;queueMicrotask
 function start(){mount();new MutationObserver(records=>{if(records.some(r=>r.target.id==='erisRoomSurface'||r.target.classList?.contains('eris-room-quick-actions')||[...r.addedNodes].some(n=>n.nodeType===1&&(n.id==='erisRoomSurface'||n.id==='erisRoomGift'||n.id==='erisLiveSend'||n.querySelector?.('#erisRoomSurface,#erisRoomGift,#erisLiveSend')))))schedule();}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});}
 window.addEventListener('erischat:room-opened',schedule);window.addEventListener('erischat:room-closed',()=>{close(false);clearRain();clearResult();host=null;opener=null;});window.addEventListener('lidyachat:language-change',()=>{mount();render();});document.addEventListener('keydown',e=>{if(!modal||chestPickerOwner)return;if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}else if(e.key==='Tab'){const bs=[...modal.querySelectorAll('button:not(:disabled):not([hidden]),input:not(:disabled),select:not(:disabled)')];const first=bs[0],last=bs.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}},true);
 window.addEventListener('lidyachat:live-rain',e=>{
- const x=e.detail;if(!host?.classList.contains('show')||!x||!['coin','gift'].includes(x.kind)||!(x.remaining>0)||typeof x.join!=='function')return;
+ const x=e.detail;mount();if(!host?.classList.contains('show')||!x||!['coin','gift'].includes(x.kind)||!(x.remaining>0)||typeof x.join!=='function')return;
  close(false);clearRain();clearResult();
- const active={host,kind:x.kind,amount:x.total,joined:x.joined,joining:false,live:true,join:x.join,lanes:new Set(),removals:new Set(),spawn:null,end:null,spawned:0,limit:35,dropMs:1800,spawnMs:380,previewMs:Math.min(15000,x.remaining)};
- session=active;rain=el('div','lrv-rain');rain.append(el('div','lrv-demo',tr(x.kind)));host.append(rain);
+ const active={host,id:x.id,kind:x.kind,amount:x.total,joined:x.joined===true,joining:false,live:true,join:x.join,lanes:new Set(),removals:new Set(),spawn:null,end:null,spawned:0,limit:35,dropMs:1800,spawnMs:380,previewMs:Math.min(15000,x.remaining)};
+ session=active;
+
+ rain=el('div','lrv-rain lrv-rain-live');
+
+ const banner=el('div','lrv-demo');
+ const status=el('div','lrv-join-status');
+
+ status.setAttribute('role','status');
+
+ banner.append(
+   el('strong','',tr(x.kind)),
+   status
+ );
+
+ rain.append(banner);
+ host.append(rain);
+
+ paintJoin(
+   active,active.joined?'joined':'waiting'
+ );
+
+ x.accepted=true;
  spawnDrop(active);active.spawn=setInterval(()=>spawnDrop(active),active.spawnMs);
  active.end=setTimeout(()=>{if(session===active)clearRain();},active.previewMs);
 });
+window.addEventListener('erischat:auth',()=>{
+ close(false);
+ clearRain();
+ clearResult();
+});
+
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();

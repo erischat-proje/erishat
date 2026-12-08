@@ -116,3 +116,45 @@ html body #erisRoomSurface .lrv-choice:disabled{
  opacity:.45!important;
  cursor:not-allowed!important;
 }
+
+/* RAIN V2.12.4 live touch and participation */
+
+html body #erisRoomSurface#erisRoomSurface
+.lrv-rain-live button.lrv-drop{
+ position:absolute!important;
+ pointer-events:auto!important;
+ touch-action:none!important;
+ user-select:none!important;
+ -webkit-user-select:none!important;
+ -webkit-tap-highlight-color:transparent;
+ z-index:2;
+}
+
+#erisRoomSurface .lrv-rain-live .lrv-art{
+ pointer-events:none!important;
+}
+
+#erisRoomSurface .lrv-rain-live .lrv-demo{
+ pointer-events:none;
+ text-align:center;
+ background:var(--ui-panel,#302219);
+ color:var(--ui-ink,#f5e3bc);
+ border-color:var(--ui-gold,#c5a165);
+}
+
+#erisRoomSurface .lrv-join-status{
+ font-size:11px;
+ margin-top:4px;
+ color:var(--ui-muted,#c3a77c);
+}
+
+#erisRoomSurface
+.lrv-join-status[data-state="joined"]{
+ color:var(--ui-gold,#c5a165);
+ font-weight:800;
+}
+
+#erisRoomSurface
+.lrv-join-status[data-state="retry"]{
+ font-weight:800;
+}
