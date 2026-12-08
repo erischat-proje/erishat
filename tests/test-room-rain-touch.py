@@ -28,6 +28,42 @@ with sync_playwright() as pw:
 
     page.set_default_timeout(10000)
 
+    # Serve an isolated page with real local rain assets.
+    def serve(route):
+        url = route.request.url
+
+        if url == "https://rain.test/":
+            route.fulfill(
+                status=200,
+                content_type="text/html",
+                body="<html><body></body></html>",
+            )
+            return
+
+        for name in ("coin.webp", "lidya-chest.webp"):
+            if url == (
+                "https://rain.test/assets/lidya-rain-v1/"
+                + name
+            ):
+                route.fulfill(
+                    status=200,
+                    content_type="image/webp",
+                    path=str(
+                        root / "assets"
+                        / "lidya-rain-v1" / name
+                    ),
+                )
+                return
+
+        route.abort()
+
+    page.route("**/*", serve)
+    page.goto("https://rain.test/")
+
+    assert page.evaluate(
+        "document.baseURI"
+    ) == "https://rain.test/"
+
     page.set_content("""
     <meta name="viewport"
      content="width=device-width,initial-scale=1">
@@ -101,6 +137,21 @@ with sync_playwright() as pw:
     page.add_script_tag(
         path=str(root/"room-rain-live-v1.js")
     )
+
+    assert not errors, errors
+
+    page.wait_for_selector("#lrv-open")
+
+    print("PASS: Rain module initialized")
+
+    page.wait_for_selector(".lrv-rain-live")
+
+    page.wait_for_function("""
+      [...document.querySelectorAll('.lrv-drop img')]
+      .some(img=>img.complete&&img.naturalWidth>0)
+    """)
+
+    print("PASS: Real local rain artwork loaded")
 
     def tap_drop():
         drop=page.locator(
