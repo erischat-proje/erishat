@@ -1,20 +1,37 @@
 (() => {
   'use strict';
 
+  async function capturePermissionFast(timeoutMs=180) {
+    let timer;
+
+    try {
+      const permission=await Promise.race([
+        Promise.resolve().then(()=>
+          navigator.permissions?.query({
+            name:'microphone'
+          })
+        ),
+        new Promise(resolve=>{
+          timer=setTimeout(
+            ()=>resolve(null),timeoutMs
+          );
+        })
+      ]);
+
+      return permission?.state==='granted';
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function createMicrophone({
     sdk, room, roomId, api,
     isActive = () => true,
     onState = () => {},
     onUnsafe = () => {},
-    capturePermission = async () => {
-      try {
-        const permission=await navigator.permissions
-          ?.query({name:'microphone'});
-        return permission?.state==='granted';
-      } catch {
-        return false;
-      }
-    }
+    capturePermission = capturePermissionFast
   }) {
 
     let epoch = 0;
