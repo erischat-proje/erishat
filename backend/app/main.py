@@ -2897,7 +2897,68 @@ def _room_history_page(db,internal_room_id,room_id,before=None,limit=200):
     history_payload = [{"type":"room_chat","bubble_asset":(_welcome_key(db, history_users.get(m.user_id), "bubble")) or reward_bubbles.get(m.user_id),"system":m.id in system_ids,"id":m.id,"room_id":room_id,"user_id":m.user_id,"nickname":history_users[m.user_id].nickname if m.user_id in history_users else "Kullanıcı","avatar":history_users[m.user_id].avatar if m.user_id in history_users else None,"avatar_asset":history_users[m.user_id].avatar_asset if m.user_id in history_users else None,"frame_asset":_welcome_key(db, history_users.get(m.user_id), "frame"),"fan_level":level_for_total(fan_totals.get(m.user_id, 0)),"text":m.text,"created_at":m.created_at.isoformat() if m.created_at else None} for m in history]
     return history_payload
 
-def _load_room_socket(token, room_id):
+def _build_room_socket_entrance(
+    db, user, member, internal_room_id
+):
+    entrance_asset=relationship_routes.rewards.selected(db,user.id,'entrance')
+    entry_mode, _ = entry_selection(db, user.id)
+    if entry_mode != 'relationship':
+        entrance_asset = None
+    entrance_house=relationship_routes.my_couple(db,user.id)
+    entrance_payload={'type':'room_entrance','user_id':user.id,'nickname':user.nickname,'avatar':user.avatar,'avatar_asset':user.avatar_asset,'frame_asset':_welcome_key(db, user, 'frame'),'entrance_asset':entrance_asset,'ring_asset':relationship_routes.ring_asset(entrance_house.ring) if entrance_house and entrance_house.ring else None}
+    from .nobility_appearance import public_appearance
+    entrance_payload['nobility'] = public_appearance(
+        db, user.id
+    )
+    welcome_entry = _welcome_key(db, user, 'entrance')
+    if isinstance(welcome_entry, str) and welcome_entry.startswith('welcome_'):
+        entrance_asset = None
+        entrance_payload['entrance_asset'] = None
+        entrance_payload['welcome_entry'] = welcome_entry
+        entry_mode = 'welcome'
+    entrance_payload['vip_entry_level'] = 0 if entry_mode == 'welcome' else visible_entry_level(db, user.id)
+    entrance_payload['vip_entry_style'] = entry_style(user)
+    entrance_payload['vip_benefits'] = vip_privileges.entry_style(db,user.id)
+    if entrance_house and entrance_house.active:
+        partner_id=entrance_house.female_id if user.id==entrance_house.male_id else entrance_house.male_id
+        entrance_payload['partner_present'] = vip_privileges.partner_present_in_room(
+            db, internal_room_id, partner_id
+        )
+    entrance_payload['normal_entry'] = entry_mode == 'normal'
+    entrance_payload['shop_entry'] = shop_expansion.selected_entry(db, user)
+    # Membership identity stays stable during a socket reconnect, but changes on rejoin.
+    entrance_payload['event_id'] = f"{internal_room_id}:{user.id}:{member.id}:{member.joined_at.isoformat()}"
+    entrance_payload['room_id'] = internal_room_id
+
+    return entrance_asset, entrance_payload
+
+
+def _load_deferred_room_entrance(
+    user_id, internal_room_id, membership_id
+):
+    with Session(engine) as db:
+        user = db.get(User, user_id)
+        member = db.get(RoomMember, membership_id)
+
+        # Do not announce a departed, replaced or ghost member.
+        if (
+            not user
+            or not user.is_active
+            or not member
+            or member.user_id != user_id
+            or member.room_id != internal_room_id
+            or member.ghost
+        ):
+            return None, None
+
+        return _build_room_socket_entrance(
+            db, user, member, internal_room_id
+        )
+
+
+def _load_room_socket(
+    token, room_id, defer_sfu_entrance=False
+):
     with Session(engine) as db:
         user = get_user_from_token(db, token)
         if not user or not user.is_active or active_ban(db,user.id) or support_workflow.remaining_restriction(db, user.id) or ban_workflow.restriction(db,user.id):
@@ -2912,35 +2973,23 @@ def _load_room_socket(token, room_id):
         if not room or not member or banned or owner_blocked:
             raise HTTPException(403, "oda üyeliği gerekli")
         history_payload=[]  # Yeni giren kullanıcı geçmiş oda mesajlarını göremez.
-        entrance_asset=relationship_routes.rewards.selected(db,user.id,'entrance')
-        entry_mode, _ = entry_selection(db, user.id)
-        if entry_mode != 'relationship':
-            entrance_asset = None
-        entrance_house=relationship_routes.my_couple(db,user.id)
-        entrance_payload={'type':'room_entrance','user_id':user.id,'nickname':user.nickname,'avatar':user.avatar,'avatar_asset':user.avatar_asset,'frame_asset':_welcome_key(db, user, 'frame'),'entrance_asset':entrance_asset,'ring_asset':relationship_routes.ring_asset(entrance_house.ring) if entrance_house and entrance_house.ring else None}
-        from .nobility_appearance import public_appearance
-        entrance_payload['nobility'] = public_appearance(
-            db, user.id
-        )
-        welcome_entry = _welcome_key(db, user, 'entrance')
-        if isinstance(welcome_entry, str) and welcome_entry.startswith('welcome_'):
-            entrance_asset = None
-            entrance_payload['entrance_asset'] = None
-            entrance_payload['welcome_entry'] = welcome_entry
-            entry_mode = 'welcome'
-        entrance_payload['vip_entry_level'] = 0 if entry_mode == 'welcome' else visible_entry_level(db, user.id)
-        entrance_payload['vip_entry_style'] = entry_style(user)
-        entrance_payload['vip_benefits'] = vip_privileges.entry_style(db,user.id)
-        if entrance_house and entrance_house.active:
-            partner_id=entrance_house.female_id if user.id==entrance_house.male_id else entrance_house.male_id
-            entrance_payload['partner_present'] = vip_privileges.partner_present_in_room(
-                db, internal_room_id, partner_id
+
+        # ROOM TURBO V1.4:
+        # Authorize voice before loading cosmetic entry metadata.
+        if defer_sfu_entrance:
+            from .room_sfu_mode import voice_provider, SFU
+
+            if voice_provider(internal_room_id) == SFU:
+                return (
+                    user, room, member, internal_room_id,
+                    history_payload, None, None
+                )
+
+        entrance_asset, entrance_payload = (
+            _build_room_socket_entrance(
+                db, user, member, internal_room_id
             )
-        entrance_payload['normal_entry'] = entry_mode == 'normal'
-        entrance_payload['shop_entry'] = shop_expansion.selected_entry(db, user)
-        # Membership identity stays stable during a socket reconnect, but changes on rejoin.
-        entrance_payload['event_id'] = f"{internal_room_id}:{user.id}:{member.id}:{member.joined_at.isoformat()}"
-        entrance_payload['room_id'] = internal_room_id
+        )
 
     return user, room, member, internal_room_id, history_payload, entrance_asset, entrance_payload
 
@@ -3680,7 +3729,9 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
         await websocket.close(code=1008, reason="token gerekli")
         return
     try:
-        user, room, member, internal_room_id, history_payload, entrance_asset, entrance_payload = await run_in_threadpool(_load_room_socket, token, room_id)
+        user, room, member, internal_room_id, history_payload, entrance_asset, entrance_payload = await run_in_threadpool(
+            _load_room_socket, token, room_id, True
+        )
     except HTTPException as exc:
         await websocket.close(code=1008, reason=str(exc.detail))
         return
@@ -3746,8 +3797,37 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
                         "Nobility room entry announcement failed"
                     )
 
-                if entrance_asset or entrance_payload['vip_entry_level'] or entrance_payload['normal_entry'] or entrance_payload.get('shop_entry') or entrance_payload.get('welcome_entry') or 'entrance' in entrance_payload.get('nobility', {}).get('privileges', []):
-                    await _broadcast_room_chat(internal_room_id,entrance_payload)
+                asset, payload = entrance_asset, entrance_payload
+
+                if payload is None:
+                    try:
+                        asset, payload = await run_in_threadpool(
+                            _load_deferred_room_entrance,
+                            user.id,
+                            internal_room_id,
+                            member.id,
+                        )
+                    except Exception:
+                        logging.getLogger(__name__).exception(
+                            "Deferred room entrance unavailable"
+                        )
+
+                if (
+                    payload
+                    and (
+                        asset
+                        or payload['vip_entry_level']
+                        or payload['normal_entry']
+                        or payload.get('shop_entry')
+                        or payload.get('welcome_entry')
+                        or 'entrance' in payload.get(
+                            'nobility', {}
+                        ).get('privileges', [])
+                    )
+                ):
+                    await _broadcast_room_chat(
+                        internal_room_id, payload
+                    )
                 await _broadcast_room_chat(internal_room_id,{'type':'room_chat','system':True,'user_id':user.id,'nickname':'LidyaChat','text':user.nickname+' odaya geldi','created_at':datetime.now(timezone.utc).isoformat()})
 
         if provider != SFU:
