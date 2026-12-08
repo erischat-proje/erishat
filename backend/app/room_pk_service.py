@@ -3,7 +3,7 @@ Caller owns commit/rollback. All writers must lock the room before PK rows.
 """
 from datetime import datetime, timezone
 from uuid import uuid4
-from sqlalchemy import select
+from sqlalchemy import select, func
 from .models import User  # register users foreign key metadata
 from .room_models import Room, RoomSeat, RoomMember, RoomGiftEvent
 from .room_pk_models import RoomPKBattle, RoomPKCredit
@@ -181,3 +181,42 @@ def gift_window(db, room_id):
     if row is None or row.status != 'running' or not eligible_event(row.starts_at, row.ends_at, now):
         return now, None
     return now, row
+
+
+def result_supporters(db, row):
+    """Only settled, canonical credits; exact per-side arithmetic."""
+    if row.status != 'finished':
+        raise PKError('pk_not_finished')
+    groups = db.execute(select(RoomPKCredit.side, RoomPKCredit.sender_id,
+        func.sum(RoomPKCredit.points)).where(RoomPKCredit.battle_id == row.id)
+        .group_by(RoomPKCredit.side, RoomPKCredit.sender_id)).all()
+    sides = {'left': [], 'right': []}
+    totals = {}
+    for side, uid, points in groups:
+        points = int(points)
+        sides[side].append((uid, points))
+        totals[uid] = totals.get(uid, 0) + points
+    def rank(rows):
+        return sorted(rows, key=lambda item: (-item[1], item[0]))
+    overall = rank(totals.items())
+    return {'left': rank(sides['left'])[:3], 'right': rank(sides['right'])[:3],
+            'mvp': overall[0] if overall else None}
+
+
+def rematch_rival(db, room_id, battle_id, actor_id):
+    """Only the latest completed battle, same pair, no open battle."""
+    count = _lock_room(db, room_id)
+    latest = settle_room(db, room_id)
+    if latest is None or latest.id != battle_id or latest.status != 'finished':
+        raise PKError('pk_rematch_unavailable')
+    pair = {latest.left_id, latest.right_id}
+    if actor_id not in pair:
+        raise PKError('pk_rematch_unavailable')
+    if not pair.issubset(_seated(db, room_id, count)):
+        raise PKError('both_must_be_seated')
+    return latest.right_id if actor_id == latest.left_id else latest.left_id
+
+
+def rematch(db, room_id, battle_id, actor_id, duration):
+    rival_id = rematch_rival(db, room_id, battle_id, actor_id)
+    return invite(db, room_id, actor_id, rival_id, duration)

@@ -23,6 +23,10 @@ class Invite(BaseModel):
     duration: StrictInt
 
 
+class Rematch(BaseModel):
+    duration: StrictInt
+
+
 class Decision(BaseModel):
     accept: StrictBool
 
@@ -65,12 +69,20 @@ def snapshot(db, row):
         return None
     def stamp(t):
         return utc(t).isoformat() if t else None
-    return {'id': row.id, 'room_id': row.room_id, 'status': row.status,
+    data = {'id': row.id, 'room_id': row.room_id, 'status': row.status,
             'left': person(db, row.left_id), 'right': person(db, row.right_id),
             'left_score': row.left_score, 'right_score': row.right_score,
             'left_score_exact': str(row.left_score), 'right_score_exact': str(row.right_score),
             'duration_seconds': row.duration_seconds, 'invite_expires_at': stamp(row.invite_expires_at),
             'starts_at': stamp(row.starts_at), 'ends_at': stamp(row.ends_at), 'result': row.result}
+    if row.status == 'finished':
+        ranks = pk.result_supporters(db, row)
+        def entry(item):
+            uid, points = item
+            return {**person(db, uid), 'points_exact': str(points)}
+        data['supporters'] = {side: [entry(item) for item in ranks[side]] for side in ('left', 'right')}
+        data['mvp'] = entry(ranks['mvp']) if ranks['mvp'] else None
+    return data
 
 
 def call(db, fn, *args):
@@ -127,5 +139,16 @@ def register_auth(current_user):
     def cancel(room_id: str, battle_id: str, db: Session = Depends(get_db), user: User = Depends(current_user)):
         room = room_for(db, room_id, user)
         return call(db, pk.cancel_invite, room.id, battle_id, user.id)
+
+    @router.post('/{room_id}/pk/{battle_id}/rematch')
+    def rematch(room_id: str, battle_id: str, payload: Rematch, db: Session = Depends(get_db), user: User = Depends(current_user)):
+        room = room_for(db, room_id, user)
+        try:
+            rival = pk.rematch_rival(db, room.id, battle_id, user.id)
+        except pk.PKError as exc:
+            db.rollback()
+            raise HTTPException(409, str(exc)) from exc
+        validate_rival(db, room, user.id, rival)
+        return call(db, pk.rematch, room.id, battle_id, user.id, payload.duration)
 
     return router
