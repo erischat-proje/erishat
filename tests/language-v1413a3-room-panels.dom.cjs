@@ -9,7 +9,7 @@ function extract(start,end){
   assert(a>=0&&b>a,start);return source.slice(a,b);
 }
 async function withRoom(run){
-  const dom=new JSDOM('<main></main>',{url:'https://lidyachat.com',runScripts:'outside-only'});
+  const dom=new JSDOM('<section class="room-v3-panel show"><main></main></section>',{url:'https://lidyachat.com',runScripts:'outside-only'});
   try{
     const w=dom.window;
     w.eval(read('lidya-i18n.js'));
@@ -18,7 +18,9 @@ async function withRoom(run){
     const calls=[];
     const rows=[{user_id:'owner-1',nickname:'Oda sahibi',role:'owner'},{user_id:'mod-1',nickname:null,role:'moderator'},{user_id:'user-1',nickname:'Kullanıcı',role:'user',seat_number:12},{user_id:'user-2',nickname:'<raw> 00123',role:'user'}];
     const api={moderators:async()=>rows.filter(r=>r.role!=='user'),members:async()=>rows,addModerator:async(...a)=>calls.push(['add',...a]),removeModerator:async(...a)=>calls.push(['remove',...a]),ban:async(...a)=>calls.push(['ban',...a]),muteChat:async(...a)=>calls.push(['mute',...a])};
-    const h=w.eval('const roomApi=()=>window.__testRoomApi;const openMenu=async()=>{};\n'+extract('  const roomMemberTr=','  let onlineUsersState=')+'\n'+extract('  function managementRow(','  async function settings(')+'\n;({managementRow,staff,guests,moderators,promote,roomMemberIdentity})');
+    const h=w.eval('let roomMenuRevision=1;const roomId=()=>window.__testRoomId;const roomApi=()=>window.__testRoomApi;const openMenu=async()=>{};\n'+extract('  const roomMemberTr=','  let onlineUsersState=')+'\n'+extract('  function managementRow(','  async function settings(')+'\n;({managementRow,staff,guests,moderators,promote,roomMemberIdentity})');
+    w.__testRoomId='room-1';
+    w.ErisPlatform={getAccessToken:()=> 'test-token'};
     w.__testRoomApi=api;
     await run(w,h,w.document.querySelector('main'),calls,rows);
   }finally{dom.window.close();}
@@ -85,4 +87,34 @@ test('Room panel navigation tooltips follow locale and cache version is current'
   w.LidyaI18n.setLanguage('tr');assert.equal(b.title,'Menüyü kapat');
   assert(source.includes("'Menüyü kapat',[],'title'"));
   assert(read('erischat-main.html').includes('./room-reference-ui.js?v=language-v1413a3'));
+}));
+
+test('Charisma moderator permissions preserve canonical IDs and reject stale panels',()=>withRoom(async(w,h,body,calls)=>{
+  const attached=[];
+
+  w.LidyaRoomCharismaMenu={
+    attachPermissions:async(rid,entries,stillOpen)=>{
+      assert.equal(rid,'room-1');
+      assert.equal(entries.length,1);
+      assert.equal(entries[0][0],'mod-1');
+      assert.equal(entries[0][1],body.lastElementChild);
+      assert.equal(stillOpen(),true);
+      attached.push(stillOpen);
+    }
+  };
+
+  await h.moderators(body,{id:'room-1',is_owner:false});
+  assert.equal(attached.length,0);
+
+  await h.moderators(body,{id:'room-1',is_owner:true});
+  assert.equal(attached.length,1);
+  assert.equal(attached[0](),true);
+
+  body.closest('.room-v3-panel').classList.remove('show');
+
+  assert.equal(attached[0](),false);
+
+  await body.querySelector('button').onclick();
+
+  assert.equal(calls.length,0);
 }));
