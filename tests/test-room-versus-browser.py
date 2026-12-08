@@ -37,7 +37,11 @@ body {margin:0;font:14px system-ui}
 </style>
 </head>
 <body>
-<section id="erisRoomSurface" class="show">
+<section id="erisRoomSurface"
+ class="show room-layout-v6 room-screen-fit"
+ style="position:relative;height:100dvh;
+ --fit-header:72px;--fit-chat:150px">
+<div class="eris-room-quick-actions"></div>
 <div id="erisLiveSeats"></div>
 <div class="eris-room-chat">Chat</div>
 <div id="permissions"></div>
@@ -170,7 +174,7 @@ with sync_playwright() as p:
 
     for name in (
         "live","board","search",
-        "invite","permissions","ui",
+        "invite","permissions","ui","panel",
     ):
         page.add_script_tag(
             path=str(root/f"room-versus-{name}.js")
@@ -246,6 +250,63 @@ with sync_playwright() as p:
     )=="9.007.199.254.740.993"
 
     print("PASS: Exact large integer score")
+
+    page.wait_for_selector("#erisRoomVersusPanel")
+
+    page.evaluate("LidyaRoomVersusUI.close()")
+
+    assert page.locator(".lrv-dialog").count()==0
+
+    assert page.locator(
+        "#erisRoomVersusPanel"
+    ).is_visible()
+
+    assert page.locator(
+        "#erisRoomVersusPanel .lrv-live-score"
+    ).first.get_attribute("title")==(
+        "9.007.199.254.740.993"
+    )
+
+    page.evaluate("""
+      window.battle.left_score='9007199254741993';
+      LidyaRoomVersus.invalidate();
+    """)
+
+    page.wait_for_function("""
+      document.querySelector(
+        '#erisRoomVersusPanel .lrv-live-score'
+      )?.title==='9.007.199.254.741.993'
+    """)
+
+    print("PASS: Panel persists after dialog close")
+    print("PASS: Live score continues updating")
+
+    page.evaluate("""
+      document.querySelector(
+        '#erisRoomSurface'
+      ).classList.add('lpk-active');
+    """)
+
+    page.wait_for_selector(
+        "#erisRoomVersusPanel.lrv-live-compact"
+    )
+
+    page.evaluate("""
+      document.querySelector(
+        '#erisRoomSurface'
+      ).classList.remove('lpk-active');
+    """)
+
+    page.wait_for_selector(
+        "#erisRoomVersusPanel:not(.lrv-live-compact)"
+    )
+
+    print("PASS: Coexisting normal PK protection")
+
+    page.locator("#erisRoomVersusPanel").click()
+
+    page.wait_for_selector(".lrv-dialog")
+
 
     for width,height,n,theme in (
         (393,873,12,"light"),
@@ -374,6 +435,38 @@ with sync_playwright() as p:
 
     print("PASS: Read-only spectator access")
 
+    page.evaluate("LidyaRoomVersusUI.close()")
+
+    page.wait_for_selector(
+        "#erisRoomVersusPanel"
+    )
+
+    assert page.locator(
+        "#erisRoomVersusPanel"
+    ).is_visible()
+
+    print("PASS: All room spectators see live PK")
+
+    page.evaluate("""
+      window.battle.status='finished';
+      LidyaRoomVersus.invalidate();
+    """)
+
+    page.wait_for_selector(
+        "#erisRoomVersusPanel",
+        state="detached"
+    )
+
+    print("PASS: Finished battle clears live panel")
+
+    page.evaluate("""
+      window.battle=makeBattle();
+      LidyaRoomVersus.invalidate();
+    """)
+
+    page.wait_for_selector("#erisRoomVersusPanel")
+
+
     page.evaluate("""
       window.access='';
       window.dispatchEvent(new Event('storage'));
@@ -387,6 +480,12 @@ with sync_playwright() as p:
         "LidyaRoomVersus.allowed()"
     )
 
+    page.wait_for_selector(
+        "#erisRoomVersusPanel",
+        state="detached"
+    )
+
+    print("PASS: Account logout clears live panel")
     print("PASS: Account logout clears battle dialog")
 
     assert not errors,errors
