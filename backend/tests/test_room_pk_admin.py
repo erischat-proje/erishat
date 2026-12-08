@@ -56,3 +56,14 @@ class RoomPKAdminTests(base.RoomPKCreditTests):
         self.row().left_score=99
         self.db.flush()
         self.assertFalse(admin.inspect_credits(self.db,self.row())['consistent'])
+
+    def test_cancellation_history_scoped_and_read_only(self):
+        self.assertEqual(admin.cancellation_history(self.db,self.row()), [])
+        admin.cancel(self.db,self.actor,self.id,'Verified moderation reason')
+        self.db.add(AdminAuditLog(admin_id='a',action='room_pk_cancel',target_room_id='other',target_id=self.id,details='{}'))
+        self.db.add(AdminAuditLog(admin_id='a',action='other_action',target_room_id='r',target_id=self.id,details='{}'))
+        self.db.commit()
+        history=admin.cancellation_history(self.db,self.row())
+        self.assertEqual(len(history),1)
+        self.assertEqual((history[0]['admin_id'],history[0]['reason'],history[0]['previous_status']),('a','Verified moderation reason','running'))
+        self.assertEqual(self.row().status,'cancelled')

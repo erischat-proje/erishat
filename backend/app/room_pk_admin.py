@@ -47,6 +47,28 @@ def inspect_credits(db, row):
             'consistent': totals['left'] == row.left_score and totals['right'] == row.right_score}
 
 
+def cancellation_history(db, row):
+    """Bounded audit trail for this battle only; DA route guards access."""
+    records = db.scalars(select(AdminAuditLog).where(
+        AdminAuditLog.action == 'room_pk_cancel',
+        AdminAuditLog.target_id == row.id,
+        AdminAuditLog.target_room_id == row.room_id,
+    ).order_by(AdminAuditLog.id.desc()).limit(20)).all()
+    result = []
+    for item in records:
+        try:
+            data = json.loads(item.details)
+            if not isinstance(data, dict):
+                data = {}
+        except (TypeError, ValueError):
+            data = {}
+        result.append({'admin_id': item.admin_id,
+                       'created_at': utc(item.created_at).isoformat(),
+                       'reason': str(data.get('reason', ''))[:500],
+                       'previous_status': data.get('previous_status')})
+    return result
+
+
 def cancel(db, user, battle_id, reason):
     require_da(db, user)
     reason = reason.strip()
@@ -114,7 +136,8 @@ def register_auth(current_user):
         row = db.get(B, battle_id, populate_existing=True)
         if row is None:
             raise HTTPException(404, 'pk_not_found')
-        return {**describe(row), **inspect_credits(db, row)}
+        return {**describe(row), **inspect_credits(db, row),
+                'admin_actions': cancellation_history(db, row)}
 
     @router.post('/battles/{battle_id}/cancel')
     def stop(battle_id: str, payload: CancelRequest, db: Session = Depends(get_db), user: User = Depends(current_user)):
