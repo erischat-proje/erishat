@@ -11,6 +11,8 @@ from .moderation import require_feature
 from .room_pk_models import RoomPKBattle
 from . import room_pk_service as pk
 from .room_pk_policy import utc
+from . import room_pk_stats as stats
+from .admin_models import AdminRole
 
 
 def enabled(db):
@@ -150,5 +152,32 @@ def register_auth(current_user):
             raise HTTPException(409, str(exc)) from exc
         validate_rival(db, room, user.id, rival)
         return call(db, pk.rematch, room.id, battle_id, user.id, payload.duration)
+
+    @router.get('/{room_id}/pk/rankings')
+    def rankings(room_id: str, period: str = 'daily', db: Session = Depends(get_db), user: User = Depends(current_user)):
+        room = room_for(db, room_id, user)
+        if period not in stats.PERIODS:
+            raise HTTPException(400, 'invalid_pk_period')
+        pk.settle_room(db, room.id)
+        blocked = select(UserBlock.blocked_id).where(UserBlock.blocker_id == user.id)
+        blockers = select(UserBlock.blocker_id).where(UserBlock.blocked_id == user.id)
+        ghosts = select(AdminRole.user_id).where(AdminRole.role == 'DA', AdminRole.ghost_mode.is_(True))
+        eligible = select(User.id).where(User.is_active.is_(True), User.id.not_in(blocked),
+                                       User.id.not_in(blockers), User.id.not_in(ghosts))
+        data = stats.room_rankings(db, room.id, period, pk._now(), eligible)
+        for key in ('players', 'supporters'):
+            data[key] = [{**person(db, row['user_id']), **row} for row in data[key]]
+        db.commit()
+        return data
+
+    @router.get('/pk/me/stats')
+    def my_stats(offset: int = 0, db: Session = Depends(get_db), user: User = Depends(current_user)):
+        from .room_routes import reject_ghost
+        if not enabled(db):
+            raise HTTPException(404, 'room_pk_disabled')
+        reject_ghost(db, user, 'PK')
+        if not 0 <= offset <= 10000:
+            raise HTTPException(400, 'invalid_pk_offset')
+        return stats.personal_stats(db, user.id, pk._now(), offset)
 
     return router
