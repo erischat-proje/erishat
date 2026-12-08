@@ -317,6 +317,7 @@ def _initialize_database() -> None:
     logger.info("LidyaChat API startup: environment=%s", settings.environment)
     # ROOM_CHARISMA_V105_SCHEMA
     from . import room_charisma_models
+    from . import room_versus_models
     Base.metadata.create_all(bind=engine)
 
     # ROOM_FIRE_CREDIT_V14B
@@ -743,6 +744,38 @@ from . import room_charisma_recovery
 app.include_router(
     room_charisma_api.register_auth(current_user)
 )
+
+
+# ROOM_VERSUS_V107_RECOVERY
+from . import room_versus_recovery
+
+from . import room_versus_api
+
+app.include_router(
+    room_versus_api.register_auth(current_user)
+)
+
+
+
+@app.on_event("startup")
+async def start_room_versus_recovery():
+    if engine.dialect.name == "postgresql":
+        app.state.room_versus_task = asyncio.create_task(
+            room_versus_recovery.recovery_loop()
+        )
+
+
+@app.on_event("shutdown")
+async def stop_room_versus_recovery():
+    task = getattr(app.state, "room_versus_task", None)
+
+    if task:
+        task.cancel()
+
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 @app.on_event("startup")

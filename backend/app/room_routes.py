@@ -2554,6 +2554,9 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         from . import room_pk_api, room_pk_service, room_pk_support
         from . import room_charisma_flags
         from . import room_charisma_service
+        from . import room_versus_flags
+        from . import room_versus_credit
+
         scoped_pk = payload.pk_battle_id is not None
         if scoped_pk != (payload.pk_request_id is not None):
             raise HTTPException(422, 'pk_support_identity_required')
@@ -2562,6 +2565,16 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         charisma_enabled = room_charisma_flags.enabled(db) and not house
         if pk_enabled or charisma_enabled:
             room_pk_service.lock_for_gift(db, room.id)
+        versus_enabled = (
+            room_versus_flags.enabled(db) and not house
+        )
+
+        # Shared battle lock before wallet locks.
+        if versus_enabled:
+            room_versus_credit.lock_for_gift(
+                db, room.id
+            )
+
         if scoped_pk:
             if not pk_enabled or not room.is_active or payload.target != 'user' or len(recipient_ids) != 1:
                 raise HTTPException(409, 'pk_support_unavailable')
@@ -2683,6 +2696,8 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 recipient_amount=payouts[recipient_id])
             if pk_enabled or charisma_enabled:
                 event.created_at = payout_at
+            elif versus_enabled:
+                event.created_at = payout_at
             db.add(event); events.append(event)
             db.add(Notification(user_id=recipient_id, kind="gift", title="Yeni hediye",
                 body=f"{user.nickname} size {payload.gift_key} ({per_person} 🪙 ×{payload.quantity}) gönderdi; {payouts[recipient_id]} 🪙 kazandınız."))
@@ -2705,9 +2720,31 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                     event.id,
                     transaction_at=payout_at,
                 )
+        # ROOM_VERSUS_V106_CANONICAL_CREDIT
+        versus_changed = set()
+
+        if versus_enabled:
+            db.flush()
+
+            for event in events:
+                credit = room_versus_credit.credit_room_gift(
+                    db, room.id, event.id
+                )
+
+                if credit:
+                    versus_changed.update((
+                        credit["left_room_id"],
+                        credit["right_room_id"],
+                    ))
+
         if pk_request is not None:
             room_pk_support.complete(pk_request, response)
         db.commit(); refresh_level(db, room)
+
+        if versus_changed:
+            from .room_versus_events import notify_rooms
+            await notify_rooms(*versus_changed)
+
         from .main import _broadcast_room_chat, _broadcast_global_gift_announcement
         presentation = gift_presentation(unit_price)
         recipients = {r.id:r.nickname for r in db.scalars(select(User).where(User.id.in_(recipient_ids)))}

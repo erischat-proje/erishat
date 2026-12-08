@@ -720,7 +720,15 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
     chatText(
       older,'Önceki mesajları yükle',[],'title'
     );older.style.cssText="flex:none;align-self:center;color:var(--ui-gold);background:color-mix(in srgb, var(--ui-panel) 4%, transparent);border:1px solid var(--ui-line);border-radius:10px;padding:5px 10px;font-size:10px";activity?.append(older);older.onclick=async()=>{if(loadingOlder||window.__erisRoomSocket!==socket)return;const first=list.querySelector('[data-message-id]');if(!first)return;loadingOlder=true;older.disabled=true;const height=list.scrollHeight,top=list.scrollTop;try{const page=await window.ErisPlatform.api('/rooms/'+encodeURIComponent(roomId)+'/chat-history?before='+encodeURIComponent(first.dataset.messageId)+'&limit=100');if(window.__erisRoomSocket!==socket)return;[...(page.messages||[])].reverse().forEach(d=>add(d,true));list.scrollTop=top+list.scrollHeight-height;older.hidden=!page.has_more}catch(error){window.toast?.(chatTr(error.message||'Geçmiş yüklenemedi.'))}finally{loadingOlder=false;older.disabled=false}};
-    socket.onmessage=ev=>{if(window.__erisRoomSocket!==socket)return;lastReceived=Date.now();try{const d=JSON.parse(ev.data||'{}');if(d.type==='room_charisma_changed'){
+    socket.onmessage=ev=>{if(window.__erisRoomSocket!==socket)return;lastReceived=Date.now();try{const d=JSON.parse(ev.data||'{}');if(d.type==='room_versus_changed'){
+      if(String(d.room_id)===String(roomId)){
+        window.dispatchEvent(
+          new CustomEvent('lidyachat:versus-changed')
+        );
+      }
+      return;
+    }
+    if(d.type==='room_charisma_changed'){
       if(String(d.room_id)===String(roomId)){
         window.dispatchEvent(
           new CustomEvent('lidyachat:charisma-changed')
