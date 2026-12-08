@@ -8,8 +8,17 @@ let panel=null;
 let root=null;
 let session=null;
 let key='';
+let timer=null;
+
+function stopTimer(){
+  if(timer!==null){
+    clearTimeout(timer);
+    timer=null;
+  }
+}
 
 function clear(){
+  stopTimer();
   panel?.remove();
   root?.classList.remove('lrv-live-active');
 
@@ -117,6 +126,13 @@ function paint(b,small){
 }
 
 function tick(){
+  stopTimer();
+
+  if(document.hidden){
+    clear();
+    return;
+  }
+
   const api=core();
   const c=api?.session();
   const data=api?.snapshot();
@@ -211,15 +227,22 @@ function tick(){
   const remaining=api.remaining(b.ends_at);
 
   if(clock){
-    clock.textContent=countdown
+    const value=countdown
       ?String(countdown)
       :time(remaining);
+
+    if(clock.textContent!==value){
+      clock.textContent=value;
+    }
 
     clock.classList.toggle(
       'lrv-live-last',
       !countdown&&remaining<=10
     );
   }
+
+  // Schedule only while an authorized live panel exists.
+  timer=setTimeout(tick,250);
 }
 
 window.LidyaRoomVersusPanel={tick,clear};
@@ -236,6 +259,13 @@ window.addEventListener(
   'erischat:auth',clear
 );
 
-setInterval(tick,250);
+window.addEventListener('resize',tick);
+
+document.addEventListener(
+  'visibilitychange',tick
+);
+
+// Handle an already available battle snapshot.
+tick();
 
 })();

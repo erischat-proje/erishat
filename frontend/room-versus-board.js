@@ -91,14 +91,16 @@ function tick(host,b){
   const n=host.querySelector('[data-versus-clock]');
   if(!n)return;
 
+  let value;
+
   if(b.status==='running'){
     const start=core().remaining(b.starts_at);
-    n.textContent=start
+    value=start
       ?String(start)
       :time(core().remaining(b.ends_at));
 
   }else if(b.status==='pending'){
-    n.textContent=time(
+    value=time(
       core().remaining(b.invite_expires_at)
     );
 
@@ -110,7 +112,11 @@ function tick(host,b){
       cancelled:t('İptal edildi','Ləğv edildi')
     };
 
-    n.textContent=statuses[b.status]||'';
+    value=statuses[b.status]||'';
+  }
+
+  if(n.textContent!==value){
+    n.textContent=value;
   }
 }
 
