@@ -44,7 +44,7 @@ jobs:
           assert os.environ['ROOM_PK_TEST_DATABASE_URL']
           suite = unittest.defaultTestLoader.discover('backend/tests', pattern='test_room_pk_*.py')
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          assert result.testsRun >= 139, result.testsRun
+          assert result.testsRun >= 144, result.testsRun
           assert result.wasSuccessful()
           assert not result.skipped, result.skipped
           PYTEST
