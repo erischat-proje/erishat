@@ -83,7 +83,12 @@ window.ErisPlatform={
    return {
     rooms:[{
      room_id:'r2',public_id:'123456',
-     name:'Altin Hanedan',seat_count:16
+     name:'Altin Hanedan',seat_count:16,
+     ready:true,member_count:8
+    },{
+     room_id:'r3',public_id:'123457',
+     name:'Pasif Oda',seat_count:12,
+     ready:false,member_count:3
     }],
     next_offset:null
    };
@@ -180,6 +185,26 @@ with sync_playwright() as p:
     page.get_by_text(
         "Altin Hanedan",exact=True
     ).wait_for()
+
+    page.get_by_text(
+        "Pasif Oda",exact=True
+    ).wait_for()
+
+    assert page.locator(
+        ".lrv-rival button"
+    ).nth(1).is_disabled()
+
+    assert page.locator(
+        ".lrv-rival button"
+    ).first.is_enabled()
+
+    assert page.locator(
+        ".lrv-dialog select option"
+    ).all_text_contents() == [
+        "1,5 dakika", "3 dakika", "5 dakika"
+    ]
+
+    print("PASS: Ready and unavailable rival cards")
 
     page.locator(".lrv-list button").first.click()
 
