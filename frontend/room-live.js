@@ -933,6 +933,7 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
     const id=String(roomId||'');if(!id)return;
     if(joinedRoomId&&joinedRoomId!==id)await closeRealRoom({switching:true});
     const request=++roomOpenRequest;
+    let transportStarted=false;
     window.ErisRoomEntrance?.clear?.();
     localStorage.removeItem('eris_last_room');
     window.ErisCurrentRoomId=id;window.currentRoomId=id;
@@ -1012,6 +1013,13 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
       const wallpaperButton=document.getElementById('erisRoomWallpaper');if(wallpaperButton){wallpaperButton.style.display=room.is_owner?'grid':'none';wallpaperButton.onclick=()=>window.ErisChatRoomWallpaper?.open?.(liveRoomId,room)}
       const seatCount=seatCountForRoom(room,room.seats);applyRoomWallpaper();
       if(room.current_user_id) { window.ErisCurrentUserId=String(room.current_user_id); window.__erisCurrentRoomUserId=String(room.current_user_id); } window.__erisRoomPermissions={is_owner:!!room.is_owner,is_moderator:!!room.is_moderator,can_manage:!!room.can_manage,current_user_seat:room.current_user_seat,seat_permission:!!room.seat_permission};
+      // ROOM TURBO V2.4A
+      // Authorization, block list and permissions
+      // are ready. Begin transport before seat painting.
+      surface.dataset.entranceRoomId=liveRoomId;
+      transportStarted=true;
+      attachRoomChat(liveRoomId);
+
       const publicRoomId=/^\d{12}$/.test(String(room.public_id||''))?String(room.public_id):'Oda ID yüklenemedi';
       roomSeatText(
         document.getElementById('erisLiveMeta'),
@@ -1052,10 +1060,16 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
         '{0} / {1} koltuk dolu · {2} kişi odada',
         [occupiedSeats,seatCount,Number(room.member_count??0)]
       );
-      surface.dataset.entranceRoomId=liveRoomId;attachRoomChat(liveRoomId);window.connectRoomGiftSocket?.(liveRoomId); const giftButton=document.getElementById('erisRoomGift'); if(giftButton) giftButton.onclick=()=>window.openRoomGift?.(liveRoomId); const moreButton=document.getElementById('erisRoomMore'); if(moreButton) moreButton.onclick=()=>{const p=window.__erisRoomPermissions||{}; window.ErisRoomCenterMenu?.();};
+      window.connectRoomGiftSocket?.(liveRoomId); const giftButton=document.getElementById('erisRoomGift'); if(giftButton) giftButton.onclick=()=>window.openRoomGift?.(liveRoomId); const moreButton=document.getElementById('erisRoomMore'); if(moreButton) moreButton.onclick=()=>{const p=window.__erisRoomPermissions||{}; window.ErisRoomCenterMenu?.();};
       joinedRoomId=String(liveRoomId);
       startRoomPresenceRefresh();
       setTimeout(()=>{
+        // Reject delayed events from a departed room.
+        if(request!==roomOpenRequest||
+           joinedRoomId!==liveRoomId||
+           !surface.classList.contains('show'))
+          return;
+
         try{
           window.dispatchEvent(new CustomEvent('erischat:room-opened',{detail:{room}}));
         }catch(error){
@@ -1064,6 +1078,23 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
       },0);
     }catch(e){
       if(request!==roomOpenRequest)return;
+
+      // Early transport must not survive failed rendering.
+      if(transportStarted){
+        console.error(
+          '[LidyaChat] openRoom failed:',e
+        );
+
+        window.toast?.(
+          window.LidyaI18n?.t(
+            'Odaya bağlanılamadı.'
+          )??'Odaya bağlanılamadı.'
+        );
+
+        await closeRealRoom({switching:true});
+        return;
+      }
+
       console.error('[LidyaChat] openRoom failed:',e);ensureRoomSurface().classList.add('show');window.ErisScreenProtection?.set?.('room',false);window.toast?.(
       window.LidyaI18n?.t(
         e.message||'Odaya bağlanılamadı.'
