@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from sqlalchemy import select
 from .models import User  # register users foreign key metadata
-from .room_models import Room, RoomSeat, RoomMember
-from .room_pk_models import RoomPKBattle
-from .room_pk_policy import OPEN_STATES, battle_window, invite_deadline, utc, validate_pair
+from .room_models import Room, RoomSeat, RoomMember, RoomGiftEvent
+from .room_pk_models import RoomPKBattle, RoomPKCredit
+from .room_pk_policy import (OPEN_STATES, MAX_SCORE, battle_window, invite_deadline,
+                             utc, validate_pair, eligible_event, gift_points, outcome)
 
 rooms = Room.__table__
 seats = RoomSeat.__table__
@@ -43,8 +44,11 @@ def _open(db, room_id, now):
         row.status = 'expired'
         db.flush()
         return None
-    # Running games are deliberately not finalized here: V1.3 must coordinate
-    # gift credit and finalization atomically using the same lock order.
+    if row and row.status == 'running' and utc(row.ends_at) <= now:
+        row.result = outcome(row.left_score, row.right_score)
+        row.status = 'finished'
+        db.flush()
+        return None
     return row
 
 
@@ -108,3 +112,62 @@ def cancel_invite(db, room_id, battle_id, actor_id):
     row.status = 'expired' if utc(row.invite_expires_at) <= _now() else 'cancelled'
     db.flush()
     return row
+
+
+def lock_for_gift(db, room_id):
+    """Acquire before user/balance locks in a future gift transaction."""
+    _lock_room(db, room_id)
+
+
+def credit_room_gift(db, room_id, event_id):
+    """Credit a canonical room gift in its originating transaction.
+
+    Internal only: never expose as an endpoint. Caller locks room BEFORE
+    wallet locks, sets event.created_at to server UTC after acquiring room
+    lock, flushes the successful gift, calls here, then commits once.
+    Normal and prepaid gifts use the same RoomGiftEvent identity. No wallet
+    mutations here. Couple gifts without a canonical per-recipient event
+    require a separate adapter; they are not fabricated or double-counted.
+    """
+    if type(event_id) is not int or event_id <= 0:
+        raise PKError('invalid_gift_event')
+    _lock_room(db, room_id)
+    now = _now()
+    row = _open(db, room_id, now)
+    if row is None or row.status != 'running':
+        return None
+    gifts = RoomGiftEvent.__table__
+    event = db.execute(select(gifts.c.sender_id, gifts.c.recipient_id,
+                              gifts.c.total_price, gifts.c.created_at).where(
+        gifts.c.id == event_id, gifts.c.room_id == room_id)).one_or_none()
+    if event is None or event.created_at is None:
+        return None
+    if utc(event.created_at) > now or not eligible_event(row.starts_at, row.ends_at, event.created_at):
+        return None
+    if event.recipient_id == row.left_id:
+        side = 'left'
+    elif event.recipient_id == row.right_id:
+        side = 'right'
+    else:
+        return None
+    key = f'room_gift:{event_id}'
+    if db.get(RoomPKCredit, key) is not None:
+        return None
+    points = gift_points(event.total_price)
+    field = side + '_score'
+    total = getattr(row, field) + points
+    if total > MAX_SCORE:
+        raise PKError('score_overflow')
+    db.add(RoomPKCredit(event_key=key, battle_id=row.id, sender_id=event.sender_id,
+                        side=side, points=points, credited_at=now))
+    setattr(row, field, total)
+    db.flush()
+    return row
+
+
+def settle_room(db, room_id):
+    """Idempotent deadline reconciliation; caller commits."""
+    _lock_room(db, room_id)
+    _open(db, room_id, _now())
+    return db.scalar(select(RoomPKBattle).where(RoomPKBattle.room_id == room_id)
+                     .order_by(RoomPKBattle.created_at.desc(), RoomPKBattle.id.desc()).limit(1))
