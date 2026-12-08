@@ -16,3 +16,14 @@ html body #erisRoomSurface.room-layout-v6.lpk-active:not(.ludo-mode):not(.okey-m
 
 /* V1.6 scoped leaderboard and personal history */
 .lpk-rank-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:12px}.lpk-rank-tabs button{font-size:11px;padding:7px 2px}.lpk-rank-list{max-height:50dvh;overflow:auto;margin-top:10px}.lpk-rank-row{display:grid;grid-template-columns:22px 36px minmax(0,1fr) auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--ui-line);font-size:12px}.lpk-rank-row span:not(.lpk-avatar){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lpk-rank-row strong{font-size:11px;overflow-wrap:anywhere;max-width:105px}.lpk-stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0}.lpk-stats-grid>div{display:grid;gap:4px;border:1px solid var(--ui-line);border-radius:9px;padding:7px;overflow-wrap:anywhere}.lpk-history{display:grid;grid-template-columns:1fr auto;gap:3px;border-bottom:1px solid var(--ui-line);padding:8px 0;font-size:12px}.lpk-history small{grid-column:1/-1;color:var(--ui-muted)}#lpkProfileEntry{width:100%;margin:0 0 8px;font-weight:700}
+
+/* V1.8A scoped palette; compact mode falls back to the live PK dialog. */
+:root{--lpk-panel:#fff7e8;--lpk-ink:#503319;--lpk-raised:#f3e3c5;--lpk-line:#b88d4d;--lpk-gold:#866026;--lpk-left:#a91f45;--lpk-right:#2058ac}
+:root[data-eris-theme="dark"]{--lpk-panel:#302219;--lpk-ink:#fae7ca;--lpk-raised:#493323;--lpk-line:#a57b4c;--lpk-gold:#e3b979;--lpk-left:#ff8ca5;--lpk-right:#a5c8ff}
+#erisRoomPKPanel,.lpk-dialog{background:var(--lpk-panel);color:var(--lpk-ink);border-color:var(--lpk-line)}
+.lpk-btn,.lpk-avatar{background:var(--lpk-raised);color:var(--lpk-ink);border-color:var(--lpk-line)}
+.lpk-center,.lpk-victory{color:var(--lpk-gold)}.lpk-left .lpk-score,.lpk-last{color:var(--lpk-left)}.lpk-right .lpk-score{color:var(--lpk-right)}
+.lpk-result-side,.lpk-rank-row,.lpk-stats-grid>div,.lpk-history{border-color:var(--lpk-line)}.lpk-history small{color:var(--lpk-ink)}
+html[data-eris-theme="dark"] body #erisRoomSurface#erisRoomSurface .eris-room-quick-actions>#erisRoomPKButton{background:linear-gradient(145deg,#795430,#432b1c)!important;color:#fae7ca!important;-webkit-text-fill-color:#fae7ca!important;border-color:#b68a54!important}
+.lpk-modal-battle{padding:12px 0}.lpk-modal-battle .lpk-support{min-height:36px}.lpk-modal-battle .lpk-avatar{width:42px;height:42px}.lpk-dialog button:focus-visible,#erisRoomPKButton:focus-visible{outline:2px solid var(--lpk-gold)!important;outline-offset:2px}.lpk-dialog{max-width:calc(100vw - 20px)}
+@media(prefers-reduced-motion:reduce){.lpk-track i{transition:none}}
