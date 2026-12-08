@@ -70,6 +70,7 @@ test('Package entrance suppresses competing effects',async()=>{
     const run=new Function(
       'queue','welcomeTheme','events',
       `let pumping=false,active=null,epoch=1;
+      let entryTimer=null;
       const document={hidden:false};
       const shopReady=Promise.resolve();
       const shopThemes={'shop-test':{}};
@@ -85,8 +86,12 @@ test('Package entrance suppresses competing effects',async()=>{
           show:async()=>events.push('nobility')
         }
       };
-      ${extract('async function next(){','function roomHost(d){')}
-      return next();`
+      ${extract('function scheduleEntry(){','function roomHost(d){')}
+      return next().then(()=>{
+        if(entryTimer!==null){
+          throw Error('Empty queue scheduled a timer');
+        }
+      });`
     );
 
     await run(queue,theme,events);
@@ -124,4 +129,43 @@ test('Package artwork fallback remains safe',()=>{
   artwork.onerror();
   assert.equal(artwork.hidden,true);
   assert.equal(started,1);
+});
+
+
+test('Entrance scheduler prevents duplicate timers',()=>{
+  const run=new Function(
+    `let entryTimer=null;
+    let pumping=false,active=null;
+    const queue=[{}];
+    const timers=[];
+    let calls=0;
+
+    const setTimeout=(fn,delay)=>{
+      timers.push({fn,delay});
+      return timers.length;
+    };
+
+    const next=()=>{calls++;};
+
+    ${extract('function scheduleEntry(){','async function next(){')}
+
+    return {
+      scheduleEntry,
+      timers,
+      calls:()=>calls,
+      pending:()=>entryTimer
+    };`
+  )();
+
+  for(let i=0;i<20;i++)
+    run.scheduleEntry();
+
+  assert.equal(run.timers.length,1);
+  assert.equal(run.timers[0].delay,0);
+  assert.equal(run.calls(),0);
+
+  run.timers[0].fn();
+
+  assert.equal(run.calls(),1);
+  assert.equal(run.pending(),null);
 });
