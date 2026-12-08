@@ -89,6 +89,12 @@ const assert=require('node:assert/strict');
 
     w.eval(`(()=>{
       const renderSeatNobilityBadge=()=>{};
+      const token=()=>localStorage.getItem(
+        'erischat_access_token'
+      )||localStorage.getItem(
+        'erischat.accessToken.v1'
+      )||localStorage.getItem('token')||'';
+      let roomOpenRequest=1;
       ${live}
       window.testRenderSeats=renderRoomSeats;
     })()`);
@@ -147,6 +153,28 @@ const assert=require('node:assert/strict');
       'Boş oturacaq 4'
     );
 
+    const unchangedSeat=seat(2);
+
+    w.testRenderSeats('room-test','Oda',[
+      {
+        seat_number:1,
+        user_id:'me',
+        nickname:'Sen'
+      },
+      {
+        seat_number:2,
+        user_id:'peer',
+        nickname:'Kullanıcı'
+      },
+      {
+        seat_number:3,
+        locked:true
+      }
+    ],12);
+
+    assert.equal(seat(2),unchangedSeat);
+
+    console.log('PASS: Real DOM seat identity preserved');
     console.log('PASS: Seat labels and nickname preservation');
 
     w.eval(read('room-menu-polish.js'));

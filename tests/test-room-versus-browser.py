@@ -327,6 +327,45 @@ with sync_playwright() as p:
           }
         """,[n,theme])
 
+        # Wait for the responsive live panel to settle.
+        expected_compact=height-72-150-58<200
+
+        page.wait_for_function("""
+          small=>{
+            const root=document.querySelector(
+              '#erisRoomSurface'
+            );
+
+            const panel=document.querySelector(
+              '#erisRoomVersusPanel'
+            );
+
+            if(!root||!panel)return false;
+
+            return panel.classList.contains(
+              'lrv-live-compact'
+            )===small
+            &&root.classList.contains(
+              'lrv-live-active'
+            )===!small
+            &&(
+              small
+                ?panel.parentElement.classList.contains(
+                  'eris-room-quick-actions'
+                )
+                :panel.parentElement===root
+            );
+          }
+        """,arg=expected_compact)
+
+        page.evaluate("""
+          () => new Promise(resolve =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(resolve)
+            )
+          )
+        """)
+
         before=page.locator(
             "#erisLiveSeats"
         ).bounding_box()
@@ -334,6 +373,14 @@ with sync_playwright() as p:
         page.evaluate("LidyaRoomVersusUI.open()")
 
         assert page.locator(".eris-seat").count()==n
+
+        page.evaluate("""
+          () => new Promise(resolve =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(resolve)
+            )
+          )
+        """)
 
         after=page.locator(
             "#erisLiveSeats"
