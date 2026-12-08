@@ -733,6 +733,26 @@ app.include_router(support_workflow.router)
 register_dm_folder_auth(current_user)
 register_call_auth(current_user)
 app.include_router(room_router)
+from . import room_pk_api
+app.include_router(room_pk_api.register_auth(current_user))
+from . import room_pk_admin, room_pk_recovery
+app.include_router(room_pk_admin.register_auth(current_user))
+
+@app.on_event("startup")
+async def start_room_pk_recovery():
+    if engine.dialect.name == 'postgresql' and room_pk_recovery.enabled():
+        app.state.room_pk_recovery_task = asyncio.create_task(room_pk_recovery.recovery_loop())
+
+@app.on_event("shutdown")
+async def stop_room_pk_recovery():
+    task = getattr(app.state, 'room_pk_recovery_task', None)
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
 from . import gift_bag_api
 app.include_router(gift_bag_api.register_auth(current_user))
 from . import room_rain_live
