@@ -131,3 +131,21 @@ class RoomPKPostgresTests(base.RoomPKCreditTests):
         self.assertEqual(self.db.scalar(text("SELECT lidya FROM users WHERE id='c'")),900)
         self.assertEqual(self.row().left_score,100)
         self.assertEqual(len(self.db.scalars(select(RoomPKCredit)).all()),1)
+
+    def test_parallel_pair_approvals_start_once(self):
+        from app.room_pk_models import RoomPKInvitation
+        from app import room_pk_pair as pair
+        RoomPKInvitation.__table__.create(self.engine, checkfirst=True)
+        self.clock.return_value=self.t+timedelta(seconds=93)
+        pk.settle_room(self.db,'r')
+        i=pair.invite(self.db,'r','c','a','b',180).id
+        self.db.commit()
+        def decide(actor):
+            return lambda db: pair.decide(db,'r',i,actor,True).status
+        self.assertCountEqual(self.parallel(decide('a'),decide('b')),['pending','running'])
+        self.db.expire_all()
+        row=self.db.get(RoomPKBattle,i)
+        self.assertEqual((row.status,row.left_id,row.right_id),('running','a','b'))
+        self.assertTrue(pair.view(self.db,row)['left_accepted'])
+        self.assertTrue(pair.view(self.db,row)['right_accepted'])
+        self.assertEqual(row.starts_at,self.t+timedelta(seconds=96))
