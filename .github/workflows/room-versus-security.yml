@@ -71,6 +71,7 @@ jobs:
           node --check frontend/room-live.js
           node --check frontend/room-reference-ui.js
           node --test tests/test-room-turbo-v121.cjs
+          node --test tests/test-room-turbo-v13.cjs
 
       - name: Versus Chromium regression
         run: |
