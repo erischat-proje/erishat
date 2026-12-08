@@ -20,6 +20,9 @@ function clearResult(){localResult?.remove();localResult=null;}
 function clearRain(){
  const active=session;session=null;
  if(active){clearTimeout(active.end);clearInterval(active.spawn);for(const timer of active.removals)clearTimeout(timer);active.removals.clear();}
+ if(rain?.tagName==='DIALOG'&&rain.open){
+  rain.close();
+ }
  rain?.remove();rain=null;
 }
 function showPreviewResult(active){
@@ -391,7 +394,38 @@ window.addEventListener('lidyachat:live-rain',e=>{
  const active={host,id:x.id,kind:x.kind,amount:x.total,joined:x.joined===true,joining:false,live:true,join:x.join,lanes:new Set(),removals:new Set(),spawn:null,end:null,spawned:0,limit:35,dropMs:1800,spawnMs:380,previewMs:Math.min(15000,x.remaining)};
  session=active;
 
- rain=el('div','lrv-rain lrv-rain-live');
+ // RAIN V2.12.6: native modal touch isolation.
+ rain=el('dialog','lrv-rain lrv-rain-live');
+ rain.setAttribute('aria-label',tr(x.kind));
+
+ rain.addEventListener('cancel',event=>{
+  event.preventDefault();
+ });
+
+ const blockedEvents=[
+  'pointerdown','pointerup',
+  'touchstart','touchend','touchmove',
+  'click','dblclick','wheel','contextmenu'
+ ];
+
+ for(const name of blockedEvents){
+  rain.addEventListener(name,event=>{
+   event.stopPropagation();
+
+   const drop=event.target.closest?.(
+    'button.lrv-drop'
+   );
+
+   if(!drop||name==='wheel'||name==='contextmenu'){
+    if(event.cancelable)event.preventDefault();
+   }
+  },{passive:false});
+ }
+
+ rain.addEventListener('keydown',event=>{
+  event.stopPropagation();
+  if(event.key==='Escape')event.preventDefault();
+ });
 
  const banner=el('div','lrv-demo');
  const status=el('div','lrv-join-status');
@@ -405,6 +439,15 @@ window.addEventListener('lidyachat:live-rain',e=>{
 
  rain.append(banner);
  host.append(rain);
+
+ // Native top layer makes all background controls inert.
+ try{
+  rain.showModal();
+ }catch(error){
+  clearRain();
+  console.error('Rain modal unavailable',error);
+  return;
+ }
 
  paintJoin(
    active,active.joined?'joined':'waiting'

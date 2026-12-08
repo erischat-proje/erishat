@@ -153,6 +153,88 @@ with sync_playwright() as pw:
 
     print("PASS: Real local rain artwork loaded")
 
+    # RAIN V2.12.6 modal isolation regression.
+    page.evaluate("""
+      window.backgroundClicks=0;
+
+      const outside=document.createElement('button');
+      outside.id='rain-background-test';
+      outside.textContent='Background';
+      outside.style.cssText=
+        'position:fixed;top:8px;left:8px;'+
+        'width:80px;height:36px;'+
+        'z-index:2147483647';
+
+      outside.onclick=()=>backgroundClicks++;
+      document.body.append(outside);
+
+      document.querySelector('#erisRoomGift')
+        .addEventListener(
+          'click',()=>backgroundClicks++
+        );
+    """)
+
+    def assert_rain_lock(kind):
+        assert page.evaluate("""
+          document.querySelector(
+            'dialog.lrv-rain-live'
+          )?.matches(':modal')
+        """)
+
+        assert page.evaluate("""
+          getComputedStyle(
+            document.querySelector(
+              'dialog.lrv-rain-live'
+            ),
+            '::backdrop'
+          ).backdropFilter
+        """) == "blur(3px)"
+
+        page.touchscreen.tap(28, 25)
+
+        box = page.locator(
+            '#erisRoomGift'
+        ).bounding_box()
+
+        assert box is not None
+
+        page.touchscreen.tap(
+            box["x"]+box["width"]/2,
+            box["y"]+box["height"]/2,
+        )
+
+        assert page.evaluate(
+            "backgroundClicks"
+        ) == 0
+
+        assert page.evaluate(
+            "joinCalls"
+        ) in (0, 1)
+
+        assert page.evaluate("""
+          document.querySelector(
+            '#rain-background-test'
+          ).focus();
+
+          document.activeElement.id
+            !=='rain-background-test'
+        """)
+
+        page.keyboard.press("Escape")
+
+        assert page.evaluate("""
+          document.querySelector(
+            'dialog.lrv-rain-live'
+          )?.open===true
+        """)
+
+        print(
+          "PASS:",kind,
+          "blur and background isolation"
+        )
+
+    assert_rain_lock("Coin")
+
     def tap_drop():
         drop=page.locator(
             "button.lrv-drop"
@@ -211,6 +293,8 @@ with sync_playwright() as pw:
         ?.textContent==='Hediye Yağmuru'
     """)
 
+    assert_rain_lock("Gift chest")
+
     tap_drop()
 
     page.wait_for_function(
@@ -254,6 +338,93 @@ with sync_playwright() as pw:
     page.wait_for_selector(
         ".lrv-rain",state="detached"
     )
+
+    assert not errors,errors
+
+    assert page.evaluate("""
+      !document.querySelector(
+        'dialog.lrv-rain-live'
+      )
+    """)
+
+    page.touchscreen.tap(28,25)
+
+    assert page.evaluate(
+        "backgroundClicks"
+    ) == 1
+
+    print("PASS: Background touch restored")
+
+    # Prevent automatic rain polling during
+    # the isolated timeout and auth tests.
+    page.evaluate("""
+      window.ErisPlatform.api=async path=>{
+        if(path.endsWith('/catalog'))
+          return {enabled:true,market:[]};
+
+        return {rain:null};
+      };
+
+      document.querySelector(
+        '#erisRoomSurface'
+      ).classList.add('show');
+
+      window.startTestRain=(remaining)=>{
+        window.dispatchEvent(
+          new CustomEvent('lidyachat:live-rain',{
+            detail:{
+              id:'lock-lifecycle',
+              kind:'coin',
+              total:480,
+              remaining,
+              join:async()=>({joined:true})
+            }
+          })
+        );
+      };
+    """)
+
+    page.evaluate("startTestRain(1200)")
+
+    page.wait_for_selector(
+        'dialog.lrv-rain-live[open]'
+    )
+
+    page.wait_for_selector(
+        '.lrv-rain-live',state='detached'
+    )
+
+    page.touchscreen.tap(28,25)
+
+    assert page.evaluate(
+        "backgroundClicks"
+    ) == 2
+
+    print("PASS: Automatic timeout unlock")
+
+    page.evaluate("startTestRain(15000)")
+
+    page.wait_for_selector(
+        'dialog.lrv-rain-live[open]'
+    )
+
+    page.evaluate("""
+      window.dispatchEvent(
+        new Event('erischat:auth')
+      )
+    """)
+
+    page.wait_for_selector(
+        '.lrv-rain-live',state='detached'
+    )
+
+    page.touchscreen.tap(28,25)
+
+    assert page.evaluate(
+        "backgroundClicks"
+    ) == 3
+
+    print("PASS: Account lifecycle unlock")
 
     assert not errors,errors
 
