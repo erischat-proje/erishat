@@ -37,6 +37,49 @@
       window.dispatchEvent(new CustomEvent('erischat:room-blocks-updated'));
     }catch(e){console.warn('[LidyaChat] Engellenen kullanıcılar yüklenemedi',e)}
   }
+
+  // ROOM TURBO V1.1: parallel authorized room reads.
+  async function loadRoomSnapshot(
+    id,includeBlocks=false,snapshot=null
+  ){
+    const validSnapshot=
+      snapshot&&
+      Array.isArray(snapshot.seats)&&
+      (
+        String(snapshot.id)===String(id)||
+        String(snapshot.public_id)===String(id)
+      );
+
+    const roomJob=validSnapshot
+      ?Promise.resolve(snapshot)
+      :window.ErisRoom.get(id);
+
+    const [room]=await Promise.all([
+      roomJob,
+      includeBlocks
+        ?loadRoomBlocks()
+        :Promise.resolve()
+    ]);
+
+    // Modern room responses already include seat permission.
+    // Only older responses need an additional request.
+    if(room&&typeof room.seat_permission!=='boolean'){
+      try{
+        const permission=await window.ErisPlatform.api(
+          '/rooms/'+encodeURIComponent(id)+'/seat-permission'
+        );
+
+        room.seat_permission=!!permission?.enabled;
+      }catch(error){
+        console.warn(
+          '[LidyaChat] Koltuk izni okunamadi',error
+        );
+      }
+    }
+
+    return room;
+  }
+
   window.addEventListener('erischat:user-block-changed',event=>{
     const id=String(event.detail?.userId||'');if(!id)return;
     if(event.detail.blocked)blockedUsers.add(id);else blockedUsers.delete(id);
@@ -814,10 +857,10 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
      * görmeden şifre kapısında kalır.
      */
     try{
-      let joined=false,attemptMessage='';
+      let joined=false,attemptMessage='',joinedSnapshot=null;
       for(let attempt=0;attempt<3&&!joined;attempt++){
         try{
-          await window.ErisRoom.join(id);
+          joinedSnapshot=await window.ErisRoom.join(id);
           joined=true;
         }catch(joinError){
           if(!/şifre|kilitli|password/i.test(String(joinError.message||''))) throw joinError;
@@ -831,7 +874,7 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
           }
 
           try{
-            await window.ErisRoom.join(id,String(pass).trim());
+            joinedSnapshot=await window.ErisRoom.join(id,String(pass).trim());
             joined=true;
           }catch(e){
             if(!/şifre|kilitli|password/i.test(String(e.message||''))) throw e;
@@ -868,17 +911,9 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
         'Gerçek oda • bağlanıyor…'
       );
       document.getElementById('erisLiveSeats').innerHTML="<div style=\"padding:30px;text-align:center;color:var(--ui-ink)\">Koltuklar hazırlanıyor…</div>";
-      const room=await window.ErisRoom.get(id);if(request!==roomOpenRequest)return;
+      const room=await loadRoomSnapshot(id,true,joinedSnapshot);
+      if(request!==roomOpenRequest)return;
       if(!room)throw new Error('Oda bilgisi alınamadı');
-      try{
-        const seatPermissionState=await window.ErisPlatform.api(
-          '/rooms/'+encodeURIComponent(id)+'/seat-permission'
-        );
-        room.seat_permission=!!seatPermissionState?.enabled;
-      }catch(error){
-        console.warn('[LidyaChat] Koltuk izni durumu alınamadı',error);
-      }
-      await loadRoomBlocks();if(request!==roomOpenRequest)return;
       document.getElementById('erisLiveTitle').textContent=room.name||name||'Oda';
       window.LidyaRoomUnicode?.mark(
         document.getElementById('erisLiveTitle')
@@ -1000,20 +1035,57 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
   if(joinedRoomId)refreshRoom();
 });
 window.addEventListener('erischat:cosmetics-updated',applyRoomWallpaper);
-  let refreshingRoom=false;
-  async function refreshRoom(){
-    const id=joinedRoomId;if(!id||refreshingRoom)return;
-    refreshingRoom=true;
-    const refreshRequest=roomOpenRequest;
-    try{const room=await window.ErisRoom.get(id);if(joinedRoomId!==id)return;
+
+  let roomRefreshFlight=null;
+  let seatMutationRevision=0;
+
+  async function refreshRoom(options={}){
+    const id=joinedRoomId;
+    const request=roomOpenRequest;
+
+    if(!id)return;
+
+    const previous=roomRefreshFlight;
+
+    if(previous&&
+       previous.id===id&&
+       previous.request===request){
+
+      if(!options.fresh)return previous.job;
+
       try{
-        const seatPermissionState=await window.ErisPlatform.api(
-          '/rooms/'+encodeURIComponent(id)+'/seat-permission'
-        );
-        room.seat_permission=!!seatPermissionState?.enabled;
-      }catch(error){
-        console.warn('[LidyaChat] Koltuk izni yenilenemedi',error);
-      }
+        await previous.job;
+      }catch{}
+
+      if(joinedRoomId!==id||
+         roomOpenRequest!==request)return;
+
+      return refreshRoom(options);
+    }
+
+    const flight={
+      id,request,
+      job:refreshRoomSnapshot(id,request)
+    };
+
+    roomRefreshFlight=flight;
+
+    try{
+      return await flight.job;
+    }finally{
+      if(roomRefreshFlight===flight)
+        roomRefreshFlight=null;
+    }
+  }
+
+  async function refreshRoomSnapshot(id,refreshRequest){
+      const authToken=token();
+      const revision=seatMutationRevision;
+      const room=await loadRoomSnapshot(id);
+
+      if(revision!==seatMutationRevision||
+         token()!==authToken)return;
+      if(!room)return;
       if(joinedRoomId!==id||
          refreshRequest!==roomOpenRequest)return;
 
@@ -1069,11 +1141,64 @@ window.addEventListener('erischat:cosmetics-updated',applyRoomWallpaper);
       );
       window.dispatchEvent(new CustomEvent('erischat:room-state-updated',{detail:{room}}));
       return room;
-    }finally{refreshingRoom=false}
+
   }
   window.addEventListener('online',()=>reconnectRoomTransport());
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){reconnectRoomTransport();queueRoomPresenceRefresh()}});
-  window.ErisRoomUI={refresh:refreshRoom};
+  // ROOM TURBO V1.2: authoritative seat fast path.
+  async function joinSeatFast(id,number){
+    id=String(id);
+    number=Number(number);
+
+    const request=roomOpenRequest;
+    const active=joinedRoomId;
+    const user=String(window.ErisCurrentUserId||'');
+    const authToken=token();
+
+    const result=await window.ErisRoom.joinSeat(id,number);
+
+    // Never apply an old response to another room or account.
+    if(!active||
+       joinedRoomId!==active||
+       roomOpenRequest!==request||
+       token()!==authToken||
+       String(window.ErisCurrentUserId||'')!==user||
+       (id!==active&&
+        id!==String(window.ErisCurrentRoomId||'')))
+      return result;
+
+    // Only an actual server-confirmed seat may start audio.
+    // A pending seat permission request must never start it.
+    if(result?.seated===true&&
+       result.pending!==true&&
+       user&&String(result.user_id)===user&&
+       Number(result.seat_number)===number&&
+       Number.isInteger(number)&&number>0&&
+       window.__erisRoomPermissions){
+
+      seatMutationRevision++;
+
+      window.__erisRoomPermissions.current_user_seat=number;
+
+      // Existing RTC and SFU authorization remains mandatory.
+      window.ErisRoomRTC?.syncSeatMicrophone?.();
+    }
+
+    try{
+      await refreshRoom({fresh:true});
+    }catch(error){
+      console.warn(
+        '[LidyaChat] Koltuk yenileme hatasi',error
+      );
+    }
+
+    return result;
+  }
+
+  window.ErisRoomUI={
+    refresh:refreshRoom,
+    joinSeatFast
+  };
   window.openRoom=openRoom;
   window.closeRealRoom=closeRealRoom;
 

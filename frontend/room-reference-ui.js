@@ -1701,13 +1701,17 @@
       })[label]||'more';
       toolbar.append(button);
     };
-    const refresh=()=>window.ErisRoomUI?.refresh?.();
+    const refresh=()=>window.ErisRoomUI?.refresh?.({fresh:true});
     if(!occupied){
       if(!seat.classList.contains('locked'))
         add('＋','Koltuğa otur',async()=>{
           window.ErisRoomRTC?.unlockAudio?.();
-          await roomApi().joinSeat(id,number);
-          await refresh();
+          if(window.ErisRoomUI?.joinSeatFast){
+            await window.ErisRoomUI.joinSeatFast(id,number);
+          }else{
+            await roomApi().joinSeat(id,number);
+            await refresh();
+          }
         });
       if(window.__erisRoomPermissions?.seat_permission && staff){
         add('✉','Davet et',()=>window.ErisSeatPermissions?.invite?.(number));
@@ -1828,9 +1832,13 @@
 
         (async()=>{
           try{
-            await roomApi().joinSeat(id,number);
-            if(roomId()===id){
-              await window.ErisRoomUI?.refresh?.();
+            if(window.ErisRoomUI?.joinSeatFast){
+              await window.ErisRoomUI.joinSeatFast(id,number);
+            }else{
+              await roomApi().joinSeat(id,number);
+              if(roomId()===id){
+                await window.ErisRoomUI?.refresh?.({fresh:true});
+              }
             }
           }catch(error){
             window.toast?.(
