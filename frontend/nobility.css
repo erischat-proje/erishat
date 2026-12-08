@@ -2881,3 +2881,64 @@ body:has(.lidya-nobility-live-banner.lidya-king-notice.lidya-king-daily-banner:n
  border-color:transparent!important;
  background:transparent!important;
 }
+
+
+/* ROOM TURBO V2.4B: Interactive room return */
+
+.ln-entrance-return {
+ position:absolute;
+ top:calc(env(safe-area-inset-top,0px) + 16px);
+ left:16px;
+ z-index:10;
+ min-height:44px;
+ padding:8px 16px;
+ border:1px solid #d6b66b;
+ border-radius:12px;
+ background:#21170eee;
+ color:#fff0cf;
+ font-size:13px;
+ font-weight:800;
+ cursor:pointer;
+ pointer-events:auto;
+}
+
+.ln-entrance-return[hidden] {
+ display:none!important;
+}
+
+html body .ln-entrance-overlay[data-room-docked="true"] {
+ position:fixed!important;
+ inset:auto!important;
+ left:var(--ln-dock-x)!important;
+ top:var(--ln-dock-y)!important;
+ width:var(--ln-dock-width)!important;
+ height:var(--ln-dock-height)!important;
+ transform:none!important;
+ background:#000!important;
+ border-radius:10px!important;
+ overflow:hidden!important;
+ pointer-events:auto!important;
+ box-shadow:0 3px 14px #0006;
+}
+
+html body .ln-entrance-overlay[data-room-docked="true"] .ln-entrance-stage {
+ width:100%!important;
+ height:100%!important;
+ max-height:100%!important;
+}
+
+html body .ln-entrance-overlay[data-room-docked="true"] .ln-entrance-name {
+ font-size:9px;
+}
+
+html body .ln-entrance-overlay[data-room-docked="true"] .ln-entrance-close {
+ top:3px!important;
+ right:3px!important;
+ width:32px!important;
+ height:32px!important;
+ min-width:32px!important;
+ min-height:32px!important;
+ font-size:20px!important;
+ z-index:20!important;
+ pointer-events:auto!important;
+}

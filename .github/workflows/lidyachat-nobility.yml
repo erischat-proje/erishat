@@ -127,6 +127,7 @@ jobs:
         run: |
           export NODE_PATH="$RUNNER_TEMP/king-browser/node_modules"
           timeout 180s node tests/king-final-v46.browser.cjs
+          timeout 180s node tests/nobility-touch-v24b.browser.cjs
 
       - name: Upload King visual evidence
         if: always()
