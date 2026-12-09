@@ -8,7 +8,7 @@ const {
 
 function fixture() {
   const dom = new JSDOM(
-    '<button id="open">Open</button>',
+    '<button id="open">Open</button><section id="erisRoomSurface"><div id="erisLiveSeats"></div></section>',
     {url: 'https://lidyachat.com'}
   );
 
@@ -226,6 +226,40 @@ test('Cinema room close cleans panel exactly once', async () => {
     f.panel.close();
 
     assert.equal(f.closed(), 1);
+    assert.equal(f.panel.root.isConnected, false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test('Cinema inline stage lifecycle', async () => {
+  const f = fixture();
+
+  try {
+    await f.panel.ready;
+
+    const surface = f.doc.getElementById(
+      'erisRoomSurface'
+    );
+
+    assert.equal(f.panel.root.parentElement, surface);
+    assert.equal(f.panel.root.tagName, 'SECTION');
+    assert.equal(surface.dataset.cinemaStage, 'true');
+
+    const manage = f.panel.root.querySelector(
+      '[data-lc-action="manage"]'
+    );
+
+    assert.equal(f.panel.extensions.hidden, true);
+
+    manage.click();
+
+    assert.equal(f.panel.extensions.hidden, false);
+
+    f.panel.close();
+
+    assert.equal(surface.dataset.cinemaStage, undefined);
     assert.equal(f.panel.root.isConnected, false);
   } finally {
     f.cleanup();

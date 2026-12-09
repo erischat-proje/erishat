@@ -285,6 +285,10 @@ def register_auth(current_user):
 
             require_owner(room, user.id)
 
+            settings.require_cinema_compatible(
+                db, room, payload.mode
+            )
+
             if feature_requested():
                 current = settings.mode_view(
                     db, room, user.id

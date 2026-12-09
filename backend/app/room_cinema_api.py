@@ -243,6 +243,68 @@ def register_auth(current_user, *, on_playback_changed=None):
             "search_available": youtube_configured(),
         }
 
+    from pydantic import StrictBool, StrictInt
+    from .room_cinema_mode import mode_view, set_mode, mode_enabled
+
+    class CinemaModeRequest(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+
+        active: StrictBool
+        expected_epoch: StrictStr = Field(
+            pattern=r"^[A-Za-z0-9_-]{16,64}$"
+        )
+        expected_revision: StrictInt = Field(
+            ge=0, lt=(1 << 63) - 1
+        )
+
+    @router.get("/mode")
+    def get_mode(
+        room_id: str,
+        response: Response,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user),
+    ):
+        response.headers.update(PRIVATE_HEADERS)
+
+        room = require_room(db, room_id, user)
+
+        if not mode_enabled():
+            return {
+                "available": False,
+                "room_id": room.id,
+            }
+
+        return mode_view(db, room, user)
+
+    @router.put("/mode")
+    def update_mode(
+        room_id: str,
+        payload: CinemaModeRequest,
+        response: Response,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user),
+    ):
+        response.headers.update(PRIVATE_HEADERS)
+
+        try:
+            room = require_room(
+                db, room_id, user, lock=True
+            )
+
+            result = set_mode(
+                db, room, user,
+                payload.active,
+                payload.expected_epoch,
+                payload.expected_revision,
+            )
+
+            db.commit()
+            return result
+
+        except Exception:
+            db.rollback()
+            raise
+
     @router.post("/search")
     def search(
         room_id: str,

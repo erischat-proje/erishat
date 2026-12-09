@@ -45,6 +45,18 @@ def mode_view(db, room, user_id):
     }
 
 
+def require_cinema_compatible(db, room, mode):
+    if mode != "camera":
+        return
+
+    from .room_cinema_mode import cinema_mode_requested
+
+    if cinema_mode_requested(db, room.id):
+        raise CameraSettingsError(
+            "camera_cinema_conflict"
+        )
+
+
 def set_mode(db, room, user_id, mode):
     # Caller must hold the canonical room row lock.
     if not can_manage(room.owner_id, user_id):
@@ -57,6 +69,8 @@ def set_mode(db, room, user_id, mode):
         RoomCameraSettings,
         room.id
     )
+
+    require_cinema_compatible(db, room, mode)
 
     desired = mode == "camera"
 

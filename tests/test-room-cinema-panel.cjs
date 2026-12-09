@@ -42,9 +42,9 @@ test('both approved theme palettes exist', () => {
   );
 
   assert.ok(css.includes('#f7efdf'));
-  assert.ok(css.includes('#241912'));
+  assert.ok(css.includes('#071e17'));
   assert.ok(css.includes('#c7a36c'));
-  assert.ok(css.includes('#8e5d38'));
+  assert.ok(css.includes('#17563f'));
   assert.ok(css.includes('data-eris-theme="dark"'));
 });
 
@@ -57,4 +57,16 @@ test('YouTube viewport and right icons preserved', () => {
   assert.ok(css.includes('min-height: 200px'));
   assert.ok(css.includes('flex-direction: row'));
   assert.ok(css.includes('space-between'));
+});
+
+
+test('Cinema uses inline room stage', () => {
+  const css = fs.readFileSync(
+    'frontend/room-cinema-panel.css', 'utf8'
+  );
+
+  assert.ok(css.includes('data-cinema-stage'));
+  assert.ok(css.includes('#lidyaRoomCinemaPanel'));
+  assert.ok(css.includes('visibility: hidden'));
+  assert.ok(css.includes(':fullscreen'));
 });

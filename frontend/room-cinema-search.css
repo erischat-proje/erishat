@@ -170,13 +170,13 @@
 html[data-eris-theme="dark"]
 #erisRoomSurface .lc-menu-entry {
   background:linear-gradient(
-    135deg,#513525,#8e5d38
+    135deg,#103b2c,#17563f
   )!important;
-  border-color:#a0714b!important;
-  color:#fff0db!important;
+  border-color:#b99a60!important;
+  color:#f0e5ce!important;
 }
 
 html[data-eris-theme="dark"]
 #erisRoomSurface .lc-menu-entry span {
-  color:#e5b88b!important;
+  color:#d6b576!important;
 }
