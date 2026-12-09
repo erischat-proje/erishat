@@ -1,0 +1,182 @@
+.lidya-cinema-panel .lc-search {
+  margin-top:16px;
+  padding:12px;
+  border:1px solid var(--lc-line);
+  border-radius:16px;
+  background:var(--lc-card);
+}
+.lc-search h3,.lc-dj h3 {
+  margin:0 0 12px;
+  color:var(--lc-ink);
+  font-size:16px;
+}
+.lc-search-form {
+  display:flex;
+  gap:8px;
+}
+.lc-search-form input,.lc-dj select {
+  min-width:0;
+  flex:1;
+  box-sizing:border-box;
+  min-height:46px;
+  padding:10px;
+  border:1px solid var(--lc-line);
+  border-radius:12px;
+  background:var(--lc-bg);
+  color:var(--lc-ink);
+  font:inherit;
+  font-size:14px;
+}
+.lc-search-form input::placeholder {
+  color:var(--lc-muted);
+}
+.lc-categories {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:6px;
+  margin-top:10px;
+}
+.lc-categories .lc-button {
+  min-height:38px;
+  font-size:12px;
+  padding:6px 9px;
+}
+.lc-categories .lc-button[aria-pressed="true"],
+.lc-search-form .lc-button,
+.lc-dj [data-dj="assign"] {
+  background:var(--lc-button);
+  color:var(--lc-button-ink);
+}
+.lc-search-status,.lc-dj p {
+  color:var(--lc-muted);
+  font-size:12px;
+  margin:10px 0;
+  overflow-wrap:anywhere;
+}
+.lc-search-results {
+  display:grid;
+  gap:8px;
+}
+.lc-video-card {
+  display:grid;
+  grid-template-columns:minmax(80px,36%) minmax(0,1fr);
+  align-items:center;
+  gap:10px;
+  padding:8px;
+  border:1px solid var(--lc-line);
+  border-radius:12px;
+  background:var(--lc-bg);
+}
+.lc-video-card img {
+  display:block;
+  width:100%;
+  aspect-ratio:16/9;
+  border-radius:8px;
+  object-fit:cover;
+}
+.lc-video-card strong,.lc-video-card small {
+  display:block;
+  overflow-wrap:anywhere;
+  font-size:12px;
+  color:var(--lc-ink);
+}
+.lc-video-card small {
+  color:var(--lc-muted);
+  margin-top:4px;
+}
+.lidya-cinema-panel .lc-dj {
+  margin-top:16px;
+  padding:12px;
+  border:1px solid var(--lc-line);
+  border-radius:16px;
+  background:var(--lc-card);
+}
+.lc-dj-owner {
+  display:grid;
+  gap:8px;
+  margin:10px 0;
+}
+.lc-dj select,.lc-dj [data-dj="refresh"] {
+  width:100%;
+}
+
+/* CINEMA V1F.6C.2 */
+.lidya-cinema-panel .lc-controls {
+  margin-top:16px;
+  padding:12px;
+  border:1px solid var(--lc-line);
+  border-radius:16px;
+  background:var(--lc-card);
+}
+.lc-controls h3 {
+  color:var(--lc-ink);
+  font-size:16px;
+  margin:0 0 12px;
+}
+.lc-control-grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+.lc-control-grid .lc-button {
+  min-width:0;
+  padding:8px;
+  font-size:12px;
+}
+.lc-seek {
+  display:grid;
+  gap:6px;
+  margin-top:12px;
+  color:var(--lc-muted);
+  font-size:12px;
+}
+.lc-seek input {
+  width:100%;
+  box-sizing:border-box;
+  min-height:44px;
+  padding:10px;
+  border:1px solid var(--lc-line);
+  border-radius:12px;
+  background:var(--lc-bg);
+  color:var(--lc-ink);
+}
+.lc-control-status {
+  font-size:12px;
+  color:var(--lc-muted);
+}
+.lc-video-select {
+  margin-top:8px;
+  width:100%;
+  background:var(--lc-button)!important;
+  color:var(--lc-button-ink)!important;
+}
+
+/* CINEMA V1F.6D Room Center entry */
+#erisRoomSurface .lc-menu-entry {
+  grid-column:1/-1;
+  justify-content:space-between;
+  flex-direction:row;
+  background:linear-gradient(
+    135deg,#ead4ad,#c7a36c
+  )!important;
+  border-color:#bd955f!important;
+  color:#51391e!important;
+}
+
+#erisRoomSurface .lc-menu-entry span {
+  color:#765029!important;
+}
+
+html[data-eris-theme="dark"]
+#erisRoomSurface .lc-menu-entry {
+  background:linear-gradient(
+    135deg,#513525,#8e5d38
+  )!important;
+  border-color:#a0714b!important;
+  color:#fff0db!important;
+}
+
+html[data-eris-theme="dark"]
+#erisRoomSurface .lc-menu-entry span {
+  color:#e5b88b!important;
+}

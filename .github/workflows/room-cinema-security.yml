@@ -75,7 +75,7 @@ jobs:
               assert len(values) == 1, name
               return int(values[0])
 
-          assert count("tests") >= 54
+          assert count("tests") >= 74
           assert count("pass") == count("tests")
           assert count("fail") == 0
           assert count("cancelled") == 0
@@ -83,6 +83,43 @@ jobs:
           assert count("todo") == 0
 
           print("PASS: Mandatory Cinema frontend coverage")
+          PYTEST
+
+      - name: Mandatory Cinema DOM integration
+        run: |
+          set -o pipefail
+
+          npm install --prefix "$RUNNER_TEMP/cinema-dom" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+
+          export NODE_PATH="$RUNNER_TEMP/cinema-dom/node_modules"
+
+          node --test --test-reporter=tap tests/language-cinema-*.dom.cjs | tee /tmp/cinema-dom.tap
+
+          python - <<'PYTEST'
+          import re
+          from pathlib import Path
+
+          output = Path(
+              "/tmp/cinema-dom.tap"
+          ).read_text()
+
+          def count(name):
+              values = re.findall(
+                  rf"^# {name} (\d+)\s*$",
+                  output,
+                  re.M,
+              )
+              assert len(values) == 1, name
+              return int(values[0])
+
+          assert count("tests") >= 28
+          assert count("pass") == count("tests")
+          assert count("fail") == 0
+          assert count("cancelled") == 0
+          assert count("skipped") == 0
+          assert count("todo") == 0
+
+          print("PASS: Mandatory Cinema DOM coverage")
           PYTEST
 
       - name: Install backend dependencies

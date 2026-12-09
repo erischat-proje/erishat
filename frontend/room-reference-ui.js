@@ -1355,6 +1355,7 @@
   }
 
   function closePanels(){
+    window.LidyaCinemaMenu?.cancelMenu();
     root()?.querySelectorAll('.room-v5-panel,.room-v3-panel').forEach(p=>p.classList.remove('show'));
   }
 
@@ -1435,6 +1436,8 @@
   async function menu(){
     closePanels();
     const p=panel();if(!p)return;
+    const cinemaMenu=window.LidyaCinemaMenu;
+    const cinemaContext=cinemaMenu?.begin();
     const r=await roomApi().get?.(rid()).catch(()=>({}))||{};
     const owner=isOwner(r),staff=!!(owner||r.is_moderator||r.can_manage);
     const role=owner?'ODA SAHİBİ':staff?'MODERATÖR':'KULLANICI';
@@ -1577,6 +1580,10 @@
       else if(tab==='music')window.ErisChatMusic?.open?.();
       else window.ErisRoomCompleteV3?.openMenu?.(tab);
     });
+
+    cinemaMenu?.mount(
+      p,cinemaContext,closePanels
+    );
   }
 
   async function theme(){
