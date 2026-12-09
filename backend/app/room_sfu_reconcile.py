@@ -162,6 +162,36 @@ def apply_action(
     )
 
 
+
+def needs_media_check(participant):
+    permission = participant.get("permission") or {}
+
+    if not isinstance(permission, dict):
+        return True
+
+    sources = permission.get(
+        "canPublishSources",
+        permission.get("can_publish_sources", [])
+    )
+
+    if not isinstance(sources, list):
+        return True
+
+    if any(x not in ("MICROPHONE", 2) for x in sources):
+        return True
+
+    tracks = participant.get("tracks", [])
+
+    if not isinstance(tracks, list):
+        return True
+
+    return any(
+        not isinstance(track, dict)
+        or track.get("source") not in ("MICROPHONE", 2)
+        for track in tracks
+    )
+
+
 def reconcile_participant(
     node, room_id, participant
 ):
@@ -218,6 +248,29 @@ def reconcile_participant(
                     RoomSeat.room_id == room_id,
                     RoomSeat.user_id == user_id
                 ).with_for_update()
+            )
+
+        from .room_camera_reconcile import reconcile_media
+        from .room_camera_flags import enabled as camera_enabled
+        from .room_camera_models import RoomCameraSettings
+
+        camera_room = False
+
+        if eligible and camera_enabled(db):
+            config = db.get(RoomCameraSettings, room_id)
+            camera_room = bool(config and config.enabled)
+
+        if eligible and (
+            camera_room or needs_media_check(participant)
+        ):
+            return reconcile_media(
+                db, room, node, user_id,
+                seated=bool(seat and not seat.locked),
+                muted=bool(seat is None or seat.muted),
+                mic_enabled=(
+                    os.getenv("LIDYA_VOICE_MIC_CONTROL_ENABLED")
+                    == "true"
+                )
             )
 
         action = required_action(
@@ -333,7 +386,10 @@ def scan_room(node, room_id):
                         )
                     )
 
-                    if action == "none":
+                    if (
+                        action == "none"
+                        and not needs_media_check(participant)
+                    ):
                         continue
 
             result = reconcile_participant(

@@ -4,6 +4,32 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+
+"Kamera kapasitesi":"Kamera tutumu",
+"Konuk":"Qonaq",
+
+"Kamera daveti gönder":"Kamera dəvəti göndər",
+"Kamera daveti gönderildi":"Kamera dəvəti göndərildi",
+
+"Katılım isteklerini aç":"Qoşulma sorğularını aç",
+"Katılım isteklerini kapat":"Qoşulma sorğularını bağla",
+
+    "Kamera daveti":"Kamera dəvəti",
+    "Kamera katılım isteği":"Kameraya qoşulma sorğusu",
+    "Kamera aç":"Kameranı aç",
+    "Kamera kapat":"Kameranı bağla",
+    "Kamera değiştir":"Kameranı dəyiş",
+    "Tam ekran":"Tam ekran",
+    "Tam ekrandan çık":"Tam ekrandan çıx",
+    "Sesli oda":"Səsli otaq",
+    "Kameralı oda":"Kameralı otaq",
+    "Kamera isteği gönder":"Kamera sorğusu göndər",
+    "Kameraya davet et":"Kameraya dəvət et",
+    "Kameradan ayrıl":"Kameradan ayrıl",
+    "Kameradan çıkar":"Kameradan çıxar",
+    "Kamera kapalı":"Kamera bağlıdır",
+    "Kamera izni gerekli":"Kamera icazəsi tələb olunur",
+    "Kamera işlemi başarısız":"Kamera əməliyyatı uğursuz oldu",
     "İçerik incelemelerim":"Məzmun yoxlamalarım",
     "İçerik incelemeleri":"Məzmun yoxlamaları",
     "İnceleme kaydı yok.":"Yoxlama qeydi yoxdur.",

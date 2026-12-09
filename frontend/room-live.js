@@ -810,7 +810,9 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
       badge,'Hayran seviyesi {0}',
       [fanLevel],'alt'
     );if(fanLevel)badge.src='./fan-levels/LEVEL'+fanLevel+'.png';
-      if(d.user_id){portrait.style.cursor='pointer';author.style.cursor='pointer';portrait.onclick=author.onclick=()=>window.ErisFloatingProfile?.open(d.user_id)}
+      if(d.user_id){portrait.style.cursor='pointer';author.style.cursor='pointer';portrait.onclick=author.onclick=()=>window.ErisFloatingProfile?.open(d.user_id,{
+        cameraRoomId:String(roomId)
+      })}
       if(fanLevel)badge.onclick=()=>window.ErisPersonalFanRanking?.(d.user_id);else badge.hidden=true;
       const body=document.createElement('span');body.className='eris-chat-text';body.textContent=d.text||'';
 

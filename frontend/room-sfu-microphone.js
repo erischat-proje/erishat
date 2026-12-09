@@ -26,6 +26,31 @@
     }
   }
 
+
+  function microphonePermitted(participant) {
+    const permission = participant?.permissions;
+
+    if (permission?.canPublish !== true)
+      return false;
+
+    const sources = permission.canPublishSources;
+
+    if (sources === undefined || sources === null)
+      return true;
+
+    if (!Array.isArray(sources))
+      return false;
+
+    if (sources.length === 0)
+      return true;
+
+    return sources.some(source =>
+      source === 2 ||
+      source === 'MICROPHONE' ||
+      source === 'microphone'
+    );
+  }
+
   function createMicrophone({
     sdk, room, roomId, api,
     isActive = () => true,
@@ -110,8 +135,7 @@
             return true;
           }
 
-          if(room.localParticipant.permissions
-               ?.canPublish===true){
+          if(microphonePermitted(room.localParticipant)){
             finish(true);
             return true;
           }
@@ -403,8 +427,7 @@
 
           if (
             !granted ||
-            room.localParticipant.permissions
-              ?.canPublish !== true
+            !microphonePermitted(room.localParticipant)
           ) {
             throw new Error(
               'Publication permission unavailable'
@@ -426,8 +449,7 @@
           }
 
           // Permission may have changed while publishing.
-          if(room.localParticipant.permissions
-               ?.canPublish!==true){
+          if(!microphonePermitted(room.localParticipant)){
             throw new Error(
               'Publication permission revoked'
             );

@@ -115,6 +115,9 @@
   }
   async function open(identifier, options = {}) {
     if(!identifier&&!options.preview)return;
+    const initialCameraSession =
+      window.LidyaCameraLive?.current();
+
     closeProfile();
     profileTrigger=document.activeElement;
     const shade=document.createElement('div');shade.className='eris-mini-shade eris-mini-profile-shade';
@@ -256,6 +259,7 @@
       shade.querySelector('[data-fans]').onclick=()=>{closeProfile();window.ErisPersonalFanRanking?.(u.id)};
       shade.querySelector('[data-report]').onclick=()=>report(u);
       const follow=shade.querySelector('[data-follow]'), gift=shade.querySelector('[data-gift]'), message=shade.querySelector('[data-message]'), block=shade.querySelector('[data-block]');
+      let cameraInvite = null;
       let following=!!u.is_following;
       let blocked=!!u.you_blocked;
       let requested=!!u.follow_requested;
@@ -269,7 +273,73 @@
       const interaction=shade.querySelector('[data-interaction]');
       interaction.hidden=!!u.is_self||!window.ErisCurrentRoomId||![...document.querySelectorAll('#erisLiveSeats > .eris-seat')].some(s=>s.dataset.userId===String(u.id));
       interaction.onclick=()=>{closeProfile();window.ErisRoomEmojis?.openInteraction?.(u.id)};
-      const syncBlock=()=>{block.textContent=blocked?'Engeli kaldır':'Engelle';gift.disabled=!!u.is_self||blocked||!!u.blocked_by_them;message.disabled=gift.disabled;interaction.disabled=gift.disabled};
+      const cameraSession = initialCameraSession;
+
+      const cameraAllowed = () => {
+        const session = window.LidyaCameraLive?.current();
+        if (!session || session !== cameraSession ||
+            options.cameraRoomId !== session.roomId ||
+            !session.surface.classList.contains('show') ||
+            u.is_self || blocked || u.blocked_by_them)
+          return false;
+
+        const state = session.mount?.state();
+        const slots = session.mount?.slots() || [];
+
+        return state?.enabled === true &&
+          state.mode === 'camera' &&
+          state.canManage === true &&
+          state.hasSlot === true &&
+          slots.length < 6 &&
+          !slots.some(s => s.user_id === String(u.id));
+      };
+
+      if (cameraAllowed()) {
+        const invite = document.createElement('button');
+        invite.type = 'button';
+        invite.dataset.cameraInvite = '';
+        cameraInvite = invite;
+        invite.textContent = (
+          window.LidyaI18n?.t('Kamera daveti gönder') ??
+          'Kamera daveti gönder'
+        ) + '  ▷';
+
+        shade.querySelector('.eris-mini-actions').append(invite);
+
+        invite.onclick = async () => {
+          if (invite.disabled || !shade.isConnected ||
+              !cameraAllowed()) return;
+
+          invite.disabled = true;
+
+          try {
+            const ok = await cameraSession.mount.actions
+              .invite(String(u.id));
+
+            if (ok && shade.isConnected) {
+              closeProfile();
+              window.toast?.(
+                window.LidyaI18n?.t('Kamera daveti gönderildi') ??
+                'Kamera daveti gönderildi'
+              );
+            }
+          } catch {
+            if (shade.isConnected)
+              error.textContent =
+                window.LidyaI18n?.t('Kamera işlemi başarısız') ??
+                'Kamera işlemi başarısız';
+          } finally {
+            invite.disabled = !cameraAllowed();
+          }
+        };
+      }
+
+      const syncBlock=()=>{block.textContent=blocked?'Engeli kaldır':'Engelle';gift.disabled=!!u.is_self||blocked||!!u.blocked_by_them;message.disabled=gift.disabled;interaction.disabled=gift.disabled;
+        if(cameraInvite){
+          cameraInvite.hidden=!cameraAllowed();
+          cameraInvite.disabled=!cameraAllowed();
+        }
+      };
       follow.disabled=!!u.is_self;block.disabled=!!u.is_self;syncBlock();
       block.onclick=async()=>{block.disabled=true;error.textContent='';try{
         await api('/users/'+encodeURIComponent(u.id)+'/block',{method:blocked?'DELETE':'POST'});

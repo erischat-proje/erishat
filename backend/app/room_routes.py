@@ -644,11 +644,36 @@ def _require_sfu_member_legacy(db, room, user):
         raise HTTPException(403, detail="Connection denied")
 
 
-def enforce_sfu_seat_revocation(room_id, user_id):
+def enforce_sfu_seat_revocation(
+    room_id, user_id, *, db=None, room=None
+):
     from .room_sfu_policy import revoke_for_room
     from .room_sfu_control import SFUControlError
 
     try:
+        if db is not None and room is not None:
+            from .room_camera_reconcile import (
+                camera_entitled, reconcile_media
+            )
+            from .room_sfu_policy import lifecycle_enabled
+
+            if (
+                lifecycle_enabled(room_id)
+                and camera_entitled(db, room, user_id)
+            ):
+                from .room_sfu import load_cluster, route_room
+
+                node = route_room(
+                    room_id, load_cluster()
+                )
+
+                return reconcile_media(
+                    db, room, node, user_id,
+                    seated=False,
+                    muted=True,
+                    mic_enabled=False
+                )
+
         return revoke_for_room(
             str(room_id), str(user_id)
         )
@@ -700,9 +725,20 @@ def cleanup_sfu_departure(room_id, user_id):
                 # A valid new membership must not be removed.
                 return "membership_preserved"
 
-            return disconnect_for_room(
+            result = disconnect_for_room(
                 room_id, user_id
             )
+
+            # ROOM_CAMERA_V14F3_DEPARTURE
+            from .room_camera_lifecycle import cleanup_departure
+
+            cleanup_departure(
+                session, room, user_id
+            )
+
+            session.commit()
+
+            return result
 
     except Exception:
 
@@ -1576,7 +1612,8 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
     def leave_seat(room_id: str, db: Session = Depends(get_db), user: User = Depends(current_user_dependency)):
         room = seat_workflow.lock_room(db,get_room_or_404(db, room_id))
         enforce_sfu_seat_revocation(
-            room.id, user.id
+            room.id, user.id,
+            db=db, room=room
         )
         db.query(RoomSeat).filter(RoomSeat.room_id == room.id, RoomSeat.user_id == user.id).update({"user_id": None, "muted": False}, synchronize_session=False)
         for track in db.scalars(select(RoomMusic).where(RoomMusic.room_id == room.id, RoomMusic.user_id == user.id, RoomMusic.is_playing.is_(True))):
@@ -2272,10 +2309,29 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         require_manageable_guest(db, room, user, seat.user_id)
         import asyncio
 
-        await asyncio.to_thread(
-            enforce_sfu_seat_revocation,
-            str(room.id), str(seat.user_id)
+        from .room_camera_reconcile import (
+            camera_entitled, reconcile_permissions
         )
+        from .room_sfu_policy import lifecycle_enabled
+
+        if (
+            lifecycle_enabled(room.id)
+            and camera_entitled(db, room, seat.user_id)
+        ):
+            from .room_sfu import load_cluster, route_room
+
+            await asyncio.to_thread(
+                reconcile_permissions,
+                route_room(room.id, load_cluster()),
+                str(room.id), str(seat.user_id),
+                microphone_allowed=False,
+                camera_allowed=True
+            )
+        else:
+            await asyncio.to_thread(
+                enforce_sfu_seat_revocation,
+                str(room.id), str(seat.user_id)
+            )
 
         playing = list(db.scalars(select(RoomMusic).where(RoomMusic.room_id == room.id, RoomMusic.user_id == seat.user_id, RoomMusic.is_playing.is_(True))))
         for track in playing:
@@ -2468,12 +2524,14 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 room.id, load_cluster()
             )
 
-            result = request_microphone(
+            from .room_camera_publish import change_microphone
+
+            result = change_microphone(
+                db,
+                room,
+                user,
                 node,
-                room.id,
-                user.id,
                 payload.enabled,
-                eligible=True,
                 seated=bool(
                     seat and not seat.locked
                 ),
