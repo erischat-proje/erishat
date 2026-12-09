@@ -487,6 +487,16 @@ async function main(){
  );
 
  w.dispatchEvent(new w.Event(
+  'erischat:room-closing'
+ ));
+
+ assert.equal(
+  d.querySelector('.lrf-dialog'),null
+ );
+
+ console.log('PASS: Immediate membership dialog cleanup');
+
+ w.dispatchEvent(new w.Event(
   'erischat:room-closed'
  ));
 

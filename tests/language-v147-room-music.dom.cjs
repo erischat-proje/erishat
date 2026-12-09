@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 
 (async()=>{
   const dom=new JSDOM(`
-    <html><body></body></html>
+    <html><body><div id="erisRoomSurface" class="show"></div></body></html>
   `,{
     url:'https://lidya.test',
     runScripts:'outside-only'
@@ -20,6 +20,9 @@ const assert=require('node:assert/strict');
   );
 
   w.ErisCurrentRoomId='room-1';
+  w.localStorage.setItem(
+    'erischat_access_token','test-token'
+  );
 
   w.ErisApiTransport={
     poll(fn){poll=fn}

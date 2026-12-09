@@ -93,9 +93,24 @@ function paintBattle(c,host){
   $('.lpk-track i',host).style.width=percent(a,d)+'%';refreshClock();
 }
 function render(c){if(!active(c))return;ensure(c);const s=surface();let panel=$('#erisRoomPKPanel',s);const show=showPanel(c,s);if(!show){panel?.remove();s.classList.remove('lpk-active');}else{if(!panel){panel=el('section','lpk-panel');panel.id='erisRoomPKPanel';panel.setAttribute('aria-label','PK');s.append(panel);}s.classList.add('lpk-active');paintBattle(c,panel);}const live=dialog&&$('.lpk-modal-battle',dialog);if(live){if(running(c)&&dialog.dataset.pkLive===c.battle.id)paintBattle(c,live);else close();}}
-function schedule(c){if(!active(c))return;clearTimeout(timer);timer=setTimeout(()=>refresh(c),c.enabled?(running(c)||c.battle?.status==='pending'?2000:5000):15000);}
+function schedule(c){if(!active(c))return;clearTimeout(timer);const delay=c.enabled?(running(c)||c.battle?.status==='pending'?2000:5000):15000;
+  timer=setTimeout(
+    ()=>refresh(c),
+    ((c.deniedUntil||0)>performance.now()?(c.deniedUntil-performance.now()):delay)
+  );}
 function apply(c,data){if(!active(c))return;const before=c.battle;c.enabled=true;c.fresh=true;if('can_manage_pk' in data)c.canManage=data.can_manage_pk===true;if('pair_enabled' in data)c.pairEnabled=data.pair_enabled===true;c.battle=data.battle||null;const now=Date.parse(data.server_time);if(Number.isFinite(now))c.offset=now-performance.now();render(c);const b=c.battle;if(dialog?.dataset.battle&&(dialog.dataset.battle!==b?.id||b?.status!=='pending'))close();else if(dialog?.dataset.battle&&dialog.dataset.pkConsent!==pendingKey(b))openPending(c,b);if(dialog?.dataset.pkResult&&(dialog.dataset.pkResult!==b?.id||b?.status!=='finished'))close();if(shouldShowResult(before,b))c.pendingResult=b.id;if(c.pendingResult&&c.pendingResult!==b?.id)c.pendingResult=null;if(b?.status==='pending'&&needsConsent(b,c.uid)&&c.seen!==b.id&&remain(c,b.invite_expires_at)>0&&canAutoOpen()){c.seen=b.id;openPending(c,b);}else if(c.pendingResult===b?.id&&b?.status==='finished'&&canAutoOpen()){c.pendingResult=null;openResult(c,b);}}
-async function refresh(c=ctx){if(!active(c)||c.busy||c.action)return;if(document.hidden){schedule(c);return;}c.busy=true;const epoch=c.epoch;try{const data=await api(c.id);if(active(c)&&c.epoch===epoch)apply(c,{...data,can_manage_pk:data.can_manage_pk===true,pair_enabled:data.pair_enabled===true});}catch(e){if(active(c)&&c.epoch===epoch){c.fresh=false;if([403,404,409].includes(e.status)){c.enabled=false;c.battle=null;close();}render(c);}}finally{c.busy=false;schedule(c);}}
+async function refresh(c=ctx){if(!active(c)||c.busy||c.action)return;
+  if(performance.now()<(c.deniedUntil||0)){
+    schedule(c);
+    return;
+  }
+  if(document.hidden){schedule(c);return;}c.busy=true;const epoch=c.epoch;try{const data=await api(c.id);if(active(c)&&c.epoch===epoch){
+      c.deniedUntil=0;
+      apply(c,{...data,can_manage_pk:data.can_manage_pk===true,pair_enabled:data.pair_enabled===true});
+    }}catch(e){if(active(c)&&c.epoch===epoch){c.fresh=false;
+    if([401,403].includes(e.status))
+      c.deniedUntil=performance.now()+30000;
+    if([401,403,404,409].includes(e.status)){c.enabled=false;c.battle=null;close();}render(c);}}finally{c.busy=false;schedule(c);}}
 function modal(title){close();const d=el('dialog','lpk-dialog');const head=el('header');head.append(el('b','',title),btn('×',close));d.append(head);document.body.append(d);dialog=d;d.addEventListener('cancel',e=>{e.preventDefault();close();});d.showModal();return d;}
 async function action(c,path,data){if(!active(c)||c.action||!c.fresh)return;if((path==='/pair-invite'||path.endsWith('/pair-rematch'))&&!canManage(c))return;c.action=true;c.epoch++;ensure(c);try{const result=await post(c.id,path,data);if(active(c)){close();apply(c,result);if(c.battle?.status==='pending'&&!dialog&&(organizer(c.battle)===c.uid||approval(c.battle,c.uid)!==null))openPending(c,c.battle);}}catch{if(active(c))toastError();}finally{c.action=false;if(active(c)){ensure(c);refresh(c);}}}
 function approval(b,uid){if(b?.left?.user_id===uid)return b.left_accepted??true;if(b?.right?.user_id===uid)return b.right_accepted??false;return null;}
@@ -192,7 +207,8 @@ function profileStats(token,initialOffset=0){
 async function syncProfile(){const rev=++profileRevision,token=profileToken();const old=$('#lpkProfileEntry');if(old)old.remove();if(dialog?.dataset.pkProfile&&(!token||!profileVisible()||dialog.pkAccess!==token))close();if(!token||!profileVisible())return;try{await window.ErisPlatform.api('/rooms/pk/me/stats');if(rev!==profileRevision||token!==profileToken()||!profileVisible())return;const anchor=$('#profile > .toolbar');if(!anchor)return;const b=btn(t('PK İstatistiklerim ♛','PK statistikalarım ♛'),()=>profileStats(token));b.id='lpkProfileEntry';anchor.after(b);}catch{}}
 function sync(){const id=room(),uid=me(),access=profileToken();if(!surface()||!id||!uid||!access){if(ctx)clear();return;}if(ctx&&ctx.id===id&&ctx.uid===uid&&ctx.access===access){ensure(ctx);const s=surface();if(Boolean($('#erisRoomPKPanel',s))!==showPanel(ctx,s))render(ctx);return;}clear();const c={id,uid,access,enabled:false,fresh:false,canManage:false,pairEnabled:false,battle:null,offset:0,epoch:0,busy:false,action:false,seen:'',pendingResult:null};ctx=c;clock=setInterval(refreshClock,200);refresh(c);}
 function relocalize(){syncProfile();if(active(ctx))render(ctx);const reopen=dialog?.pkReopen;if(reopen)reopen();}
-window.addEventListener('erischat:room-opened',sync);window.addEventListener('erischat:view-changed',syncProfile);window.addEventListener('erischat:room-closed',clear);window.addEventListener('erischat:room-state-updated',sync);window.addEventListener('lidyachat:language-change',relocalize);window.addEventListener('lidyachat:pk-gift',()=>{if(active(ctx)&&ctx.enabled)refresh(ctx);});document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();refresh();}});
+window.addEventListener('erischat:room-opened',sync);window.addEventListener('erischat:view-changed',syncProfile);window.addEventListener('erischat:room-closing',clear);
+window.addEventListener('erischat:room-closed',clear);window.addEventListener('erischat:room-state-updated',sync);window.addEventListener('lidyachat:language-change',relocalize);window.addEventListener('lidyachat:pk-gift',()=>{if(active(ctx)&&ctx.enabled)refresh(ctx);});document.addEventListener('visibilitychange',()=>{if(!document.hidden){sync();refresh();}});
 let layoutFrame=0;function scheduleLayout(){if(!layoutFrame)layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;sync();});}
 new MutationObserver(records=>{if(records.some(r=>r.target.id==='erisRoomSurface'||[...r.addedNodes].some(n=>n.id==='erisRoomSurface')))scheduleLayout();}).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
 for(const e of ['resize','orientationchange','erischat:viewport-changed','storage'])window.addEventListener(e,scheduleLayout);window.visualViewport?.addEventListener('resize',scheduleLayout);

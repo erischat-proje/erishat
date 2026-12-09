@@ -408,6 +408,13 @@ window.addEventListener(
 );
 
 window.addEventListener(
+ 'erischat:room-closing',()=>{
+  state=null;
+  close();
+ }
+);
+
+window.addEventListener(
  'erischat:room-closed',()=>{
   state=null;
   close();

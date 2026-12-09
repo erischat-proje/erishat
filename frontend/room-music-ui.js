@@ -6,6 +6,9 @@
   const path=id=>'/rooms/'+encodeURIComponent(id)+'/music';
   let roomId=null, audio=null, currentId=null, currentUrl=null, loading=false;
   let tracks=[];
+  let musicEpoch=0;
+  let audioEpoch=0;
+  let musicDeniedUntil=0;
   const musicTr=key=>
     window.LidyaI18n?.t(key)??key;
 
@@ -54,26 +57,30 @@
 
 
   const volume=()=>Number(localStorage.getItem('eris_room_music_volume')||70)/100;
-  async function setPlayback(track,action){
-    if(!track)return;
-    if(action==='play')await ensureAudio(track);
-    await api(path(room())+'/'+track.id+'/playback',{
+  async function setPlayback(track,action,scope=musicScope()){
+    if(!track||!musicValid(scope))return;
+    if(action==='play')await ensureAudio(track,scope);
+    if(!musicValid(scope))return;
+    await api(path(scope.id)+'/'+track.id+'/playback',{
       method:'POST',
       body:JSON.stringify({
         action,
         position_seconds:Math.floor(currentId===track.id&&audio?audio.currentTime:track.position_seconds||0)
       })
     });
-    await load();
+    if(musicValid(scope))await load();
   }
   async function skipTrack(step){
-    if(!tracks.length)return;
+    const scope=musicScope();
+
+    if(!musicValid(scope)||!tracks.length)return;
     const index=tracks.findIndex(x=>x.id===currentId||x.is_playing);
     const next=tracks[(Math.max(index,0)+step+tracks.length)%tracks.length];
     if(!next||next.needs_reupload)return window.toast?.(musicTr('Bu parça yeniden yüklenmeli.'));
     const active=tracks.find(x=>x.is_playing);
-    if(active&&active.id!==next.id)await setPlayback(active,'stop');
-    await setPlayback(next,'play');
+    if(active&&active.id!==next.id)await setPlayback(active,'stop',scope);
+    if(musicValid(scope))
+      await setPlayback(next,'play',scope);
   }
   function updatePlayer(){
     const panel=document.getElementById('erisMusicPanel');
@@ -94,32 +101,108 @@
   }
 
   const room=()=>window.ErisCurrentRoomId||window.currentRoomId||null;
-  const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function clearAudio(){audio?.pause();audio?.remove();audio=null;currentId=null;if(currentUrl)URL.revokeObjectURL(currentUrl);currentUrl=null}
-  async function ensureAudio(track){
-    if(currentId===track.id&&audio)return audio;
+
+  function musicScope(){
+    if(!room()||!token()||
+       !document.querySelector('#erisRoomSurface.show'))
+      return null;
+
+    return {
+      id:String(room()),
+      access:token(),
+      epoch:musicEpoch
+    };
+  }
+
+  function musicValid(scope){
+    return Boolean(
+      scope&&scope.epoch===musicEpoch&&
+      scope.id===String(room())&&
+      scope.access===token()&&
+      document.querySelector('#erisRoomSurface.show')
+    );
+  }
+
+  function resetMusic(){
+    musicEpoch++;
+    musicDeniedUntil=0;
+    loading=false;
+    roomId=null;
+    tracks=[];
     clearAudio();
+
+    const panel=document.getElementById('erisMusicPanel');
+
+    if(panel){
+      panel.style.setProperty('display','none','important');
+      panel.querySelector('[data-title]').value='';
+      panel.querySelector('[data-file]').value='';
+      panel.querySelector('[data-add]').disabled=false;
+      panel.querySelector('[data-upload]').style.pointerEvents='none';
+    }
+
+    document.getElementById('erisMusicList')
+      ?.replaceChildren();
+
+    updatePlayer();
+  }
+
+  const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function clearAudio(){audioEpoch++;audio?.pause();audio?.remove();audio=null;currentId=null;if(currentUrl)URL.revokeObjectURL(currentUrl);currentUrl=null}
+  async function ensureAudio(track,scope=musicScope()){
+    if(!musicValid(scope))throw Error('Room changed');
+    if(currentId===track.id&&audio)return audio;
+
+    clearAudio();
+    const generation=audioEpoch;
     if(track.audio_url){
-      const res=await fetch(base()+track.audio_url,{headers:{Authorization:'Bearer '+token()},cache:'no-store'});
+      const res=await fetch(base()+track.audio_url,{headers:{Authorization:'Bearer '+scope.access},cache:'no-store'});
       if(!res.ok)throw new Error(musicFormat(
         'Müzik dosyası açılamadı ({0}).',
         [res.status]
       ));
-      currentUrl=URL.createObjectURL(await res.blob());
+      const blob=await res.blob();
+
+      if(!musicValid(scope)||generation!==audioEpoch)
+        throw Error('Room changed');
+
+      currentUrl=URL.createObjectURL(blob);
       audio=new Audio(currentUrl);
     } else throw new Error(musicTr(
       'Eski URL kaydı çalınamaz. Bu parçayı telefondan yeniden yükle.'
     ));
     currentId=track.id;audio.volume=volume();audio.style.display='none';document.body.append(audio);
-    audio.onended=()=>{api(path(room())+'/'+track.id+'/playback',{method:'POST',body:JSON.stringify({action:'stop',position_seconds:0})}).catch(()=>{});load()};
+    audio.onended=()=>{
+      if(!musicValid(scope)||
+         generation!==audioEpoch||
+         currentId!==track.id)return;
+
+      api(path(scope.id)+'/'+track.id+'/playback',{
+        method:'POST',
+        body:JSON.stringify({
+          action:'stop',
+          position_seconds:0
+        })
+      }).catch(()=>{});
+
+      load();
+    };
     return audio;
   }
   async function load(){
-    if(!room()){if(audio)clearAudio();return}
+    const scope=musicScope();
+
+    if(!scope)return;
+    if(Date.now()<musicDeniedUntil)return;
     if(loading||!document.getElementById('erisMusicList'))return;
-    loading=true;
+
+    const flight={};
+    loading=flight;
     try{
-      const rows=await api(path(room()));tracks=Array.isArray(rows)?rows:[];const box=document.getElementById('erisMusicList');if(!box)return;
+      const rows=await api(path(scope.id));
+      if(!musicValid(scope))return;
+      musicDeniedUntil=0;
+      tracks=Array.isArray(rows)?rows:[];const box=document.getElementById('erisMusicList');if(!box)return;
       box.replaceChildren();
       if(!rows.length)
         musicEmpty(box,'Müzik kuyruğu boş.');
@@ -131,20 +214,71 @@
             x.is_playing?'▶ Oynuyor':'⏸ Durdu'
         );
 
-        const play=document.createElement('button');play.textContent=x.is_playing?'⏸':'▶';musicText(play,x.is_playing?'Duraklat':'Oynat',[],'aria-label');musicText(play,x.is_playing?'Duraklat':'Oynat',[],'title');play.disabled=!!x.needs_reupload;play.onclick=async()=>{try{if(!x.is_playing)await ensureAudio(x);await api(path(room())+'/'+x.id+'/playback',{method:'POST',body:JSON.stringify({action:x.is_playing?'pause':'play',position_seconds:Math.floor(audio?.currentTime||x.position_seconds||0)})});await load()}catch(e){window.toast?.(musicTr(e.message))}};item.append(play);
-        const del=document.createElement('button');del.textContent='🗑️';musicText(del,'Müziği sil',[],'aria-label');del.onclick=async()=>{try{await api(path(room())+'/'+x.id,{method:'DELETE'});if(currentId===x.id)clearAudio();await load()}catch(e){window.toast?.(musicTr(e.message))}};item.append(del);box.append(item)}
-      const active=rows.find(x=>x.is_playing);if(active){try{const player=await ensureAudio(active);const position=Number(active.position_seconds||0)+(active.started_at?Math.max(0,(Date.now()-Date.parse(active.started_at))/1000):0);if(Number.isFinite(position)&&Math.abs(player.currentTime-position)>3)player.currentTime=position;if(player.paused)await player.play()}catch(e){if(e.name!=='NotAllowedError')window.toast?.(musicTr(e.message))}}else audio?.pause();updatePlayer();
-    }catch(e){const box=document.getElementById('erisMusicList');if(box)musicEmpty(
+        const play=document.createElement('button');play.textContent=x.is_playing?'⏸':'▶';musicText(play,x.is_playing?'Duraklat':'Oynat',[],'aria-label');musicText(play,x.is_playing?'Duraklat':'Oynat',[],'title');play.disabled=!!x.needs_reupload;play.onclick=async()=>{
+          try{
+            if(!musicValid(scope))return;
+
+            await setPlayback(
+              x,
+              x.is_playing?'pause':'play',
+              scope
+            );
+          }catch(e){
+            if(musicValid(scope))
+              window.toast?.(musicTr(e.message));
+          }
+        };item.append(play);
+        const del=document.createElement('button');del.textContent='🗑️';musicText(del,'Müziği sil',[],'aria-label');del.onclick=async()=>{
+          if(!musicValid(scope))return;
+
+          try{
+            await api(path(scope.id)+'/'+x.id,{
+              method:'DELETE'
+            });
+
+            if(!musicValid(scope))return;
+
+            if(currentId===x.id)clearAudio();
+            await load();
+
+          }catch(e){
+            if(musicValid(scope))
+              window.toast?.(musicTr(e.message));
+          }
+        };item.append(del);box.append(item)}
+      const active=rows.find(x=>x.is_playing);if(active){try{const player=await ensureAudio(active,scope);
+      if(!musicValid(scope)||player!==audio)return;
+      const position=Number(active.position_seconds||0)+(active.started_at?Math.max(0,(Date.now()-Date.parse(active.started_at))/1000):0);if(Number.isFinite(position)&&Math.abs(player.currentTime-position)>3)player.currentTime=position;if(player.paused)await player.play()}catch(e){if(musicValid(scope)&&e.name!=='NotAllowedError')
+        window.toast?.(musicTr(e.message));
+      }
+    }else audio?.pause();
+
+    if(musicValid(scope))updatePlayer();
+    }catch(e){
+      if(!musicValid(scope))return;
+
+      if([401,403].includes(e.status)){
+        musicDeniedUntil=Date.now()+30000;
+        tracks=[];
+        clearAudio();
+        updatePlayer();
+      }
+
+      const box=document.getElementById('erisMusicList');if(box)musicEmpty(
         box,e.message||'Müzikler yüklenemedi.'
-      )}finally{loading=false}
+      )}finally{if(loading===flight)loading=false}
   }
   async function refreshAccess(){
+    const scope=musicScope();
+    if(!scope)return;
+
     const panel=document.getElementById('erisMusicPanel');
     if(!panel)return;
     const label=panel.querySelector('[data-pass-state]');
     const upload=panel.querySelector('[data-upload]');
     try{
       const access=await api('/rooms/music-access/status');
+      if(!musicValid(scope))return;
       const active=!!access.active;
       musicText(
         label,
@@ -156,6 +290,7 @@
       upload.style.pointerEvents=active?'auto':'none';
       upload.style.opacity=active?'1':'.55';
     }catch(error){
+      if(!musicValid(scope))return;
       musicText(
         label,
         error.message||'Müzik erişimi kontrol edilemedi.'
@@ -190,19 +325,45 @@
       if(audio)audio.volume=value;
     };
     panel.querySelector('#erisMusicProgress').onchange=event=>{
+      const scope=musicScope();
+      if(!musicValid(scope))return;
       const track=tracks.find(x=>x.id===currentId);
       if(!track||!audio?.duration)return;
       const position=Math.floor(audio.duration*Number(event.target.value)/100);
       audio.currentTime=position;
-      api(path(room())+'/'+track.id+'/playback',{
+      api(path(scope.id)+'/'+track.id+'/playback',{
         method:'POST',body:JSON.stringify({action:'seek',position_seconds:position})
-      }).then(load).catch(e=>window.toast?.(musicTr(e.message)));
+      }).then(()=>{
+        if(musicValid(scope))return load();
+      }).catch(e=>{
+        if(musicValid(scope))
+          window.toast?.(musicTr(e.message));
+      });
     };
     panel.querySelector('[data-close]').onclick=()=>{panel.style.display='none'};
-    panel.querySelector('[data-add]').onclick=async()=>{const file=panel.querySelector('[data-file]').files[0],button=panel.querySelector('[data-add]');if(!file)return window.toast?.(musicTr('Telefonundan bir müzik seç.'));if(file.size>8*1024*1024)return window.toast?.(musicTr('Müzik en fazla 8 MB olabilir.'));const form=new FormData();form.append('file',file);form.append('title',panel.querySelector('[data-title]').value.trim()||file.name);button.disabled=true;try{const res=await fetch(base()+path(room()),{method:'POST',headers:{Authorization:'Bearer '+token()},body:form});const result=await res.json().catch(()=>({}));if(!res.ok)throw new Error(musicTr(result.detail||'Müzik eklenemedi.'));panel.querySelector('[data-file]').value='';panel.querySelector('[data-title]').value='';window.toast?.(musicTr('Müzik oda kuyruğuna eklendi.'));if(loading){setTimeout(load,250)}else await load()}catch(e){window.toast?.(musicTr(e.message))}finally{button.disabled=false}};
+    panel.querySelector('[data-add]').onclick=async()=>{
+      const scope=musicScope();
+      if(!scope||!musicValid(scope))return;
+      const file=panel.querySelector('[data-file]').files[0],button=panel.querySelector('[data-add]');if(!file)return window.toast?.(musicTr('Telefonundan bir müzik seç.'));if(file.size>8*1024*1024)return window.toast?.(musicTr('Müzik en fazla 8 MB olabilir.'));const form=new FormData();form.append('file',file);form.append('title',panel.querySelector('[data-title]').value.trim()||file.name);button.disabled=true;try{const res=await fetch(base()+path(scope.id),{method:'POST',headers:{Authorization:'Bearer '+scope.access},body:form});const result=await res.json().catch(()=>({}));
+      if(!musicValid(scope))return;
+      if(!res.ok)throw new Error(musicTr(result.detail||'Müzik eklenemedi.'));panel.querySelector('[data-file]').value='';panel.querySelector('[data-title]').value='';window.toast?.(musicTr('Müzik oda kuyruğuna eklendi.'));if(loading){
+        setTimeout(()=>{
+          if(musicValid(scope))load();
+        },250);
+      }else await load();
+      }catch(e){
+        if(musicValid(scope))
+          window.toast?.(musicTr(e.message));
+      }finally{
+        if(musicValid(scope))button.disabled=false;
+      }
+    };
   }
   window.ErisChatMusic={open(){
-    const nextRoom=window.ErisCurrentRoomId||window.currentRoomId||roomId;
+    const scope=musicScope();
+    if(!scope)return;
+    const nextRoom=scope.id;
+    musicDeniedUntil=0;
     if(roomId&&nextRoom&&String(roomId)!==String(nextRoom)){
       clearAudio();
       tracks=[];
@@ -211,7 +372,21 @@
     mount();const panel=document.getElementById('erisMusicPanel');panel.style.setProperty('display','flex','important');panel.style.setProperty('z-index','40050','important');panel.style.setProperty('pointer-events','auto','important');refreshAccess();load()}};
   window.ErisRoom=window.ErisRoom||{};window.ErisRoom.music=id=>api(path(id));
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
-  window.ErisApiTransport.poll(load,10000);
+  window.addEventListener(
+    'erischat:room-closing',resetMusic
+  );
+
+  window.addEventListener(
+    'erischat:room-closed',resetMusic
+  );
+
+  window.addEventListener(
+    'erischat:auth',resetMusic
+  );
+
+  window.ErisApiTransport.poll(
+    load,10000,()=>Boolean(musicScope())
+  );
   document.addEventListener('pointerdown',()=>{if(audio?.paused&&tracks.some(x=>x.id===currentId&&x.is_playing))audio.play().catch(()=>{})});
 })();
 
