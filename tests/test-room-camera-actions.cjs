@@ -1,0 +1,203 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {createActions} =
+  require('../frontend/room-camera-actions.js');
+
+function setup(overrides = {}, slots = []) {
+  const calls = [];
+  let active = true;
+
+  const state = {
+    enabled: true,
+    mode: 'camera',
+    canManage: false,
+    hasSlot: false,
+    canRequest: true,
+    camera: false,
+    pending: false,
+    ...overrides
+  };
+
+  const mock = names => Object.fromEntries(
+    names.map(name => [name, async (...args) => {
+      calls.push([name, ...args]);
+      return true;
+    }])
+  );
+
+  const actions = createActions({
+    roomId: 'r1',
+    userId: 'u1',
+    api: mock([
+      'setMode','reserveHost','joinRequest',
+      'invite','remove','setRequestsEnabled'
+    ]),
+    rtc: mock(['start','stop','switchCamera']),
+    getState: () => state,
+    getSlots: () => slots,
+    refresh: async () => calls.push(['refresh']),
+    isActive: () => active
+  });
+
+  return {
+    actions, calls,
+    deactivate: () => {active = false;}
+  };
+}
+
+test('guest cannot change mode', async () => {
+  const {actions,calls} = setup();
+  assert.equal(await actions.setMode('voice'),false);
+  assert.equal(calls.length,0);
+});
+
+test('guest cannot invite or remove users', async () => {
+  const {actions,calls} = setup();
+  assert.equal(await actions.invite('u2'),false);
+  assert.equal(await actions.remove('u2'),false);
+  assert.equal(calls.length,0);
+});
+
+test('camera requires reserved slot', async () => {
+  const {actions} = setup();
+  assert.equal(await actions.start(),false);
+});
+
+test('explicit camera start refreshes state', async () => {
+  const {actions,calls} = setup({hasSlot:true});
+  assert.equal(await actions.start(),true);
+  assert.deepEqual(calls,[['start','r1'],['refresh']]);
+});
+
+test('duplicate join request prevented', async () => {
+  const {actions,calls} = setup();
+  const first = actions.joinRequest();
+  const second = actions.joinRequest();
+  assert.equal(await first,true);
+  assert.equal(await second,false);
+  assert.equal(calls.length,2);
+});
+
+test('leave stops camera before removing slot', async () => {
+  const {actions,calls} = setup({hasSlot:true});
+  await actions.leave();
+  assert.deepEqual(calls,[
+    ['stop','r1'],['remove','u1'],['refresh']
+  ]);
+});
+
+test('inactive room rejects actions', async () => {
+  const {actions,calls,deactivate} = setup();
+  deactivate();
+  assert.equal(await actions.joinRequest(),false);
+  assert.equal(calls.length,0);
+});
+
+test('owner can disable join requests',async()=>{
+  const {actions,calls}=setup({canManage:true});
+  assert.equal(await actions.setRequestsEnabled(false),true);
+  assert.deepEqual(calls,[
+    ['setRequestsEnabled',false],['refresh']
+  ]);
+});
+
+test('owner can enable join requests',async()=>{
+  const {actions}=setup({canManage:true});
+  assert.equal(await actions.setRequestsEnabled(true),true);
+});
+
+test('guest cannot change request policy',async()=>{
+  const {actions,calls}=setup();
+  assert.equal(await actions.setRequestsEnabled(false),false);
+  assert.equal(calls.length,0);
+});
+
+test('voice room cannot change camera policy',async()=>{
+  const {actions}=setup({
+    canManage:true,mode:'voice'
+  });
+  assert.equal(await actions.setRequestsEnabled(true),false);
+});
+
+test('invalid request policy rejected',async()=>{
+  const {actions,calls}=setup({canManage:true});
+  assert.equal(await actions.setRequestsEnabled('true'),false);
+  assert.equal(calls.length,0);
+});
+
+test('owner can invite eligible guest',async()=>{
+  const {actions}=setup({
+    canManage:true,hasSlot:true
+  });
+  assert.equal(await actions.invite('u2'),true);
+});
+
+test('full camera room rejects invitation',async()=>{
+  const {actions}=setup(
+    {canManage:true,hasSlot:true},
+    Array.from({length:6},(_,i)=>({
+      user_id:'u'+(i+1)
+    }))
+  );
+  assert.equal(await actions.invite('u9'),false);
+});
+
+test('reserved guest cannot be invited again',async()=>{
+  const {actions}=setup(
+    {canManage:true,hasSlot:true},
+    [{user_id:'u2'}]
+  );
+  assert.equal(await actions.invite('u2'),false);
+});
+
+test('self and invalid invite targets rejected',async()=>{
+  const {actions,calls}=setup({
+    canManage:true,hasSlot:true
+  });
+  for(const id of ['u1','',null,123]){
+    assert.equal(await actions.invite(id),false);
+  }
+  assert.equal(calls.length,0);
+});
+
+test('owner can remove camera guest',async()=>{
+  const {actions,calls}=setup(
+    {canManage:true,hasSlot:true},
+    [{user_id:'u2',is_host:false}]
+  );
+  assert.equal(await actions.remove('u2'),true);
+  assert.deepEqual(calls,[
+    ['remove','u2'],['refresh']
+  ]);
+});
+
+test('nonexistent camera guest cannot be removed',async()=>{
+  const {actions,calls}=setup({canManage:true});
+  assert.equal(await actions.remove('u9'),false);
+  assert.equal(calls.length,0);
+});
+
+test('host slot protected from guest removal',async()=>{
+  const {actions}=setup(
+    {canManage:true,hasSlot:true},
+    [{user_id:'u1',is_host:true}]
+  );
+  assert.equal(await actions.remove('u1'),false);
+});
+
+test('invalid removal identifiers rejected',async()=>{
+  const {actions,calls}=setup({canManage:true});
+  for(const id of ['',null,123]){
+    assert.equal(await actions.remove(id),false);
+  }
+  assert.equal(calls.length,0);
+});
+
+test('guest cannot remove another camera guest',async()=>{
+  const {actions,calls}=setup(
+    {hasSlot:true},
+    [{user_id:'u2',is_host:false}]
+  );
+  assert.equal(await actions.remove('u2'),false);
+  assert.equal(calls.length,0);
+});

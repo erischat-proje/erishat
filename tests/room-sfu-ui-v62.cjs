@@ -9,7 +9,7 @@ const source=fs.readFileSync(
   'frontend/room-rtc-live.js','utf8'
 );
 
-function setup(){
+function setup(cameraEnabled=false){
   const calls=[];
   const noop=()=>{};
 
@@ -47,6 +47,24 @@ function setup(){
     refreshBlocks:noop,
     async unlockAudio(){}
   };
+
+  if(cameraEnabled){
+    client.startCamera=async facing=>{
+      calls.push(['camera-on',facing]);
+      state.camera=true;
+      return true;
+    };
+
+    client.stopCamera=async()=>{
+      calls.push(['camera-off']);
+      state.camera=false;
+    };
+
+    client.cameraState=()=>({
+      camera:state.camera===true,
+      pending:false
+    });
+  }
 
   const win={
     ErisCurrentRoomId:'r1',
@@ -270,5 +288,63 @@ test('muted seat never starts automatically',async()=>{
   assert.equal(rtc.microphoneOn(),false);
   assert.equal(
     calls.some(x=>x[0]==='mic-on'),false
+  );
+});
+
+test('RTC camera requires explicit start',async()=>{
+  const {calls,ready}=setup(true);
+
+  await ready();
+
+  assert.equal(
+    calls.some(x=>x[0]==='camera-on'),false
+  );
+});
+
+test('RTC rejects wrong camera room',async()=>{
+  const {rtc,calls,ready}=setup(true);
+
+  await ready();
+
+  assert.equal(
+    await rtc.cameraControls.start('r2'),false
+  );
+
+  assert.equal(
+    calls.some(x=>x[0]==='camera-on'),false
+  );
+});
+
+test('RTC starts camera in current room',async()=>{
+  const {rtc,ready}=setup(true);
+
+  await ready();
+
+  assert.equal(
+    await rtc.cameraControls.start('r1'),true
+  );
+
+  assert.equal(
+    rtc.cameraControls.state('r1').camera,true
+  );
+});
+
+test('transient close stops camera and microphone',async()=>{
+  const {rtc,calls,ready}=setup(true);
+
+  await ready(1);
+  await rtc.toggle();
+  await rtc.cameraControls.start('r1');
+
+  rtc.transportClosed(false);
+
+  assert.ok(calls.some(x=>x[0]==='camera-off'));
+  assert.equal(rtc.microphoneOn(),false);
+  assert.equal(
+    calls.some(x=>x[0]==='close'),false
+  );
+
+  assert.equal(
+    await rtc.cameraControls.start('r1'),false
   );
 });

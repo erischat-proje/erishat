@@ -36,6 +36,31 @@
     return value;
   }
 
+
+  function microphonePermitted(participant) {
+    const permission = participant?.permissions;
+
+    if (permission?.canPublish !== true)
+      return false;
+
+    const sources = permission.canPublishSources;
+
+    if (sources === undefined || sources === null)
+      return true;
+
+    if (!Array.isArray(sources))
+      return false;
+
+    if (sources.length === 0)
+      return true;
+
+    return sources.some(source =>
+      source === 2 ||
+      source === 'MICROPHONE' ||
+      source === 'microphone'
+    );
+  }
+
   function createClient({
     sdk,
     api,
@@ -45,6 +70,7 @@
     onState = () => {},
     outputEnabled = true,
     microphoneFactory = null,
+    cameraFactory = null,
     onSpeakers = () => {}
   }) {
 
@@ -143,6 +169,28 @@
       }
     }
 
+    function subscribeAudio(session, publication) {
+      if (!valid(session) ||
+          publication?.kind !== 'audio')
+        return;
+
+      if (publication.isDesired !== true &&
+          typeof publication.setSubscribed === 'function')
+        publication.setSubscribed(true);
+    }
+
+    function syncAudioSubscriptions(session) {
+      if (!valid(session)) return;
+
+      for (const person of
+        session.room.remoteParticipants?.values() || []) {
+        for (const pub of
+          person.trackPublications?.values() || []) {
+          subscribeAudio(session, pub);
+        }
+      }
+    }
+
     function detachAll(session) {
 
       for (const track of session.audio.keys()) {
@@ -150,12 +198,77 @@
       }
     }
 
+    function disposeCamera(session) {
+      const camera = session?.camera;
+
+      if (!camera) return;
+
+      session.camera = null;
+
+      try {
+        Promise.resolve(camera.dispose())
+          .catch(() => {});
+      } catch {}
+    }
+
+    function disposeCameraDisplay(session) {
+      const display = session?.cameraDisplay;
+      if (!display) return;
+
+      session.cameraDisplay = null;
+
+      try { display.dispose(); } catch {}
+    }
+
+    function bindCameraDisplay(roomId, factory) {
+      const session = current;
+
+      if (!session ||
+          session.id !== roomId ||
+          status !== 'connected' ||
+          typeof factory !== 'function')
+        return null;
+
+      disposeCameraDisplay(session);
+
+      const display = factory({
+        sdk,
+        room: session.room,
+        isBlocked,
+        isActive: () => valid(session)
+      });
+
+      if (!display ||
+          typeof display.refresh !== 'function' ||
+          typeof display.dispose !== 'function')
+        return null;
+
+      session.cameraDisplay = display;
+
+      return {
+        refresh() {
+          if (!valid(session) ||
+              session.cameraDisplay !== display)
+            return false;
+
+          display.refresh();
+          return true;
+        },
+
+        dispose() {
+          if (session.cameraDisplay === display)
+            disposeCameraDisplay(session);
+        }
+      };
+    }
+
     async function destroy(session) {
 
       if (!session) return;
 
-      session.microphone?.dispose();
+      disposeCameraDisplay(session); session.microphone?.dispose();
 
+      disposeCamera(session);
       detachAll(session);
 
       try {
@@ -244,6 +357,19 @@
         }
 
         const events = sdk.RoomEvent;
+
+        if (events.TrackPublished) {
+          room.on(events.TrackPublished, pub => {
+            subscribeAudio(session, pub);
+          });
+        }
+
+        if (events.ParticipantConnected) {
+          room.on(events.ParticipantConnected, () => {
+            syncAudioSubscriptions(session);
+          });
+        }
+
 
         if (events.ActiveSpeakersChanged) {
 
@@ -341,6 +467,7 @@
           events.Reconnected,
           () => {
             if (valid(session)) {
+              syncAudioSubscriptions(session);
               notify('connected');
               syncAudio(session);
             }
@@ -351,7 +478,8 @@
           events.Disconnected,
           () => {
 
-            session.microphone?.dispose();
+            disposeCameraDisplay(session); session.microphone?.dispose();
+            disposeCamera(session);
 
             detachAll(session);
 
@@ -377,8 +505,7 @@
               if (
                 valid(session) &&
                 participant === room.localParticipant &&
-                participant.permissions
-                  ?.canPublish === false &&
+                !microphonePermitted(participant) &&
                 session.microphone?.state().microphone
               ) {
 
@@ -392,7 +519,7 @@
         await room.connect(
           admission.url,
           admission.token,
-          {autoSubscribe: true}
+          {autoSubscribe: false}
         );
 
         if (!valid(session)) {
@@ -402,6 +529,7 @@
           return false;
         }
 
+        syncAudioSubscriptions(session);
         notify('connected');
 
         return true;
@@ -428,6 +556,27 @@
       }
     }
 
+    async function startCamera(facing = 'user') {
+      const session = current;
+
+      if (!session || status !== 'connected' ||
+          !cameraFactory) return false;
+
+      if (!session.camera) {
+        session.camera = cameraFactory({
+          sdk,
+          room: session.room,
+          roomId: session.id,
+          api,
+          // Cleanup must remain available during reconnect.
+          // New capture is gated by the connected-state controls.
+          isActive: () => valid(session)
+        });
+      }
+
+      return session.camera.start(facing);
+    }
+
     function setOutput(enabled) {
 
       output = enabled === true;
@@ -439,7 +588,10 @@
 
     function refreshBlocks() {
 
-      if (current) syncAudio(current);
+      if (current) {
+        syncAudio(current);
+        current.cameraDisplay?.refresh();
+      }
     }
 
     async function unlockAudio() {
@@ -456,6 +608,23 @@
     return {
       connect,
       close,
+      bindCameraDisplay,
+
+      startCamera,
+
+      stopCamera: () =>
+        current?.camera?.stop() ||
+        Promise.resolve(true),
+
+      switchCamera: () =>
+        status === 'connected'
+          ? current?.camera?.switchCamera() ||
+            Promise.resolve(false)
+          : Promise.resolve(false),
+
+      cameraState: () =>
+        current?.camera?.state() ||
+        {camera: false, pending: false},
 
       startMicrophone: () => {
 

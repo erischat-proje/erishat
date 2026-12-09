@@ -247,7 +247,11 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                     FileChooserParams params) {
                 cancelMedia();
-                if (!trustedPage()) { callback.onReceiveValue(null); return true; }
+                if (!trustedPage() || microphoneDialogOpen ||
+                        pendingMicrophone != null) {
+                    callback.onReceiveValue(null);
+                    return true;
+                }
                 mediaCallback = callback;
                 mediaPageGeneration = pageGeneration;
                 try {
@@ -414,6 +418,9 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         activityResumed = true;
+        notifyCameraLifecycle(true);
+        if (!microphoneDialogOpen)
+            completePendingMediaPermission();
 
         if (lidyaRewardedAds != null) {
             lidyaRewardedAds.onResume();
@@ -441,6 +448,8 @@ public class MainActivity extends Activity {
             WindowManager.LayoutParams.FLAG_SECURE
         );
         activityResumed = false;
+        if (!microphoneDialogOpen)
+            notifyCameraLifecycle(false);
 
         if (lidyaBannerAds != null) {
             lidyaBannerAds.clear();
@@ -452,6 +461,35 @@ public class MainActivity extends Activity {
         welcomeLaunchGeneration++;
         applyScreenAwake();
         super.onPause();
+    }
+
+    private void notifyCameraLifecycle(boolean foreground) {
+        if (webView == null || !trustedPage()) return;
+
+        String event = foreground
+                ? "lidya:camera-native-resume"
+                : "lidya:camera-native-pause";
+
+        webView.evaluateJavascript(
+                "window.dispatchEvent(new Event('" + event + "'))",
+                null
+        );
+    }
+
+    @Override protected void onStop() {
+        notifyCameraLifecycle(false);
+        PermissionRequest request = pendingMicrophone;
+
+        if (request != null) {
+            for (String resource : requestedMediaResources(request)) {
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) {
+                    denyPendingMicrophone();
+                    break;
+                }
+            }
+        }
+
+        super.onStop();
     }
 
     public class AndroidBridge {
@@ -1224,8 +1262,19 @@ public class MainActivity extends Activity {
         return resources.length > 0;
     }
 
+    private boolean trustedMediaRequest(PermissionRequest request) {
+        if (request == null || isFinishing() ||
+                isDestroyed() || !trustedPage()) return false;
+
+        Uri page = Uri.parse(webView.getUrl());
+        Uri origin = request.getOrigin();
+
+        return trustedOrigin(origin)
+                && page.getHost().equals(origin.getHost());
+    }
+
     private void handleMicrophoneRequest(PermissionRequest request) {
-        if (isFinishing() || isDestroyed() || !trustedPage() || !trustedOrigin(request.getOrigin())) {
+        if (!activityResumed || !trustedMediaRequest(request)) {
             request.deny(); return;
         }
         String[] resources = requestedMediaResources(request);
@@ -1266,12 +1315,27 @@ public class MainActivity extends Activity {
         }
         if (requestCode != MICROPHONE_PERMISSION) return;
         microphoneDialogOpen = false;
+        completePendingMediaPermission();
+    }
+
+    private void completePendingMediaPermission() {
+        if (microphoneDialogOpen) return;
+
         PermissionRequest request = pendingMicrophone;
+
+        if (request != null && !activityResumed) {
+            for (String resource : requestedMediaResources(request)) {
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource))
+                    return;
+            }
+        }
+
         pendingMicrophone = null;
         if (request == null) return;
         String[] resources = requestedMediaResources(request);
-        if (mediaPermissionsGranted(resources) && permissionPageGeneration == pageGeneration && trustedPage()
-                && trustedOrigin(request.getOrigin()) && !isFinishing() && !isDestroyed()) request.grant(resources);
+        if (mediaPermissionsGranted(resources)
+                && permissionPageGeneration == pageGeneration
+                && trustedMediaRequest(request)) request.grant(resources);
         else request.deny();
     }
 

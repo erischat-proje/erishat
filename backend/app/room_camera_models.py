@@ -170,3 +170,37 @@ class RoomCameraRequest(Base):
         DateTime(timezone=True),
         nullable=True
     )
+
+
+class RoomCameraMediaIntent(Base):
+    """Durable recovery marker for uncertain SFU operations."""
+
+    __tablename__ = "room_camera_media_intents"
+
+    room_id: Mapped[str] = mapped_column(
+        String(128),
+        primary_key=True
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        String(128),
+        primary_key=True
+    )
+
+    attempt_id: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        unique=True
+    )
+
+    requested_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+        index=True
+    )

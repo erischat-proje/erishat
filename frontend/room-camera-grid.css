@@ -1,0 +1,223 @@
+.lc-camera-grid {
+  --lc-camera-bg: #f7edda;
+  --lc-camera-line: #c7a469;
+  --lc-camera-ink: #624721;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 5px;
+  width: 100%;
+  padding: 5px;
+  box-sizing: border-box;
+  border-radius: 15px;
+  background: var(--lc-camera-bg);
+}
+
+html[data-eris-theme="dark"] .lc-camera-grid {
+  --lc-camera-bg: #0b211a;
+  --lc-camera-line: #d6b576;
+  --lc-camera-ink: #f0e5ce;
+}
+
+.lc-camera-grid[hidden] {
+  display: none;
+}
+
+.lc-camera-grid[data-columns="1"] {
+  grid-template-columns: minmax(0,1fr);
+}
+
+.lc-camera-tile {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--lc-camera-line);
+  border-radius: 11px;
+  background: var(--lc-camera-bg);
+  box-sizing: border-box;
+}
+
+.lc-camera-video-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.lc-camera-video-host .lc-camera-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #081510;
+}
+
+.lc-camera-name {
+  position: absolute;
+  bottom: 5px;
+  left: 6px;
+  right: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: #fff1d6;
+  background: #0b211acc;
+  font-size: 11px;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lc-camera-tile[data-user-id=""] {
+  opacity: .35;
+  border-style: dashed;
+}
+
+.lc-camera-tile[data-user-id=""] .lc-camera-name {
+  display: none;
+}
+
+.lc-camera-grid.lc-camera-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 15000;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  padding: env(safe-area-inset-top,0px)
+    0 env(safe-area-inset-bottom,0px);
+  background: #081510;
+  border-radius: 0;
+}
+
+.lc-camera-fullscreen .lc-camera-tile {
+  display: none;
+}
+
+.lc-camera-fullscreen .lc-camera-expanded {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+.lc-camera-fullscreen .lc-camera-expanded::after {
+  content: "×";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  text-align: center;
+  font-size: 28px;
+  color: #f0e5ce;
+  background: #0b211add;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+#erisRoomSurface #lidyaRoomCameraPanel {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  z-index: 7;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #c2a16a;
+  border-radius: 14px;
+  background: #fff8e9;
+  box-sizing: border-box;
+}
+
+html[data-eris-theme="dark"]
+#erisRoomSurface #lidyaRoomCameraPanel {
+  background: #0b211a;
+  border-color: #d6b576;
+}
+
+#erisRoomSurface #lidyaRoomCameraPanel[hidden],
+#erisRoomSurface #lidyaRoomCameraButton[hidden] {
+  display: none !important;
+}
+
+#erisRoomSurface #lidyaRoomCameraButton {
+  font-size: 10px;
+  gap: 4px;
+}
+
+#erisRoomSurface #lidyaRoomCameraButton[data-pending-requests]:not([data-pending-requests="0"]) {
+  border: 1px solid #c5a05c;
+}
+
+/* CAMERA V1.10B PREMIUM GRID */
+
+#lidyaRoomCameraPanel .lc-camera-grid {
+  display: grid;
+  gap: 5px;
+  padding: 5px;
+  box-sizing: border-box;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#lidyaRoomCameraPanel .lc-camera-grid[data-columns="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#lidyaRoomCameraPanel .lc-camera-grid[hidden] {
+  display: none !important;
+}
+
+#lidyaRoomCameraPanel .lc-camera-tile {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--lc-border, #c5a16a);
+  background: #ecddc1;
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+html[data-eris-theme="dark"]
+#lidyaRoomCameraPanel .lc-camera-tile {
+  background: #17382c;
+}
+
+#lidyaRoomCameraPanel .lc-camera-video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  background: #081510;
+}
+
+#lidyaRoomCameraPanel .lc-camera-tile[data-enabled="true"] {
+  border-color: var(--lc-accent, #b68d4e);
+}
+
+#lidyaRoomCameraPanel .lc-camera-tile.lc-camera-expanded {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: none;
+  border-radius: 0;
+  background: #081510;
+  z-index: 15000;
+}
+
+
+/* CAMERA V1.10C.3 SHARED STAGE */
+
+html body #erisRoomSurface.room-layout-v6:has(
+  > #lidyaRoomCameraPanel[data-split="true"]:not([hidden])
+) > #erisLiveSeats {
+  margin-top: var(--lc-camera-reserve, 0px) !important;
+  overflow-y: auto !important;
+  align-content: start !important;
+  overscroll-behavior: contain;
+}

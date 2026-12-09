@@ -1,0 +1,90 @@
+.lc-camera-request-card {
+  --lc-bg: #fff8e9;
+  --lc-ink: #624721;
+  --lc-line: #c2a16a;
+  --lc-metal: linear-gradient(135deg,#f5dfaa,#cba15b);
+  box-sizing: border-box;
+  width: 100%;
+  padding: 16px;
+  border: 1px solid var(--lc-line);
+  border-radius: 18px;
+  background: var(--lc-bg);
+  color: var(--lc-ink);
+  box-shadow: 0 5px 20px #0002;
+  text-align: center;
+}
+
+html[data-eris-theme="dark"] .lc-camera-request-card {
+  --lc-bg: #0b211a;
+  --lc-ink: #f0e5ce;
+  --lc-line: #d6b576;
+  --lc-metal: linear-gradient(135deg,#294f3d,#17382c);
+}
+
+.lc-camera-request-card h3 {
+  margin: 0 0 12px;
+  color: var(--lc-ink);
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.lc-camera-request-name {
+  margin: 10px 0 16px;
+  color: var(--lc-ink);
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+
+.lc-camera-request-actions {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+
+.lc-camera-request-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--lc-line);
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--lc-ink);
+  background: transparent;
+}
+
+.lc-camera-request-actions .lc-camera-accept {
+  background: var(--lc-metal);
+  color: #25190e;
+}
+
+.lc-camera-request-actions .lc-camera-accept::after {
+  content: "✓";
+  font-size: 17px;
+}
+
+.lc-camera-request-actions .lc-camera-reject::after {
+  content: "×";
+  font-size: 19px;
+}
+
+.lc-camera-request-actions button:disabled {
+  opacity: .45;
+  pointer-events: none;
+}
+
+.lc-camera-request-actions button:focus-visible {
+  outline: 2px solid var(--lc-line);
+  outline-offset: 3px;
+}
+
+html[data-eris-theme="dark"] .lc-camera-request-card {
+  color: #f0e5ce;
+}
+
+html[data-eris-theme="dark"] .lc-camera-request-card button {
+  color: #f0e5ce;
+}

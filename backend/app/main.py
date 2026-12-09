@@ -456,6 +456,33 @@ async def stop_sfu_reconciliation():
             pass
 
 
+
+@app.on_event("startup")
+async def start_camera_recovery():
+    import os
+    from .room_camera_lifecycle import recovery_loop
+
+    if engine.dialect.name == "postgresql":
+        app.state.camera_recovery_task = (
+            asyncio.create_task(recovery_loop())
+        )
+
+
+@app.on_event("shutdown")
+async def stop_camera_recovery():
+    task = getattr(
+        app.state, "camera_recovery_task", None
+    )
+
+    if task:
+        task.cancel()
+
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
 @app.on_event("startup")
 async def start_support_router():
     bind_live_loop()
@@ -737,6 +764,14 @@ app.include_router(support_workflow.router)
 register_dm_folder_auth(current_user)
 register_call_auth(current_user)
 app.include_router(room_router)
+
+# ROOM_CAMERA_V12_SETTINGS
+from . import room_camera_api
+
+app.include_router(
+    room_camera_api.register_auth(current_user)
+)
+
 
 # ROOM_CHARISMA_V106_API
 from . import room_charisma_api

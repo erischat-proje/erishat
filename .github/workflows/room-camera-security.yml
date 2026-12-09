@@ -11,12 +11,29 @@ permissions:
 jobs:
   camera-security:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: camera_test
+          POSTGRES_PASSWORD: camera_test
+          POSTGRES_DB: camera_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U camera_test -d camera_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       PYTHONPATH: backend
       DATABASE_URL: 'sqlite:///:memory:'
+      CAMERA_TEST_DATABASE_URL: 'postgresql+psycopg://camera_test:camera_test@localhost:5432/camera_test'
       ROOM_CAMERA_ENABLED: 'false'
+      ROOM_CAMERA_MEDIA_ENABLED: 'false'
 
     steps:
       - uses: actions/checkout@v5
@@ -25,24 +42,39 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Camera foundation tests
-        run: |
-          python backend/tests/test_room_camera_foundation.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
 
-      - name: Camera syntax
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Camera backend syntax
         run: |
-          python -m py_compile \
-            backend/app/room_camera_policy.py \
-            backend/app/room_camera_flags.py \
-            backend/app/room_camera_models.py \
-            backend/app/main.py
+          python -m py_compile backend/app/room_camera_*.py
+          python -m py_compile backend/app/main.py
+          python -m py_compile backend/app/room_routes.py
+
+      - name: Camera backend and PostgreSQL security
+        run: |
+          python -m unittest discover \
+            -s backend/tests \
+            -p 'test_room_camera*.py' -v
+
+      - name: Mandatory PostgreSQL verification
+        run: |
+          python -c "import os; from sqlalchemy import create_engine,text; e=create_engine(os.environ['CAMERA_TEST_DATABASE_URL']); c=e.connect(); assert c.execute(text('SELECT current_database()')).scalar()=='camera_test'; c.close(); e.dispose()"
+          python -m unittest discover -s backend/tests -p 'test_room_camera_postgres.py' -v
+
+      - name: Camera frontend security
+        run: node --test tests/test-room-camera-*.cjs
 
       - name: Existing SFU security
         run: |
           node --test \
             tests/room-sfu-client-v62.cjs \
-            tests/room-sfu-microphone-v62.cjs
+            tests/room-sfu-microphone-v62.cjs \
+            tests/room-sfu-ui-v62.cjs
 
       - name: Room Turbo regression
-        run: |
-          node --test tests/test-room-turbo-*.cjs
+        run: node --test tests/test-room-turbo-*.cjs

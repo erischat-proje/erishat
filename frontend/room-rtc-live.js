@@ -139,6 +139,7 @@
       if(state?.microphone||state?.pending)
         sfuManualOff=true;
       stop().catch(()=>{});
+      sfuClient?.stopCamera?.()?.catch(()=>{});
     }
   }
 
@@ -170,12 +171,21 @@
       return;
     }
 
+    const cameraFactory =
+      window.LidyaCameraFactory?.createFactory({
+        captureModule: window.LidyaCameraCapture,
+        publisherModule: window.LidyaCameraPublisher,
+        permissionModule: window.LidyaCameraPermission,
+        apiModule: window.LidyaCameraAPI
+      }) || null;
+
     const client=window.LidyaSFUClient.createClient({
       sdk:window.LivekitClient,
       api:(path,options)=>window.ErisPlatform.api(path,options),
       audioHost:document.body,
       isBlocked:id=>isBlocked(id),
       outputEnabled,
+      cameraFactory,
       microphoneFactory:
         window.LidyaSFUMicrophone.createMicrophone,
       onState:()=>{
@@ -1667,7 +1677,42 @@ if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRt
     paintMicBadges();
     resumeRoomAudio().catch(()=>{});
   });
-  speakingStyle();window.ErisRoomRTC={prepareVoice,transportClosed,toggle,stop,message,toggleOutput,showOutput,leaveRoom,syncSeatMicrophone,unlockAudio:unlockRoomAudio,
+  function cameraClient(roomId){
+    if(voiceMode!=='livekit' || !voiceReady ||
+       voiceRoom!==String(roomId) ||
+       sfuClient?.state().status!=='connected')
+      return null;
+    return sfuClient;
+  }
+
+  const cameraControls=Object.freeze({
+    bindDisplay(roomId, factory) {
+      return cameraClient(roomId)
+        ?.bindCameraDisplay?.(roomId, factory) ?? null;
+    },
+
+    start: (roomId,facing='user') =>
+      cameraClient(roomId)?.startCamera(facing) ||
+      Promise.resolve(false),
+
+    stop: roomId =>
+      voiceRoom===String(roomId)
+        ? sfuClient?.stopCamera() || Promise.resolve(true)
+        : Promise.resolve(false),
+
+    switchCamera: roomId =>
+      cameraClient(roomId)?.switchCamera() ||
+      Promise.resolve(false),
+
+    state: roomId =>
+      (voiceMode === 'livekit' &&
+       voiceRoom === String(roomId)
+        ? sfuClient?.cameraState?.()
+        : null) ||
+      {camera:false,pending:false}
+  });
+
+  speakingStyle();window.ErisRoomRTC={cameraControls,prepareVoice,transportClosed,toggle,stop,message,toggleOutput,showOutput,leaveRoom,syncSeatMicrophone,unlockAudio:unlockRoomAudio,
     state:audioState,microphoneOn,audioHealth,audioPacketStatus,recover:recoverNetwork,diagnostics:()=>({...diagnostics,peers:[...peers].map(([id,pc])=>({id,connection:pc.connectionState,ice:pc.iceConnectionState,signaling:pc.signalingState})),microphone:microphoneOn(),output:outputEnabled,provider:voiceMode,sfu:sfuClient?.state()||null})};
   window.addEventListener('erischat:room-opened',event=>{
     // Do not override the user's output mute preference on room entry.
