@@ -319,7 +319,17 @@ def _initialize_database() -> None:
     from . import room_charisma_models
     from . import room_versus_models
     from . import room_camera_models
+    from . import room_cinema_models
     Base.metadata.create_all(bind=engine)
+
+    # CINEMA_V1E5: transaction-bound revocations.
+    from .room_cinema_revocation import (
+        install_revocation_triggers,
+    )
+
+    with engine.begin() as cinema_conn:
+        install_revocation_triggers(cinema_conn)
+
 
     # ROOM_FIRE_CREDIT_V14B
     from .room_fire_credit import (
@@ -764,6 +774,116 @@ app.include_router(support_workflow.router)
 register_dm_folder_auth(current_user)
 register_call_auth(current_user)
 app.include_router(room_router)
+
+# ROOM_CINEMA_V1D1_API
+from . import room_cinema_api
+
+async def _cinema_playback_changed(room_id, only=None):
+    from .room_cinema_notifications import notify_subscribers
+    from .room_cinema_socket import read_socket_state
+
+    def is_current(ws, uid):
+        return (
+            ws in room_cinema_subscribers
+            and room_socket_users.get(ws) == (room_id, uid)
+            and str(room_rtc_users.get(
+                room_id, {}
+            ).get(ws)) == uid
+        )
+
+    async def authorize(ws, uid):
+        token = websocket_token(ws)
+
+        if not token:
+            return False
+
+        def check():
+            if not websocket_session_active(token):
+                return False
+
+            result = read_socket_state(room_id, uid)
+
+            return result.get("type") == "cinema_state"
+
+        return await run_in_threadpool(check)
+
+    subscribers = [
+        (ws, uid)
+        for ws, uid in list(
+            room_rtc_users.get(room_id, {}).items()
+        )
+        if is_current(ws, str(uid))
+        and (only is None or ws in only)
+    ]
+
+    await notify_subscribers(
+        [(ws, str(uid)) for ws, uid in subscribers],
+        is_current=is_current,
+        authorize=authorize,
+        send=_bounded_send,
+    )
+
+
+def _cinema_active_rooms():
+    from .room_cinema_activation import enabled
+
+    if not enabled():
+        return {}
+
+    active = {}
+
+    for ws in list(room_cinema_subscribers):
+        membership = room_socket_users.get(ws)
+
+        if membership is None:
+            continue
+
+        rid, uid = membership
+
+        if str(room_rtc_users.get(
+            rid, {}
+        ).get(ws)) != uid:
+            continue
+
+        active.setdefault(rid, set()).add(ws)
+
+    return active
+
+
+@app.on_event("startup")
+async def start_cinema_revision_feed():
+    from .room_cinema_revision_feed import revision_loop
+
+    if engine.dialect.name == "postgresql":
+        app.state.cinema_revision_task = asyncio.create_task(
+            revision_loop(
+                _cinema_active_rooms,
+                _cinema_playback_changed,
+            )
+        )
+
+
+@app.on_event("shutdown")
+async def stop_cinema_revision_feed():
+    task = getattr(
+        app.state, "cinema_revision_task", None
+    )
+
+    if task is not None:
+        task.cancel()
+
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+# The distributed revision feed handles production
+# delivery. HTTP commands never wait for socket fanout.
+app.include_router(
+    room_cinema_api.register_auth(current_user)
+)
+
 
 # ROOM_CAMERA_V12_SETTINGS
 from . import room_camera_api
@@ -3285,7 +3405,14 @@ def _touch_room_live_presence_v2(room_id: str, user_id: str, ghost: bool = False
     if ghost:
         return
     with Session(engine) as db:
-        row = db.get(RoomLivePresence, (room_id, user_id))
+        from .room_cinema_lifecycle import presence_for_touch
+
+        row = presence_for_touch(
+            db,
+            room_id,
+            user_id,
+            datetime.now(timezone.utc),
+        )
         if row is None:
             row = RoomLivePresence(room_id=room_id, user_id=user_id, last_seen_at=datetime.now(timezone.utc))
             db.add(row)
@@ -3320,6 +3447,7 @@ def _drop_room_live_presence_v2(room_id: str, user_id: str) -> None:
 room_chat_connections: dict[str, set[WebSocket]] = {}
 room_rtc_users: dict[str, dict[WebSocket, str]] = {}
 room_socket_users: dict[WebSocket, tuple[str, str]] = {}
+room_cinema_subscribers: set[WebSocket] = set()
 room_seat_cleanup_tasks: dict[tuple[str, str], asyncio.Task] = {}
 
 
@@ -3804,6 +3932,15 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
         )
         return
 
+    from .room_cinema_socket import (
+        CinemaSocketGate,
+        cinema_message,
+        read_socket_state,
+        sync_error,
+    )
+
+    cinema_gate = CinemaSocketGate()
+
     await websocket.accept(subprotocol="erischat")
     try:
         already_connected=any(room_uid==(internal_room_id,str(user.id)) for room_uid in room_socket_users.values())
@@ -3966,6 +4103,57 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
                         "mic_states": states,
                     })
                 continue
+            # CINEMA_V1F4A: isolated read-only sync.
+            if cinema_message(data):
+                if not cinema_gate.accept(
+                    data,
+                    asyncio.get_running_loop().time(),
+                ):
+                    continue
+
+                if member.ghost:
+                    room_cinema_subscribers.discard(websocket)
+                    await _bounded_send(
+                        websocket,
+                        sync_error("cinema_access_denied"),
+                    )
+                    continue
+
+                try:
+                    cinema_state = await run_in_threadpool(
+                        read_socket_state,
+                        internal_room_id,
+                        str(user.id),
+                    )
+
+                except Exception:
+                    logging.exception(
+                        "Cinema socket synchronization failed"
+                    )
+
+                    cinema_state = sync_error(
+                        "cinema_sync_unavailable"
+                    )
+
+                if (
+                    room_socket_users.get(websocket)
+                    == (internal_room_id, str(user.id))
+                    and room_rtc_users.get(
+                        internal_room_id, {}
+                    ).get(websocket) == user.id
+                ):
+                    if cinema_state.get("type") == "cinema_state":
+                        room_cinema_subscribers.add(websocket)
+                    else:
+                        room_cinema_subscribers.discard(websocket)
+
+                    await _bounded_send(
+                        websocket,
+                        cinema_state,
+                    )
+
+                continue
+
             if data.get("type") == "rtc_mic_state":
                 if not member.ghost and await _room_mic_update(
                     websocket, internal_room_id,
@@ -4059,6 +4247,7 @@ async def room_websocket_endpoint(room_id: str, websocket: WebSocket) -> None:
         except Exception:
             pass
     finally:
+        room_cinema_subscribers.discard(websocket)
         visible = room_rtc_users.get(internal_room_id, {}).pop(websocket, None)
         room_socket_users.pop(websocket, None)
         connections = room_chat_connections.get(internal_room_id, set())
