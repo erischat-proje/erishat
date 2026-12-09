@@ -30,7 +30,8 @@ function setup(overrides = {}, slots = []) {
     userId: 'u1',
     api: mock([
       'setMode','reserveHost','joinRequest',
-      'invite','remove','setRequestsEnabled'
+      'invite','remove','setRequestsEnabled',
+      'moderateMicrophone'
     ]),
     rtc: mock(['start','stop','switchCamera']),
     getState: () => state,
@@ -200,4 +201,150 @@ test('guest cannot remove another camera guest',async()=>{
   );
   assert.equal(await actions.remove('u2'),false);
   assert.equal(calls.length,0);
+});
+
+
+test('owner can mute reserved guest',async()=>{
+  const {actions,calls}=setup({
+    canManage:true,
+    hasSlot:true,
+    cameraMicEnabled:true
+  },[
+    {user_id:'u1',is_host:true},
+    {user_id:'u2',is_host:false}
+  ]);
+
+  assert.equal(
+    await actions.moderateMicrophone('u2',true),
+    true
+  );
+
+  assert.deepEqual(calls,[
+    ['moderateMicrophone','u2',true],
+    ['refresh']
+  ]);
+});
+
+test('guest cannot moderate another guest',async()=>{
+  const {actions,calls}=setup({
+    cameraMicEnabled:true
+  },[
+    {user_id:'u2',is_host:false}
+  ]);
+
+  assert.equal(
+    await actions.moderateMicrophone('u2',true),
+    false
+  );
+
+  assert.equal(calls.length,0);
+});
+
+test('owner microphone protected',async()=>{
+  const {actions,calls}=setup({
+    canManage:true,
+    cameraMicEnabled:true
+  },[
+    {user_id:'u1',is_host:true}
+  ]);
+
+  assert.equal(
+    await actions.moderateMicrophone('u1',true),
+    false
+  );
+
+  assert.equal(calls.length,0);
+});
+
+
+test('host camera reserves then explicitly starts',async()=>{
+  const {actions,calls}=setup({
+    canManage:true,
+    hasSlot:false
+  });
+
+  assert.equal(await actions.startHost(),true);
+
+  assert.deepEqual(calls,[
+    ['reserveHost'],
+    ['start','r1'],
+    ['refresh']
+  ]);
+});
+
+test('guest cannot start host broadcast',async()=>{
+  const {actions,calls}=setup();
+
+  assert.equal(await actions.startHost(),false);
+  assert.equal(calls.length,0);
+});
+
+test('pending join request cannot be repeated',async()=>{
+  const {actions,calls}=setup({
+    joinPending:true
+  });
+
+  assert.equal(await actions.joinRequest(),false);
+  assert.equal(calls.length,0);
+});
+
+test('room departure during reservation prevents capture',async()=>{
+  let active=true;
+  let captured=false;
+
+  const actions=createActions({
+    api:{
+      async reserveHost(){
+        active=false;
+        return true;
+      }
+    },
+    rtc:{
+      async start(){
+        captured=true;
+        return true;
+      }
+    },
+    roomId:'r1',
+    userId:'u1',
+    getState:()=>({
+      enabled:true,
+      canManage:true,
+      mode:'camera',
+      hasSlot:false
+    }),
+    refresh:async()=>{},
+    isActive:()=>active
+  });
+
+  assert.equal(await actions.startHost(),false);
+  assert.equal(captured,false);
+});
+
+test('failed host reservation never starts capture',async()=>{
+  let captured=false;
+
+  const actions=createActions({
+    api:{
+      reserveHost:async()=>false
+    },
+    rtc:{
+      async start(){
+        captured=true;
+        return true;
+      }
+    },
+    roomId:'r1',
+    userId:'u1',
+    getState:()=>({
+      enabled:true,
+      canManage:true,
+      mode:'camera',
+      hasSlot:false
+    }),
+    refresh:async()=>{}
+  });
+
+  assert.equal(await actions.startHost(),false);
+  assert.equal(captured,false);
 });

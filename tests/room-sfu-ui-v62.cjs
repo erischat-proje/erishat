@@ -348,3 +348,160 @@ test('transient close stops camera and microphone',async()=>{
     await rtc.cameraControls.start('r1'),false
   );
 });
+
+
+function broadcastMic(allowed=true){
+  return {
+    enabled:true,
+    mode:'camera',
+    hasSlot:allowed,
+    cameraMicEnabled:true,
+    cameraMicAllowed:allowed
+  };
+}
+
+test('camera participant speaks without voice seat',async()=>{
+  const {rtc,ready}=setup(true);
+  await ready();
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',broadcastMic()
+  );
+
+  assert.equal(rtc.microphoneOn(),false);
+
+  await rtc.toggle();
+
+  assert.equal(rtc.microphoneOn(),true);
+
+  rtc.syncSeatMicrophone();
+
+  assert.equal(rtc.microphoneOn(),true);
+});
+
+test('camera viewer cannot use old voice seat',async()=>{
+  const {rtc,ready,calls}=setup(true);
+  await ready(1);
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',broadcastMic(false)
+  );
+
+  await rtc.toggle();
+
+  assert.equal(rtc.microphoneOn(),false);
+
+  assert.equal(
+    calls.some(x=>x[0]==='mic-on'),false
+  );
+});
+
+test('camera microphone is explicitly activated',async()=>{
+  const {rtc,ready,calls}=setup(true);
+  await ready(1);
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',broadcastMic()
+  );
+
+  for(let i=0;i<10;i++)
+    rtc.syncSeatMicrophone();
+
+  await new Promise(setImmediate);
+
+  assert.equal(
+    calls.some(x=>x[0]==='mic-on'),false
+  );
+});
+
+test('camera moderation stops local microphone',async()=>{
+  const {rtc,ready}=setup(true);
+  await ready();
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',broadcastMic()
+  );
+
+  await rtc.toggle();
+  assert.equal(rtc.microphoneOn(),true);
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',{
+      ...broadcastMic(),
+      cameraMicAllowed:false
+    }
+  );
+
+  await new Promise(setImmediate);
+
+  assert.equal(rtc.microphoneOn(),false);
+});
+
+test('unmute never restarts camera microphone',async()=>{
+  const {rtc,ready}=setup(true);
+  await ready();
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',broadcastMic(false)
+  );
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',broadcastMic()
+  );
+
+  rtc.syncSeatMicrophone();
+
+  await new Promise(setImmediate);
+
+  assert.equal(rtc.microphoneOn(),false);
+});
+
+test('return to voice stops camera microphone',async()=>{
+  const {rtc,ready}=setup(true);
+  await ready();
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',broadcastMic()
+  );
+
+  await rtc.toggle();
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',{enabled:true,mode:'voice'}
+  );
+
+  await new Promise(setImmediate);
+
+  assert.equal(rtc.microphoneOn(),false);
+});
+
+test('stale camera room cannot grant microphone',async()=>{
+  const {rtc,ready}=setup(true);
+  await ready();
+
+  assert.equal(
+    rtc.cameraControls.updateMicrophoneState(
+      'r2',broadcastMic()
+    ),false
+  );
+
+  await rtc.toggle();
+
+  assert.equal(rtc.microphoneOn(),false);
+});
+
+test('camera microphone feature disabled',async()=>{
+  const {rtc,ready}=setup(true);
+  await ready(1);
+
+  rtc.cameraControls.updateMicrophoneState(
+    'r1',{
+      ...broadcastMic(),
+      cameraMicEnabled:false
+    }
+  );
+
+  await rtc.toggle();
+
+  assert.equal(rtc.microphoneOn(),false);
+});

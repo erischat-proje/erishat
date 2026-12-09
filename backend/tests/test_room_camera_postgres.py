@@ -183,3 +183,183 @@ class CameraPostgresTests(unittest.TestCase):
 
     def test_concurrent_duplicate_acceptance(self):
         self.run_reservation_race([5,5])
+
+    def prepare_camera_moderation(self):
+        from app.room_camera_models import RoomCameraMicMute
+        from app.room_models import RoomSeat
+
+        room = self.prepare_reservations()
+        room.is_active = True
+
+        RoomCameraMicMute.__table__.create(self.scoped)
+        RoomSeat.__table__.create(self.scoped)
+
+        return room
+
+    def microphone_flags(self):
+        return {
+            "ROOM_CAMERA_ENABLED": "true",
+            "ROOM_CAMERA_MEDIA_ENABLED": "true",
+            "ROOM_CAMERA_MIC_ENABLED": "true",
+            "LIDYA_VOICE_MIC_CONTROL_ENABLED": "true"
+        }
+
+    def test_camera_mute_survives_rejoin(self):
+        from app import room_camera_sessions as sessions
+        from app.room_camera_models import RoomCameraMicMute
+        from app.room_camera_moderation import set_camera_mute
+        from app.room_camera_microphone import camera_mic_entitled
+
+        room = self.prepare_camera_moderation()
+
+        with (
+            patch.dict(os.environ, self.microphone_flags()),
+            patch("app.room_camera_moderation.load_cluster"),
+            patch("app.room_camera_moderation.route_room"),
+            patch(
+                "app.room_camera_moderation.camera_entitled",
+                return_value=False
+            ),
+            patch(
+                "app.room_camera_moderation.reconcile_permissions"
+            ) as revoke
+        ):
+            with self.Session.begin() as db:
+                result = set_camera_mute(
+                    db, room, "owner", "guest1", True
+                )
+
+                self.assertTrue(result["microphone_muted"])
+                revoke.assert_called_once()
+
+            with self.Session.begin() as db:
+                sessions.release_slot(
+                    db, room, "guest1", "guest1"
+                )
+
+            with self.Session.begin() as db:
+                request = sessions.create_request(
+                    db, room, "guest1", "owner", "join"
+                )
+
+                sessions.decide_request(
+                    db, room, "owner", request["id"], True
+                )
+
+            with self.Session.begin() as db:
+                self.assertIsNotNone(
+                    db.get(
+                        RoomCameraMicMute,
+                        ("room1", "guest1")
+                    )
+                )
+
+                self.assertFalse(
+                    camera_mic_entitled(db, room, "guest1")
+                )
+
+                result = set_camera_mute(
+                    db, room, "owner", "guest1", False
+                )
+
+                self.assertFalse(result["microphone_muted"])
+
+                # Unmute must not grant SFU publication.
+                revoke.assert_called_once()
+
+            with self.Session() as db:
+                self.assertIsNone(
+                    db.get(
+                        RoomCameraMicMute,
+                        ("room1", "guest1")
+                    )
+                )
+
+    def test_camera_microphone_without_voice_seat(self):
+        from types import SimpleNamespace
+        from app.models import User
+        from app.room_models import RoomSeat
+        from app.room_camera_microphone import camera_mic_entitled
+
+        room = self.prepare_camera_moderation()
+
+        with (
+            patch.dict(os.environ, self.microphone_flags()),
+            patch("app.room_camera_api.require_live_member"),
+            patch("app.room_camera_api.require_pair")
+        ):
+            with self.Session() as db:
+                self.assertEqual(db.query(RoomSeat).count(), 0)
+
+                real_get = db.get
+
+                def get_member(model, identity, **kwargs):
+                    if model is User:
+                        return SimpleNamespace(id=identity)
+
+                    return real_get(
+                        model, identity, **kwargs
+                    )
+
+                with patch.object(
+                    db, "get", side_effect=get_member
+                ):
+                    self.assertTrue(
+                        camera_mic_entitled(
+                            db, room, "owner"
+                        )
+                    )
+
+                    self.assertTrue(
+                        camera_mic_entitled(
+                            db, room, "guest1"
+                        )
+                    )
+
+                    self.assertFalse(
+                        camera_mic_entitled(
+                            db, room, "guest6"
+                        )
+                    )
+
+    def test_camera_mute_database_constraints(self):
+        from sqlalchemy import inspect
+        from sqlalchemy.exc import IntegrityError
+        from app.room_camera_models import RoomCameraMicMute
+
+        self.prepare_camera_moderation()
+
+        inspector = inspect(self.engine)
+
+        pk = inspector.get_pk_constraint(
+            "room_camera_mic_mutes",
+            schema=self.schema
+        )
+
+        self.assertEqual(
+            set(pk["constrained_columns"]),
+            {"room_id", "user_id"}
+        )
+
+        foreign_keys = inspector.get_foreign_keys(
+            "room_camera_mic_mutes",
+            schema=self.schema
+        )
+
+        self.assertEqual(
+            {fk["referred_table"] for fk in foreign_keys},
+            {"room_camera_settings", "users"}
+        )
+
+        with self.Session.begin() as db:
+            db.add(RoomCameraMicMute(
+                room_id="room1",
+                user_id="guest1"
+            ))
+
+        with self.assertRaises(IntegrityError):
+            with self.Session.begin() as db:
+                db.add(RoomCameraMicMute(
+                    room_id="room1",
+                    user_id="guest1"
+                ))

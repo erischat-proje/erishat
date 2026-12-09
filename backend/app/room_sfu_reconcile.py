@@ -315,6 +315,13 @@ def cohort_room_snapshot(room_id, participants):
         if room is None:
             return states
 
+        from .room_camera_microphone import (
+            camera_mic_mode
+        )
+
+        if camera_mic_mode(db, room):
+            return states
+
         for offset in range(0, len(ids), 128):
 
             states.update(

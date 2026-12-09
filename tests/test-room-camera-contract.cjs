@@ -103,3 +103,48 @@ test('voice mode clears camera information', () => {
   assert.equal(result.requests.length, 0);
   assert.equal(result.canRequest, false);
 });
+
+
+test('camera microphone state is authenticated',()=>{
+  const raw=state({
+    camera_mic_enabled:true,
+    camera_mic_allowed:true
+  });
+
+  raw.slots[0].microphone_muted=false;
+
+  const result=normalize(raw);
+
+  assert.equal(result.cameraMicEnabled,true);
+  assert.equal(result.cameraMicAllowed,true);
+  assert.equal(result.slots[0].microphoneMuted,false);
+});
+
+test('moderation flag preserved by state contract',()=>{
+  const raw=state({
+    camera_mic_enabled:true,
+    camera_mic_allowed:false
+  });
+
+  raw.slots[0].microphone_muted=true;
+
+  assert.equal(
+    normalize(raw).slots[0].microphoneMuted,true
+  );
+});
+
+test('missing microphone moderation state rejected',()=>{
+  assert.equal(
+    normalize(state({
+      camera_mic_enabled:true,
+      camera_mic_allowed:true
+    })),null
+  );
+});
+
+test('legacy camera response cannot grant microphone',()=>{
+  const result=normalize(state());
+
+  assert.equal(result.cameraMicEnabled,false);
+  assert.equal(result.cameraMicAllowed,false);
+});

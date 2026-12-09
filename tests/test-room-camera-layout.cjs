@@ -69,3 +69,56 @@ test('camera off preserves participant', () => {
   assert.equal(result.size, 2);
   assert.equal(result.slots[1].camera_enabled, false);
 });
+
+
+const {
+  buildBroadcastLayout
+} = require('../frontend/room-camera-layout.js');
+
+test('broadcast only uses active cameras',()=>{
+  for(let count=1;count<=6;count++){
+    const model=buildBroadcastLayout(slots(count));
+    assert.equal(model.size,count);
+    assert.equal(model.slots.length,count);
+    assert.ok(model.slots.every(Boolean));
+  }
+});
+
+test('reserved guest does not split screen',()=>{
+  const rows=slots(2);
+  rows[1].camera_enabled=false;
+
+  const model=buildBroadcastLayout(rows);
+
+  assert.equal(model.size,1);
+  assert.equal(model.slots[0].user_id,'user-0');
+});
+
+test('closed camera shrinks broadcast',()=>{
+  const rows=slots(6);
+  rows[3].camera_enabled=false;
+
+  assert.equal(
+    buildBroadcastLayout(rows).size,5
+  );
+});
+
+test('active guest remains when host camera closes',()=>{
+  const rows=slots(2);
+  rows[0].camera_enabled=false;
+
+  const model=buildBroadcastLayout(rows);
+
+  assert.equal(model.size,1);
+  assert.equal(model.slots[0].user_id,'user-1');
+});
+
+test('no active camera produces no empty tiles',()=>{
+  const rows=slots(2);
+  rows.forEach(row=>row.camera_enabled=false);
+
+  const model=buildBroadcastLayout(rows);
+
+  assert.equal(model.size,0);
+  assert.deepEqual(model.slots,[]);
+});

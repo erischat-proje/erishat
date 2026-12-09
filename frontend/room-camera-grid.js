@@ -3,7 +3,8 @@
 
   function createGrid({
     root, layout, fullscreen,
-    resolveName = id => id
+    resolveName = id => id,
+    translate = key => key
   }) {
     const doc = root.ownerDocument;
     const tiles = new Map();
@@ -39,7 +40,7 @@
       let model;
 
       try {
-        model = layout.buildLayout(slots);
+        model = layout.buildBroadcastLayout(slots);
       } catch {
         clear();
         return false;
@@ -85,7 +86,11 @@
 
       root.dataset.columns = String(model.columns);
       root.dataset.rows = String(model.rows);
-      root.hidden = !model.size;
+      root.dataset.count = String(model.size);
+      root.dataset.emptyLabel =
+        translate('Kamera kapalı');
+
+      root.hidden = false;
 
       fullscreen.refresh();
 

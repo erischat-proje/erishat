@@ -63,10 +63,10 @@ function setup() {
   return {grid, root, slots};
 }
 
-test('automatic 1 2 4 6 layout', () => {
+test('automatic exact 1-6 broadcast layout', () => {
   const {grid, root, slots} = setup();
 
-  [1,2,4,4,6,6].forEach((size, i) => {
+  [1,2,3,4,5,6].forEach((size, i) => {
     assert.equal(grid.render(slots(i + 1)), true);
     assert.equal(root.children.length, size);
   });
@@ -115,4 +115,24 @@ test('dispose removes all camera tiles', () => {
   assert.equal(root.children.length, 0);
   assert.equal(grid.getContainer('u0'), null);
   assert.equal(root.hidden, true);
+});
+
+
+test('inactive guest has no visible video tile',()=>{
+  const {grid,root,slots}=setup();
+  const rows=slots(2);
+  rows[1].camera_enabled=false;
+
+  grid.render(rows);
+
+  assert.equal(root.children.length,1);
+  assert.equal(grid.getContainer('u1'),null);
+});
+
+test('waiting stage does not render empty slots',()=>{
+  const {grid,root}=setup();
+
+  assert.equal(grid.render([]),true);
+  assert.equal(root.hidden,false);
+  assert.equal(root.children.length,0);
 });

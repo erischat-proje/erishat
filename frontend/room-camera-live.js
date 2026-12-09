@@ -9,9 +9,20 @@
 
     if (!previous) return;
 
+    window.ErisRoomRTC?.cameraControls
+      ?.updateMicrophoneState?.(
+        previous.roomId, null
+      );
+
     previous.observer?.disconnect();
     previous.display?.dispose();
     previous.mount?.dispose();
+    delete previous.surface.dataset.cameraStage;
+
+    previous.surface.style?.setProperty?.(
+      '--lc-camera-reserve', '0px'
+    );
+
     previous.panel.remove();
     previous.button.remove();
   }
@@ -45,13 +56,20 @@
 
     const roots = {};
 
-    for (const name of ['controls','requests','grid']) {
+    for (const name of ['grid','controls','requests']) {
       const el = document.createElement('div');
       el.className = 'lc-camera-' + name;
       el.hidden = true;
       roots[name] = el;
       panel.appendChild(el);
     }
+
+    const primary = document.createElement('button');
+    primary.type = 'button';
+    primary.className = 'lc-camera-primary';
+    primary.hidden = true;
+
+    panel.appendChild(primary);
 
     const button = document.createElement('button');
     button.type = 'button';
@@ -65,37 +83,47 @@
     function positionPanel() {
       const css = window.getComputedStyle?.(stage);
       const originalTop = parseFloat(css?.top);
+
       const top = Number.isFinite(originalTop)
         ? originalTop : stage.offsetTop;
 
-      const available = Math.max(0,
+      const available = Math.max(
+        0,
         stage.offsetTop + stage.offsetHeight - top
       );
 
-      const split = !panel.hidden && available >= 218;
-
-      const height = split
-        ? Math.min(Math.floor(available * 0.60),
-                   available - 106)
-        : available;
+      const broadcast =
+        surface.dataset.cameraStage === 'true';
 
       panel.style.top = top + 'px';
-      panel.style.maxHeight = height + 'px';
-      panel.style.height = split ? height + 'px' : '';
-      panel.dataset.split = String(split);
+      panel.style.maxHeight = available + 'px';
+      panel.style.height = broadcast
+        ? available + 'px' : '';
+
+      panel.dataset.split = 'false';
 
       surface.style?.setProperty?.(
-        '--lc-camera-reserve',
-        split ? (height + 6) + 'px' : '0px'
+        '--lc-camera-reserve', '0px'
       );
     }
 
     button.onclick = () => {
-      positionPanel();
-      if (!panel.hidden)
-        session.mount?.closeFullscreen?.();
+      if (!session.mount?.state().enabled) return;
 
-      panel.hidden = !panel.hidden;
+      const broadcast =
+        surface.dataset.cameraStage === 'true';
+
+      if (broadcast) {
+        panel.hidden = false;
+
+        panel.dataset.menu = String(
+          panel.dataset.menu !== 'true'
+        );
+      } else {
+        panel.hidden = !panel.hidden;
+        panel.dataset.menu = String(!panel.hidden);
+      }
+
       positionPanel();
       refreshDisplay();
     };
@@ -110,6 +138,107 @@
 
     const session = current;
     session.seenRequests = new Set();
+    session.primary = primary;
+
+    let primaryBusy = false;
+
+    function primaryModel(state) {
+      if (!state?.enabled ||
+          state.mode !== 'camera')
+        return null;
+
+      if (state.hasSlot) {
+        return {
+          label: state.camera
+            ? 'Kamera kapat' : 'Kamera aç',
+          action: state.camera ? 'stop' : 'start',
+          disabled: state.pending === true
+        };
+      }
+
+      if (state.canManage) {
+        return {
+          label: 'Kamera aç',
+          action: 'startHost',
+          disabled: state.pending === true
+        };
+      }
+
+      return {
+        label: state.joinPending
+          ? 'İstek bekliyor'
+          : 'Kamera isteği gönder',
+        action: 'joinRequest',
+        disabled: state.joinPending === true ||
+          state.canRequest !== true
+      };
+    }
+
+    function paintPrimary(state) {
+      const model = primaryModel(state);
+
+      primary.hidden = !model;
+
+      if (!model) return;
+
+      primary.textContent =
+        window.LidyaI18n?.t(model.label) ??
+        model.label;
+
+      primary.disabled =
+        primaryBusy || model.disabled;
+    }
+
+    session.repaintPrimary = () =>
+      paintPrimary(session.mount?.state());
+
+    primary.onclick = async () => {
+      if (!active() || primaryBusy ||
+          primary.disabled ||
+          session.suspended ||
+          !nativeForeground ||
+          document.visibilityState !== 'visible')
+        return;
+
+      const model = primaryModel(
+        session.mount?.state()
+      );
+
+      if (!model || model.disabled) return;
+
+      const action =
+        session.mount?.actions?.[model.action];
+
+      if (typeof action !== 'function') return;
+
+      primaryBusy = true;
+      session.repaintPrimary();
+
+      try {
+        const result = await action();
+
+        if (result === false)
+          throw new Error('Camera action failed');
+
+        if (active()) {
+          panel.dataset.menu = 'false';
+          positionPanel();
+        }
+
+      } catch {
+        if (active()) window.toast?.(
+          window.LidyaI18n?.t(
+            'Kamera işlemi başarısız'
+          ) ?? 'Kamera işlemi başarısız'
+        );
+
+      } finally {
+        primaryBusy = false;
+
+        if (active())
+          session.repaintPrimary();
+      }
+    };
 
     positionPanel();
 
@@ -219,6 +348,11 @@
         onState(state, incoming = []) {
           if (!active()) return;
 
+          window.ErisRoomRTC?.cameraControls
+            ?.updateMicrophoneState?.(
+              roomId, state
+            );
+
           button.hidden = !state.enabled;
 
           const requests =
@@ -258,18 +392,44 @@
               );
           }
 
-          if (!state.enabled)
-            session.mount?.closeFullscreen?.();
-            panel.hidden = true;
+          const broadcast =
+            state.enabled && state.mode === 'camera';
 
-          if (state.enabled &&
-              state.mode === 'camera' &&
-              session.lastMode !== 'camera') {
+          if (broadcast) {
+            surface.dataset.cameraStage = 'true';
+            panel.dataset.mode = 'camera';
             panel.hidden = false;
-            positionPanel();
+
+            if (session.lastMode !== 'camera') {
+              panel.dataset.menu = String(
+                state.canManage === true &&
+                state.hasSlot !== true
+              );
+            }
+          } else {
+            delete surface.dataset.cameraStage;
+            panel.dataset.mode = 'voice';
+
+            if (!state.enabled ||
+                session.lastMode === 'camera') {
+              session.mount?.closeFullscreen?.();
+              panel.dataset.menu = 'false';
+              panel.hidden = true;
+            }
+          }
+
+          positionPanel();
+
+          if (broadcast) {
+            if (state.camera === true &&
+                session.lastCamera !== true)
+              panel.dataset.menu = 'false';
           }
 
           session.lastMode = state.mode;
+          session.lastCamera = state.camera === true;
+
+          paintPrimary(state);
           refreshDisplay();
         },
 
@@ -363,6 +523,7 @@
       : label + '  ▷';
 
     session.mount?.repaintLanguage?.();
+    session.repaintPrimary?.();
   }
 
   window.addEventListener(

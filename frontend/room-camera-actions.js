@@ -63,9 +63,23 @@
         () => api.reserveHost()
       ),
 
+      startHost: () => run(
+        s => owner(s) && camera(s) &&
+          !s.hasSlot && !s.pending,
+        async () => {
+          const reserved = await api.reserveHost();
+
+          if (reserved === false || !isActive())
+            return false;
+
+          return rtc.start(roomId);
+        }
+      ),
+
       joinRequest: () => run(
         s => camera(s) && !s.canManage &&
-          !s.hasSlot && s.canRequest,
+          !s.hasSlot && s.canRequest &&
+          !s.joinPending,
         () => api.joinRequest()
       ),
 
@@ -101,6 +115,21 @@
 
         return api.remove(userId);
       }),
+
+      moderateMicrophone: (id, muted) => run(
+        s => owner(s) &&
+          camera(s) &&
+          s.cameraMicEnabled === true &&
+          typeof muted === 'boolean' &&
+          typeof id === 'string' &&
+          id.length > 0 && id.length <= 64 &&
+          id !== userId &&
+          getSlots().some(slot =>
+            slot.user_id === id &&
+            slot.is_host !== true
+          ),
+        () => api.moderateMicrophone(id, muted)
+      ),
 
       remove: id => run(
         s => owner(s) && camera(s) &&
