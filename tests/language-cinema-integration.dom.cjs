@@ -7,7 +7,7 @@ const load=name=>require(
 );
 
 test('Cinema complete panel integration',async()=>{
-  const dom=new JSDOM('<main></main><section id="erisRoomSurface"><div id="erisLiveSeats"></div></section>');
+  const dom=new JSDOM('<main></main><section id="erisRoomSurface" class="show"><div id="erisLiveSeats"></div></section>');
   const win=dom.window,doc=win.document;
 
   win.ErisCurrentRoomId='room-a';

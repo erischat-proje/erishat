@@ -209,7 +209,7 @@ test('Cinema closing menu rejects pending response',async()=>{
 
 function sharedFixture(owner=false){
   const dom=new JSDOM(
-    '<section id="erisRoomSurface">'+
+    '<section id="erisRoomSurface" class="show">'+
     '<div id="erisLiveSeats"></div></section>',
     {pretendToBeVisual:true}
   );
@@ -339,6 +339,41 @@ test('Shared Cinema closes on account change',async()=>{
       'erischat:auth'
     ));
 
+    assert.equal(f.closed(),1);
+  }finally{f.cleanup()}
+});
+
+
+test('Room closing cancels pending shared mode',async()=>{
+  const f=sharedFixture();
+
+  try{
+    const pending=f.start();
+
+    f.win.dispatchEvent(new f.win.Event(
+      'erischat:room-closing'
+    ));
+
+    await pending;
+
+    assert.equal(f.opened(),0);
+  }finally{f.cleanup()}
+});
+
+test('Closed room cannot reopen shared cinema',async()=>{
+  const f=sharedFixture();
+
+  try{
+    await f.start();
+    assert.equal(f.opened(),1);
+
+    f.win.dispatchEvent(new f.win.Event(
+      'erischat:room-closing'
+    ));
+
+    await f.refresh();
+
+    assert.equal(f.opened(),1);
     assert.equal(f.closed(),1);
   }finally{f.cleanup()}
 });

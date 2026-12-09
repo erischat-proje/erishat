@@ -537,6 +537,11 @@
     }
 
     win.addEventListener(
+      'erischat:room-closing',
+      close
+    );
+
+    win.addEventListener(
       'erischat:room-closed',
       close
     );
