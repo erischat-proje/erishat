@@ -80,6 +80,7 @@ jobs:
           node --test tests/test-room-turbo-v22.cjs
           node --test tests/test-room-turbo-v23.cjs
           node --test tests/test-room-turbo-v24a.cjs
+          node --test tests/test-room-turbo-v25a.cjs
 
       - name: Versus Chromium regression
         run: |

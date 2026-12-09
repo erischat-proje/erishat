@@ -55,8 +55,18 @@
   async function poll(){
     if(!rid||document.hidden||flight)return;
     const id=rid,gen=epoch,token={};flight=token;
-    try{const r=await api(id);if(id===rid&&gen===epoch){receive(r);}}
-    catch(e){if(id===rid&&gen===epoch&&visible){error=e.message||'Oyun bağlantısı kesildi.';render();}}
+    try{const r=await api(id);if(id===rid&&gen===epoch){turboDeniedUntil=0;receive(r);}}
+    catch(e){
+      if(id===rid&&gen===epoch){
+        if([401,403].includes(e.status))
+          turboDeniedUntil=Date.now()+30000;
+
+        if(visible){
+          error=e.message||'Oyun bağlantısı kesildi.';
+          render();
+        }
+      }
+    }
     finally{if(flight===token)flight=null;}
   }
   function key(){return crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)+'-'+Math.random().toString(36).slice(2);}
@@ -293,11 +303,14 @@
 
   // ROOM TURBO V1.3 - Adaptive game polling.
   let turboNextIdlePoll=0;
+  let turboDeniedUntil=0;
 
   function turboPollTick(){
-    if(!rid)return;
+    if(!rid||document.hidden)return;
 
     const now=Date.now();
+
+    if(now<turboDeniedUntil)return;
     const status=state()?.status;
 
     const active=
@@ -318,8 +331,13 @@
     poll();
   }
 
-function leave(){turboNextIdlePoll=Date.now()+5000;epoch++;rid='';data=null;flight=null;visible=false;pending=false;retry=null;error='';selected=null;armed=false;hiddenRound='';lastRound='';confirmClose=false;rulesOpen=false;revealOpen=false;handPage=0;window.ErisUnoActive=false;clear();}
+function leave(){turboDeniedUntil=0;turboNextIdlePoll=Date.now()+5000;epoch++;rid='';data=null;flight=null;visible=false;pending=false;retry=null;error='';selected=null;armed=false;hiddenRound='';lastRound='';confirmClose=false;rulesOpen=false;revealOpen=false;handPage=0;window.ErisUnoActive=false;clear();}
   window.addEventListener('erischat:room-opened',e=>{const id=String(e.detail?.room?.id||window.ErisCurrentRoomId||'');if(!id)return;if(id!==rid){leave();rid=id;}poll();});
+  window.addEventListener(
+    'erischat:room-closing',()=>{
+      if(rid)leave();
+    }
+  );
   window.addEventListener('erischat:room-closed',leave);
   window.addEventListener('erischat:room-state-updated',syncSeats);
   for(const name of ['erischat:ludo-active','erischat:okey101-active'])window.addEventListener(name,()=>{if(state()?.status==='finished'||!state()){hide();}});

@@ -382,7 +382,35 @@ root.querySelector('[data-media-gift]').onclick=()=>window.openRoomGift?.(rid);
     const events=s.events.filter(e=>e.seq>previous),generation=epoch;if(events.length&&events[0].seq>previous+1){render();return;}
     queue=queue.catch(()=>{}).then(async()=>{if(epoch!==generation)return;animating=true;render(snapshot);try{for(const event of events)await animateEvent(event,generation);}finally{if(epoch===generation){animating=false;render();}}});
   }
-  async function poll(){if(!rid||polling||document.hidden)return;polling=true;const id=rid,generation=epoch;try{const result=await request();if(rid===id&&epoch===generation)receive(result);}catch(e){if(rid===id&&epoch===generation&&current()?.status==='playing'){lastError=e.message;render();}}finally{polling=false;}}
+  async function poll(){
+    if(!rid||polling||document.hidden)return;
+
+    const flight={};
+    polling=flight;
+
+    const id=rid,generation=epoch;
+
+    try{
+      const result=await request();
+
+      if(rid===id&&epoch===generation){
+        turboDeniedUntil=0;
+        receive(result);
+      }
+    }catch(e){
+      if(rid===id&&epoch===generation){
+        if([401,403].includes(e.status))
+          turboDeniedUntil=Date.now()+30000;
+
+        if(current()?.status==='playing'){
+          lastError=e.message;
+          render();
+        }
+      }
+    }finally{
+      if(polling===flight)polling=false;
+    }
+  }
   async function send(action,extra={}){
     if(!rid||busy())return;
     if(retry&&action){lastError='Önce sonucu belirsiz işlemi tekrar deneyin.';render();return;}
@@ -501,11 +529,14 @@ modal.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();dismissLudo();}if(e
 
   // ROOM TURBO V1.3 - Adaptive game polling.
   let turboNextIdlePoll=0;
+  let turboDeniedUntil=0;
 
   function turboPollTick(){
-    if(!rid)return;
+    if(!rid||document.hidden)return;
 
     const now=Date.now();
+
+    if(now<turboDeniedUntil)return;
     const status=current()?.status;
 
     const active=
@@ -526,7 +557,7 @@ modal.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();dismissLudo();}if(e
     poll();
   }
 
-function leave(){turboNextIdlePoll=Date.now()+4000;ludoManualView=false;hiddenRound=null;menuRound=null;epoch++;rid=null;data=null;round=null;accepted=-1;queue=Promise.resolve();animating=false;pending=false;retry=null;lastError='';closeDialog();clearBoard();}
+function leave(){turboDeniedUntil=0;turboNextIdlePoll=Date.now()+4000;ludoManualView=false;hiddenRound=null;menuRound=null;epoch++;polling=false;rid=null;data=null;round=null;accepted=-1;queue=Promise.resolve();animating=false;pending=false;retry=null;lastError='';closeDialog();clearBoard();}
   window.addEventListener('erischat:room-opened',e=>{
     const nextRid=String(e.detail?.room?.id||window.ErisCurrentRoomId||'');
     if(!nextRid)return;
@@ -551,6 +582,11 @@ function leave(){turboNextIdlePoll=Date.now()+4000;ludoManualView=false;hiddenRo
     surface()?.querySelector(':scope > .ludo-room')?.__syncLudoSeats?.();
     render();
   });
+  window.addEventListener(
+    'erischat:room-closing',()=>{
+      if(rid)leave();
+    }
+  );
   window.addEventListener('erischat:room-closed',leave);
   setInterval(()=>{turboPollTick();updateClock();},1000);
   window.addEventListener('erischat:uno-active',()=>{if(current()?.status==='finished')hideView();});

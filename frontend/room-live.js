@@ -1124,6 +1124,13 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
       roomSurface.style.setProperty('opacity','0','important');
     }
     window.__erisRoomSocket?.close?.(); window.__erisRoomSocket=null;
+
+    // ROOM TURBO V2.5A
+    // Stop optional polling before network leave.
+    window.dispatchEvent(
+      new CustomEvent('erischat:room-closing')
+    );
+
     if(id&&!options.superKicked){
       try{await window.ErisRoom?.leaveSeat?.(id)}catch{}
       try{await window.ErisRoom?.leave?.(id)}catch{}
