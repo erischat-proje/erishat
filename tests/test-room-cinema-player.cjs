@@ -1,0 +1,294 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const {
+  normalizeState,
+  createStateGate,
+  createCinemaAPI,
+  createPlayerAdapter
+} = require('../frontend/room-cinema-player.js');
+
+const roomId = 'cinema-room';
+const epoch = 'cinema-test-epoch-001';
+
+function state(fields = {}) {
+  return {
+    room_id: roomId,
+    activation_epoch: epoch,
+    revision: 1,
+    server_now: 1000,
+    video_id: 'abcdefghijk',
+    duration_seconds: 300,
+    position: 30,
+    playing: true,
+    ended: false,
+    ...fields
+  };
+}
+
+function mockPlayer() {
+  const calls = [];
+  const player = {};
+
+  for (const name of [
+    'loadVideoById', 'cueVideoById',
+    'playVideo', 'pauseVideo',
+    'seekTo', 'stopVideo', 'destroy'
+  ]) {
+    player[name] = (...args) =>
+      calls.push([name, ...args]);
+  }
+
+  return {player, calls};
+}
+
+test('valid server state', () => {
+  assert.equal(
+    normalizeState(state(), roomId).position,
+    30
+  );
+});
+
+test('foreign room rejected', () => {
+  assert.throws(() => normalizeState(
+    state({room_id: 'foreign-room'}), roomId
+  ));
+});
+
+test('invalid state rejected', () => {
+  for (const fields of [
+    {revision: true},
+    {revision: -1},
+    {position: NaN},
+    {position: 301},
+    {video_id: 'https://example.com'},
+    {playing: 'true'},
+    {duration_seconds: 0},
+    {ended: true}
+  ]) {
+    assert.throws(() => normalizeState(
+      state(fields), roomId
+    ));
+  }
+});
+
+test('older revision rejected', () => {
+  const gate = createStateGate({roomId});
+
+  assert.equal(
+    gate.accept(state({revision: 3})), true
+  );
+
+  assert.equal(
+    gate.accept(state({revision: 2})), false
+  );
+});
+
+test('older snapshot rejected', () => {
+  const gate = createStateGate({roomId});
+
+  gate.accept(state());
+
+  assert.equal(
+    gate.accept(state({server_now: 999})),
+    false
+  );
+});
+
+test('epoch change requires explicit permission', () => {
+  const gate = createStateGate({roomId});
+
+  gate.accept(state());
+
+  const next = state({
+    activation_epoch: 'cinema-test-epoch-002'
+  });
+
+  assert.equal(gate.accept(next), false);
+
+  assert.equal(
+    gate.accept(next, {
+      allowEpochChange: true
+    }),
+    true
+  );
+});
+
+test('monotonic elapsed time', () => {
+  let now = 1000;
+
+  const gate = createStateGate({
+    roomId, clock: () => now
+  });
+
+  gate.accept(state());
+  now += 5000;
+
+  assert.equal(gate.current().position, 35);
+});
+
+test('paused position remains unchanged', () => {
+  let now = 1000;
+
+  const gate = createStateGate({
+    roomId, clock: () => now
+  });
+
+  gate.accept(state({playing: false}));
+  now += 5000;
+
+  assert.equal(gate.current().position, 30);
+});
+
+test('video end clamps position', () => {
+  let now = 1000;
+
+  const gate = createStateGate({
+    roomId, clock: () => now
+  });
+
+  gate.accept(state({position: 299}));
+  now += 5000;
+
+  assert.equal(gate.current().position, 300);
+  assert.equal(gate.current().playing, false);
+  assert.equal(gate.current().ended, true);
+});
+
+test('no automatic playback without consent', () => {
+  const {player, calls} = mockPlayer();
+
+  const adapter = createPlayerAdapter({
+    player, roomId, isVisible: () => true
+  });
+
+  adapter.apply(state());
+
+  assert.equal(calls[0][0], 'cueVideoById');
+
+  assert.equal(
+    calls.some(c => c[0] === 'playVideo'),
+    false
+  );
+});
+
+test('explicit visible join enables playback', () => {
+  const {player, calls} = mockPlayer();
+
+  const adapter = createPlayerAdapter({
+    player, roomId, isVisible: () => true
+  });
+
+  adapter.joinPlayback(state());
+
+  assert.equal(
+    calls[0][0], 'loadVideoById'
+  );
+});
+
+test('hidden player never starts', () => {
+  const {player, calls} = mockPlayer();
+
+  const adapter = createPlayerAdapter({
+    player, roomId, isVisible: () => false
+  });
+
+  assert.equal(
+    adapter.joinPlayback(state()), false
+  );
+
+  adapter.apply(state());
+
+  assert.equal(
+    calls.some(c => c[0] === 'loadVideoById'),
+    false
+  );
+});
+
+test('duplicate revision does not interrupt player', () => {
+  const {player, calls} = mockPlayer();
+
+  const adapter = createPlayerAdapter({
+    player, roomId, isVisible: () => true
+  });
+
+  adapter.joinPlayback(state());
+
+  assert.equal(
+    adapter.apply(state({server_now: 1001})),
+    false
+  );
+
+  assert.equal(calls.length, 1);
+});
+
+test('dispose is idempotent', () => {
+  const {player, calls} = mockPlayer();
+
+  const adapter = createPlayerAdapter({
+    player, roomId
+  });
+
+  adapter.dispose();
+  adapter.dispose();
+
+  assert.deepEqual(calls, [['destroy']]);
+
+  assert.equal(adapter.apply(state()), false);
+});
+
+test('command carries server revision and epoch', async () => {
+  const calls = [];
+
+  const api = createCinemaAPI({
+    roomId,
+    api: async (path, options) => {
+      calls.push([path, options]);
+      return {ok: true};
+    }
+  });
+
+  await api.command(
+    'seek', state(), {position: 120}
+  );
+
+  assert.equal(
+    calls[0][0],
+    '/rooms/cinema-room/cinema/playback'
+  );
+
+  assert.deepEqual(
+    JSON.parse(calls[0][1].body),
+    {
+      action: 'seek',
+      expected_epoch: epoch,
+      expected_revision: 1,
+      position: 120
+    }
+  );
+});
+
+test('client supplied duration rejected', () => {
+  const api = createCinemaAPI({
+    roomId, api: async () => ({})
+  });
+
+  assert.throws(() => api.command(
+    'load', state(), {
+      video_id: 'ABCDEFGHIJK',
+      duration_seconds: 500
+    }
+  ));
+});
+
+test('disposed API rejects requests', async () => {
+  const api = createCinemaAPI({
+    roomId, api: async () => ({})
+  });
+
+  api.dispose();
+
+  await assert.rejects(
+    api.playback(), /cinema_disposed/
+  );
+});

@@ -41,6 +41,50 @@ jobs:
         with:
           python-version: '3.12'
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cinema frontend syntax
+        run: |
+          for file in frontend/room-cinema-*.js; do
+            node --check "$file"
+          done
+          node --check frontend/room-live.js
+
+      - name: Mandatory Cinema frontend tests
+        run: |
+          set -o pipefail
+
+          node --test --test-reporter=tap tests/test-room-cinema-*.cjs | tee /tmp/cinema-frontend.tap
+
+          python - <<'PYTEST'
+          import re
+          from pathlib import Path
+
+          output = Path(
+              "/tmp/cinema-frontend.tap"
+          ).read_text()
+
+          def count(name):
+              values = re.findall(
+                  rf"^# {name} (\\d+)\\s*$",
+                  output,
+                  re.M,
+              )
+              assert len(values) == 1, name
+              return int(values[0])
+
+          assert count("tests") >= 54
+          assert count("pass") == count("tests")
+          assert count("fail") == 0
+          assert count("cancelled") == 0
+          assert count("skipped") == 0
+          assert count("todo") == 0
+
+          print("PASS: Mandatory Cinema frontend coverage")
+          PYTEST
+
       - name: Install backend dependencies
         run: |
           python -m pip install -r backend/requirements.txt
