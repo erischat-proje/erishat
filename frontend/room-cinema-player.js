@@ -262,6 +262,28 @@
 
     return {
       state: () => request(''),
+
+      mode: () => request('/mode'),
+
+      setMode(active, state) {
+        if (
+          typeof active !== 'boolean' ||
+          state?.can_manage !== true ||
+          !EPOCH.test(state.activation_epoch || '') ||
+          !Number.isSafeInteger(state.revision) ||
+          state.revision < 0 ||
+          state.revision >= Number.MAX_SAFE_INTEGER
+        ) {
+          throw new Error('cinema_invalid_mode');
+        }
+
+        return request('/mode', 'PUT', {
+          active,
+          expected_epoch: state.activation_epoch,
+          expected_revision: state.revision
+        });
+      },
+
       roles: () => request('/roles'),
       playback: () => request('/playback'),
 

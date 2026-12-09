@@ -206,3 +206,139 @@ test('Cinema closing menu rejects pending response',async()=>{
     assert.equal(f.entry(),null);
   }finally{f.cleanup()}
 });
+
+function sharedFixture(owner=false){
+  const dom=new JSDOM(
+    '<section id="erisRoomSurface">'+
+    '<div id="erisLiveSeats"></div></section>',
+    {pretendToBeVisual:true}
+  );
+
+  const win=dom.window,doc=win.document;
+
+  let opened=0,closed=0;
+
+  const state={
+    available:true,
+    room_id:'room-a',
+    active:true,
+    camera_active:false,
+    can_manage:owner,
+    activation_epoch:'cinema-test-epoch',
+    revision:1
+  };
+
+  win.ErisCurrentRoomId='room-a';
+
+  win.ErisPlatform={
+    getAccessToken:()=> 'test-token'
+  };
+
+  const menu=installMenu(win,doc,{
+    createAPI(){
+      return {
+        mode:async()=>({...state}),
+        dispose(){}
+      };
+    },
+
+    createPanel(options){
+      assert.equal(options.sharedMode,true);
+      assert.equal(options.roomId,'room-a');
+
+      opened++;
+
+      const root=doc.createElement('section');
+      doc.body.append(root);
+
+      return {
+        root,
+        isActive:()=>root.isConnected,
+        close(){
+          closed++;
+          root.remove();
+        }
+      };
+    }
+  });
+
+  return {
+    win,doc,state,
+    opened:()=>opened,
+    closed:()=>closed,
+
+    async start(){
+      win.dispatchEvent(new win.Event(
+        'erischat:room-opened'
+      ));
+      await new Promise(setImmediate);
+    },
+
+    async refresh(){
+      doc.dispatchEvent(new win.Event(
+        'visibilitychange'
+      ));
+      await new Promise(setImmediate);
+    },
+
+    cleanup(){
+      menu.dispose();
+      win.close();
+    }
+  };
+}
+
+test('Shared Cinema automatically opens for guest',async()=>{
+  const f=sharedFixture();
+
+  try{
+    await f.start();
+    assert.equal(f.opened(),1);
+
+    await f.refresh();
+    assert.equal(f.opened(),1);
+  }finally{f.cleanup()}
+});
+
+test('Shared Cinema closes when owner disables mode',async()=>{
+  const f=sharedFixture();
+
+  try{
+    await f.start();
+
+    f.state.active=false;
+    f.state.revision++;
+
+    await f.refresh();
+
+    assert.equal(f.closed(),1);
+  }finally{f.cleanup()}
+});
+
+test('Shared Cinema closes on camera conflict',async()=>{
+  const f=sharedFixture();
+
+  try{
+    await f.start();
+
+    f.state.camera_active=true;
+
+    await f.refresh();
+
+    assert.equal(f.closed(),1);
+  }finally{f.cleanup()}
+});
+
+test('Shared Cinema closes on account change',async()=>{
+  const f=sharedFixture();
+
+  try{
+    await f.start();
+
+    f.win.dispatchEvent(new f.win.Event(
+      'erischat:auth'
+    ));
+
+    assert.equal(f.closed(),1);
+  }finally{f.cleanup()}
+});

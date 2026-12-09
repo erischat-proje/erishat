@@ -4,6 +4,11 @@
   const messages = Object.freeze({
     tr: {
       title: 'Sinema',
+      fullscreen: 'Tam ekran',
+      exit_fullscreen: 'Tam ekrandan çık',
+      fullscreen_error: 'YouTube tam ekran düğmesini kullan',
+      manage: 'Sinema yönetimi',
+      hide_manage: 'Yönetimi gizle',
       close: 'Kapat',
       prepare: 'Oynatıcıyı hazırla',
       join: 'İzlemeye katıl',
@@ -30,6 +35,11 @@
 
     az: {
       title: 'Kino',
+      fullscreen: 'Tam ekran',
+      exit_fullscreen: 'Tam ekrandan çıx',
+      fullscreen_error: 'YouTube tam ekran düyməsini istifadə et',
+      manage: 'Kino idarəetməsi',
+      hide_manage: 'İdarəetməni gizlət',
       close: 'Bağla',
       prepare: 'Pleyeri hazırla',
       join: 'İzləməyə qoşul',
@@ -82,6 +92,7 @@
 
   function createPanel({
     roomId,
+    sharedMode = false,
     win = window,
     doc = document,
     bridge = win.LidyaCinemaRoom,
@@ -102,7 +113,19 @@
 
     const originalFocus = doc.activeElement;
 
-    const root = doc.createElement('dialog');
+    const surface = doc.getElementById('erisRoomSurface');
+    const stage = surface?.querySelector('#erisLiveSeats');
+
+    if (!stage || surface.dataset.cameraStage === 'true' ||
+        surface.dataset.cinemaStage === 'true')
+      throw new Error('cinema_stage_unavailable');
+
+    const root = doc.createElement('section');
+    root.id = 'lidyaRoomCinemaPanel';
+
+    let observer = null;
+    let resizeObserver = null;
+    let viewportObserver = null;
 
     root.className = 'lidya-cinema-panel';
 
@@ -175,7 +198,27 @@
         </button>
       </div>
 
-      <div class="lc-extensions"></div>
+      <button type="button"
+              class="lc-button lc-manage"
+              data-lc-action="manage"
+              aria-expanded="false"
+              aria-controls="lidyaCinemaManagement">
+        <span data-lc-text="manage"></span>
+        <span class="lc-icon"
+              aria-hidden="true">☷</span>
+      </button>
+
+      <button type="button"
+              class="lc-button lc-fullscreen"
+              data-lc-action="fullscreen">
+        <span data-lc-text="fullscreen"></span>
+        <span class="lc-icon"
+              aria-hidden="true">⛶</span>
+      </button>
+
+      <div class="lc-extensions"
+           id="lidyaCinemaManagement"
+           hidden></div>
 
       <p class="lc-status"
          role="status"
@@ -198,7 +241,9 @@
     const isActive = () =>
       !disposed &&
       root.isConnected &&
-      root.open &&
+      surface.isConnected &&
+      surface.dataset.cinemaStage === 'true' &&
+      surface.dataset.cameraStage !== 'true' &&
       String(
         win.ErisCurrentRoomId || ''
       ) === String(roomId);
@@ -219,6 +264,10 @@
 
       renderClock();
 
+      button('manage').firstElementChild.textContent =
+        t(get('.lc-extensions').hidden
+          ? 'manage' : 'hide_manage');
+
       button('join').firstElementChild.textContent =
         t(joined ? 'resync' : 'join');
 
@@ -237,6 +286,13 @@
       button('leave').hidden = !prepared;
 
       button('refresh').disabled = busy;
+
+      button('fullscreen').disabled =
+        !prepared || !hasVideo || busy;
+
+      button('fullscreen').firstElementChild.textContent =
+        t(doc.fullscreenElement === get('.lc-player')
+          ? 'exit_fullscreen' : 'fullscreen');
     }
 
     function renderClock() {
@@ -326,6 +382,13 @@
 
       disposed = true;
 
+      doc.removeEventListener(
+        'fullscreenchange', render
+      );
+
+      if (root.contains(doc.fullscreenElement))
+        doc.exitFullscreen?.().catch(() => {});
+
       if (clockTimer !== null) {
         win.clearInterval(clockTimer);
         clockTimer = null;
@@ -356,26 +419,54 @@
       searchPanel?.dispose();
       view?.dispose();
 
-      if (root.open)
-        root.close();
+      observer?.disconnect();
+      resizeObserver?.disconnect();
+      viewportObserver?.disconnect();
+      win.removeEventListener('resize', positionStage);
+      win.removeEventListener('erischat:auth', close);
+      delete surface.dataset.cinemaStage;
 
       root.remove();
 
-      if (originalFocus?.isConnected)
+      if (!sharedMode && originalFocus?.isConnected)
         originalFocus.focus?.();
     }
 
-    root.addEventListener('cancel', event => {
-      event.preventDefault();
-      close();
-    });
+    function positionStage() {
+      if (disposed) return;
+      root.style.top = stage.offsetTop + 'px';
+      root.style.height = stage.offsetHeight + 'px';
 
-    root.addEventListener('close', close);
+      if (prepared && stage.offsetHeight < 200)
+        view?.leavePlayback();
+    }
 
-    doc.body.appendChild(root);
+    surface.appendChild(root);
+    surface.dataset.cinemaStage = 'true';
 
     try {
-      root.showModal();
+      positionStage();
+
+      if (win.MutationObserver) {
+        observer = new win.MutationObserver(() => {
+          if (surface.dataset.cameraStage === 'true')
+            close();
+        });
+
+        observer.observe(surface, {
+          attributes: true,
+          attributeFilter: ['data-camera-stage']
+        });
+      }
+
+      if (win.ResizeObserver) {
+        resizeObserver = new win.ResizeObserver(positionStage);
+        resizeObserver.observe(stage);
+        resizeObserver.observe(surface);
+      }
+
+      win.addEventListener('resize', positionStage);
+      win.addEventListener('erischat:auth', close);
 
       view = createView({
         roomId,
@@ -384,7 +475,28 @@
         win,
         doc,
         isActive,
-        isVisible: isActive,
+        isVisible: () => {
+          if (!isActive() || doc.hidden)
+            return false;
+
+          const mount = get('.lc-mount');
+
+          if (root.contains(doc.fullscreenElement))
+            return true;
+
+          const r = mount.getBoundingClientRect();
+          const bounds = root.getBoundingClientRect();
+
+          const visibleHeight = Math.max(
+            0,
+            Math.min(r.bottom, bounds.bottom, win.innerHeight) -
+            Math.max(r.top, bounds.top, 0)
+          );
+
+          return r.height >= 200 &&
+            r.width >= 200 &&
+            visibleHeight >= r.height * 0.5;
+        },
         onState,
         onStatus
       });
@@ -423,6 +535,22 @@
           });
       }
 
+      if (win.IntersectionObserver) {
+        viewportObserver = new win.IntersectionObserver(
+          entries => {
+            if (disposed || !prepared ||
+                root.contains(doc.fullscreenElement))
+              return;
+
+            if (entries.some(e => e.intersectionRatio < 0.5))
+              view?.leavePlayback();
+          },
+          {threshold: [0, 0.5, 1]}
+        );
+
+        viewportObserver.observe(get('.lc-mount'));
+      }
+
       djPanel?.sync(state);
       searchPanel?.render();
 
@@ -431,7 +559,46 @@
       throw error;
     }
 
+    button('fullscreen').onclick = async () => {
+      if (!isActive() || !prepared) return;
+
+      const player = get('.lc-player');
+
+      try {
+        if (doc.fullscreenElement === player) {
+          await doc.exitFullscreen();
+        } else {
+          if (!player.requestFullscreen)
+            throw new Error('fullscreen_unavailable');
+
+          await player.requestFullscreen();
+        }
+      } catch {
+        statusKey = 'fullscreen_error';
+      }
+
+      render();
+    };
+
+    doc.addEventListener('fullscreenchange', render);
+
+    button('manage').onclick = () => {
+      if (!isActive()) return;
+
+      const management = get('.lc-extensions');
+
+      management.hidden = !management.hidden;
+
+      button('manage').setAttribute(
+        'aria-expanded',
+        String(!management.hidden)
+      );
+
+      render();
+    };
+
     button('close').onclick = close;
+    button('close').hidden = sharedMode;
 
     button('prepare').onclick = async () => {
       if (busy || !isActive()) return;

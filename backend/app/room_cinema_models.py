@@ -257,3 +257,26 @@ class RoomCinemaPlayback(Base):
         BigInteger,
         nullable=False,
     )
+
+
+class RoomCinemaMode(Base):
+    """Persistent room cinema mode."""
+
+    __tablename__ = "room_cinema_modes"
+
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("rooms.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    activation_epoch: Mapped[str] = mapped_column(
+        String(64), nullable=False
+    )
+
+    active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False
+    )
+
+    revision: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0
+    )
