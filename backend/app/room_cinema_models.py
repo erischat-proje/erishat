@@ -1,3 +1,5 @@
+from sqlalchemy import ForeignKeyConstraint
+
 """Persistent cinema quota and search cache."""
 
 from datetime import date
@@ -75,4 +77,59 @@ class RoomCinemaSearchCache(Base):
         BigInteger,
         nullable=False,
         default=0,
+    )
+
+
+from datetime import datetime
+from sqlalchemy import DateTime, ForeignKey
+
+
+class RoomCinemaDJ(Base):
+    """Membership-scoped DJ grant."""
+
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["room_id", "user_id"],
+            [
+                "room_live_presence_v2.room_id",
+                "room_live_presence_v2.user_id",
+            ],
+            ondelete="CASCADE",
+            name="fk_cinema_dj_live_presence",
+        ),
+    )
+
+    __tablename__ = "room_cinema_djs"
+
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("rooms.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    member_id: Mapped[int] = mapped_column(
+        ForeignKey("room_members.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+
+    member_joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    granted_by: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    granted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
     )

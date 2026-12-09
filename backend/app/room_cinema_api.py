@@ -72,7 +72,7 @@ class CinemaSearchRequest(BaseModel):
     language: Literal["tr", "az"] = "tr"
 
 
-def require_room(db, identifier, user):
+def require_room(db, identifier, user, *, lock=False):
     from .room_routes import (
         lookup_room_or_404,
         require_sfu_member,
@@ -91,6 +91,19 @@ def require_room(db, identifier, user):
         db,
         identifier,
     )
+
+
+    if lock:
+        from .seat_workflow import lock_room
+
+        room = lock_room(db, room)
+
+        if room is None:
+            raise HTTPException(
+                404,
+                "room_not_found",
+                headers=PRIVATE_HEADERS,
+            )
 
     if (
         room.id.startswith("couple_")
@@ -182,6 +195,17 @@ def search_error(error):
         503,
         "cinema_search_unavailable",
         headers=PRIVATE_HEADERS,
+    )
+
+
+
+class CinemaDJRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: StrictStr | None = Field(
+        ...,
+        min_length=1,
+        max_length=64,
     )
 
 
@@ -287,5 +311,66 @@ def register_auth(current_user):
             "results": results,
             "count": len(results),
         }
+
+
+    @router.get("/roles")
+    def roles(
+        room_id: str,
+        response: Response,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user),
+    ):
+        from .room_cinema_dj import role_view
+
+        response.headers.update(PRIVATE_HEADERS)
+
+        room = require_room(
+            db, room_id, user
+        )
+
+        return {
+            "room_id": room.id,
+            **role_view(db, room, user),
+        }
+
+    @router.put("/dj")
+    def update_dj(
+        room_id: str,
+        payload: CinemaDJRequest,
+        response: Response,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user),
+    ):
+        from .room_cinema_dj import set_dj
+
+        response.headers.update(PRIVATE_HEADERS)
+
+        try:
+            result = set_dj(
+                db,
+                room_id,
+                user,
+                payload.user_id,
+            )
+
+            db.commit()
+
+            return result
+
+        except HTTPException as exc:
+            db.rollback()
+
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail=exc.detail,
+                headers={
+                    **PRIVATE_HEADERS,
+                    **(exc.headers or {}),
+                },
+            ) from None
+
+        except Exception:
+            db.rollback()
+            raise
 
     return router

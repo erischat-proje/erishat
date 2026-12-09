@@ -44,7 +44,7 @@ jobs:
       - name: Install backend dependencies
         run: |
           python -m pip install -r backend/requirements.txt
-          python -m pip install httpx2
+          python -m pip install httpx2==2.18.1
           python -m pip check
 
       - name: Verify HTTP test client
@@ -73,7 +73,7 @@ jobs:
               verbosity=2,
           ).run(suite)
 
-          assert result.testsRun >= 144
+          assert result.testsRun >= 192
           assert result.wasSuccessful()
           assert not result.skipped, result.skipped
           PYTEST
