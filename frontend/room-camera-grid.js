@@ -30,10 +30,20 @@
 
       tile.append(video, name, kick);
 
-      kick.onclick = async event => {
+      const isolateTouch = event =>
         event?.stopPropagation?.();
 
-        const id = tile.dataset.userId;
+      kick.onpointerdown = isolateTouch;
+      kick.onpointerup = isolateTouch;
+      kick.ontouchstart = isolateTouch;
+      kick.ontouchend = isolateTouch;
+
+      kick.onclick = async event => {
+        event?.preventDefault?.();
+        event?.stopPropagation?.();
+        event?.stopImmediatePropagation?.();
+
+        const id = tile.dataset.cameraUserId;
         const item = tiles.get('user:' + id);
         const state = getState();
 
@@ -62,8 +72,11 @@
         }
       };
 
-      tile.onclick = () => {
-        if (tile.dataset.userId)
+      tile.onclick = event => {
+        if (event?.target?.closest?.('button'))
+          return;
+
+        if (tile.dataset.cameraUserId)
           fullscreen.toggle(tile);
       };
 
@@ -101,7 +114,7 @@
 
         const item = tiles.get(key);
 
-        item.tile.dataset.userId =
+        item.tile.dataset.cameraUserId =
           slot?.user_id || '';
 
         item.tile.dataset.enabled =
