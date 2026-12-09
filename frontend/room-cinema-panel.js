@@ -7,6 +7,7 @@
       close: 'Kapat',
       prepare: 'Oynatıcıyı hazırla',
       join: 'İzlemeye katıl',
+      resync: 'Yeniden senkronize ol',
       leave: 'İzlemeyi bırak',
       refresh: 'Yenile',
       empty: 'Henüz video seçilmedi',
@@ -32,6 +33,7 @@
       close: 'Bağla',
       prepare: 'Pleyeri hazırla',
       join: 'İzləməyə qoşul',
+      resync: 'Yenidən sinxronlaş',
       leave: 'İzləməni dayandır',
       refresh: 'Yenilə',
       empty: 'Hələ video seçilməyib',
@@ -93,6 +95,8 @@
     let controlPanel = null;
     let state = null;
     let prepared = false;
+    let joined = false;
+    let clockTimer = null;
     let busy = false;
     let statusKey = 'connecting';
 
@@ -213,19 +217,10 @@
       get('.lc-status').textContent =
         t(statusKey);
 
-      get('.lc-playback-label').textContent =
-        t(!state?.video_id
-          ? 'empty'
-          : state.ended
-            ? 'ended'
-            : state.playing
-              ? 'playing'
-              : 'paused');
+      renderClock();
 
-      get('.lc-time').textContent =
-        formatTime(state?.position) +
-        ' / ' +
-        formatTime(state?.duration_seconds);
+      button('join').firstElementChild.textContent =
+        t(joined ? 'resync' : 'join');
 
       const hasVideo = !!state?.video_id;
 
@@ -244,14 +239,53 @@
       button('refresh').disabled = busy;
     }
 
+    function renderClock() {
+      if (disposed || !isActive() || doc.hidden)
+        return;
+
+      const latest =
+        typeof view?.current === 'function'
+          ? view.current()
+          : state;
+
+      get('.lc-playback-label').textContent =
+        t(!latest?.video_id
+          ? 'empty'
+          : latest.ended
+            ? 'ended'
+            : latest.playing
+              ? 'playing'
+              : 'paused');
+
+      get('.lc-time').textContent =
+        formatTime(latest?.position) +
+        ' / ' +
+        formatTime(latest?.duration_seconds);
+    }
+
     function onState(value) {
       if (disposed) return;
 
+      const recovering = !state;
       state = value;
+
+      if (!state) {
+        statusKey = 'connecting';
+      } else if (recovering) {
+        statusKey = !state.video_id
+          ? 'empty'
+          : state.ended
+            ? 'ended'
+            : state.playing
+              ? 'playing'
+              : 'paused';
+      }
+
       djPanel?.sync(value);
 
       if (!state) {
         prepared = false;
+        joined = false;
         searchPanel?.invalidate();
       }
 
@@ -265,7 +299,12 @@
 
       statusKey = value;
 
-      if (value === 'cinema_player_ready') {
+      if (value === 'cinema_joined') {
+        joined = true;
+      } else if (value === 'cinema_tap_to_play') {
+        joined = false;
+      } else if (value === 'cinema_player_ready') {
+        joined = false;
         prepared = true;
       } else if ([
         'cinema_player_closed',
@@ -276,6 +315,7 @@
       ].includes(value) ||
       value.startsWith('cinema_youtube_')) {
         prepared = false;
+        joined = false;
       }
 
       render();
@@ -285,6 +325,11 @@
       if (disposed) return;
 
       disposed = true;
+
+      if (clockTimer !== null) {
+        win.clearInterval(clockTimer);
+        clockTimer = null;
+      }
 
       win.removeEventListener(
         'lidyachat:language-change',
@@ -413,6 +458,7 @@
     button('leave').onclick = () => {
       view.leavePlayback();
       prepared = false;
+      joined = false;
       render();
     };
 
@@ -454,20 +500,23 @@
 
     render();
 
+    clockTimer = win.setInterval(
+      renderClock, 1000
+    );
+
     const ready = Promise.resolve(
       view.ready
     ).then(value => {
       if (disposed) return null;
 
-      onState(value);
+      const latest =
+        typeof view.current === 'function'
+          ? view.current()
+          : value;
 
-      if (value)
-        statusKey = value.video_id
-          ? 'playing' : 'empty';
+      onState(latest);
 
-      render();
-
-      return value;
+      return latest;
     }).catch(() => {
       if (!disposed) {
         statusKey = 'error';

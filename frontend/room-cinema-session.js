@@ -23,19 +23,26 @@
 
     let gate = null;
     let disposed = false;
+    let blocked = false;
+    let suspended = false;
+    const closedSockets = new WeakSet();
     let generation = 0;
     let pending = null;
     let writing = false;
+    let acceptedWrites = 0;
     let subscribedSocket = null;
 
     function valid() {
-      return !disposed && isActive();
+      return !disposed && !blocked && isActive();
     }
 
     function activeSocket() {
+      if (suspended) return null;
+
       const ws = getSocket();
 
-      if (!ws || ws.readyState !== 1)
+      if (!ws || ws.readyState !== 1 ||
+          closedSockets.has(ws))
         return null;
 
       const id = String(ws.__erisRoomId || '');
@@ -46,6 +53,13 @@
       ) return null;
 
       return ws;
+    }
+
+    function boundSocket() {
+      const ws = activeSocket();
+
+      return ws && ws === subscribedSocket
+        ? ws : null;
     }
 
     function emit(state) {
@@ -69,6 +83,12 @@
 
       if (!ws) return false;
 
+      if (subscribedSocket &&
+          subscribedSocket !== ws) {
+        subscribedSocket = null;
+        invalidate();
+      }
+
       try {
         ws.send(JSON.stringify({
           type: 'cinema_sync'
@@ -83,14 +103,16 @@
     }
 
     async function refresh() {
-      if (!valid() || !gate || !activeSocket())
+      if (!valid() || !gate || !boundSocket())
         return null;
 
       const stamp = generation;
-      const requestSocket = activeSocket();
+      const requestSocket = boundSocket();
 
       if (pending?.stamp === stamp)
         return pending.promise;
+
+      const writesAtStart = acceptedWrites;
 
       const task = (async () => {
         try {
@@ -99,8 +121,19 @@
           if (
             !valid() ||
             stamp !== generation ||
-            activeSocket() !== requestSocket
+            boundSocket() !== requestSocket
           ) return null;
+
+          if (
+            acceptedWrites !== writesAtStart &&
+            result?.activation_epoch !==
+              gate.current()?.activation_epoch
+          ) {
+            if (pending?.stamp === stamp)
+              pending.followup = true;
+
+            return gate.current();
+          }
 
           if (gate.accept(result, {
             allowEpochChange: true
@@ -113,7 +146,8 @@
         } catch (error) {
           if (
             valid() &&
-            stamp === generation
+            stamp === generation &&
+            boundSocket() === requestSocket
           ) {
             invalidate();
             report(error);
@@ -130,9 +164,32 @@
       try {
         return await task;
       } finally {
-        if (pending?.promise === task)
+        if (pending?.promise === task) {
+          const followup = pending.followup;
           pending = null;
+
+          if (
+            followup &&
+            valid() &&
+            generation === stamp &&
+            boundSocket() === requestSocket
+          ) {
+            refresh();
+          }
+        }
       }
+    }
+
+    function refreshHint() {
+      if (!valid() || !boundSocket())
+        return;
+
+      if (pending?.stamp === generation) {
+        pending.followup = true;
+        return;
+      }
+
+      refresh();
     }
 
     async function start() {
@@ -182,7 +239,7 @@
       ) return false;
 
       if (message?.type === 'cinema_changed') {
-        refresh();
+        refreshHint();
         return true;
       }
 
@@ -201,7 +258,7 @@
               next.activation_epoch ||
             next.revision > current.revision
           ) {
-            refresh();
+            refreshHint();
           }
 
         } catch {}
@@ -216,6 +273,9 @@
           'cinema_disabled',
           'cinema_access_denied'
         ].includes(message.code)) {
+          blocked = true;
+          subscribedSocket = null;
+          client.dispose();
           invalidate();
           report(new Error(message.code));
         }
@@ -226,18 +286,38 @@
       return false;
     }
 
+    function setSuspended(value) {
+      const next = value === true;
+
+      if (!valid() || next === suspended)
+        return Promise.resolve(null);
+
+      suspended = next;
+
+      if (suspended) {
+        subscribedSocket = null;
+        invalidate();
+        return Promise.resolve(null);
+      }
+
+      if (subscribe())
+        return refresh();
+
+      return Promise.resolve(null);
+    }
+
     function socketOpened(ws) {
       if (!valid() || ws !== activeSocket())
         return;
 
-      if (subscribedSocket !== ws)
-        invalidate();
-
-      subscribe();
-      refresh();
+      if (subscribe())
+        refresh();
     }
 
     function socketClosed(ws) {
+      if (ws && typeof ws === 'object')
+        closedSockets.add(ws);
+
       if (
         !valid() ||
         ws !== subscribedSocket
@@ -250,7 +330,7 @@
     async function command(action, fields = {}) {
       if (
         !valid() ||
-        !activeSocket() ||
+        !boundSocket() ||
         !gate?.current()
       ) {
         throw new Error('cinema_sync_required');
@@ -260,31 +340,49 @@
         throw new Error('cinema_command_pending');
 
       const stamp = generation;
-      const requestSocket = activeSocket();
+      const requestSocket = boundSocket();
+      const expected = gate.current();
       writing = true;
 
       try {
         const result = await client.command(
           action,
-          gate.current(),
+          expected,
           fields
         );
 
         if (
           !valid() ||
           stamp !== generation ||
-          activeSocket() !== requestSocket
+          boundSocket() !== requestSocket
         ) return null;
 
+        if (
+          result?.activation_epoch !==
+            expected.activation_epoch ||
+          gate.current()?.activation_epoch !==
+            expected.activation_epoch
+        ) {
+          refreshHint();
+          return null;
+        }
+
         if (gate.accept(result)) {
+          acceptedWrites++;
           emit(gate.current());
         }
 
         return gate.current();
 
       } catch (error) {
-        if (valid() && stamp === generation) {
-          refresh();
+        if (
+          valid() &&
+          stamp === generation &&
+          boundSocket() === requestSocket &&
+          gate.current()?.activation_epoch ===
+            expected.activation_epoch
+        ) {
+          refreshHint();
           report(error);
         }
 
@@ -295,6 +393,30 @@
       }
     }
 
+    async function guarded(run) {
+      const ws = boundSocket();
+      const state = gate?.current();
+
+      if (!valid() || !ws || !state)
+        throw new Error('cinema_sync_required');
+
+      const stamp = generation;
+      const epoch = state.activation_epoch;
+
+      const result = await run();
+
+      if (
+        !valid() ||
+        generation !== stamp ||
+        boundSocket() !== ws ||
+        gate?.current()?.activation_epoch !== epoch
+      ) {
+        throw new Error('cinema_stale_response');
+      }
+
+      return result;
+    }
+
     return {
       start,
       receive,
@@ -303,27 +425,21 @@
       command,
       socketOpened,
       socketClosed,
+      setSuspended,
+      isSuspended: () => suspended,
 
       current: () =>
-        valid() ? gate?.current() || null : null,
+        valid() && boundSocket()
+          ? gate?.current() || null : null,
 
-      roles: () => {
-        if (!valid() || !gate)
-          throw new Error('cinema_sync_required');
-        return client.roles();
-      },
+      roles: () =>
+        guarded(() => client.roles()),
 
-      search: (...args) => {
-        if (!valid() || !gate)
-          throw new Error('cinema_sync_required');
-        return client.search(...args);
-      },
+      search: (...args) =>
+        guarded(() => client.search(...args)),
 
-      setDJ: uid => {
-        if (!valid() || !gate)
-          throw new Error('cinema_sync_required');
-        return client.setDJ(uid);
-      },
+      setDJ: uid =>
+        guarded(() => client.setDJ(uid)),
 
       dispose() {
         if (disposed) return;
@@ -379,16 +495,29 @@
 
       active = session;
 
+      if (doc.hidden ||
+          win.navigator?.onLine === false)
+        session.setSuspended(true);
+
       timer = setInterval(() => {
         if (!isActive()) {
           close();
           return;
         }
 
-        if (doc.hidden) return;
+        if (doc.hidden ||
+            win.navigator?.onLine === false) {
+          session.setSuspended(true);
+          return;
+        }
 
-        session.subscribe();
-        session.refresh();
+        if (session.isSuspended()) {
+          session.setSuspended(false);
+          return;
+        }
+
+        if (session.subscribe())
+          session.refresh();
       }, 15000);
 
       return {
@@ -417,14 +546,38 @@
       close
     );
 
+    win.addEventListener(
+      'erischat:auth',
+      close
+    );
+
+    function updateAvailability() {
+      if (!active) return;
+
+      active.setSuspended(
+        doc.hidden ||
+        win.navigator?.onLine === false
+      );
+    }
+
     doc.addEventListener(
       'visibilitychange',
-      () => {
-        if (!doc.hidden && active) {
-          active.subscribe();
-          active.refresh();
-        }
-      }
+      updateAvailability
+    );
+
+    win.addEventListener(
+      'offline',
+      updateAvailability
+    );
+
+    win.addEventListener(
+      'online',
+      updateAvailability
+    );
+
+    win.addEventListener(
+      'pagehide',
+      close
     );
 
     return {

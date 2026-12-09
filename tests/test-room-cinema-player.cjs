@@ -292,3 +292,124 @@ test('disposed API rejects requests', async () => {
     api.playback(), /cinema_disposed/
   );
 });
+
+test('Prepared video revision does not start playback',()=>{
+  const {player,calls}=mockPlayer();
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.apply(state());
+
+  adapter.apply(state({
+    revision:2,
+    position:120
+  }));
+
+  assert.deepEqual(
+    calls.map(c=>c[0]),
+    ['cueVideoById','cueVideoById']
+  );
+
+  adapter.dispose();
+});
+
+test('Paused seek before consent remains cued',()=>{
+  const {player,calls}=mockPlayer();
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.apply(state({playing:false}));
+
+  adapter.apply(state({
+    revision:2,
+    playing:false,
+    position:150
+  }));
+
+  assert.equal(
+    calls.at(-1)[1].startSeconds,150
+  );
+
+  assert.equal(
+    calls.some(c=>[
+      'playVideo','seekTo','loadVideoById'
+    ].includes(c[0])),
+    false
+  );
+
+  adapter.dispose();
+});
+
+test('Paused shared video never resumes on seek',()=>{
+  const {player,calls}=mockPlayer();
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.joinPlayback(state());
+
+  calls.length=0;
+
+  adapter.apply(state({
+    revision:2,
+    position:120,
+    playing:false
+  }));
+
+  assert.deepEqual(
+    calls.map(c=>c[0]),
+    ['pauseVideo','cueVideoById']
+  );
+
+  adapter.dispose();
+});
+
+test('Manual resync uses latest shared position',()=>{
+  const {player,calls}=mockPlayer();
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.joinPlayback(state());
+
+  calls.length=0;
+
+  adapter.joinPlayback(state({
+    position:145,
+    server_now:1115
+  }));
+
+  assert.deepEqual(calls,[
+    ['seekTo',145,true],
+    ['playVideo']
+  ]);
+
+  adapter.dispose();
+});
+
+test('Periodic same revision does not force local seek',()=>{
+  const {player,calls}=mockPlayer();
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.joinPlayback(state());
+
+  for(let i=1;i<=20;i++){
+    adapter.apply(state({
+      position:30+i,
+      server_now:1000+i
+    }));
+  }
+
+  assert.equal(calls.length,1);
+
+  adapter.dispose();
+});

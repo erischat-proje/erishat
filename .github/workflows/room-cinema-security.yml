@@ -75,7 +75,7 @@ jobs:
               assert len(values) == 1, name
               return int(values[0])
 
-          assert count("tests") >= 74
+          assert count("tests") >= 96
           assert count("pass") == count("tests")
           assert count("fail") == 0
           assert count("cancelled") == 0

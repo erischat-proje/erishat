@@ -340,26 +340,28 @@
         applied.activation_epoch !==
           state.activation_epoch;
 
-      if (changed) {
-        const video = {
-          videoId: state.video_id,
-          startSeconds: state.position
-        };
+      const video = {
+        videoId: state.video_id,
+        startSeconds: state.position
+      };
 
-        if (state.playing && consent) {
-          player.loadVideoById(video);
-        } else {
-          player.cueVideoById(video);
-        }
+      if (!consent) {
+        // Cueing does not initiate playback.
+        player.cueVideoById(video);
 
-      } else {
-        if (!state.playing || !consent)
+      } else if (!state.playing) {
+        // Seeking from a cued player may start playback.
+        if (!changed)
           player.pauseVideo();
 
-        player.seekTo(state.position, true);
+        player.cueVideoById(video);
 
-        if (state.playing && consent)
-          player.playVideo();
+      } else if (changed) {
+        player.loadVideoById(video);
+
+      } else {
+        player.seekTo(state.position, true);
+        player.playVideo();
       }
 
       applied = state;
