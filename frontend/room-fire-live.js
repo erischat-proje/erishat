@@ -17,6 +17,7 @@ let busy=false;
 let snapshot=null;
 let timer=null;
 let openedRoom='';
+let deniedUntil=0;
 
 const visible=()=>Boolean(
  document.querySelector('#erisRoomSurface.show')
@@ -44,6 +45,7 @@ async function refresh(){
 
  if(
   busy||!id||document.hidden||
+  Date.now()<deniedUntil||
   !current(id,rev)||
   !window.ErisPlatform?.api
  )return;
@@ -71,7 +73,11 @@ async function refresh(){
   });
 
  }catch(error){
-  if(current(id,rev))publish(null);
+  if(current(id,rev)){
+   if([401,403].includes(error?.status))
+    deniedUntil=Date.now()+30000;
+   publish(null);
+  }
  }finally{
   // Old requests must never unlock a newer request.
   if(revision===rev)busy=false;
@@ -80,6 +86,7 @@ async function refresh(){
 
 function clear(){
  revision++;
+ deniedUntil=0;
  busy=false;
  clearInterval(timer);
  timer=null;
@@ -129,6 +136,10 @@ new MutationObserver(records=>{
 
 window.addEventListener(
  'erischat:room-opened',opened
+);
+
+window.addEventListener(
+ 'erischat:room-closing',closed
 );
 
 window.addEventListener(

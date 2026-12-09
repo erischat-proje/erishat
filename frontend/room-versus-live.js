@@ -39,6 +39,9 @@ async function refresh(){
   const c=ctx;
   if(!valid(c)||c.busy||c.action||document.hidden)return;
 
+  // ROOM TURBO V2.5B: scoped denial backoff.
+  if(performance.now()<(c.deniedUntil||0))return;
+
   c.busy=true;
   const revision=c.revision;
   const started=performance.now();
@@ -54,6 +57,7 @@ async function refresh(){
       throw new Error('wrong_room');
 
     c.data=data;
+    c.deniedUntil=0;
     c.fresh=performance.now()+8000;
     c.offset=Date.parse(data.server_time)-started;
 
@@ -62,11 +66,15 @@ async function refresh(){
       data.battle?.status==='pending'?2000:6000
     );
 
-  }catch{
+  }catch(error){
     if(valid(c)&&revision===c.revision){
       c.data=null;
       c.fresh=0;
-      c.next=performance.now()+5000;
+      const denied=[401,403].includes(error?.status);
+      c.deniedUntil=denied
+        ?performance.now()+30000:0;
+      c.next=denied
+        ?c.deniedUntil:performance.now()+5000;
     }
   }finally{
     c.busy=false;
@@ -97,6 +105,7 @@ function sync(){
 
 function invalidate(){
   if(!valid(ctx))return;
+  if(performance.now()<(ctx.deniedUntil||0))return;
   ctx.next=0;
   if(ctx.busy||ctx.action){
     ctx.pending=true;
@@ -184,6 +193,7 @@ window.LidyaRoomVersus={
 };
 
 window.addEventListener('erischat:room-opened',sync);
+window.addEventListener('erischat:room-closing',clear);
 window.addEventListener('erischat:room-closed',clear);
 window.addEventListener('erischat:room-state-updated',sync);
 window.addEventListener('erischat:auth',()=>{clear();sync();});
@@ -194,6 +204,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 setInterval(()=>{
+  if(document.hidden)return;
   sync();
   if(valid(ctx)&&performance.now()>=ctx.next)refresh();
 },500);
