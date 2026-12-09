@@ -303,7 +303,7 @@ function sync(){
   const access=token();
 
   if(!surface()||!id||!user||!access){
-    clear();
+    if(ctx)clear();
     return;
   }
 
@@ -328,6 +328,7 @@ function invalidate(){
   const c=ctx;
 
   if(!valid(c))return;
+  if(performance.now()<(c.deniedUntil||0))return;
 
   c.next=0;
 
@@ -343,6 +344,9 @@ async function refresh(){
   const c=ctx;
 
   if(!valid(c)||c.busy||c.action||document.hidden)return;
+
+  // ROOM TURBO V2.5B: scoped denial backoff.
+  if(performance.now()<(c.deniedUntil||0))return;
 
   c.busy=true;
   const requestStarted=performance.now();
@@ -360,6 +364,7 @@ async function refresh(){
     }
 
     c.data=data;
+    c.deniedUntil=0;
     c.freshUntil=performance.now()+8000;
 
     const remaining=
@@ -376,11 +381,15 @@ async function refresh(){
 
     render();
 
-  }catch{
+  }catch(error){
     if(valid(c)&&(c.revision||0)===revision){
       c.data=null;
       c.deadline=0;
-      c.next=performance.now()+5000;
+      const denied=[401,403].includes(error?.status);
+      c.deniedUntil=denied
+        ?performance.now()+30000:0;
+      c.next=denied
+        ?c.deniedUntil:performance.now()+5000;
       render();
     }
   }finally{
@@ -482,6 +491,10 @@ window.addEventListener(
 );
 
 window.addEventListener(
+  'erischat:room-closing',clear
+);
+
+window.addEventListener(
   'erischat:room-closed',clear
 );
 
@@ -498,7 +511,9 @@ window.addEventListener(
 
 window.addEventListener(
   'erischat:room-state-updated',()=>{
-    if(valid(ctx))invalidate();
+    // Ordinary room refreshes must not bypass cadence.
+    if(valid(ctx)&&performance.now()>=ctx.next)
+      refresh();
   }
 );
 
@@ -512,6 +527,7 @@ document.addEventListener(
 );
 
 setInterval(()=>{
+  if(document.hidden)return;
   if(!valid(ctx)){
     sync();
     return;

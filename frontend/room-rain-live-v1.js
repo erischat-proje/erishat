@@ -13,11 +13,17 @@ const id=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8A
 let seenRoom='',shown='',resultShown='',busy=false,market=[],catalogRoom='',catalogAt=0,enabled=false,lastActivePoll=0;
 async function refresh(r,force=false){
  if(!force&&catalogRoom===r&&Date.now()-catalogAt<15000)return enabled;
+ const epoch=rainEpoch;
+ const account=rainAccount();
  const data=await api(path(r)+'/catalog');
- if(room()!==r)return false;
+
+ if(room()!==r||
+    epoch!==rainEpoch||
+    rainAccount()!==account)return false;
  catalogRoom=r;catalogAt=Date.now();enabled=data.enabled===true;market=Array.isArray(data.market)?data.market:[];return enabled;
 }
 let rainEpoch=0;
+let rainDeniedUntil=0;
 
 const rainAccount=()=>String(
  window.ErisCurrentUserId
@@ -27,6 +33,7 @@ const rainAccount=()=>String(
 
 async function poll(){
  if(busy||!root()||!room()||!window.ErisPlatform?.api)return;
+ if(Date.now()<rainDeniedUntil)return;
  const r=room();
  const surface=root();
  const account=rainAccount();
@@ -93,10 +100,16 @@ async function poll(){
    else if(Array.isArray(x.award))label=x.award.map(i=>i.kind==='coin'?`${i.price*i.quantity} Lidya`:`${i.quantity} × ${i.key.startsWith('market:')?t('Market nesnesi','Market əşyası'):i.key}`).join(' · ');
    card.append(el('div',label));list.append(card);
   }
- }catch(e){/* transient presence/network failure; next poll retries */}finally{busy=false;}
+ }catch(e){
+  if(valid()&&[401,403].includes(e?.status))
+   rainDeniedUntil=Date.now()+30000;
+ }finally{busy=false;}
 }
 function resetRainContext(){
  rainEpoch++;
+ rainDeniedUntil=0;
+ market=[];
+ catalogAt=0;
  seenRoom='';
  catalogRoom='';
  shown='';
@@ -104,6 +117,10 @@ function resetRainContext(){
  enabled=false;
  lastActivePoll=0;
 }
+
+window.addEventListener(
+ 'erischat:room-closing',resetRainContext
+);
 
 window.addEventListener(
  'erischat:room-closed',resetRainContext
