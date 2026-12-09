@@ -662,5 +662,204 @@ class CinemaDJPostgresTests(unittest.TestCase):
 
 
 
+    def test_postgres_playback_concurrent_load(self):
+        from app.room_cinema_playback_store import apply_playback
+        from app.room_cinema_activation import activation_epoch
+
+        epoch = activation_epoch()
+        barrier = Barrier(2)
+
+        def worker(video):
+            try:
+                with self.sessions.begin() as db:
+                    user = db.get(User, OWNER_ID)
+                    barrier.wait(timeout=10)
+
+                    apply_playback(
+                        db, ROOM_ID, user,
+                        action="load",
+                        expected_epoch=epoch,
+                        expected_revision=0,
+                        video_id=video,
+                        duration_seconds=300,
+                    )
+
+                return "committed"
+
+            except ValueError as exc:
+                return str(exc)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(
+                worker,
+                ("abcdefghijk", "ABCDEFGHIJK"),
+            ))
+
+        self.assertCountEqual(
+            results,
+            ["committed", "cinema_stale_revision"],
+        )
+
+        state = self.fixture.cinema_playback_read()
+
+        self.assertEqual(state["revision"], 1)
+
+    def test_postgres_playback_database_clock(self):
+        from app.room_cinema_playback_store import server_time
+
+        with self.sessions() as db:
+            now = server_time(db)
+
+            self.assertGreater(now, 1700000000)
+
+            self.assertGreaterEqual(
+                server_time(db), now
+            )
+
+    def test_postgres_playback_persistent_state(self):
+        self.fixture.cinema_playback_command(
+            "load", 0, video_id="abcdefghijk"
+        )
+
+        self.fixture.cinema_playback_command(
+            "seek", 1, position=225
+        )
+
+        state = self.fixture.cinema_playback_read()
+
+        self.assertEqual(state["position"], 225)
+        self.assertEqual(state["revision"], 2)
+
+
+    def test_postgres_playback_concurrent_ban(self):
+        from app.admin_models import UserBan
+        from app import room_cinema_playback_auth as auth
+
+        self.assign()
+
+        banned = Event()
+        entered = Event()
+        release = Event()
+
+        original = auth.lock_revision_rows
+
+        def observed_lock(db, rid, uid):
+            entered.set()
+            return original(db, rid, uid)
+
+        def revoke():
+            with self.sessions.begin() as db:
+                db.add(UserBan(
+                    user_id=GUEST_ID,
+                    banned_by=OWNER_ID,
+                    ban_type="account",
+                    reason="Cinema concurrency test",
+                    active=True,
+                ))
+
+                db.flush()
+                banned.set()
+
+                if not release.wait(10):
+                    raise RuntimeError("Ban test timeout")
+
+        def command():
+            try:
+                self.fixture.cinema_playback_command(
+                    "load", 0,
+                    uid=GUEST_ID,
+                    video_id="abcdefghijk",
+                )
+                return 200
+
+            except HTTPException as exc:
+                return exc.status_code
+
+        with patch.object(
+            auth,
+            "lock_revision_rows",
+            side_effect=observed_lock,
+        ):
+            with ThreadPoolExecutor(
+                max_workers=2
+            ) as pool:
+
+                ban_task = pool.submit(revoke)
+
+                try:
+                    self.assertTrue(banned.wait(10))
+
+                    command_task = pool.submit(command)
+
+                    self.assertTrue(entered.wait(10))
+                    self.assertFalse(command_task.done())
+
+                finally:
+                    release.set()
+
+                ban_task.result(timeout=15)
+
+                self.assertEqual(
+                    command_task.result(timeout=15),
+                    403,
+                )
+
+        state = self.fixture.cinema_playback_read(
+            OWNER_ID
+        )
+
+        self.assertEqual(state["revision"], 0)
+        self.assertIsNone(state["video_id"])
+
+    def test_postgres_playback_holds_revision_lock(self):
+        from app.admin_models import UserBan
+        from app.room_cinema_playback_store import apply_playback
+        from app.room_cinema_activation import activation_epoch
+        from sqlalchemy.exc import OperationalError
+
+        self.assign()
+
+        with self.sessions.begin() as control:
+            apply_playback(
+                control, ROOM_ID,
+                control.get(User, GUEST_ID),
+                action="load",
+                expected_epoch=activation_epoch(),
+                expected_revision=0,
+                video_id="abcdefghijk",
+                duration_seconds=300,
+            )
+
+            with self.assertRaises(
+                OperationalError
+            ) as error:
+                with self.sessions.begin() as revoke:
+                    revoke.execute(text(
+                        "SET LOCAL lock_timeout = '300ms'"
+                    ))
+
+                    revoke.add(UserBan(
+                        user_id=GUEST_ID,
+                        banned_by=OWNER_ID,
+                        ban_type="account",
+                        reason="Cinema lock test",
+                        active=True,
+                    ))
+
+                    revoke.flush()
+
+            self.assertEqual(
+                error.exception.orig.sqlstate,
+                "55P03",
+            )
+
+        self.assertEqual(
+            self.fixture.cinema_playback_read(
+                OWNER_ID
+            )["revision"],
+            1,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

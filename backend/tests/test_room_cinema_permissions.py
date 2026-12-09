@@ -59,6 +59,7 @@ from app import room_routes
 from app import room_cinema_dj as dj
 from app.room_cinema_models import RoomCinemaDJ
 from app.room_cinema_models import RoomCinemaRevocation
+from app.room_cinema_models import RoomCinemaPlayback
 
 
 ROOM_ID = "cinema-room"
@@ -86,6 +87,7 @@ class CinemaRoomPermissionTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
 
         models = [
+            RoomCinemaPlayback,
             RoomCinemaRevocation,
             RoomCinemaDJ,
             User,
@@ -1487,6 +1489,327 @@ class CinemaRoomPermissionTests(unittest.TestCase):
 
 
 
+
+
+    def cinema_playback_command(
+        self, action, revision, uid=OWNER_ID, **fields
+    ):
+        if action == "load":
+            fields.setdefault("duration_seconds", 300)
+
+        from app.room_cinema_playback_store import apply_playback
+        from app.room_cinema_activation import activation_epoch
+
+        with self.sessions.begin() as db:
+            return apply_playback(
+                db, ROOM_ID, db.get(User, uid),
+                action=action,
+                expected_epoch=activation_epoch(),
+                expected_revision=revision,
+                **fields,
+            )
+
+    def cinema_playback_read(self, uid=GUEST_ID):
+        from app.room_cinema_playback_store import read_playback
+
+        with self.sessions() as db:
+            return read_playback(
+                db, ROOM_ID, db.get(User, uid)
+            )
+
+    def test_playback_initial_read_no_write(self):
+        state = self.cinema_playback_read()
+
+        self.assertIsNone(state["video_id"])
+        self.assertEqual(state["revision"], 0)
+
+        with self.sessions() as db:
+            self.assertEqual(
+                db.query(RoomCinemaPlayback).count(), 0
+            )
+
+    def test_playback_persistent_load(self):
+        self.cinema_playback_command(
+            "load", 0, video_id="abcdefghijk"
+        )
+
+        state = self.cinema_playback_read()
+
+        self.assertEqual(
+            state["video_id"], "abcdefghijk"
+        )
+        self.assertEqual(state["revision"], 1)
+        self.assertFalse(state["playing"])
+
+    def test_playback_persistent_seek(self):
+        self.cinema_playback_command(
+            "load", 0, video_id="abcdefghijk"
+        )
+
+        self.cinema_playback_command(
+            "seek", 1, position=150
+        )
+
+        state = self.cinema_playback_read()
+
+        self.assertEqual(state["position"], 150)
+        self.assertEqual(state["revision"], 2)
+
+    def test_playback_listener_cannot_mutate(self):
+        with self.assertRaises(HTTPException):
+            self.cinema_playback_command(
+                "load", 0, uid=GUEST_ID,
+                video_id="abcdefghijk",
+            )
+
+        self.assertEqual(
+            self.cinema_playback_read()["revision"], 0
+        )
+
+    def test_playback_dj_can_mutate(self):
+        self.assign_dj()
+
+        state = self.cinema_playback_command(
+            "load", 0, uid=GUEST_ID,
+            video_id="abcdefghijk",
+        )
+
+        self.assertEqual(state["revision"], 1)
+
+    def test_playback_revoked_dj_denied(self):
+        self.assign_dj()
+
+        self.cinema_playback_command(
+            "load", 0, uid=GUEST_ID,
+            video_id="abcdefghijk",
+        )
+
+        with self.sessions.begin() as db:
+            db.delete(db.get(RoomCinemaDJ, ROOM_ID))
+
+        with self.assertRaises(HTTPException):
+            self.cinema_playback_command(
+                "play", 1, uid=GUEST_ID
+            )
+
+        self.assertFalse(
+            self.cinema_playback_read()["playing"]
+        )
+
+    def test_playback_stale_revision_no_mutation(self):
+        self.cinema_playback_command(
+            "load", 0, video_id="abcdefghijk"
+        )
+
+        with self.assertRaisesRegex(
+            ValueError, "cinema_stale_revision"
+        ):
+            self.cinema_playback_command("play", 0)
+
+        state = self.cinema_playback_read()
+
+        self.assertFalse(state["playing"])
+        self.assertEqual(state["revision"], 1)
+
+    def test_playback_new_epoch_hides_old_state(self):
+        self.cinema_playback_command(
+            "load", 0, video_id="abcdefghijk"
+        )
+
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ACTIVATION_EPOCH":
+                "cinema-playback-new-epoch",
+        }):
+            state = self.cinema_playback_read()
+
+            self.assertIsNone(state["video_id"])
+            self.assertEqual(state["revision"], 0)
+
+            self.cinema_playback_command(
+                "load", 0, video_id="ABCDEFGHIJK"
+            )
+
+            self.assertEqual(
+                self.cinema_playback_read()["video_id"],
+                "ABCDEFGHIJK",
+            )
+
+    def test_playback_old_epoch_command_denied(self):
+        from app.room_cinema_playback_store import apply_playback
+
+        with self.sessions.begin() as db:
+            with self.assertRaisesRegex(
+                ValueError, "cinema_stale_activation"
+            ):
+                apply_playback(
+                    db, ROOM_ID,
+                    db.get(User, OWNER_ID),
+                    action="load",
+                    expected_epoch="old-cinema-epoch",
+                    expected_revision=0,
+                    video_id="abcdefghijk",
+                )
+
+    def test_playback_disabled(self):
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ENABLED": "false",
+        }):
+            with self.assertRaisesRegex(
+                ValueError,
+                "cinema_activation_unavailable",
+            ):
+                self.cinema_playback_read()
+
+    def test_playback_rollback(self):
+        from app.room_cinema_playback_store import apply_playback
+        from app.room_cinema_activation import activation_epoch
+
+        with self.sessions() as db:
+            apply_playback(
+                db, ROOM_ID,
+                db.get(User, OWNER_ID),
+                action="load",
+                expected_epoch=activation_epoch(),
+                expected_revision=0,
+                video_id="abcdefghijk",
+                duration_seconds=300,
+            )
+
+            db.rollback()
+
+        self.assertEqual(
+            self.cinema_playback_read()["revision"], 0
+        )
+
+
+    def test_playback_duration_persisted(self):
+        self.cinema_playback_command(
+            "load", 0,
+            video_id="abcdefghijk",
+            duration_seconds=120,
+        )
+
+        self.assertEqual(
+            self.cinema_playback_read()["duration_seconds"],
+            120,
+        )
+
+    def test_playback_invalid_seek_preserves_state(self):
+        self.cinema_playback_command(
+            "load", 0,
+            video_id="abcdefghijk",
+            duration_seconds=120,
+        )
+
+        with self.assertRaisesRegex(
+            ValueError, "cinema_position_past_end"
+        ):
+            self.cinema_playback_command(
+                "seek", 1, position=121
+            )
+
+        state = self.cinema_playback_read()
+
+        self.assertEqual(state["position"], 0)
+        self.assertEqual(state["revision"], 1)
+
+    def test_playback_database_duration_constraint(self):
+        from sqlalchemy.exc import IntegrityError
+
+        self.cinema_playback_command(
+            "load", 0,
+            video_id="abcdefghijk",
+            duration_seconds=120,
+        )
+
+        with self.assertRaises(IntegrityError):
+            with self.sessions.begin() as db:
+                row = db.get(RoomCinemaPlayback, ROOM_ID)
+                row.position = 121
+                db.flush()
+
+        self.assertEqual(
+            self.cinema_playback_read()["position"], 0
+        )
+
+
+    def capture_playback_stamp(self, uid):
+        from app.room_cinema_playback_auth import authorize_playback
+
+        with self.sessions.begin() as db:
+            _, stamp = authorize_playback(
+                db, ROOM_ID, db.get(User, uid)
+            )
+            return stamp
+
+    def test_playback_valid_controller_stamp(self):
+        stamp = self.capture_playback_stamp(
+            OWNER_ID
+        )
+
+        state = self.cinema_playback_command(
+            "load", 0,
+            video_id="abcdefghijk",
+            expected_controller=stamp,
+        )
+
+        self.assertEqual(state["revision"], 1)
+
+    def test_playback_old_grant_cannot_resume(self):
+        self.assign_dj()
+
+        stamp = self.capture_playback_stamp(
+            GUEST_ID
+        )
+
+        with self.sessions.begin() as db:
+            dj.set_dj(
+                db, ROOM_ID,
+                db.get(User, OWNER_ID),
+                None,
+            )
+
+        self.assign_dj()
+
+        with self.assertRaisesRegex(
+            ValueError, "cinema_stale_controller"
+        ):
+            self.cinema_playback_command(
+                "load", 0,
+                uid=GUEST_ID,
+                video_id="abcdefghijk",
+                expected_controller=stamp,
+            )
+
+        self.assertEqual(
+            self.cinema_playback_read()["revision"], 0
+        )
+
+    def test_playback_owner_revision_change(self):
+        stamp = self.capture_playback_stamp(
+            OWNER_ID
+        )
+
+        with self.sessions.begin() as db:
+            db.add(RoomCinemaRevocation(
+                key="u:" + OWNER_ID,
+                room_id=None,
+                user_id=OWNER_ID,
+                revision=1,
+            ))
+
+        with self.assertRaisesRegex(
+            ValueError, "cinema_stale_controller"
+        ):
+            self.cinema_playback_command(
+                "load", 0,
+                video_id="abcdefghijk",
+                expected_controller=stamp,
+            )
+
+        self.assertEqual(
+            self.cinema_playback_read()["revision"], 0
+        )
 
 
 if __name__ == "__main__":

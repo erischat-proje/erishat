@@ -175,3 +175,85 @@ class RoomCinemaRevocation(Base):
         nullable=False,
         default=0,
     )
+
+
+from sqlalchemy import Boolean, Float
+
+
+class RoomCinemaPlayback(Base):
+    """Persistent room-scoped playback state."""
+
+    __tablename__ = "room_cinema_playback"
+
+    __table_args__ = (
+        CheckConstraint(
+            "(video_id IS NULL AND duration_seconds IS NULL)"
+            " OR "
+            "(video_id IS NOT NULL "
+            "AND duration_seconds IS NOT NULL "
+            "AND duration_seconds BETWEEN 1 AND 86400 "
+            "AND position <= duration_seconds)",
+            name="ck_cinema_playback_duration",
+        ),
+        CheckConstraint(
+            "position >= 0 AND position <= 86400",
+            name="ck_cinema_playback_position",
+        ),
+        CheckConstraint(
+            "revision >= 1",
+            name="ck_cinema_playback_revision",
+        ),
+        CheckConstraint(
+            "updated_at >= 0 AND updated_at <= 1000000000000",
+            name="ck_cinema_playback_timestamp",
+        ),
+        CheckConstraint(
+            "video_id IS NOT NULL OR "
+            "(playing = false AND position = 0)",
+            name="ck_cinema_playback_empty",
+        ),
+        CheckConstraint(
+            "video_id IS NULL OR length(video_id) = 11",
+            name="ck_cinema_playback_video",
+        ),
+    )
+
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("rooms.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    activation_epoch: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    video_id: Mapped[str | None] = mapped_column(
+        String(11),
+        nullable=True,
+    )
+
+    duration_seconds: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+
+    position: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+    )
+
+    playing: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+    )
+
+    updated_at: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+    )
+
+    revision: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+    )

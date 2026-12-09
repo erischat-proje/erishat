@@ -373,4 +373,8 @@ def register_auth(current_user):
             db.rollback()
             raise
 
+    from .room_cinema_playback_api import register_playback
+
+    register_playback(router, current_user)
+
     return router
