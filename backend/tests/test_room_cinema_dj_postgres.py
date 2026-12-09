@@ -89,11 +89,17 @@ class CinemaDJPostgresTests(unittest.TestCase):
 
         self.addCleanup(drop_schema)
 
-        engine = root.execution_options(
-            schema_translate_map={
-                None: schema,
-            }
+        # All connections, including worker threads,
+        # must resolve unqualified SQL in the same
+        # isolated test schema.
+        engine = create_engine(
+            url,
+            connect_args={
+                "options": f"-csearch_path={schema}",
+            },
         )
+
+        self.addCleanup(engine.dispose)
 
         # Reuse the verified real room fixture,
         # including the financial audit isolation.
@@ -118,6 +124,27 @@ class CinemaDJPostgresTests(unittest.TestCase):
 
         self.fixture = fixture
         self.sessions = fixture.sessions
+
+        # Verify actual database name resolution.
+        # Do not mock staff identity authorization.
+        with self.sessions() as db:
+            self.assertEqual(
+                db.scalar(text("SELECT current_schema()")),
+                schema,
+            )
+
+            self.assertIsNotNone(
+                db.scalar(text(
+                    "SELECT to_regclass('admin_roles')"
+                ))
+            )
+
+            self.assertEqual(
+                db.scalar(text(
+                    "SELECT count(*) FROM admin_roles"
+                )),
+                0,
+            )
 
         self.now = datetime.now(
             timezone.utc
