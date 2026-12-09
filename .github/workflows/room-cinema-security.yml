@@ -1,0 +1,72 @@
+name: LidyaChat Room Cinema Security
+
+on:
+  pull_request:
+    branches: [auth-unified-v1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cinema-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: cinema_test
+          POSTGRES_PASSWORD: cinema_test
+          POSTGRES_DB: cinema_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cinema_test -d cinema_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PYTHONPATH: backend
+      DATABASE_URL: 'sqlite:///:memory:'
+      ROOM_CINEMA_TEST_DATABASE_URL: 'postgresql+psycopg://cinema_test:cinema_test@127.0.0.1:5432/cinema_test'
+      ROOM_CINEMA_ENABLED: 'false'
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Cinema syntax
+        run: |
+          python -m py_compile backend/app/room_cinema_*.py
+          python -m py_compile backend/app/main.py
+
+      - name: Mandatory SQLite and PostgreSQL security
+        run: |
+          python - <<'PYTEST'
+          import os
+          import unittest
+
+          assert os.environ['ROOM_CINEMA_TEST_DATABASE_URL']
+
+          suite = unittest.defaultTestLoader.discover(
+              'backend/tests',
+              pattern='test_room_cinema*.py',
+          )
+
+          result = unittest.TextTestRunner(
+              verbosity=2,
+          ).run(suite)
+
+          assert result.testsRun >= 144
+          assert result.wasSuccessful()
+          assert not result.skipped, result.skipped
+          PYTEST

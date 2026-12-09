@@ -319,6 +319,7 @@ def _initialize_database() -> None:
     from . import room_charisma_models
     from . import room_versus_models
     from . import room_camera_models
+    from . import room_cinema_models
     Base.metadata.create_all(bind=engine)
 
     # ROOM_FIRE_CREDIT_V14B
@@ -764,6 +765,14 @@ app.include_router(support_workflow.router)
 register_dm_folder_auth(current_user)
 register_call_auth(current_user)
 app.include_router(room_router)
+
+# ROOM_CINEMA_V1D1_API
+from . import room_cinema_api
+
+app.include_router(
+    room_cinema_api.register_auth(current_user)
+)
+
 
 # ROOM_CAMERA_V12_SETTINGS
 from . import room_camera_api
