@@ -33,6 +33,11 @@ function setup() {
 
   let config;
 
+  let currentState = {
+    enabled:true,
+    mode:'camera'
+  };
+
   window.ErisCurrentUserId = 'u1';
   window.toast = value => calls.push(value);
 
@@ -57,7 +62,14 @@ function setup() {
       return {
         start:async()=>true,
         refresh:async()=>calls.push('refresh'),
-        state:()=>({enabled:true,mode:'camera'}),
+        state:()=>currentState,
+
+        actions:{
+          switchCamera:async()=>{
+            calls.push('switch-action');
+            return true;
+          }
+        },
         slots:()=>[],
         dispose:()=>calls.push('dispose')
       };
@@ -78,7 +90,10 @@ function setup() {
     calls,window,document,rtc:config.rtc,
     surface,
     resolveName:config.resolveName,
-    onState:config.onState,
+    onState(state, incoming=[]){
+      currentState=state;
+      config.onState(state,incoming);
+    },
     session:window.LidyaCameraLive.current(),
     visibility(value){
       document.visibilityState = value;
@@ -489,4 +504,173 @@ test('normal voice room hides primary camera action',()=>{
   });
 
   assert.equal(s.session.primary.hidden,true);
+});
+
+
+test('viewer sees broadcast without pressing menu',()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    canManage:false,
+    hasSlot:false
+  });
+
+  assert.equal(s.session.panel.hidden,false);
+
+  assert.equal(
+    s.session.panel.dataset.menu,'false'
+  );
+
+  assert.ok(!s.calls.includes('start'));
+});
+
+test('viewer display binds after RTC readiness',async()=>{
+  const s=setup();
+
+  let ready=false;
+  let attached=0;
+
+  s.window.ErisRoomRTC.cameraControls.bindDisplay=()=>{
+    if(!ready)return null;
+
+    attached++;
+
+    return {
+      refresh:()=>true,
+      dispose(){}
+    };
+  };
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    hasSlot:false
+  });
+
+  assert.equal(attached,0);
+
+  ready=true;
+
+  s.window.dispatchEvent(
+    new Event('erischat:room-audio-state')
+  );
+
+  await Promise.resolve();
+
+  assert.equal(attached,1);
+  assert.equal(s.session.panel.hidden,false);
+  assert.ok(!s.calls.includes('start'));
+});
+
+test('viewer broadcast restores hidden stage',async()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    hasSlot:false
+  });
+
+  s.session.panel.hidden=true;
+
+  s.window.dispatchEvent(
+    new Event('erischat:room-state-updated')
+  );
+
+  await Promise.resolve();
+
+  assert.equal(s.session.panel.hidden,false);
+});
+
+test('publisher sees direct camera switch',async()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    canManage:true,
+    hasSlot:true,
+    camera:true
+  });
+
+  assert.equal(s.session.flip.hidden,false);
+
+  await s.session.flip.onclick();
+
+  assert.ok(s.calls.includes('switch-action'));
+});
+
+test('viewer cannot switch publisher camera',async()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    hasSlot:false,
+    camera:false
+  });
+
+  assert.equal(s.session.flip.hidden,true);
+
+  await s.session.flip.onclick();
+
+  assert.ok(!s.calls.includes('switch-action'));
+});
+
+test('camera switch denied in background',async()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    hasSlot:true,
+    camera:true
+  });
+
+  s.visibility('hidden');
+
+  await s.session.flip.onclick();
+
+  assert.ok(!s.calls.includes('switch-action'));
+});
+
+test('closed room cannot switch old camera',async()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    hasSlot:true,
+    camera:true
+  });
+
+  s.window.LidyaCameraLive.close();
+
+  await s.session.flip.onclick();
+
+  assert.ok(!s.calls.includes('switch-action'));
+});
+
+test('camera switch hidden after publication stops',()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    hasSlot:true,
+    camera:true
+  });
+
+  assert.equal(s.session.flip.hidden,false);
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    hasSlot:true,
+    camera:false
+  });
+
+  assert.equal(s.session.flip.hidden,true);
 });

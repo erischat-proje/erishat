@@ -71,6 +71,14 @@
 
     panel.appendChild(primary);
 
+    const flip = document.createElement('button');
+    flip.type = 'button';
+    flip.className =
+      'lc-camera-primary lc-camera-flip';
+    flip.hidden = true;
+
+    panel.appendChild(flip);
+
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'room-action';
@@ -139,6 +147,7 @@
     const session = current;
     session.seenRequests = new Set();
     session.primary = primary;
+    session.flip = flip;
 
     let primaryBusy = false;
 
@@ -179,6 +188,21 @@
 
       primary.hidden = !model;
 
+      flip.hidden = !(
+        state?.enabled === true &&
+        state.mode === 'camera' &&
+        state.hasSlot === true &&
+        state.camera === true
+      );
+
+      flip.textContent =
+        (window.LidyaI18n?.t('Kamera değiştir') ??
+          'Kamera değiştir') + '  ⇄';
+
+      flip.disabled =
+        primaryBusy ||
+        state?.pending === true;
+
       if (!model) return;
 
       primary.textContent =
@@ -191,6 +215,46 @@
 
     session.repaintPrimary = () =>
       paintPrimary(session.mount?.state());
+
+    flip.onclick = async () => {
+      const state = session.mount?.state();
+
+      if (!active() || primaryBusy ||
+          flip.hidden || flip.disabled ||
+          !state?.enabled ||
+          state.mode !== 'camera' ||
+          !state.hasSlot || !state.camera ||
+          state.pending ||
+          session.suspended ||
+          !nativeForeground ||
+          document.visibilityState !== 'visible')
+        return;
+
+      primaryBusy = true;
+      session.repaintPrimary();
+
+      try {
+        const result =
+          await session.mount.actions.switchCamera();
+
+        if (result === false)
+          throw new Error('Camera switch failed');
+
+      } catch {
+        if (active()) window.toast?.(
+          window.LidyaI18n?.t(
+            'Kamera işlemi başarısız'
+          ) ?? 'Kamera işlemi başarısız'
+        );
+      } finally {
+        primaryBusy = false;
+
+        if (active()) {
+          session.repaintPrimary();
+          refreshDisplay();
+        }
+      }
+    };
 
     primary.onclick = async () => {
       if (!active() || primaryBusy ||
@@ -264,6 +328,23 @@
         return;
       }
 
+      // CAMERA V1.18A
+      // Broadcast visibility must not depend on
+      // the management button.
+
+      surface.dataset.cameraStage = 'true';
+      panel.dataset.mode = 'camera';
+      panel.hidden = false;
+
+      positionPanel();
+
+      if (session.suspended ||
+          !nativeForeground ||
+          document.visibilityState !== 'visible') {
+        session.display?.refresh();
+        return;
+      }
+
       if (session.display?.refresh()) return;
 
       session.display =
@@ -274,9 +355,13 @@
               ...context,
               modules: window,
               userId,
-              getSlots: () => session.suspended || panel.hidden ||
+              getSlots: () =>
+                !active() ||
+                session.suspended ||
+                !nativeForeground ||
                 document.visibilityState !== 'visible'
-                ? [] : session.mount.slots(),
+                  ? []
+                  : session.mount.slots(),
               getContainer: session.mount.getContainer
             })
         );
@@ -534,6 +619,44 @@
   window.addEventListener(
     'languagechange',
     repaintCameraLanguage
+  );
+
+  let displayRefreshQueued = false;
+
+  function scheduleBroadcastRefresh() {
+    const session = current;
+
+    if (!session || displayRefreshQueued ||
+        session.suspended ||
+        !nativeForeground ||
+        document.visibilityState !== 'visible')
+      return;
+
+    displayRefreshQueued = true;
+
+    Promise.resolve().then(() => {
+      displayRefreshQueued = false;
+
+      if (current !== session) return;
+
+      const state = session.mount?.state();
+
+      if (state?.enabled &&
+          state.mode === 'camera') {
+        session.refreshDisplay?.();
+        session.repaintPrimary?.();
+      }
+    }).catch(() => {});
+  }
+
+  window.addEventListener(
+    'erischat:room-audio-state',
+    scheduleBroadcastRefresh
+  );
+
+  window.addEventListener(
+    'erischat:room-state-updated',
+    scheduleBroadcastRefresh
   );
 
   window.LidyaCameraLive = Object.freeze({
