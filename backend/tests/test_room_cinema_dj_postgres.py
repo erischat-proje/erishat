@@ -454,6 +454,9 @@ class CinemaDJPostgresTests(unittest.TestCase):
                     ),
                     granted_by=OWNER_ID,
                     granted_at=self.now,
+                    activation_epoch=(
+                        "cinema-test-epoch-001"
+                    ),
                 ))
 
                 db.flush()

@@ -79,3 +79,19 @@ def prepare_presence_touch(db, room_id, user_id, now):
         revoke_dj(db, room_id, user_id)
 
     return row
+
+
+def presence_for_touch(db, room_id, user_id, now):
+    """Preserve original RTC path when Cinema is off."""
+
+    from .room_cinema_activation import enabled
+
+    if not enabled():
+        return db.get(
+            RoomLivePresence,
+            (room_id, user_id),
+        )
+
+    return prepare_presence_touch(
+        db, room_id, user_id, now
+    )

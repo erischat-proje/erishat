@@ -3294,9 +3294,9 @@ def _touch_room_live_presence_v2(room_id: str, user_id: str, ghost: bool = False
     if ghost:
         return
     with Session(engine) as db:
-        from .room_cinema_lifecycle import prepare_presence_touch
+        from .room_cinema_lifecycle import presence_for_touch
 
-        row = prepare_presence_touch(
+        row = presence_for_touch(
             db,
             room_id,
             user_id,

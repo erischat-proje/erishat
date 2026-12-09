@@ -9,6 +9,11 @@ from .models import User
 from .room_models import RoomMember
 from .room_cinema_models import RoomCinemaDJ
 from .room_cinema_api import require_room
+from .room_cinema_activation import (
+    activation_epoch,
+    enabled,
+)
+
 
 
 def utc_time(value):
@@ -30,7 +35,71 @@ def current_member(db, room_id, user_id):
     )
 
 
+def banned_since_grant(db, grant):
+    """Retained bans issued after a DJ grant invalidate it."""
+
+    from .admin_models import UserBan, RoomAdminBan
+    from .room_ban_models import RoomUserBan
+    from .room_models import RoomBan
+    from .ban_workflow_models import UserBrowserDevice
+
+    uid = grant.user_id
+    rid = grant.room_id
+    granted_at = grant.granted_at
+
+    device_hashes = select(
+        UserBrowserDevice.device_hash
+    ).where(
+        UserBrowserDevice.user_id == uid
+    )
+
+    device_owners = select(
+        UserBrowserDevice.user_id
+    ).where(
+        UserBrowserDevice.device_hash.in_(
+            device_hashes
+        )
+    )
+
+    checks = (
+        select(UserBan.id).where(
+            (
+                (UserBan.user_id == uid)
+                | (
+                    UserBan.user_id.in_(device_owners)
+                    & (UserBan.ban_type == "device")
+                )
+            ),
+            UserBan.created_at >= granted_at,
+        ),
+        select(RoomUserBan.id).where(
+            RoomUserBan.room_id == rid,
+            RoomUserBan.user_id == uid,
+            RoomUserBan.created_at >= granted_at,
+        ),
+        select(RoomAdminBan.id).where(
+            RoomAdminBan.room_id == rid,
+            RoomAdminBan.created_at >= granted_at,
+        ),
+        select(RoomBan.id).where(
+            RoomBan.room_id == rid,
+            RoomBan.user_id == uid,
+            RoomBan.created_at >= granted_at,
+        ),
+    )
+
+    return any(
+        db.scalar(query.limit(1)) is not None
+        for query in checks
+    )
+
+
 def current_dj(db, room):
+    epoch = activation_epoch()
+
+    if not enabled() or epoch is None:
+        return None
+
     grant = db.get(
         RoomCinemaDJ,
         room.id,
@@ -43,6 +112,7 @@ def current_dj(db, room):
     if (
         grant.granted_by != room.owner_id
         or grant.user_id == room.owner_id
+        or grant.activation_epoch != epoch
     ):
         return None
 
@@ -83,6 +153,11 @@ def current_dj(db, room):
         if exc.status_code in (403, 404, 409, 410):
             return None
         raise
+
+    # Expired or lifted bans must not restore
+    # a previously granted controller permission.
+    if banned_since_grant(db, grant):
+        return None
 
     return grant.user_id
 
@@ -141,6 +216,14 @@ def set_dj(db, identifier, actor, target_id):
 
         return role_view(db, room, actor)
 
+    epoch = activation_epoch()
+
+    if epoch is None:
+        raise HTTPException(
+            503,
+            "cinema_activation_not_configured",
+        )
+
     if (
         not isinstance(target_id, str)
         or not target_id
@@ -184,6 +267,7 @@ def set_dj(db, identifier, actor, target_id):
         grant = RoomCinemaDJ(room_id=room.id)
         db.add(grant)
 
+    grant.activation_epoch = epoch
     grant.user_id = target_id
     grant.member_id = member.id
     grant.member_joined_at = member.joined_at

@@ -133,3 +133,9 @@ class RoomCinemaDJ(Base):
         DateTime(timezone=True),
         nullable=False,
     )
+
+
+    activation_epoch: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )

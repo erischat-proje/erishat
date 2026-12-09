@@ -145,6 +145,8 @@ class CinemaRoomPermissionTests(unittest.TestCase):
 
         flags = patch.dict(os.environ, {
             "ROOM_CINEMA_ENABLED": "true",
+            "ROOM_CINEMA_ACTIVATION_EPOCH":
+                "cinema-test-epoch-001",
             "LIDYA_VOICE_COHORT_ENABLED": "false",
         })
 
@@ -1207,6 +1209,279 @@ class CinemaRoomPermissionTests(unittest.TestCase):
             {c.name for c in matches[0].columns},
             {"room_id", "user_id"},
         )
+
+
+    def dj_history_time(self):
+        with self.sessions() as db:
+            grant = db.get(RoomCinemaDJ, ROOM_ID)
+            return dj.utc_time(grant.granted_at)
+
+    def test_dj_history_lifted_room_ban(self):
+        self.assign_dj()
+        at = self.dj_history_time()
+
+        self.add(RoomUserBan(
+            room_id=ROOM_ID,
+            user_id=GUEST_ID,
+            banned_by=OWNER_ID,
+            active=False,
+            reason="Cinema test",
+            created_at=at + timedelta(microseconds=1),
+            expires_at=at + timedelta(hours=1),
+        ))
+
+        self.assertIsNone(self.read_dj())
+        self.test_cinema_listener_not_controller()
+
+    def test_dj_history_lifted_account_ban(self):
+        self.assign_dj()
+        at = self.dj_history_time()
+
+        self.add(UserBan(
+            user_id=GUEST_ID,
+            banned_by=OWNER_ID,
+            ban_type="account",
+            active=False,
+            reason="Cinema test",
+            created_at=at + timedelta(microseconds=1),
+            expires_at=at + timedelta(hours=1),
+        ))
+
+        self.assertIsNone(self.read_dj())
+        self.test_cinema_listener_not_controller()
+
+    def test_dj_history_lifted_room_wide_ban(self):
+        self.assign_dj()
+        at = self.dj_history_time()
+
+        self.add(RoomAdminBan(
+            room_id=ROOM_ID,
+            banned_by=OWNER_ID,
+            active=False,
+            reason="Cinema test",
+            created_at=at + timedelta(microseconds=1),
+            expires_at=at + timedelta(hours=1),
+        ))
+
+        self.assertIsNone(self.read_dj())
+
+    def test_dj_history_expired_room_ban(self):
+        self.assign_dj()
+        at = self.dj_history_time()
+
+        self.add(RoomUserBan(
+            room_id=ROOM_ID,
+            user_id=GUEST_ID,
+            banned_by=OWNER_ID,
+            active=True,
+            reason="Cinema test",
+            created_at=at,
+            expires_at=at,
+        ))
+
+        self.assertIsNone(self.read_dj())
+
+    def test_dj_history_old_ban_preserves_grant(self):
+        self.assign_dj()
+        at = self.dj_history_time()
+
+        self.add(RoomUserBan(
+            room_id=ROOM_ID,
+            user_id=GUEST_ID,
+            banned_by=OWNER_ID,
+            active=False,
+            reason="Historical test ban",
+            created_at=at - timedelta(days=2),
+            expires_at=at - timedelta(days=1),
+        ))
+
+        self.assertEqual(self.read_dj(), GUEST_ID)
+
+    def test_dj_history_other_user_preserves_grant(self):
+        self.assign_dj()
+        at = self.dj_history_time()
+
+        self.add(UserBan(
+            user_id=OWNER_ID,
+            banned_by=OWNER_ID,
+            ban_type="account",
+            active=False,
+            reason="Other account test",
+            created_at=at + timedelta(microseconds=1),
+            expires_at=at + timedelta(hours=1),
+        ))
+
+        self.assertEqual(self.read_dj(), GUEST_ID)
+
+    def test_dj_history_new_assignment_allowed(self):
+        self.assign_dj()
+        at = self.dj_history_time()
+
+        self.add(RoomUserBan(
+            room_id=ROOM_ID,
+            user_id=GUEST_ID,
+            banned_by=OWNER_ID,
+            active=False,
+            reason="Lifted ban",
+            created_at=at,
+            expires_at=at,
+        ))
+
+        self.assertIsNone(self.read_dj())
+
+        self.assign_dj()
+
+        self.assertEqual(self.read_dj(), GUEST_ID)
+
+    def test_dj_history_active_ban_blocks_assignment(self):
+        self.add(RoomUserBan(
+            room_id=ROOM_ID,
+            user_id=GUEST_ID,
+            banned_by=OWNER_ID,
+            active=True,
+            reason="Active test ban",
+            expires_at=self.now + timedelta(hours=1),
+        ))
+
+        with self.assertRaises(HTTPException) as exc:
+            self.assign_dj()
+
+        self.assertEqual(exc.exception.status_code, 403)
+        self.assertIsNone(self.read_dj())
+
+
+    def test_dj_epoch_rotation_invalidates(self):
+        self.assign_dj()
+
+        self.assertEqual(
+            self.read_dj(), GUEST_ID
+        )
+
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ACTIVATION_EPOCH":
+                "cinema-test-epoch-002",
+        }):
+            self.assertIsNone(self.read_dj())
+
+            self.test_cinema_listener_not_controller()
+
+    def test_dj_epoch_new_assignment_allowed(self):
+        self.assign_dj()
+
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ACTIVATION_EPOCH":
+                "cinema-test-epoch-002",
+        }):
+            self.assertIsNone(self.read_dj())
+
+            self.assign_dj()
+
+            self.assertEqual(
+                self.read_dj(), GUEST_ID
+            )
+
+            with self.sessions() as db:
+                grant = db.get(
+                    RoomCinemaDJ, ROOM_ID
+                )
+
+                self.assertEqual(
+                    grant.activation_epoch,
+                    "cinema-test-epoch-002",
+                )
+
+    def test_dj_epoch_missing_assignment_denied(self):
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ACTIVATION_EPOCH": "",
+        }):
+            with self.assertRaises(HTTPException) as exc:
+                self.assign_dj()
+
+            self.assertEqual(
+                exc.exception.status_code,
+                503,
+            )
+
+            self.assertIsNone(self.read_dj())
+
+    def test_dj_epoch_missing_existing_grant_denied(self):
+        self.assign_dj()
+
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ACTIVATION_EPOCH": "",
+        }):
+            self.assertIsNone(self.read_dj())
+
+            self.test_cinema_listener_not_controller()
+
+    def test_dj_rtc_disabled_original_path(self):
+        from app import room_cinema_lifecycle as life
+
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ENABLED": "false",
+        }):
+            with self.sessions() as db:
+                with patch.object(
+                    life,
+                    "prepare_presence_touch",
+                ) as prepare:
+
+                    row = life.presence_for_touch(
+                        db,
+                        ROOM_ID,
+                        GUEST_ID,
+                        self.now,
+                    )
+
+                    self.assertIsNotNone(row)
+
+                    prepare.assert_not_called()
+
+    def test_dj_rtc_enabled_lifecycle_path(self):
+        from app import room_cinema_lifecycle as life
+
+        with self.sessions() as db:
+            with patch.object(
+                life,
+                "prepare_presence_touch",
+                wraps=life.prepare_presence_touch,
+            ) as prepare:
+
+                row = life.presence_for_touch(
+                    db,
+                    ROOM_ID,
+                    GUEST_ID,
+                    self.now,
+                )
+
+                self.assertIsNotNone(row)
+
+                prepare.assert_called_once()
+
+    def test_dj_disabled_reactivation_new_epoch(self):
+        self.assign_dj()
+
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ENABLED": "false",
+        }):
+            self.assertIsNone(self.read_dj())
+
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ENABLED": "true",
+            "ROOM_CINEMA_ACTIVATION_EPOCH":
+                "cinema-test-epoch-003",
+        }):
+            self.assertIsNone(self.read_dj())
+
+            self.test_cinema_listener_not_controller()
+
+            self.assign_dj()
+
+            self.assertEqual(
+                self.read_dj(), GUEST_ID
+            )
+
+
 
 
 
