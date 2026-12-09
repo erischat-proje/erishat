@@ -82,6 +82,15 @@ jobs:
           node --test tests/test-room-turbo-v24a.cjs
           node --test tests/test-room-turbo-v25a.cjs
           node --test tests/test-room-turbo-v25b.cjs
+          node --test tests/test-room-turbo-v25c.cjs
+
+      - name: Music session isolation regression
+        run: |
+          npm install --prefix "$RUNNER_TEMP/turbo-jsdom" --no-audit --no-fund jsdom@26.1.0
+          export NODE_PATH="$RUNNER_TEMP/turbo-jsdom/node_modules"
+          node --test tests/room-music-turbo-v25c.dom.cjs
+          node tests/language-v147-room-music.dom.cjs
+          node tests/room-fire-ui-v194.cjs
 
       - name: Versus Chromium regression
         run: |
