@@ -139,6 +139,7 @@
     onError = () => {},
     onStateChange = () => {},
     onAutoplayBlocked = () => {},
+    controls = 1,
     loader = loadYouTubeAPI
   }) {
     if (
@@ -235,7 +236,7 @@
 
         playerVars: {
           autoplay: 0,
-          controls: 1,
+          controls: controls === 0 ? 0 : 1,
           playsinline: 1,
           fs: 0,
           enablejsapi: 1,

@@ -59,6 +59,12 @@
     function reconcile(t,mode){
       if(!trackerValid(t))return;
 
+      if(mode?.available===true &&
+         mode.can_manage!==true){
+        entry?.remove();
+        entry=null;
+      }
+
       if(mode?.available!==true ||
          mode.active!==true ||
          mode.camera_active===true ||
@@ -79,8 +85,12 @@
 
       if(sharedPanel &&
          activePanel?.root?.isConnected &&
-         activePanel?.isActive?.())
+         activePanel?.isActive?.()){
+        activePanel.setCanManage?.(
+          mode.can_manage === true
+        );
         return;
+      }
 
       closeStage();
 
@@ -88,7 +98,8 @@
         activePanel=createPanel({
           roomId:t.roomId,
           win,doc,
-          sharedMode:true
+          sharedMode:true,
+          canManage:mode.can_manage===true
         });
 
         sharedPanel=true;
@@ -338,7 +349,7 @@
             return false;
 
           if(mode.available===true &&
-             !mode.active && !mode.can_manage)
+             !mode.can_manage)
             return false;
         }
 

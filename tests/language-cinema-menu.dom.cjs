@@ -217,6 +217,7 @@ function sharedFixture(owner=false){
   const win=dom.window,doc=win.document;
 
   let opened=0,closed=0;
+  const permissions=[];
 
   const state={
     available:true,
@@ -244,6 +245,7 @@ function sharedFixture(owner=false){
 
     createPanel(options){
       assert.equal(options.sharedMode,true);
+      permissions.push(options.canManage);
       assert.equal(options.roomId,'room-a');
 
       opened++;
@@ -254,6 +256,9 @@ function sharedFixture(owner=false){
       return {
         root,
         isActive:()=>root.isConnected,
+        setCanManage(value){
+          permissions.push(value);
+        },
         close(){
           closed++;
           root.remove();
@@ -263,7 +268,7 @@ function sharedFixture(owner=false){
   });
 
   return {
-    win,doc,state,
+    win,doc,state,permissions,
     opened:()=>opened,
     closed:()=>closed,
 
@@ -375,5 +380,27 @@ test('Closed room cannot reopen shared cinema',async()=>{
 
     assert.equal(f.opened(),1);
     assert.equal(f.closed(),1);
+  }finally{f.cleanup()}
+});
+
+
+test('Shared role changes do not recreate player',async()=>{
+  const f=sharedFixture();
+
+  try{
+    await f.start();
+    assert.deepEqual(f.permissions,[false]);
+
+    f.state.can_manage=true;
+    await f.refresh();
+
+    assert.equal(f.permissions.at(-1),true);
+
+    f.state.can_manage=false;
+    await f.refresh();
+
+    assert.equal(f.permissions.at(-1),false);
+    assert.equal(f.opened(),1);
+    assert.equal(f.closed(),0);
   }finally{f.cleanup()}
 });

@@ -5,7 +5,7 @@ const {
   createCinemaView
 } = require('../frontend/room-cinema-view.js');
 
-function fixture() {
+function fixture(autoWatch = false) {
   const calls = [];
   const statuses = [];
 
@@ -95,6 +95,7 @@ function fixture() {
   const view = createCinemaView({
     roomId: 'public-room',
     bridge, mount, win, doc,
+    autoWatch,
 
     isActive: () => active,
     isVisible: () => visible,
@@ -430,5 +431,81 @@ test('Immediate closing rejects late player readiness',async()=>{
   assert.equal(
     f.calls.some(c=>c[0]==='cueVideoById'),
     false
+  );
+});
+
+
+test('Shared guest starts at current server position', async()=>{
+  const f=fixture(true);
+
+  const pending=f.view.prepare();
+
+  f.update({
+    revision:2,
+    duration_seconds:1200,
+    position:755
+  });
+
+  f.complete();
+
+  assert.equal(await pending,true);
+
+  assert.ok(f.calls.some(c=>
+    c[0]==='loadVideoById' &&
+    c[1].startSeconds===755
+  ));
+
+  assert.equal(f.options().controls,0);
+
+  assert.equal(
+    f.statuses.at(-1),
+    'cinema_joined'
+  );
+
+  f.view.dispose();
+});
+
+test('Shared guest follows administrator pause',async()=>{
+  const f=fixture(true);
+
+  await f.prepare();
+
+  f.update({
+    revision:2,
+    playing:false,
+    position:90
+  });
+
+  assert.ok(f.calls.some(c=>
+    c[0]==='pauseVideo'
+  ));
+
+  f.update({
+    revision:3,
+    playing:true,
+    position:90
+  });
+
+  assert.ok(f.calls.some(c=>
+    c[0]==='playVideo'
+  ));
+
+  f.view.dispose();
+});
+
+test('Shared autoplay stops immediately on room exit',async()=>{
+  const f=fixture(true);
+
+  await f.prepare();
+
+  f.win.dispatchEvent(
+    new Event('erischat:room-closing')
+  );
+
+  assert.equal(f.view.current(),null);
+
+  assert.equal(
+    f.calls.filter(c=>c[0]==='destroy').length,
+    1
   );
 });

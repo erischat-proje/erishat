@@ -321,6 +321,12 @@ def register_auth(current_user, *, on_playback_changed=None):
             user,
         )
 
+        if mode_enabled():
+            from .room_cinema_dj import require_controller
+            room = require_controller(
+                db, room.id, user
+            )
+
         if not youtube_configured():
             raise HTTPException(
                 503,
@@ -367,6 +373,12 @@ def register_auth(current_user, *, on_playback_changed=None):
             canonical_room_id,
             user,
         )
+
+        if mode_enabled():
+            from .room_cinema_dj import require_controller
+            require_controller(
+                db, canonical_room_id, user
+            )
 
         return {
             "room_id": canonical_room_id,

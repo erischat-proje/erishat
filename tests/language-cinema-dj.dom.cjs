@@ -176,3 +176,29 @@ test('Cinema access loss removes controller privileges', async () => {
     f.close();
   }
 });
+
+
+test('Shared moderator has playback authority',()=>{
+  const {normalizeRoles}=require(
+    '../frontend/room-cinema-dj.js'
+  );
+
+  const role={
+    room_id:'room-a',
+    owner_id:'owner',
+    dj_user_id:null,
+    is_owner:false,
+    is_moderator:true,
+    is_dj:false,
+    can_control:true,
+    can_assign_dj:false
+  };
+
+  assert.equal(
+    normalizeRoles(role,'room-a').can_control,true
+  );
+
+  assert.throws(()=>normalizeRoles({
+    ...role,is_moderator:false
+  },'room-a'),/cinema_invalid_roles/);
+});

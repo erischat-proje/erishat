@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from .models import User
-from .room_models import RoomMember
+from .room_models import RoomMember, RoomModerator
 from .room_cinema_models import RoomCinemaDJ
 from .room_cinema_api import require_room
 from .room_cinema_revocation import revision_snapshot
@@ -169,9 +169,45 @@ def current_dj(db, room):
     return grant.user_id
 
 
+def shared_mode_enabled():
+    from .room_cinema_mode import mode_enabled
+    return mode_enabled()
+
+
+def moderator_membership(db, room_id, user_id):
+    return db.scalar(
+        select(RoomModerator).where(
+            RoomModerator.room_id == room_id,
+            RoomModerator.user_id == user_id,
+        ).execution_options(
+            populate_existing=True
+        )
+    )
+
+
 def role_view(db, room, user):
     dj_id = current_dj(db, room)
     owner = user.id == room.owner_id
+
+    if shared_mode_enabled():
+        moderator = moderator_membership(
+            db, room.id, user.id
+        ) is not None
+
+        if dj_id is not None and moderator_membership(
+            db, room.id, dj_id
+        ) is None:
+            dj_id = None
+
+        return {
+            "owner_id": room.owner_id,
+            "dj_user_id": dj_id,
+            "is_owner": owner,
+            "is_moderator": moderator,
+            "is_dj": user.id == dj_id,
+            "can_control": owner or moderator,
+            "can_assign_dj": owner,
+        }
 
     return {
         "owner_id": room.owner_id,
@@ -191,7 +227,13 @@ def require_controller(db, identifier, user):
     if user.id == room.owner_id:
         return room
 
-    if current_dj(db, room) == user.id:
+    if shared_mode_enabled():
+        if moderator_membership(
+            db, room.id, user.id
+        ) is not None:
+            return room
+
+    elif current_dj(db, room) == user.id:
         return room
 
     raise HTTPException(
@@ -265,6 +307,13 @@ def set_dj(db, identifier, actor, target_id):
     )
 
     require_room(db, room.id, target)
+
+    if shared_mode_enabled() and moderator_membership(
+        db, room.id, target.id
+    ) is None:
+        raise HTTPException(
+            403, "cinema_moderator_required"
+        )
 
     member = current_member(
         db, room.id, target_id

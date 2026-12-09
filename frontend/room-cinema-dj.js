@@ -5,6 +5,7 @@
     tr: {
       title:'DJ Yönetimi',
       owner:'Oda sahibi',
+      moderator:'Oda moderatörü',
       dj:'DJ',
       viewer:'İzleyici',
       select:'Çevrimiçi kullanıcı seç',
@@ -20,6 +21,7 @@
     az: {
       title:'DJ idarəetməsi',
       owner:'Otaq sahibi',
+      moderator:'Otaq moderatoru',
       dj:'DJ',
       viewer:'İzləyici',
       select:'Onlayn istifadəçi seç',
@@ -35,6 +37,11 @@
   };
 
   function normalizeRoles(v, roomId) {
+    const shared = v &&
+      Object.prototype.hasOwnProperty.call(
+        v, 'is_moderator'
+      );
+
     if (
       !v || v.room_id !== roomId ||
       typeof v.owner_id !== 'string' ||
@@ -43,7 +50,12 @@
         'can_assign_dj'].every(
           k => typeof v[k] === 'boolean'
         ) ||
-      v.can_control !== (v.is_owner || v.is_dj) ||
+      (shared &&
+        typeof v.is_moderator !== 'boolean') ||
+      v.can_control !== (
+        v.is_owner ||
+        (shared ? v.is_moderator : v.is_dj)
+      ) ||
       v.can_assign_dj !== v.is_owner ||
       !(v.dj_user_id === null ||
         typeof v.dj_user_id === 'string')
@@ -141,7 +153,9 @@
       );
 
       get('.lc-dj-role').textContent=role
-        ? t[role.is_owner?'owner':role.is_dj?'dj':'viewer']
+        ? t[role.is_owner?'owner':
+          role.is_moderator?'moderator':
+          role.is_dj?'dj':'viewer']
         : '';
 
       const current=members.find(

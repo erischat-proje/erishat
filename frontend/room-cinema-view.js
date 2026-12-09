@@ -21,6 +21,7 @@
     doc = document,
     isActive = () => true,
     isVisible = () => true,
+    autoWatch = false,
     onState = () => {},
     onStatus = () => {},
     createPlayer = YouTube.createYouTubePlayer
@@ -31,6 +32,7 @@
     let adapter = null;
     let pending = null;
     let sessionHandle = null;
+    let autoplayBlocked = false;
 
     function visible() {
       return (
@@ -51,11 +53,19 @@
       if (disposed) return;
 
       if (!value || !visible()) {
+        const hadPlayer = !!handle;
         stopPlayer();
+
+        if (hadPlayer)
+          status('cinema_player_hidden');
 
       } else if (adapter) {
         try {
-          adapter.apply(value);
+          const changed = adapter.apply(value);
+
+          if (autoWatch && !changed &&
+              !autoplayBlocked)
+            adapter.reconcile(value);
         } catch {
           stopPlayer();
           status('cinema_player_error');
@@ -73,6 +83,7 @@
       handle = null;
       adapter = null;
       pending = null;
+      autoplayBlocked = false;
 
       try {
         previous?.dispose();
@@ -110,6 +121,7 @@
       try {
         handle = createPlayer({
           mount, win, doc,
+          controls: autoWatch ? 0 : 1,
 
           onError(code) {
             if (stamp !== generation)
@@ -124,6 +136,7 @@
               stamp === generation &&
               visible()
             ) {
+              autoplayBlocked = true;
               status('cinema_tap_to_play');
             }
           }
@@ -160,9 +173,23 @@
           isVisible: visible
         });
 
-        adapter.apply(state);
-
         status('cinema_player_ready');
+
+        if (autoWatch && state.video_id) {
+          const latest = session.current();
+
+          if (!latest || !visible()) {
+            stopPlayer();
+            return false;
+          }
+
+          const started = adapter.joinPlayback(latest);
+
+          if (started && !autoplayBlocked)
+            status('cinema_joined');
+        } else {
+          adapter.apply(state);
+        }
 
         return true;
 
@@ -197,11 +224,13 @@
         return false;
 
       try {
+        autoplayBlocked = false;
+
         const result = adapter.joinPlayback(
           state
         );
 
-        if (result)
+        if (result && !autoplayBlocked)
           status('cinema_joined');
 
         return result;
