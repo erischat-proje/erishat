@@ -68,7 +68,7 @@ jobs:
 
           def count(name):
               values = re.findall(
-                  rf"^# {name} (\\d+)\\s*$",
+                  rf"^# {name} (\d+)\s*$",
                   output,
                   re.M,
               )
