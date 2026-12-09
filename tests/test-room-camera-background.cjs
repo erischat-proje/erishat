@@ -356,3 +356,137 @@ test('language event safe after room closure',()=>{
 
   assert.equal(s.window.LidyaCameraLive.current(),null);
 });
+
+
+test('camera panel survives repeated state updates',()=>{
+  const s=setup();
+
+  s.onState(cameraState);
+  assert.equal(s.session.panel.hidden,false);
+
+  for(let i=0;i<20;i++){
+    s.onState(cameraState);
+    assert.equal(s.session.panel.hidden,false);
+  }
+});
+
+test('disabled camera hides panel',()=>{
+  const s=setup();
+
+  s.onState(cameraState);
+  s.onState({enabled:false,mode:'voice'});
+
+  assert.equal(s.session.panel.hidden,true);
+});
+
+test('camera menu closes without hiding broadcast',()=>{
+  const s=setup();
+
+  s.onState(cameraState);
+  s.session.button.onclick();
+  s.session.button.onclick();
+  s.onState(cameraState);
+
+  assert.equal(s.session.panel.hidden,false);
+  assert.equal(s.session.panel.dataset.menu,'false');
+});
+
+
+test('camera mode hides voice stage',()=>{
+  const s=setup();
+  s.onState(cameraState);
+
+  assert.equal(s.surface.dataset.cameraStage,'true');
+});
+
+test('voice mode restores microphone stage',()=>{
+  const s=setup();
+  s.onState(cameraState);
+  s.onState({enabled:true,mode:'voice'});
+
+  assert.equal(s.surface.dataset.cameraStage,undefined);
+  assert.equal(s.session.panel.hidden,true);
+});
+
+test('closing room restores normal stage',()=>{
+  const s=setup();
+  s.onState(cameraState);
+  s.window.LidyaCameraLive.close();
+
+  assert.equal(s.surface.dataset.cameraStage,undefined);
+});
+
+
+test('successful broadcast hides management menu',()=>{
+  const s=setup();
+
+  s.onState({
+    ...cameraState,
+    canManage:true,
+    hasSlot:false
+  });
+
+  assert.equal(
+    s.session.panel.dataset.menu,'true'
+  );
+
+  s.onState({
+    ...cameraState,
+    canManage:true,
+    hasSlot:true,
+    camera:true
+  });
+
+  assert.equal(
+    s.session.panel.dataset.menu,'false'
+  );
+
+  assert.equal(s.session.panel.hidden,false);
+});
+
+test('accepted participant sees explicit camera action',()=>{
+  const s=setup();
+
+  s.onState({
+    ...cameraState,
+    hasSlot:true,
+    camera:false
+  });
+
+  assert.equal(s.session.primary.hidden,false);
+
+  assert.equal(
+    s.session.primary.textContent,'Kamera aç'
+  );
+
+  assert.ok(!s.calls.includes('start'));
+});
+
+test('pending request shows waiting action',()=>{
+  const s=setup();
+
+  s.onState({
+    ...cameraState,
+    canRequest:true,
+    joinPending:true
+  });
+
+  assert.equal(
+    s.session.primary.textContent,'İstek bekliyor'
+  );
+
+  assert.equal(s.session.primary.disabled,true);
+});
+
+test('normal voice room hides primary camera action',()=>{
+  const s=setup();
+
+  s.onState(cameraState);
+
+  s.onState({
+    enabled:true,
+    mode:'voice'
+  });
+
+  assert.equal(s.session.primary.hidden,true);
+});

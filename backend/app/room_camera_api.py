@@ -218,6 +218,37 @@ def register_auth(current_user):
                 sessions.session_view(db, room, user.id)
             )
 
+            from .room_camera_microphone import (
+                camera_mic_mode,
+                camera_mic_entitled
+            )
+            from .room_camera_models import (
+                RoomCameraMicMute
+            )
+
+            mic_mode = camera_mic_mode(db, room)
+
+            result["camera_mic_enabled"] = mic_mode
+            result["camera_mic_allowed"] = (
+                mic_mode and camera_mic_entitled(
+                    db, room, user.id
+                )
+            )
+
+            if mic_mode:
+                muted_users = set(db.scalars(
+                    select(RoomCameraMicMute.user_id)
+                    .where(
+                        RoomCameraMicMute.room_id
+                        == room.id
+                    )
+                ))
+
+                for slot in result["slots"]:
+                    slot["microphone_muted"] = (
+                        slot["user_id"] in muted_users
+                    )
+
         return result
 
     @router.patch("/mode")
@@ -236,6 +267,43 @@ def register_auth(current_user):
             room = require_room(
                 db, room_id, user, lock=True
             )
+
+            from .room_camera_microphone import (
+                feature_requested,
+                camera_mic_mode
+            )
+            from .room_camera_moderation import (
+                require_owner,
+                prepare_broadcast
+            )
+            from .room_camera_lifecycle import (
+                cleanup_departure
+            )
+            from .room_routes import (
+                require_sfu_reconciliation
+            )
+
+            require_owner(room, user.id)
+
+            if feature_requested():
+                current = settings.mode_view(
+                    db, room, user.id
+                )["mode"]
+
+                if current != payload.mode:
+                    require_sfu_reconciliation(
+                        db, room.id
+                    )
+
+                    if payload.mode == "camera":
+                        prepare_broadcast(db, room)
+
+                    elif camera_mic_mode(db, room):
+                        cleanup_departure(
+                            db,
+                            room,
+                            room.owner_id
+                        )
 
             result = settings.set_mode(
                 db,
@@ -262,8 +330,19 @@ def register_auth(current_user):
                 409, str(exc)
             ) from exc
 
-        except Exception:
+        except Exception as exc:
             db.rollback()
+
+            from .room_sfu_control import SFUControlError
+
+            if isinstance(
+                exc, (SFUControlError, ValueError,
+                      KeyError, TypeError)
+            ):
+                raise HTTPException(
+                    503, "camera_transition_unavailable"
+                ) from None
+
             raise
 
 
@@ -447,6 +526,44 @@ def register_auth(current_user):
             db.rollback()
             raise HTTPException(
                 503, "camera_revocation_unconfirmed"
+            ) from None
+
+
+    @router.patch("/slots/{target_id}/microphone")
+    def moderate_microphone(
+        room_id: str,
+        target_id: str,
+        payload: CameraPublishRequest,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user)
+    ):
+        from .room_camera_moderation import (
+            set_camera_mute
+        )
+        from .room_sfu_control import SFUControlError
+
+        room = require_room(
+            db, room_id, user, lock=True
+        )
+
+        try:
+            return execute_session(
+                db,
+                lambda: set_camera_mute(
+                    db,
+                    room,
+                    user.id,
+                    target_id,
+                    muted=not payload.enabled
+                )
+            )
+
+        except (SFUControlError, ValueError,
+                KeyError, TypeError):
+            db.rollback()
+
+            raise HTTPException(
+                503, "camera_moderation_unavailable"
             ) from None
 
 

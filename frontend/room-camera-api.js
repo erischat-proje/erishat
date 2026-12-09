@@ -103,6 +103,19 @@
         );
       },
 
+      moderateMicrophone(userId, muted) {
+        if (typeof muted !== 'boolean')
+          throw new Error('Invalid camera mute');
+
+        return request(
+          '/slots/' +
+          encodeURIComponent(identifier(userId)) +
+          '/microphone',
+          'PATCH',
+          {enabled: !muted}
+        );
+      },
+
       remove(userId) {
         return request(
           '/slots/' +

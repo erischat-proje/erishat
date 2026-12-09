@@ -70,11 +70,27 @@
     };
   }
 
+  function buildBroadcastLayout(slots) {
+    const active = normalizeSlots(slots).filter(
+      slot => slot.camera_enabled === true
+    );
+
+    const count = active.length;
+
+    return {
+      size: count,
+      columns: count <= 1 ? 1 : 2,
+      rows: Math.max(1, Math.ceil(count / 2)),
+      slots: active
+    };
+  }
+
   const exported = {
     MAX_CAMERAS,
     layoutSize,
     normalizeSlots,
-    buildLayout
+    buildLayout,
+    buildBroadcastLayout
   };
 
   if (typeof module !== 'undefined' && module.exports) {

@@ -98,6 +98,57 @@
   let sfuManualOff=false;
   let sfuAutoAttempted=false;
   let sfuSeatMuted=false;
+
+  // CAMERA_V116B4
+  const CAMERA_MIC_SEAT='camera';
+  let cameraMic=null;
+
+  function currentCameraMic(){
+    return cameraMic?.roomId===voiceRoom
+      ? cameraMic : null;
+  }
+
+  function updateCameraMicrophone(roomId,state){
+    if(String(roomId)!==voiceRoom)return false;
+
+    const previous=currentCameraMic();
+
+    const next=state?.enabled===true &&
+      state.mode==='camera'
+      ? {
+          roomId:String(roomId),
+          allowed:
+            state.cameraMicEnabled===true &&
+            state.cameraMicAllowed===true &&
+            state.hasSlot===true
+        }
+      : null;
+
+    cameraMic=next;
+
+    if(!previous&&!next)return true;
+
+    // Mode changes and moderation never auto-start
+    // microphone capture.
+
+    if(!previous||!next||!next.allowed){
+      sfuManualOff=true;
+      sfuAutoAttempted=true;
+    }
+
+    const local=sfuClient?.state();
+
+    if(local?.microphone||local?.pending){
+      if(next){
+        if(!next.allowed||sfuSeat!==CAMERA_MIC_SEAT)
+          stop().catch(()=>{});
+      }else if(previous){
+        stop().catch(()=>{});
+      }
+    }
+
+    return true;
+  }
   let sfuStopping=null;
   let sfuCleanup=Promise.resolve();
   const sfuSpeakers=new Set();
@@ -235,8 +286,14 @@
   async function startSfuMicrophone(seat){
     const client=sfuClient;
 
+    const camera=currentCameraMic();
+
+    const denied=seat===CAMERA_MIC_SEAT
+      ? camera?.allowed!==true
+      : Boolean(camera)||sfuSeatMuted;
+
     if(!voiceReady||!client||!seat||
-       sfuSeatMuted||sfuStopping||
+       denied||sfuStopping||
        client.state().status!=='connected')
       return false;
 
@@ -279,6 +336,21 @@
     if(state.microphone||state.pending){
       sfuManualOff=true;
       return stop();
+    }
+
+    const camera=currentCameraMic();
+
+    if(camera){
+      if(camera.allowed!==true)
+        return roomRtcToast(
+          'Mikrofon için yayına katıl.'
+        );
+
+      sfuManualOff=false;
+
+      return startSfuMicrophone(
+        CAMERA_MIC_SEAT
+      );
     }
 
     const seat=Number(
@@ -1247,6 +1319,7 @@ if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRt
     }
   }
   function leaveRoom(){
+    cameraMic=null;
     voiceMode='pending';
     voiceRoom=null;
     voiceReady=false;
@@ -1582,6 +1655,23 @@ if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRt
     if(voiceMode==='livekit'){
       if(room&&String(room.id)!==voiceRoom)return;
 
+      const camera=currentCameraMic();
+
+      if(camera){
+        const local=sfuClient?.state();
+
+        if(local?.microphone||local?.pending){
+          if(!camera.allowed||
+             sfuSeat!==CAMERA_MIC_SEAT){
+            sfuManualOff=true;
+            stop().catch(()=>{});
+          }
+        }
+
+        // Camera microphone requires explicit user action.
+        return;
+      }
+
       const seat=Number(
         room
           ?room.current_user_seat
@@ -1686,6 +1776,7 @@ if(stream){await stop();return}if(micBusy){micRequest++;manualMicOff=true;roomRt
   }
 
   const cameraControls=Object.freeze({
+    updateMicrophoneState: updateCameraMicrophone,
     bindDisplay(roomId, factory) {
       return cameraClient(roomId)
         ?.bindCameraDisplay?.(roomId, factory) ?? null;

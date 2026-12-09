@@ -174,12 +174,29 @@ def reconcile_media(
     db, room, node, user_id,
     *, seated, muted, mic_enabled
 ):
+    from .room_camera_microphone import (
+        camera_mic_mode,
+        camera_mic_entitled
+    )
+
+    microphone = bool(
+        seated and not muted and mic_enabled
+    )
+
+    if camera_mic_mode(db, room):
+        microphone = bool(
+            mic_enabled
+            and camera_mic_entitled(
+                db, room, user_id
+            )
+        )
+
     return reconcile_permissions(
         node, room.id, user_id,
-        microphone_allowed=bool(
-            seated and not muted and mic_enabled
-        ),
-        camera_allowed=camera_entitled(db, room, user_id)
+        microphone_allowed=microphone,
+        camera_allowed=camera_entitled(
+            db, room, user_id
+        )
     )
 
 

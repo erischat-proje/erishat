@@ -46,7 +46,10 @@
           render();
 
           try {
-            await action();
+            const result = await action();
+
+            if (result === false && !disposed)
+              onError();
           } catch {
             if (!disposed) onError();
           } finally {
@@ -86,6 +89,25 @@
         if (state.canManage) {
           for (const slot of state.slots) {
             if (slot.is_host) continue;
+
+            if (state.cameraMicEnabled === true) {
+              const muted =
+                slot.microphoneMuted === true;
+
+              add(
+                translate(
+                  muted
+                    ? 'Susturmayı kaldır'
+                    : 'Mikrofonu sustur'
+                ) + ' · ' +
+                (slot.displayName ||
+                  translate('Konuk')),
+                muted ? '♪' : '⊘',
+                () => actions.moderateMicrophone(
+                  slot.user_id, !muted
+                )
+              );
+            }
 
             add(
               translate('Kameradan çıkar') + ' · ' +
@@ -128,11 +150,17 @@
         add('Kameradan ayrıl', '×', actions.leave);
 
       } else if (state.canManage) {
-        add('Kamera aç', '▷', actions.reserveHost);
+        add('Kamera aç', '▷', actions.startHost);
       } else {
-        add('Kamera isteği gönder', '+',
+        add(
+          state.joinPending
+            ? 'İstek bekliyor'
+            : 'Kamera isteği gönder',
+          '+',
           actions.joinRequest,
-          state.canRequest !== true);
+          state.canRequest !== true ||
+            state.joinPending === true
+        );
       }
     }
 

@@ -204,3 +204,28 @@ class RoomCameraMediaIntent(Base):
         nullable=False,
         index=True
     )
+
+
+class RoomCameraMicMute(Base):
+    """Room-scoped camera microphone moderation."""
+
+    __tablename__ = "room_camera_mic_mutes"
+
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "room_camera_settings.room_id",
+            ondelete="CASCADE"
+        ),
+        primary_key=True
+    )
+
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )

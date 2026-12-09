@@ -38,7 +38,7 @@ function setup(overrides = {}) {
   const actions = Object.fromEntries([
     'setMode', 'start', 'stop',
     'switchCamera', 'leave',
-    'reserveHost', 'joinRequest'
+    'reserveHost', 'startHost', 'joinRequest'
   ].map(name => [
     name, async (...args) => calls.push([name, ...args])
   ]));
@@ -86,12 +86,12 @@ test('disabled requests cannot be submitted', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('slot reservation does not start camera', async () => {
+test('explicit host action starts broadcast', async () => {
   const {find, calls} = setup({canManage: true});
 
   await find('Kamera aç').onclick();
 
-  assert.deepEqual(calls, [['reserveHost']]);
+  assert.deepEqual(calls, [['startHost']]);
 });
 
 test('reserved guest can explicitly start camera', async () => {
@@ -119,4 +119,20 @@ test('disabled feature hides controls', () => {
 
   assert.equal(root.hidden, true);
   assert.equal(root.children.length, 0);
+});
+
+
+test('pending join request disables duplicate submission',async()=>{
+  const {find,calls}=setup({
+    joinPending:true
+  });
+
+  const button=find('İstek bekliyor');
+
+  assert.ok(button);
+  assert.equal(button.disabled,true);
+
+  await button.onclick();
+
+  assert.equal(calls.length,0);
 });

@@ -47,7 +47,34 @@
     )) return null;
 
     try {
-      result.slots = layout.normalizeSlots(raw.slots);
+      result.cameraMicEnabled =
+        raw.camera_mic_enabled === true;
+
+      result.cameraMicAllowed =
+        result.cameraMicEnabled &&
+        raw.camera_mic_allowed === true;
+
+      if (result.cameraMicEnabled) {
+        if (typeof raw.camera_mic_allowed !== 'boolean')
+          return null;
+
+        if (raw.slots.some(slot =>
+          typeof slot.microphone_muted !== 'boolean'
+        )) return null;
+      }
+
+      const mutedUsers = new Set(
+        raw.slots.filter(
+          slot => slot.microphone_muted === true
+        ).map(slot => slot.user_id)
+      );
+
+      result.slots = layout.normalizeSlots(
+        raw.slots
+      ).map(slot => ({
+        ...slot,
+        microphoneMuted: mutedUsers.has(slot.user_id)
+      }));
 
       const host = result.slots.some(
         slot => slot.slot_number === 0

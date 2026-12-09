@@ -125,6 +125,20 @@ def change_camera(db, room, user, enabled, *, on_attempt=None):
         and not seat.muted
     )
 
+    from .room_camera_microphone import (
+        camera_mic_mode,
+        camera_mic_entitled
+    )
+
+    if camera_mic_mode(db, room):
+        microphone = bool(
+            publishing
+            and "MICROPHONE" in sources
+            and camera_mic_entitled(
+                db, room, user.id
+            )
+        )
+
     if on_attempt is not None:
         on_attempt(node)
 
@@ -143,6 +157,95 @@ def change_camera(db, room, user, enabled, *, on_attempt=None):
     }
 
 
+# CAMERA_V116B2
+
+def change_camera_microphone(
+    db, room, user, node, enabled
+):
+    from .room_camera_microphone import (
+        camera_mic_entitled
+    )
+    from .room_camera_reconcile import (
+        camera_entitled,
+        source_name
+    )
+    from .room_sfu_policy import MicrophoneDenied
+
+    if type(enabled) is not bool:
+        raise MicrophoneDenied()
+
+    if enabled and not camera_mic_entitled(
+        db, room, user.id
+    ):
+        raise MicrophoneDenied()
+
+    current = control.get_participant(
+        node, room.id, user.id
+    )
+
+    if current.get("identity") != str(user.id):
+        raise control.SFUControlError(
+            "Participant identity mismatch"
+        )
+
+    permission = current.get("permission")
+
+    if not isinstance(permission, dict):
+        raise control.SFUControlError(
+            "Missing participant permission"
+        )
+
+    publishing = permission.get(
+        "canPublish",
+        permission.get("can_publish")
+    )
+
+    sources = permission.get(
+        "canPublishSources",
+        permission.get("can_publish_sources", [])
+    )
+
+    if (
+        type(publishing) is not bool
+        or not isinstance(sources, list)
+    ):
+        raise control.SFUControlError(
+            "Invalid participant permission"
+        )
+
+    names = [source_name(value) for value in sources]
+
+    if (
+        None in names
+        or len(names) != len(set(names))
+        or (publishing and not names)
+    ):
+        raise control.SFUControlError(
+            "Invalid publishing sources"
+        )
+
+    # Preserve a camera permission only if
+    # already granted and still authorized.
+
+    camera = bool(
+        publishing
+        and "CAMERA" in names
+        and camera_entitled(db, room, user.id)
+    )
+
+    set_media(
+        node, room.id, user.id,
+        microphone=enabled,
+        camera=camera
+    )
+
+    return {
+        "can_publish": enabled,
+        "can_subscribe": True,
+        "camera_allowed": camera
+    }
+
+
 def change_microphone(
     db, room, user, node, enabled,
     *, seated, muted
@@ -155,6 +258,13 @@ def change_microphone(
         microphone_allowed,
         MicrophoneDenied
     )
+
+    from .room_camera_microphone import camera_mic_mode
+
+    if camera_mic_mode(db, room):
+        return change_camera_microphone(
+            db, room, user, node, enabled
+        )
 
     def legacy():
         return request_microphone(
@@ -325,6 +435,13 @@ def revoke_camera(db, room, node, slot):
             and not seat.locked
             and not seat.muted
         )
+
+        from .room_camera_microphone import (
+            camera_mic_mode
+        )
+
+        if camera_mic_mode(db, room):
+            microphone = False
 
         set_media(
             node, room.id, uid,
