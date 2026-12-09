@@ -22,7 +22,7 @@ test('V22 DM choice labels preserve raw text and clear bindings on reset',()=>do
 test('V22 edited modules require exact current cache versions',()=>{
  const html=read('erischat-main.html');
  const versions={
-  'lidya-i18n.js':'language-v1412e-v1413a4-v1414final-v1415deep-followearn-v21-v2full-v21visual-v22final-v22audit-v22complete-catalogfinal-visualfinal-profile-v24-messages-v26-admin-v27-admob-v1552-discovery-v46-giftpayout-v21-social-safety-v212',
+  'lidya-i18n.js':'language-v1412e-v1413a4-v1414final-v1415deep-followearn-v21-v2full-v21visual-v22final-v22audit-v22complete-catalogfinal-visualfinal-profile-v24-messages-v26-admin-v27-admob-v1552-discovery-v46-giftpayout-v21-social-safety-v212-camera-v111final',
   'admin-workspace.js':'welcome-recovery-v2315-v1414final-v21visual-v22final-v22audit-v22complete',
   'dm-live.js':'language-v145-v2full-v22final-v22complete-catalogfinal-messages-v26'
  };
