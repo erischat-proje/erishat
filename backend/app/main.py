@@ -322,6 +322,15 @@ def _initialize_database() -> None:
     from . import room_cinema_models
     Base.metadata.create_all(bind=engine)
 
+    # CINEMA_V1E5: transaction-bound revocations.
+    from .room_cinema_revocation import (
+        install_revocation_triggers,
+    )
+
+    with engine.begin() as cinema_conn:
+        install_revocation_triggers(cinema_conn)
+
+
     # ROOM_FIRE_CREDIT_V14B
     from .room_fire_credit import (
         credit_enabled, install_room_fire_credit,

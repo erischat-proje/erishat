@@ -139,3 +139,39 @@ class RoomCinemaDJ(Base):
         String(64),
         nullable=False,
     )
+
+
+    revocation_snapshot: Mapped[list] = mapped_column(
+        JSON,
+        nullable=False,
+        default=list,
+    )
+
+
+class RoomCinemaRevocation(Base):
+    """Durable room/account authorization generation."""
+
+    __tablename__ = "room_cinema_revocations"
+
+    key: Mapped[str] = mapped_column(
+        String(160),
+        primary_key=True,
+    )
+
+    room_id: Mapped[str | None] = mapped_column(
+        ForeignKey("rooms.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
+    user_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+
+    revision: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=0,
+    )

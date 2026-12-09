@@ -58,6 +58,7 @@ from app import room_routes
 
 from app import room_cinema_dj as dj
 from app.room_cinema_models import RoomCinemaDJ
+from app.room_cinema_models import RoomCinemaRevocation
 
 
 ROOM_ID = "cinema-room"
@@ -85,6 +86,7 @@ class CinemaRoomPermissionTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
 
         models = [
+            RoomCinemaRevocation,
             RoomCinemaDJ,
             User,
             LidyaLedger,

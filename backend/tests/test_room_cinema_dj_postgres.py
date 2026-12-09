@@ -125,6 +125,16 @@ class CinemaDJPostgresTests(unittest.TestCase):
         self.fixture = fixture
         self.sessions = fixture.sessions
 
+
+        from app.room_cinema_revocation import (
+            install_revocation_triggers,
+        )
+
+        with engine.begin() as connection:
+            self.assertTrue(
+                install_revocation_triggers(connection)
+            )
+
         # Verify actual database name resolution.
         # Do not mock staff identity authorization.
         with self.sessions() as db:
@@ -465,6 +475,191 @@ class CinemaDJPostgresTests(unittest.TestCase):
             self.count_grants(),
             0,
         )
+
+
+    def test_postgres_ghost_roundtrip_revokes_dj(self):
+        from app.admin_models import AdminRole
+
+        self.assign()
+
+        with self.sessions.begin() as db:
+            db.add(AdminRole(
+                user_id=GUEST_ID,
+                role="DA",
+                ghost_mode=True,
+            ))
+
+        self.assertIsNone(self.current())
+
+        with self.sessions.begin() as db:
+            db.get(
+                AdminRole, GUEST_ID
+            ).ghost_mode = False
+
+        self.assertIsNone(self.current())
+
+        self.assign()
+        self.assertEqual(
+            self.current(), GUEST_ID
+        )
+
+    def test_postgres_deleted_account_ban_revokes_dj(self):
+        from app.admin_models import UserBan
+
+        self.assign()
+
+        with self.sessions.begin() as db:
+            ban = UserBan(
+                user_id=GUEST_ID,
+                banned_by=OWNER_ID,
+                ban_type="account",
+                reason="Cinema test",
+                active=True,
+            )
+
+            db.add(ban)
+            db.flush()
+            ban_id = ban.id
+
+        self.assertIsNone(self.current())
+
+        with self.sessions.begin() as db:
+            db.delete(db.get(UserBan, ban_id))
+
+        self.assertIsNone(self.current())
+
+        self.assign()
+        self.assertEqual(
+            self.current(), GUEST_ID
+        )
+
+    def test_postgres_deleted_room_ban_revokes_dj(self):
+        from app.room_ban_models import RoomUserBan
+
+        self.assign()
+
+        with self.sessions.begin() as db:
+            ban = RoomUserBan(
+                room_id=ROOM_ID,
+                user_id=GUEST_ID,
+                banned_by=OWNER_ID,
+                reason="Cinema test",
+                active=True,
+            )
+
+            db.add(ban)
+            db.flush()
+            ban_id = ban.id
+
+        self.assertIsNone(self.current())
+
+        with self.sessions.begin() as db:
+            db.delete(db.get(RoomUserBan, ban_id))
+
+        self.assertIsNone(self.current())
+
+    def test_postgres_deleted_room_wide_ban_revokes_dj(self):
+        from app.admin_models import RoomAdminBan
+
+        self.assign()
+
+        with self.sessions.begin() as db:
+            ban = RoomAdminBan(
+                room_id=ROOM_ID,
+                banned_by=OWNER_ID,
+                reason="Cinema test",
+                active=True,
+            )
+
+            db.add(ban)
+            db.flush()
+            ban_id = ban.id
+
+        self.assertIsNone(self.current())
+
+        with self.sessions.begin() as db:
+            db.delete(db.get(RoomAdminBan, ban_id))
+
+        self.assertIsNone(self.current())
+
+    def test_postgres_revocation_rollback_preserves_dj(self):
+        from app.admin_models import UserBan
+        from app.room_cinema_revocation import (
+            revision_snapshot,
+        )
+
+        self.assign()
+
+        with self.sessions() as db:
+            before = revision_snapshot(
+                db, ROOM_ID, GUEST_ID
+            )
+
+            db.add(UserBan(
+                user_id=GUEST_ID,
+                banned_by=OWNER_ID,
+                ban_type="account",
+                reason="Rollback test",
+                active=True,
+            ))
+
+            db.flush()
+
+            self.assertNotEqual(
+                revision_snapshot(
+                    db, ROOM_ID, GUEST_ID
+                ),
+                before,
+            )
+
+            db.rollback()
+
+            self.assertEqual(
+                revision_snapshot(
+                    db, ROOM_ID, GUEST_ID
+                ),
+                before,
+            )
+
+        self.assertEqual(
+            self.current(), GUEST_ID
+        )
+
+    def test_postgres_other_account_revision_isolated(self):
+        from app.admin_models import UserBan
+
+        self.add_second_guest()
+        self.assign()
+
+        with self.sessions.begin() as db:
+            db.add(UserBan(
+                user_id=SECOND_ID,
+                banned_by=OWNER_ID,
+                ban_type="account",
+                reason="Isolation test",
+                active=True,
+            ))
+
+        self.assertEqual(
+            self.current(), GUEST_ID
+        )
+
+    def test_postgres_member_ghost_roundtrip_revokes_dj(self):
+        self.assign()
+
+        for ghost in (True, False):
+            with self.sessions.begin() as db:
+                member = db.query(
+                    RoomMember
+                ).filter_by(
+                    room_id=ROOM_ID,
+                    user_id=GUEST_ID,
+                ).one()
+
+                member.ghost = ghost
+
+            self.assertIsNone(self.current())
+
 
 
 if __name__ == "__main__":

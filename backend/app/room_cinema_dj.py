@@ -9,6 +9,8 @@ from .models import User
 from .room_models import RoomMember
 from .room_cinema_models import RoomCinemaDJ
 from .room_cinema_api import require_room
+from .room_cinema_revocation import revision_snapshot
+
 from .room_cinema_activation import (
     activation_epoch,
     enabled,
@@ -159,6 +161,11 @@ def current_dj(db, room):
     if banned_since_grant(db, grant):
         return None
 
+    if grant.revocation_snapshot != revision_snapshot(
+        db, room.id, grant.user_id
+    ):
+        return None
+
     return grant.user_id
 
 
@@ -251,6 +258,12 @@ def set_dj(db, identifier, actor, target_id):
             "cinema_dj_target_unavailable",
         )
 
+    # Capture revisions before validating the target.
+    # A later committed revocation invalidates the grant.
+    revisions = revision_snapshot(
+        db, room.id, target_id
+    )
+
     require_room(db, room.id, target)
 
     member = current_member(
@@ -268,6 +281,7 @@ def set_dj(db, identifier, actor, target_id):
         db.add(grant)
 
     grant.activation_epoch = epoch
+    grant.revocation_snapshot = revisions
     grant.user_id = target_id
     grant.member_id = member.id
     grant.member_joined_at = member.joined_at
