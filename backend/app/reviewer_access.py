@@ -20,10 +20,62 @@ class ReviewerCredentials(BaseModel):
     password: str = Field(min_length=20, max_length=256)
 
 
+def play_enabled() -> bool:
+    return bool(
+        settings.play_reviewer_enabled
+        and settings.play_reviewer_username.strip()
+        and len(settings.play_reviewer_password) >= 24
+    )
+
+
+def youtube_enabled() -> bool:
+    username = settings.youtube_reviewer_username.strip()
+
+    return bool(
+        settings.youtube_reviewer_enabled
+        and 3 <= len(username) <= 80
+        and 24 <= len(settings.youtube_reviewer_password) <= 256
+        and username.casefold() !=
+            settings.play_reviewer_username.strip().casefold()
+    )
+
+
 def enabled() -> bool:
-    return bool(settings.play_reviewer_enabled and
-                settings.play_reviewer_username.strip() and
-                len(settings.play_reviewer_password) >= 24)
+    return play_enabled() or youtube_enabled()
+
+
+def matched_username(username, password):
+    candidates = []
+
+    if play_enabled():
+        candidates.append((
+            settings.play_reviewer_username.strip(),
+            settings.play_reviewer_password,
+        ))
+
+    if youtube_enabled():
+        candidates.append((
+            settings.youtube_reviewer_username.strip(),
+            settings.youtube_reviewer_password,
+        ))
+
+    matched = None
+
+    for expected_name, expected_password in candidates:
+        name_ok = hmac.compare_digest(
+            username.encode(),
+            expected_name.encode(),
+        )
+
+        password_ok = hmac.compare_digest(
+            password.encode(),
+            expected_password.encode(),
+        )
+
+        if name_ok and password_ok:
+            matched = expected_name
+
+    return matched
 
 
 @router.get('/config')
@@ -39,11 +91,17 @@ def reviewer_login(payload: ReviewerCredentials, request: Request, db: Session =
     enforce_limit('review_account', 'play_reviewer_global', 120, 600)
     if not enabled():
         raise HTTPException(status_code=404, detail='İnceleme girişi kullanılamıyor.')
-    expected_username = settings.play_reviewer_username.strip()
-    if not (hmac.compare_digest(payload.username.encode(), expected_username.encode()) and
-            hmac.compare_digest(payload.password.encode(), settings.play_reviewer_password.encode())):
+    expected_username = matched_username(
+        payload.username,
+        payload.password,
+    )
+
+    if expected_username is None:
         log.warning('reviewer_login_rejected')
-        raise HTTPException(status_code=401, detail='Giriş bilgileri hatalı.')
+        raise HTTPException(
+            status_code=401,
+            detail='Giriş bilgileri hatalı.',
+        )
 
     user = create_or_login_verified_identity(
         db, 'reviewer', expected_username, ip=ip,
