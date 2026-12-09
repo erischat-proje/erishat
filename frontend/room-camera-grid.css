@@ -420,3 +420,29 @@ html[data-eris-theme="dark"]
 .lc-camera-primary {
   display: none !important;
 }
+
+/* CAMERA V1.18A DIRECT CAMERA SWITCH */
+
+#erisRoomSurface #lidyaRoomCameraPanel
+.lc-camera-primary.lc-camera-flip {
+  left: 10px;
+  right: auto;
+  max-width: calc(50% - 14px);
+  font-size: 11px;
+  min-height: 40px;
+}
+
+#erisRoomSurface #lidyaRoomCameraPanel
+.lc-camera-primary:not(.lc-camera-flip) {
+  max-width: calc(50% - 14px);
+}
+
+#erisRoomSurface #lidyaRoomCameraPanel
+.lc-camera-primary {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+#lidyaRoomCameraPanel .lc-camera-flip[hidden] {
+  display: none !important;
+}
