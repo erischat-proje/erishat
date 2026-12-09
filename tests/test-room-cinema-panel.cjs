@@ -68,5 +68,5 @@ test('Cinema uses inline room stage', () => {
   assert.ok(css.includes('data-cinema-stage'));
   assert.ok(css.includes('#lidyaRoomCinemaPanel'));
   assert.ok(css.includes('visibility: hidden'));
-  assert.ok(css.includes(':fullscreen'));
+  assert.ok(css.includes('.lc-expanded'));
 });

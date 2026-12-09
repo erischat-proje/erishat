@@ -19,6 +19,7 @@ function fixture() {
   let hooks;
   let closed = 0;
   let joined = 0;
+  let leaves = 0;
 
   win.ErisCurrentRoomId = 'room-a';
 
@@ -71,6 +72,7 @@ function fixture() {
         },
 
         leavePlayback() {
+          leaves++;
           hooks.onStatus(
             'cinema_player_closed'
           );
@@ -90,6 +92,8 @@ function fixture() {
 
     closed: () => closed,
     joined: () => joined,
+    leaves: () => leaves,
+    hooks: () => hooks,
 
     setLanguage(value) {
       language = value;
@@ -261,6 +265,96 @@ test('Cinema inline stage lifecycle', async () => {
 
     assert.equal(surface.dataset.cinemaStage, undefined);
     assert.equal(f.panel.root.isConnected, false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test('Expanded mode preserves player and playback', async () => {
+  const f = fixture();
+
+  try {
+    await f.panel.ready;
+
+    Object.defineProperty(f.doc, 'hidden', {
+      configurable: true,
+      value: false
+    });
+
+    const get = q => f.panel.root.querySelector(q);
+
+    const mount = get('.lc-mount');
+    const player = get('.lc-player');
+
+    const rect = () => ({
+      top: 0, left: 0,
+      bottom: 240, right: 320,
+      width: 320, height: 240
+    });
+
+    mount.getBoundingClientRect = rect;
+    f.panel.root.getBoundingClientRect = rect;
+
+    let nativeCalls = 0;
+
+    player.requestFullscreen = () => {
+      nativeCalls++;
+    };
+
+    await get('[data-lc-action="prepare"]').onclick();
+
+    const full = get('[data-lc-action="fullscreen"]');
+
+    full.click();
+
+    assert.equal(
+      f.panel.root.classList.contains('lc-expanded'),
+      true
+    );
+
+    assert.equal(nativeCalls, 0);
+    assert.equal(get('.lc-mount'), mount);
+    assert.equal(f.hooks().isVisible(), true);
+
+    f.win.dispatchEvent(new f.win.Event('resize'));
+
+    await new Promise(r => setTimeout(r, 220));
+
+    assert.equal(f.leaves(), 0);
+
+    full.click();
+
+    assert.equal(
+      f.panel.root.classList.contains('lc-expanded'),
+      false
+    );
+
+    assert.equal(get('.lc-mount'), mount);
+
+    full.click();
+
+    f.doc.dispatchEvent(new f.win.KeyboardEvent(
+      'keydown', {key: 'Escape'}
+    ));
+
+    assert.equal(
+      f.panel.root.classList.contains('lc-expanded'),
+      false
+    );
+
+    Object.defineProperty(f.doc, 'hidden', {
+      configurable: true,
+      value: true
+    });
+
+    assert.equal(f.hooks().isVisible(), false);
+
+    f.panel.close();
+
+    assert.equal(f.closed(), 1);
+    assert.equal(f.panel.root.isConnected, false);
+
   } finally {
     f.cleanup();
   }

@@ -149,7 +149,7 @@ test('official controls and origin preserved', async () => {
   assert.equal(options.autoplay, 0);
   assert.equal(options.controls, 1);
   assert.equal(options.playsinline, 1);
-  assert.equal(options.fs, 1);
+  assert.equal(options.fs, 0);
 
   assert.equal(
     options.origin,

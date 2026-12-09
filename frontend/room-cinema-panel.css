@@ -260,19 +260,50 @@ html[data-eris-theme="dark"] .lidya-cinema-panel {
   margin-top: 5px;
 }
 
-#lidyaRoomCinemaPanel .lc-player:fullscreen {
+
+/* CINEMA V1I - WebView safe expanded mode */
+
+#erisRoomSurface > #lidyaRoomCinemaPanel.lc-expanded {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 300 !important;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+  padding: 8px;
+  background: #000;
+  overflow: auto;
+}
+
+#lidyaRoomCinemaPanel.lc-expanded >
+:not(.lc-player):not(.lc-fullscreen) {
+  display: none !important;
+}
+
+#lidyaRoomCinemaPanel.lc-expanded .lc-player {
+  flex: 1 1 auto;
   width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
+  height: auto;
+  aspect-ratio: auto;
+  min-height: 200px;
   border-radius: 0;
   background: #000;
 }
 
-#lidyaRoomCinemaPanel .lc-player:fullscreen .lc-mount {
+#lidyaRoomCinemaPanel.lc-expanded .lc-mount {
   width: 100%;
   height: 100%;
   aspect-ratio: auto;
+}
+
+#lidyaRoomCinemaPanel.lc-expanded .lc-fullscreen {
+  flex: none;
+  min-height: 44px;
+  margin: 8px 0 max(4px, env(safe-area-inset-bottom));
 }
 
 #lidyaRoomCinemaPanel .lc-extensions {
