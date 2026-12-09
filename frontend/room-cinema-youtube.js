@@ -237,7 +237,7 @@
           autoplay: 0,
           controls: 1,
           playsinline: 1,
-          fs: 1,
+          fs: 0,
           enablejsapi: 1,
           origin: win.location.origin
         },

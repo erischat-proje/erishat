@@ -126,6 +126,8 @@
     let observer = null;
     let resizeObserver = null;
     let viewportObserver = null;
+    let viewportTimer = null;
+    let expanded = false;
 
     root.className = 'lidya-cinema-panel';
 
@@ -288,11 +290,14 @@
       button('refresh').disabled = busy;
 
       button('fullscreen').disabled =
-        !prepared || !hasVideo || busy;
+        !expanded && (!prepared || !hasVideo || busy);
+
+      button('fullscreen').setAttribute(
+        'aria-pressed', String(expanded)
+      );
 
       button('fullscreen').firstElementChild.textContent =
-        t(doc.fullscreenElement === get('.lc-player')
-          ? 'exit_fullscreen' : 'fullscreen');
+        t(expanded ? 'exit_fullscreen' : 'fullscreen');
     }
 
     function renderClock() {
@@ -382,12 +387,14 @@
 
       disposed = true;
 
-      doc.removeEventListener(
-        'fullscreenchange', render
-      );
+      doc.removeEventListener('keydown', onEscape);
 
-      if (root.contains(doc.fullscreenElement))
-        doc.exitFullscreen?.().catch(() => {});
+      if (viewportTimer !== null)
+        win.clearTimeout(viewportTimer);
+
+      viewportTimer = null;
+      expanded = false;
+      root.classList.remove('lc-expanded');
 
       if (clockTimer !== null) {
         win.clearInterval(clockTimer);
@@ -432,13 +439,67 @@
         originalFocus.focus?.();
     }
 
+    function playerVisible() {
+      if (!isActive() || doc.hidden)
+        return false;
+
+      const r = get('.lc-mount').getBoundingClientRect();
+      const bounds = root.getBoundingClientRect();
+
+      const h = Math.max(0,
+        Math.min(r.bottom, bounds.bottom, win.innerHeight) -
+        Math.max(r.top, bounds.top, 0)
+      );
+
+      const w = Math.max(0,
+        Math.min(r.right, bounds.right, win.innerWidth) -
+        Math.max(r.left, bounds.left, 0)
+      );
+
+      return r.height >= 200 &&
+        r.width >= 200 &&
+        h >= r.height * 0.5 &&
+        w >= r.width * 0.5;
+    }
+
+    function scheduleViewportCheck() {
+      if (disposed || !prepared ||
+          viewportTimer !== null)
+        return;
+
+      viewportTimer = win.setTimeout(() => {
+        viewportTimer = null;
+
+        if (!disposed && prepared &&
+            !playerVisible())
+          view?.leavePlayback();
+      }, 160);
+    }
+
+    function setExpanded(value) {
+      if (!isActive() || doc.hidden) return;
+
+      expanded = value;
+      root.classList.toggle('lc-expanded', value);
+      root.scrollTop = 0;
+
+      render();
+      scheduleViewportCheck();
+    }
+
+    function onEscape(event) {
+      if (expanded && event.key === 'Escape') {
+        event.preventDefault();
+        setExpanded(false);
+      }
+    }
+
     function positionStage() {
       if (disposed) return;
       root.style.top = stage.offsetTop + 'px';
       root.style.height = stage.offsetHeight + 'px';
 
-      if (prepared && stage.offsetHeight < 200)
-        view?.leavePlayback();
+      scheduleViewportCheck();
     }
 
     surface.appendChild(root);
@@ -475,28 +536,7 @@
         win,
         doc,
         isActive,
-        isVisible: () => {
-          if (!isActive() || doc.hidden)
-            return false;
-
-          const mount = get('.lc-mount');
-
-          if (root.contains(doc.fullscreenElement))
-            return true;
-
-          const r = mount.getBoundingClientRect();
-          const bounds = root.getBoundingClientRect();
-
-          const visibleHeight = Math.max(
-            0,
-            Math.min(r.bottom, bounds.bottom, win.innerHeight) -
-            Math.max(r.top, bounds.top, 0)
-          );
-
-          return r.height >= 200 &&
-            r.width >= 200 &&
-            visibleHeight >= r.height * 0.5;
-        },
+        isVisible: playerVisible,
         onState,
         onStatus
       });
@@ -537,14 +577,7 @@
 
       if (win.IntersectionObserver) {
         viewportObserver = new win.IntersectionObserver(
-          entries => {
-            if (disposed || !prepared ||
-                root.contains(doc.fullscreenElement))
-              return;
-
-            if (entries.some(e => e.intersectionRatio < 0.5))
-              view?.leavePlayback();
-          },
+          () => scheduleViewportCheck(),
           {threshold: [0, 0.5, 1]}
         );
 
@@ -559,28 +592,14 @@
       throw error;
     }
 
-    button('fullscreen').onclick = async () => {
-      if (!isActive() || !prepared) return;
+    button('fullscreen').onclick = () => {
+      if (!isActive()) return;
+      if (!expanded && !prepared) return;
 
-      const player = get('.lc-player');
-
-      try {
-        if (doc.fullscreenElement === player) {
-          await doc.exitFullscreen();
-        } else {
-          if (!player.requestFullscreen)
-            throw new Error('fullscreen_unavailable');
-
-          await player.requestFullscreen();
-        }
-      } catch {
-        statusKey = 'fullscreen_error';
-      }
-
-      render();
+      setExpanded(!expanded);
     };
 
-    doc.addEventListener('fullscreenchange', render);
+    doc.addEventListener('keydown', onEscape);
 
     button('manage').onclick = () => {
       if (!isActive()) return;
