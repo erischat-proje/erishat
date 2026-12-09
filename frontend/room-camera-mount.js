@@ -20,7 +20,10 @@
     const grid = m.LidyaCameraGrid.createGrid({
       root: roots.grid,
       layout: m.LidyaCameraLayout,
-      fullscreen, resolveName, translate
+      fullscreen, resolveName, translate,
+      getState: () => view.state(),
+      onRemove: id => actions.remove(id),
+      onError
     });
 
     const requests =

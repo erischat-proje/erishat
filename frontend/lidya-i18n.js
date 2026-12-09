@@ -27,6 +27,8 @@
     "Kameraya davet et":"Kameraya dəvət et",
     "Kameradan ayrıl":"Kameradan ayrıl",
     "Kameradan çıkar":"Kameradan çıxar",
+    "Mikten at":"Mikrofondan çıxar",
+    "Mikten çık":"Mikrofondan çıx",
     "Kamera kapalı":"Kamera bağlıdır",
     "Kamera izni gerekli":"Kamera icazəsi tələb olunur",
     "Kamera işlemi başarısız":"Kamera əməliyyatı uğursuz oldu",

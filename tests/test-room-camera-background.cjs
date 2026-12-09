@@ -13,7 +13,9 @@ function setup() {
       hidden:true,
       dataset:{},
       style:{},
-      appendChild(){},
+      children:[],
+      appendChild(item){this.children.push(item);},
+      replaceChildren(){this.children=[];},
       remove(){},
       classList:{contains:()=>true}
     };
@@ -32,6 +34,7 @@ function setup() {
   document.getElementById = () => surface;
 
   let config;
+  let currentSlots=[];
 
   let currentState = {
     enabled:true,
@@ -65,12 +68,20 @@ function setup() {
         state:()=>currentState,
 
         actions:{
+          leave:async()=>{
+            calls.push('leave-action');
+            return true;
+          },
+          remove:async id=>{
+            calls.push('remove:'+id);
+            return true;
+          },
           switchCamera:async()=>{
             calls.push('switch-action');
             return true;
           }
         },
-        slots:()=>[],
+        slots:()=>currentSlots,
         dispose:()=>calls.push('dispose')
       };
     }
@@ -88,6 +99,7 @@ function setup() {
 
   return {
     calls,window,document,rtc:config.rtc,
+    setSlots(rows){currentSlots=rows;},
     surface,
     resolveName:config.resolveName,
     onState(state, incoming=[]){
@@ -673,4 +685,60 @@ test('camera switch hidden after publication stops',()=>{
   });
 
   assert.equal(s.session.flip.hidden,true);
+});
+
+
+test('guest can leave broadcast with camera disabled',async()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    canManage:false,
+    hasSlot:true,
+    camera:false
+  });
+
+  assert.equal(s.session.seatDock.hidden,false);
+
+  await s.session.seatDock.children[0].onclick();
+
+  assert.ok(s.calls.includes('leave-action'));
+});
+
+test('viewer has no broadcast leave button',()=>{
+  const s=setup();
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    hasSlot:false
+  });
+
+  assert.equal(s.session.seatDock.hidden,true);
+});
+
+test('owner can remove audio-only guest',async()=>{
+  const s=setup();
+
+  s.setSlots([
+    {slot_number:0,user_id:'u1',is_host:true,
+     camera_enabled:true},
+    {slot_number:1,user_id:'u2',is_host:false,
+     camera_enabled:false}
+  ]);
+
+  s.onState({
+    enabled:true,
+    mode:'camera',
+    canManage:true,
+    hasSlot:true,
+    camera:true
+  });
+
+  assert.equal(s.session.seatDock.hidden,false);
+
+  await s.session.seatDock.children[0].onclick();
+
+  assert.ok(s.calls.includes('remove:u2'));
 });

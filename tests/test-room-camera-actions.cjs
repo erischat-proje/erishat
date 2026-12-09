@@ -348,3 +348,64 @@ test('failed host reservation never starts capture',async()=>{
   assert.equal(await actions.startHost(),false);
   assert.equal(captured,false);
 });
+
+
+test('leave stops both media sources before release',async()=>{
+  const calls=[];
+
+  const actions=createActions({
+    roomId:'r1',
+    userId:'u2',
+    getState:()=>({
+      enabled:true,
+      mode:'camera',
+      hasSlot:true
+    }),
+    rtc:{
+      stopMicrophone:async()=>calls.push('mic-off'),
+      stop:async()=>calls.push('camera-off')
+    },
+    api:{
+      remove:async id=>{
+        calls.push('release:'+id);
+        return true;
+      }
+    },
+    refresh:async()=>calls.push('refresh')
+  });
+
+  assert.equal(await actions.leave(),true);
+
+  assert.deepEqual(calls,[
+    'mic-off','camera-off',
+    'release:u2','refresh'
+  ]);
+});
+
+test('capture cleanup error cannot prevent server release',async()=>{
+  let released=false;
+
+  const actions=createActions({
+    roomId:'r1',
+    userId:'u2',
+    getState:()=>({
+      enabled:true,
+      mode:'camera',
+      hasSlot:true
+    }),
+    rtc:{
+      stopMicrophone:async()=>{},
+      stop:async()=>{throw new Error('capture');}
+    },
+    api:{
+      remove:async()=>{
+        released=true;
+        return true;
+      }
+    },
+    refresh:async()=>{}
+  });
+
+  assert.equal(await actions.leave(),true);
+  assert.equal(released,true);
+});
