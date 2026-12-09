@@ -128,6 +128,8 @@
     let viewportObserver = null;
     let viewportTimer = null;
     let expanded = false;
+    let autoAttempt = null;
+    let manualStopped = false;
 
     root.className = 'lidya-cinema-panel';
 
@@ -244,6 +246,7 @@
       !disposed &&
       root.isConnected &&
       surface.isConnected &&
+      surface.classList.contains('show') &&
       surface.dataset.cinemaStage === 'true' &&
       surface.dataset.cameraStage !== 'true' &&
       String(
@@ -330,6 +333,8 @@
       const recovering = !state;
       state = value;
 
+      if (!state) autoAttempt = null;
+
       if (!state) {
         statusKey = 'connecting';
       } else if (recovering) {
@@ -353,6 +358,7 @@
       controlPanel?.render();
       searchPanel?.render();
       render();
+      scheduleAutoPrepare();
     }
 
     function onStatus(value) {
@@ -407,6 +413,11 @@
       );
 
       win.removeEventListener(
+        'erischat:room-closing',
+        close
+      );
+
+      win.removeEventListener(
         'erischat:room-closed',
         close
       );
@@ -421,10 +432,15 @@
         close
       );
 
-      controlPanel?.dispose();
-      djPanel?.dispose();
-      searchPanel?.dispose();
-      view?.dispose();
+      try { view?.dispose(); } catch {}
+
+      get('.lc-mount')?.replaceChildren();
+
+      for (const panel of [
+        controlPanel, djPanel, searchPanel
+      ]) {
+        try { panel?.dispose(); } catch {}
+      }
 
       observer?.disconnect();
       resizeObserver?.disconnect();
@@ -463,6 +479,8 @@
     }
 
     function scheduleViewportCheck() {
+      scheduleAutoPrepare();
+
       if (disposed || !prepared ||
           viewportTimer !== null)
         return;
@@ -474,6 +492,25 @@
             !playerVisible())
           view?.leavePlayback();
       }, 160);
+    }
+
+    function scheduleAutoPrepare() {
+      if (!sharedMode || disposed ||
+          manualStopped || busy ||
+          prepared || !state?.video_id)
+        return;
+
+      Promise.resolve().then(() => {
+        if (disposed || busy || prepared ||
+            manualStopped ||
+            !state?.video_id ||
+            !playerVisible() ||
+            autoAttempt === state.video_id)
+          return;
+
+        autoAttempt = state.video_id;
+        preparePlayer();
+      });
     }
 
     function setExpanded(value) {
@@ -510,13 +547,14 @@
 
       if (win.MutationObserver) {
         observer = new win.MutationObserver(() => {
-          if (surface.dataset.cameraStage === 'true')
+          if (surface.dataset.cameraStage === 'true' ||
+              !surface.classList.contains('show'))
             close();
         });
 
         observer.observe(surface, {
           attributes: true,
-          attributeFilter: ['data-camera-stage']
+          attributeFilter: ['data-camera-stage', 'class']
         });
       }
 
@@ -619,7 +657,7 @@
     button('close').onclick = close;
     button('close').hidden = sharedMode;
 
-    button('prepare').onclick = async () => {
+    async function preparePlayer() {
       if (busy || !isActive()) return;
 
       busy = true;
@@ -634,6 +672,12 @@
         busy = false;
         render();
       }
+    }
+
+    button('prepare').onclick = () => {
+      manualStopped = false;
+      autoAttempt = state?.video_id || null;
+      return preparePlayer();
     };
 
     button('join').onclick = () => {
@@ -642,6 +686,7 @@
     };
 
     button('leave').onclick = () => {
+      manualStopped = true;
       view.leavePlayback();
       prepared = false;
       joined = false;
@@ -667,6 +712,11 @@
     win.addEventListener(
       'lidyachat:language-change',
       render
+    );
+
+    win.addEventListener(
+      'erischat:room-closing',
+      close
     );
 
     win.addEventListener(

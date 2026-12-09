@@ -70,3 +70,15 @@ test('Cinema uses inline room stage', () => {
   assert.ok(css.includes('visibility: hidden'));
   assert.ok(css.includes('.lc-expanded'));
 });
+
+
+test('Landscape layout is scoped to expanded cinema',()=>{
+  const css=fs.readFileSync(
+    'frontend/room-cinema-panel.css','utf8'
+  );
+
+  assert.ok(css.includes('(orientation: portrait)'));
+  assert.ok(css.includes('rotate(90deg)'));
+  assert.ok(css.includes('(orientation: landscape)'));
+  assert.ok(css.includes('transform: none'));
+});

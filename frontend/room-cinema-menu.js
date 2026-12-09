@@ -33,6 +33,8 @@
 
     function trackerValid(t){
       return roomTracker===t &&
+        doc.getElementById('erisRoomSurface')
+          ?.classList.contains('show') &&
         sameIdentity(t);
     }
 
@@ -420,6 +422,7 @@
 
     for(const name of [
       'erischat:room-opened',
+      'erischat:room-closing',
       'erischat:room-closed',
       'erischat:auth',
       'pagehide'
@@ -456,6 +459,7 @@
 
         for(const name of [
           'erischat:room-opened',
+          'erischat:room-closing',
           'erischat:room-closed',
           'erischat:auth',
           'pagehide'

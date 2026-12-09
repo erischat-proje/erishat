@@ -313,3 +313,47 @@ html[data-eris-theme="dark"] .lidya-cinema-panel {
 #lidyaRoomCinemaPanel .lc-fullscreen:focus-visible {
   outline-color: var(--lc-accent);
 }
+
+
+/* CINEMA V1J - Landscape WebView layout */
+
+@media (orientation: portrait) {
+  #erisRoomSurface >
+  #lidyaRoomCinemaPanel.lc-expanded {
+    inset: auto !important;
+    top: 50% !important;
+    left: 50% !important;
+    width: 100vh !important;
+    height: 100vw !important;
+    width: 100dvh !important;
+    height: 100dvw !important;
+    transform:
+      translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+  }
+}
+
+@media (orientation: landscape) {
+  #erisRoomSurface >
+  #lidyaRoomCinemaPanel.lc-expanded {
+    transform: none;
+  }
+}
+
+#lidyaRoomCinemaPanel.lc-expanded {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+#lidyaRoomCinemaPanel.lc-expanded .lc-player {
+  flex: 1 1 0;
+  min-height: 200px;
+  min-width: 200px;
+}
+
+#lidyaRoomCinemaPanel.lc-expanded .lc-fullscreen {
+  flex: 0 0 auto;
+  min-height: 36px;
+  margin-top: 4px;
+  margin-bottom: 0;
+}

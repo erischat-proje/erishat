@@ -241,6 +241,11 @@
       );
 
       win.removeEventListener(
+        'erischat:room-closing',
+        dispose
+      );
+
+    win.removeEventListener(
         'erischat:room-closed',
         dispose
       );
@@ -262,6 +267,11 @@
 
     win.addEventListener(
       'pagehide',
+      dispose
+    );
+
+    win.addEventListener(
+      'erischat:room-closing',
       dispose
     );
 

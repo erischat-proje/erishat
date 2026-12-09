@@ -394,3 +394,41 @@ test('dispose cleans player exactly once', async () => {
     1
   );
 });
+
+
+test('Immediate room closing destroys active player',async()=>{
+  const f=fixture();
+
+  await f.prepare();
+  f.view.join();
+
+  f.win.dispatchEvent(
+    new Event('erischat:room-closing')
+  );
+
+  assert.equal(
+    f.calls.filter(c=>c[0]==='destroy').length,1
+  );
+
+  assert.equal(f.view.current(),null);
+  assert.equal(f.view.join(),false);
+});
+
+test('Immediate closing rejects late player readiness',async()=>{
+  const f=fixture();
+
+  const pending=f.view.prepare();
+
+  f.win.dispatchEvent(
+    new Event('erischat:room-closing')
+  );
+
+  f.complete();
+
+  assert.equal(await pending,false);
+
+  assert.equal(
+    f.calls.some(c=>c[0]==='cueVideoById'),
+    false
+  );
+});

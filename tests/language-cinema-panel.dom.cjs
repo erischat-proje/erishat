@@ -6,9 +6,9 @@ const {
   createPanel
 } = require('../frontend/room-cinema-panel.js');
 
-function fixture() {
+function fixture(sharedMode = false) {
   const dom = new JSDOM(
-    '<button id="open">Open</button><section id="erisRoomSurface"><div id="erisLiveSeats"></div></section>',
+    '<button id="open">Open</button><section id="erisRoomSurface" class="show"><div id="erisLiveSeats"></div></section>',
     {url: 'https://lidyachat.com'}
   );
 
@@ -20,6 +20,7 @@ function fixture() {
   let closed = 0;
   let joined = 0;
   let leaves = 0;
+  let prepares = 0;
 
   win.ErisCurrentRoomId = 'room-a';
 
@@ -48,6 +49,7 @@ function fixture() {
 
   const panel = createPanel({
     roomId: 'room-a',
+    sharedMode,
     win,
     doc,
     bridge: {},
@@ -59,6 +61,7 @@ function fixture() {
         ready: Promise.resolve(state),
 
         async prepare() {
+          prepares++;
           hooks.onStatus(
             'cinema_player_ready'
           );
@@ -87,8 +90,27 @@ function fixture() {
     }
   });
 
+  if (sharedMode) {
+    Object.defineProperty(doc, 'hidden', {
+      configurable: true,
+      value: false
+    });
+
+    const rect = () => ({
+      top: 0, left: 0,
+      bottom: 240, right: 320,
+      width: 320, height: 240
+    });
+
+    panel.root.getBoundingClientRect = rect;
+    panel.root.querySelector(
+      '.lc-mount'
+    ).getBoundingClientRect = rect;
+  }
+
   return {
     panel, win, doc,
+    prepares: () => prepares,
 
     closed: () => closed,
     joined: () => joined,
@@ -355,6 +377,96 @@ test('Expanded mode preserves player and playback', async () => {
     assert.equal(f.closed(), 1);
     assert.equal(f.panel.root.isConnected, false);
 
+  } finally {
+    f.cleanup();
+  }
+});
+
+
+test('Shared guest prepares video automatically', async () => {
+  const f = fixture(true);
+
+  try {
+    await f.panel.ready;
+    await new Promise(setImmediate);
+
+    assert.equal(f.prepares(), 1);
+    assert.equal(f.joined(), 0);
+
+    const join = f.panel.root.querySelector(
+      '[data-lc-action="join"]'
+    );
+
+    assert.equal(join.hidden, false);
+
+    join.click();
+    assert.equal(f.joined(), 1);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Manual stop prevents automatic restart', async () => {
+  const f = fixture(true);
+
+  try {
+    await f.panel.ready;
+    await new Promise(setImmediate);
+
+    f.panel.root.querySelector(
+      '[data-lc-action="leave"]'
+    ).click();
+
+    f.win.dispatchEvent(new f.win.Event('resize'));
+
+    await new Promise(setImmediate);
+
+    assert.equal(f.prepares(), 1);
+    assert.equal(f.leaves(), 1);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Room closing immediately removes iframe', async () => {
+  const f = fixture(true);
+
+  try {
+    await f.panel.ready;
+    await new Promise(setImmediate);
+
+    const mount = f.panel.root.querySelector('.lc-mount');
+
+    mount.appendChild(
+      f.doc.createElement('iframe')
+    );
+
+    f.win.dispatchEvent(new f.win.Event(
+      'erischat:room-closing'
+    ));
+
+    assert.equal(f.closed(), 1);
+    assert.equal(mount.children.length, 0);
+    assert.equal(f.panel.root.isConnected, false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('Hidden room surface closes cinema', async () => {
+  const f = fixture(true);
+
+  try {
+    await f.panel.ready;
+
+    f.doc.getElementById(
+      'erisRoomSurface'
+    ).classList.remove('show');
+
+    await new Promise(setImmediate);
+
+    assert.equal(f.closed(), 1);
+    assert.equal(f.panel.root.isConnected, false);
   } finally {
     f.cleanup();
   }
