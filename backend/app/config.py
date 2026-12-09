@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     play_reviewer_enabled: bool = False
     play_reviewer_username: str = ""
     play_reviewer_password: str = ""
+    youtube_reviewer_enabled: bool = False
+    youtube_reviewer_username: str = ""
+    youtube_reviewer_password: str = ""
     payment_iban: str = ""
     payment_account_name: str = ""
     payment_bank_name: str = ""
