@@ -318,6 +318,7 @@ def _initialize_database() -> None:
     # ROOM_CHARISMA_V105_SCHEMA
     from . import room_charisma_models
     from . import room_versus_models
+    from . import room_camera_models
     Base.metadata.create_all(bind=engine)
 
     # ROOM_FIRE_CREDIT_V14B

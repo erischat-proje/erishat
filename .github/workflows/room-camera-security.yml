@@ -1,0 +1,48 @@
+name: LidyaChat Room Camera Security
+
+on:
+  pull_request:
+    branches: [auth-unified-v1]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  camera-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      PYTHONPATH: backend
+      DATABASE_URL: 'sqlite:///:memory:'
+      ROOM_CAMERA_ENABLED: 'false'
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Camera foundation tests
+        run: |
+          python backend/tests/test_room_camera_foundation.py
+
+      - name: Camera syntax
+        run: |
+          python -m py_compile \
+            backend/app/room_camera_policy.py \
+            backend/app/room_camera_flags.py \
+            backend/app/room_camera_models.py \
+            backend/app/main.py
+
+      - name: Existing SFU security
+        run: |
+          node --test \
+            tests/room-sfu-client-v62.cjs \
+            tests/room-sfu-microphone-v62.cjs
+
+      - name: Room Turbo regression
+        run: |
+          node --test tests/test-room-turbo-*.cjs
