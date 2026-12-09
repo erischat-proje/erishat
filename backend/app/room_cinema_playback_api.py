@@ -28,6 +28,7 @@ from .room_cinema_api import (
 )
 
 from .room_cinema_activation import enabled
+from .room_cinema_notifications import notify_after_commit
 from .room_cinema_access import account_actor
 from .room_cinema_dj import require_controller
 from .room_cinema_playback_auth import authorize_playback
@@ -154,7 +155,9 @@ def require_enabled():
         )
 
 
-def register_playback(router, current_user):
+def register_playback(
+    router, current_user, *, on_playback_changed=None
+):
 
     @router.get("/playback")
     def playback(
@@ -249,6 +252,11 @@ def register_playback(router, current_user):
             )
 
             db.commit()
+
+            notify_after_commit(
+                on_playback_changed,
+                result["room_id"],
+            )
 
             return result
 

@@ -861,5 +861,49 @@ class CinemaDJPostgresTests(unittest.TestCase):
         )
 
 
+    def test_postgres_revision_feed_committed_only(self):
+        from app.room_cinema_playback_store import apply_playback
+        from app.room_cinema_activation import activation_epoch
+
+        epoch = activation_epoch()
+
+        with self.sessions.begin() as control:
+            apply_playback(
+                control, ROOM_ID,
+                control.get(User, OWNER_ID),
+                action="load",
+                expected_epoch=epoch,
+                expected_revision=0,
+                video_id="abcdefghijk",
+                duration_seconds=300,
+            )
+
+            self.assertEqual(
+                self.fixture.cinema_revision_feed(),
+                {ROOM_ID: (epoch, 0)},
+            )
+
+        self.assertEqual(
+            self.fixture.cinema_revision_feed(),
+            {ROOM_ID: (epoch, 1)},
+        )
+
+        with self.sessions() as control:
+            apply_playback(
+                control, ROOM_ID,
+                control.get(User, OWNER_ID),
+                action="play",
+                expected_epoch=epoch,
+                expected_revision=1,
+            )
+
+            control.rollback()
+
+        self.assertEqual(
+            self.fixture.cinema_revision_feed(),
+            {ROOM_ID: (epoch, 1)},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -209,7 +209,7 @@ class CinemaDJRequest(BaseModel):
     )
 
 
-def register_auth(current_user):
+def register_auth(current_user, *, on_playback_changed=None):
 
     router = APIRouter(
         prefix="/v1/rooms/{room_id}/cinema",
@@ -375,6 +375,9 @@ def register_auth(current_user):
 
     from .room_cinema_playback_api import register_playback
 
-    register_playback(router, current_user)
+    register_playback(
+        router, current_user,
+        on_playback_changed=on_playback_changed,
+    )
 
     return router

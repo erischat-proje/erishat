@@ -1,7 +1,7 @@
 import unittest
 
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, AsyncMock, patch
 
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -23,8 +23,13 @@ class CinemaPlaybackAPITests(unittest.TestCase):
 
         app = FastAPI()
 
+        self.on_change = AsyncMock()
+
         app.include_router(
-            api.register_auth(lambda: self.user)
+            api.register_auth(
+                lambda: self.user,
+                on_playback_changed=self.on_change,
+            )
         )
 
         app.dependency_overrides[api.get_db] = (
@@ -285,6 +290,56 @@ class CinemaPlaybackAPITests(unittest.TestCase):
         )
 
         self.db.commit.assert_not_called()
+
+
+    def test_notification_after_commit(self):
+        async def changed(room_id):
+            self.db.commit.assert_called_once()
+            self.assertEqual(
+                room_id, "canonical-room"
+            )
+
+        self.on_change.side_effect = changed
+
+        self.assertEqual(
+            self.command().status_code, 200
+        )
+
+        self.on_change.assert_awaited_once_with(
+            "canonical-room"
+        )
+
+    def test_failed_command_no_notification(self):
+        self.apply_playback.side_effect = ValueError(
+            "cinema_stale_revision"
+        )
+
+        self.assertEqual(
+            self.command("play").status_code, 409
+        )
+
+        self.on_change.assert_not_awaited()
+
+    def test_commit_failure_no_notification(self):
+        self.db.commit.side_effect = RuntimeError(
+            "Commit failed"
+        )
+
+        with self.assertRaises(RuntimeError):
+            self.command()
+
+        self.on_change.assert_not_awaited()
+
+    def test_notification_failure_preserves_commit(self):
+        self.on_change.side_effect = RuntimeError(
+            "Socket unavailable"
+        )
+
+        self.assertEqual(
+            self.command().status_code, 200
+        )
+
+        self.db.commit.assert_called_once()
 
 
 class CinemaVideoVerificationTests(unittest.TestCase):

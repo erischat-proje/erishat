@@ -73,7 +73,7 @@ jobs:
               verbosity=2,
           ).run(suite)
 
-          assert result.testsRun >= 287
+          assert result.testsRun >= 324
           assert result.wasSuccessful()
           assert not result.skipped, result.skipped
           PYTEST

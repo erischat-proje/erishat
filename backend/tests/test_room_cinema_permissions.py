@@ -1812,5 +1812,148 @@ class CinemaRoomPermissionTests(unittest.TestCase):
         )
 
 
+    def cinema_socket_read(self, uid=GUEST_ID):
+        from app.room_cinema_socket import read_socket_state
+
+        return read_socket_state(
+            ROOM_ID,
+            uid,
+            sessions=self.sessions,
+        )
+
+    def test_socket_initial_state(self):
+        result = self.cinema_socket_read()
+
+        self.assertEqual(
+            result["type"], "cinema_state"
+        )
+
+        self.assertEqual(
+            result["state"]["revision"], 0
+        )
+
+    def test_socket_shared_persistent_state(self):
+        self.cinema_playback_command(
+            "load", 0,
+            video_id="abcdefghijk",
+            duration_seconds=300,
+        )
+
+        owner = self.cinema_socket_read(
+            OWNER_ID
+        )
+
+        guest = self.cinema_socket_read()
+
+        for result in (owner, guest):
+            self.assertEqual(
+                result["state"]["video_id"],
+                "abcdefghijk",
+            )
+            self.assertEqual(
+                result["state"]["revision"], 1
+            )
+            self.assertEqual(
+                result["state"]["duration_seconds"], 300
+            )
+
+    def test_socket_nonmember_denied(self):
+        with self.sessions.begin() as db:
+            db.delete(self.member(db))
+
+        result = self.cinema_socket_read()
+
+        self.assertEqual(
+            result["code"], "cinema_access_denied"
+        )
+        self.assertNotIn("state", result)
+
+    def test_socket_ghost_denied(self):
+        with self.sessions.begin() as db:
+            self.member(db).ghost = True
+
+        result = self.cinema_socket_read()
+
+        self.assertEqual(
+            result["code"], "cinema_access_denied"
+        )
+        self.assertNotIn("state", result)
+
+    def test_socket_missing_account_denied(self):
+        result = self.cinema_socket_read(
+            "nonexistent-account"
+        )
+
+        self.assertEqual(
+            result["code"], "cinema_access_denied"
+        )
+
+    def test_socket_stale_presence_denied(self):
+        with self.sessions.begin() as db:
+            presence = db.get(
+                RoomLivePresence,
+                (ROOM_ID, GUEST_ID),
+            )
+
+            presence.last_seen_at = (
+                self.now - timedelta(seconds=120)
+            )
+
+        result = self.cinema_socket_read()
+
+        self.assertEqual(
+            result["code"], "cinema_access_denied"
+        )
+        self.assertNotIn("state", result)
+
+
+    def cinema_revision_feed(self):
+        from app.room_cinema_revision_feed import read_versions
+
+        return read_versions(
+            [ROOM_ID],
+            sessions=self.sessions,
+        )
+
+    def test_revision_feed_initial_state(self):
+        from app.room_cinema_activation import activation_epoch
+
+        self.assertEqual(
+            self.cinema_revision_feed(),
+            {ROOM_ID: (activation_epoch(), 0)},
+        )
+
+    def test_revision_feed_persistent_state(self):
+        from app.room_cinema_activation import activation_epoch
+
+        self.cinema_playback_command(
+            "load", 0,
+            video_id="abcdefghijk",
+            duration_seconds=300,
+        )
+
+        self.assertEqual(
+            self.cinema_revision_feed(),
+            {ROOM_ID: (activation_epoch(), 1)},
+        )
+
+    def test_revision_feed_new_epoch(self):
+        self.cinema_playback_command(
+            "load", 0,
+            video_id="abcdefghijk",
+            duration_seconds=300,
+        )
+
+        epoch = "cinema-new-feed-epoch"
+
+        with patch.dict(os.environ, {
+            "ROOM_CINEMA_ACTIVATION_EPOCH": epoch,
+        }):
+            self.assertEqual(
+                self.cinema_revision_feed(),
+                {ROOM_ID: (epoch, 0)},
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
