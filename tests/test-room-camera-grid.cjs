@@ -208,3 +208,155 @@ test('removed tile cannot execute stale action',async()=>{
 
   assert.equal(removed.length,0);
 });
+
+
+test('camera tile identity cannot trigger profile navigation',()=>{
+  const {grid,root,slots}=setup();
+
+  grid.render(slots(2));
+
+  const tile=root.children[1];
+
+  assert.equal(tile.dataset.cameraUserId,'u1');
+  assert.equal(tile.dataset.userId,undefined);
+});
+
+test('kick executes despite global profile capture listener',async()=>{
+  const fs=require('node:fs');
+  const vm=require('node:vm');
+
+  const removed=[];
+  const profiles=[];
+
+  const {grid,root,slots}=setup({
+    getState:()=>({
+      enabled:true,
+      mode:'camera',
+      canManage:true
+    }),
+    onRemove:async id=>{
+      removed.push(id);
+      return true;
+    }
+  });
+
+  grid.render(slots(2));
+
+  const tile=root.children[1];
+  const kick=tile.children[2];
+
+  const source=fs.readFileSync(
+    'frontend/user-profile-navigation.js','utf8'
+  );
+
+  const marker=source.indexOf(
+    "const chatHeader=e.target.closest?.("
+  );
+
+  assert.ok(marker>=0,
+    'Profile handler marker missing');
+
+  const begin=source.lastIndexOf(
+    "document.addEventListener('click',e=>{",
+    marker
+  );
+
+  assert.ok(begin>=0,
+    'Profile capture handler missing');
+
+  const closing="},true);";
+
+  const end=source.indexOf(
+    closing,marker
+  );
+
+  assert.ok(end>begin,
+    'Profile capture handler ending missing');
+
+  let capture=null;
+
+  vm.runInNewContext(
+    source.slice(begin,end+closing.length),
+    {
+      document:{
+        addEventListener(type,handler,capturing){
+          assert.equal(type,'click');
+          assert.equal(capturing,true);
+          capture=handler;
+        },
+        getElementById:()=>null
+      },
+      openUserProfile:id=>profiles.push(id),
+      window:{}
+    }
+  );
+
+  let intercepted=false;
+
+  const event={
+    target:{
+      closest(selector){
+        if(selector==='[data-user-id]')
+          return tile.dataset.userId ? tile : null;
+
+        return null;
+      }
+    },
+    preventDefault(){},
+    stopPropagation(){},
+    stopImmediatePropagation(){
+      intercepted=true;
+    }
+  };
+
+  // Document capture runs before target click.
+  capture(event);
+
+  assert.equal(intercepted,false);
+  assert.deepEqual(profiles,[]);
+
+  await kick.onclick(event);
+
+  assert.deepEqual(removed,['u1']);
+
+  // Normal user profiles must still work.
+  capture({
+    ...event,
+    target:{
+      closest(selector){
+        return selector==='[data-user-id]'
+          ? {dataset:{userId:'normal-user'}}
+          : null;
+      }
+    }
+  });
+
+  assert.deepEqual(profiles,['normal-user']);
+});
+
+test('kick isolates pointer and touch events',()=>{
+  const {grid,root,slots}=setup({
+    getState:()=>({
+      enabled:true,
+      mode:'camera',
+      canManage:true
+    })
+  });
+
+  grid.render(slots(2));
+
+  const kick=root.children[1].children[2];
+
+  let stopped=0;
+
+  for(const name of [
+    'onpointerdown','onpointerup',
+    'ontouchstart','ontouchend'
+  ]){
+    kick[name]({
+      stopPropagation(){stopped++;}
+    });
+  }
+
+  assert.equal(stopped,4);
+});

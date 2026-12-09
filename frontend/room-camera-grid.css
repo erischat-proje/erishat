@@ -69,12 +69,12 @@ html[data-eris-theme="dark"] .lc-camera-grid {
   pointer-events: none;
 }
 
-.lc-camera-tile[data-user-id=""] {
+.lc-camera-tile[data-camera-user-id=""] {
   opacity: .35;
   border-style: dashed;
 }
 
-.lc-camera-tile[data-user-id=""] .lc-camera-name {
+.lc-camera-tile[data-camera-user-id=""] .lc-camera-name {
   display: none;
 }
 
@@ -515,5 +515,24 @@ html[data-eris-theme="dark"]
 #lidyaRoomCameraPanel:has(.lc-camera-fullscreen)
 .lc-camera-seat-dock,
 #lidyaRoomCameraPanel .lc-camera-fullscreen .lc-camera-kick {
+  display: none !important;
+}
+
+/* CAMERA V1.19B TOUCH ISOLATION */
+
+#lidyaRoomCameraPanel .lc-camera-kick,
+#lidyaRoomCameraPanel .lc-camera-seat-action,
+#lidyaRoomCameraPanel .lc-camera-primary {
+  pointer-events: auto !important;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#lidyaRoomCameraPanel .lc-camera-kick {
+  z-index: 9;
+}
+
+#lidyaRoomCameraPanel .lc-camera-kick[hidden] {
   display: none !important;
 }

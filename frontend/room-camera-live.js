@@ -79,6 +79,19 @@
 
     panel.appendChild(flip);
 
+    function isolateCameraTouch(control) {
+      const stop = event =>
+        event?.stopPropagation?.();
+
+      control.onpointerdown = stop;
+      control.onpointerup = stop;
+      control.ontouchstart = stop;
+      control.ontouchend = stop;
+    }
+
+    isolateCameraTouch(primary);
+    isolateCameraTouch(flip);
+
     const seatDock = document.createElement('div');
     seatDock.className = 'lc-camera-seat-dock';
     seatDock.hidden = true;
@@ -185,8 +198,12 @@
           dockBusy || primaryBusy ||
           state.pending === true;
 
+        isolateCameraTouch(control);
+
         control.onclick = async event => {
+          event?.preventDefault?.();
           event?.stopPropagation?.();
+          event?.stopImmediatePropagation?.();
 
           if (!active() ||
               revision !== dockRevision ||
@@ -328,7 +345,9 @@
     session.repaintPrimary = () =>
       paintPrimary(session.mount?.state());
 
-    flip.onclick = async () => {
+    flip.onclick = async event => {
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
       const state = session.mount?.state();
 
       if (!active() || primaryBusy ||
@@ -368,7 +387,9 @@
       }
     };
 
-    primary.onclick = async () => {
+    primary.onclick = async event => {
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
       if (!active() || primaryBusy ||
           primary.disabled ||
           session.suspended ||
