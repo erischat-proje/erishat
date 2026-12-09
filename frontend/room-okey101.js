@@ -33,8 +33,19 @@
    if(hidden&&hidden!==s.round_id)hidden='';
    if(!same||!visible||!host()?.querySelector('.o101-root'))render();
  }
- async function poll(){if(!rid||polling||!window.ErisPlatform?.api)return;const token={};polling=token;const id=rid,gen=epoch;
-   try{const v=await api();if(id===rid&&gen===epoch){const recovered=!!connectionError&&error===connectionError;if(recovered)error='';connectionError='';receive(v);if(recovered&&visible)render();}}catch(e){if(id===rid&&gen===epoch&&visible){connectionError=e.message||'Bağlantı kurulamadı.';if(!retry)error=connectionError;render();}}finally{if(polling===token)polling=null;}
+ async function poll(){if(!rid||polling||document.hidden||!window.ErisPlatform?.api)return;const token={};polling=token;const id=rid,gen=epoch;
+   try{const v=await api();if(id===rid&&gen===epoch){turboDeniedUntil=0;const recovered=!!connectionError&&error===connectionError;if(recovered)error='';connectionError='';receive(v);if(recovered&&visible)render();}}catch(e){
+     if(id===rid&&gen===epoch){
+       if([401,403].includes(e.status))
+         turboDeniedUntil=Date.now()+30000;
+
+       if(visible){
+         connectionError=e.message||'Bağlantı kurulamadı.';
+         if(!retry)error=connectionError;
+         render();
+       }
+     }
+   }finally{if(polling===token)polling=null;}
  }
  async function send(action,extra={},key=null){if(pending||!rid)return;pending=true;error='';render();const id=rid,gen=epoch;
    const body={action,round_id:state()?.round_id||'',version:state()?.version||0,request_key:key||crypto.randomUUID(),...extra};
@@ -285,11 +296,14 @@
 
   // ROOM TURBO V1.3 - Adaptive game polling.
   let turboNextIdlePoll=0;
+  let turboDeniedUntil=0;
 
   function turboPollTick(){
-    if(!rid)return;
+    if(!rid||document.hidden)return;
 
     const now=Date.now();
+
+    if(now<turboDeniedUntil)return;
     const status=state()?.status;
 
     const active=
@@ -310,9 +324,14 @@
     poll();
   }
 
-function leave(){turboNextIdlePoll=Date.now()+6000;cancelDrag();slots=[];retiredRounds.clear();epoch++;pending=false;polling=null;error='';connectionError='';menu=false;showScores=false;rid='';data=null;hidden='';order=[];groups=[];selected=[];retry=null;lastRound='';lastHand=0;window.ErisOkey101Active=false;rulesOpen=false;clear();}
+function leave(){turboDeniedUntil=0;turboNextIdlePoll=Date.now()+6000;cancelDrag();slots=[];retiredRounds.clear();epoch++;pending=false;polling=null;error='';connectionError='';menu=false;showScores=false;rid='';data=null;hidden='';order=[];groups=[];selected=[];retry=null;lastRound='';lastHand=0;window.ErisOkey101Active=false;rulesOpen=false;clear();}
  window.addEventListener('erischat:room-opened',e=>{const id=String(e.detail?.room?.id||window.ErisCurrentRoomId||'');if(!id)return;if(id!==rid){leave();rid=id;}poll();});
- window.addEventListener('erischat:room-closed',leave);
+ window.addEventListener(
+    'erischat:room-closing',()=>{
+      if(rid)leave();
+    }
+  );
+  window.addEventListener('erischat:room-closed',leave);
  window.addEventListener('erischat:ludo-active',()=>{if(state()?.status==='finished'){hide();window.ErisOkey101Active=false;}});
  window.addEventListener('erischat:room-state-updated',syncSeats);
  setInterval(()=>{turboPollTick();clock();},1000);

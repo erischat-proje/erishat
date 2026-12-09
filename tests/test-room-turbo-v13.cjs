@@ -29,6 +29,7 @@ function setup(name){
   const ctx=vm.createContext({
     rid:'room1',
     turboNextIdlePoll:0,
+    turboDeniedUntil:0,
     now:0,
     game:null,
     pending:false,
@@ -136,5 +137,42 @@ for(const [name,delay] of games){
     t.tick(2000);
 
     assert.equal(t.calls(),3);
+  });
+}
+
+
+for(const [name] of games){
+
+  test(name+' denied request backoff',()=>{
+    const t=setup(name);
+
+    t.ctx.turboDeniedUntil=30000;
+
+    t.tick(0);
+    t.tick(1000);
+    t.tick(29000);
+
+    assert.equal(t.calls(),0);
+
+    t.tick(30000);
+
+    assert.equal(t.calls(),1);
+  });
+
+  test(name+' hidden active game does not poll',()=>{
+    const t=setup(name);
+
+    t.ctx.game={status:'playing'};
+    t.ctx.document.hidden=true;
+
+    t.tick(0);
+    t.tick(1000);
+
+    assert.equal(t.calls(),0);
+
+    t.ctx.document.hidden=false;
+    t.tick(2000);
+
+    assert.equal(t.calls(),1);
   });
 }
