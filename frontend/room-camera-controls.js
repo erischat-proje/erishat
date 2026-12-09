@@ -110,7 +110,7 @@
             }
 
             add(
-              translate('Kameradan çıkar') + ' · ' +
+              translate('Mikten at') + ' · ' +
               (slot.displayName || translate('Konuk')) +
                 ' (' + slot.slot_number + ')',
               '×',
@@ -147,7 +147,12 @@
             state.pending === true);
         }
 
-        add('Kameradan ayrıl', '×', actions.leave);
+        add(
+          state.canManage
+            ? 'Kameradan ayrıl'
+            : 'Mikten çık',
+          '×', actions.leave
+        );
 
       } else if (state.canManage) {
         add('Kamera aç', '▷', actions.startHost);

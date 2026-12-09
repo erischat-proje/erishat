@@ -109,10 +109,23 @@
       ),
 
       leave: () => run(reserved, async () => {
-        await rtc.stop(roomId);
+        // Stop capture locally before releasing
+        // the canonical server reservation.
+
+        try {
+          await rtc.stopMicrophone?.(roomId);
+        } catch {}
 
         if (!isActive()) return false;
 
+        try {
+          await rtc.stop(roomId);
+        } catch {}
+
+        if (!isActive()) return false;
+
+        // Server revocation is mandatory even when
+        // local media cleanup encounters an error.
         return api.remove(userId);
       }),
 

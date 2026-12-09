@@ -79,6 +79,12 @@
 
     panel.appendChild(flip);
 
+    const seatDock = document.createElement('div');
+    seatDock.className = 'lc-camera-seat-dock';
+    seatDock.hidden = true;
+
+    panel.appendChild(seatDock);
+
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'room-action';
@@ -148,6 +154,110 @@
     session.seenRequests = new Set();
     session.primary = primary;
     session.flip = flip;
+    session.seatDock = seatDock;
+
+    let dockBusy = false;
+    let dockRevision = 0;
+
+    function paintSeatDock(state) {
+      const revision = ++dockRevision;
+
+      seatDock.replaceChildren();
+
+      seatDock.hidden = true;
+
+      if (!state?.enabled ||
+          state.mode !== 'camera')
+        return;
+
+      function add(label, action, danger=false) {
+        const control =
+          document.createElement('button');
+
+        control.type = 'button';
+        control.className =
+          'lc-camera-seat-action' +
+          (danger ? ' lc-camera-seat-danger' : '');
+
+        control.textContent = label;
+
+        control.disabled =
+          dockBusy || primaryBusy ||
+          state.pending === true;
+
+        control.onclick = async event => {
+          event?.stopPropagation?.();
+
+          if (!active() ||
+              revision !== dockRevision ||
+              dockBusy || primaryBusy ||
+              control.disabled ||
+              session.suspended ||
+              !nativeForeground ||
+              document.visibilityState !== 'visible')
+            return;
+
+          dockBusy = true;
+          paintSeatDock(session.mount.state());
+
+          try {
+            const result = await action();
+
+            if (result === false)
+              throw new Error('Seat action denied');
+
+          } catch {
+            if (active()) window.toast?.(
+              window.LidyaI18n?.t(
+                'Kamera işlemi başarısız'
+              ) ?? 'Kamera işlemi başarısız'
+            );
+
+          } finally {
+            dockBusy = false;
+
+            if (active()) {
+              session.repaintPrimary();
+              refreshDisplay();
+            }
+          }
+        };
+
+        seatDock.appendChild(control);
+        seatDock.hidden = false;
+      }
+
+      const tr = key =>
+        window.LidyaI18n?.t(key) ?? key;
+
+      // Guests may leave even with the camera off.
+      if (state.hasSlot && !state.canManage) {
+        add(
+          tr('Mikten çık') + '  ↪',
+          () => session.mount.actions.leave()
+        );
+      }
+
+      // Audio-only guests have no video tile.
+      // Keep their removal directly accessible.
+      if (state.canManage) {
+        for (const slot of session.mount.slots()) {
+          if (slot.is_host ||
+              slot.camera_enabled === true)
+            continue;
+
+          add(
+            tr('Konuk') + ' ' +
+            slot.slot_number + ' · ' +
+            tr('Mikten at') + '  ×',
+            () => session.mount.actions.remove(
+              slot.user_id
+            ),
+            true
+          );
+        }
+      }
+    }
 
     let primaryBusy = false;
 
@@ -185,6 +295,8 @@
 
     function paintPrimary(state) {
       const model = primaryModel(state);
+
+      paintSeatDock(state);
 
       primary.hidden = !model;
 
@@ -384,6 +496,11 @@
         roots, roomId, userId, api,
         rtc: {
           ...window.ErisRoomRTC.cameraControls,
+
+          stopMicrophone: id =>
+            active() && id === roomId
+              ? window.ErisRoomRTC.stop?.()
+              : Promise.resolve(false),
 
           start: id => active() && nativeForeground && !session.suspended &&
             document.visibilityState === 'visible'

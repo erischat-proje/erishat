@@ -446,3 +446,74 @@ html[data-eris-theme="dark"]
 #lidyaRoomCameraPanel .lc-camera-flip[hidden] {
   display: none !important;
 }
+
+
+/* CAMERA V1.19A DIRECT SEAT CONTROLS */
+
+#lidyaRoomCameraPanel .lc-camera-kick {
+  position: absolute;
+  bottom: 34px;
+  right: 5px;
+  z-index: 6;
+  max-width: calc(100% - 10px);
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid #d8a096;
+  border-radius: 10px;
+  background: #762e28;
+  color: #fff4e8;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+#lidyaRoomCameraPanel .lc-camera-seat-dock {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 34px;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 3px;
+  pointer-events: none;
+}
+
+#lidyaRoomCameraPanel .lc-camera-seat-action {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 7px 14px;
+  border-radius: 14px;
+  border: 1px solid #c3a06a;
+  color: #533a1d;
+  background: linear-gradient(
+    135deg,#f5e5c6,#c9a46c
+  );
+  font-size: 11px;
+  font-weight: 750;
+  pointer-events: auto;
+}
+
+html[data-eris-theme="dark"]
+#lidyaRoomCameraPanel .lc-camera-seat-action {
+  background: #493421;
+  color: #f1dfc4;
+  border-color: #b68c59;
+}
+
+#lidyaRoomCameraPanel
+.lc-camera-seat-action.lc-camera-seat-danger {
+  background: #762e28;
+  color: #fff4e8;
+  border-color: #d8a096;
+}
+
+#lidyaRoomCameraPanel .lc-camera-kick[hidden],
+#lidyaRoomCameraPanel .lc-camera-seat-dock[hidden],
+#lidyaRoomCameraPanel[data-menu="true"] .lc-camera-kick,
+#lidyaRoomCameraPanel:has(.lc-camera-fullscreen)
+.lc-camera-seat-dock,
+#lidyaRoomCameraPanel .lc-camera-fullscreen .lc-camera-kick {
+  display: none !important;
+}
