@@ -127,7 +127,7 @@ test('Original sandbox isolation retained',()=>{
 
 test('Okey demo assets use fresh version',()=>{
 
-  assert.ok(html.includes('room-okey101.js?v=27'));
-  assert.ok(html.includes('room-okey101.css?v=27'));
+  assert.ok(html.includes('room-okey101.js?v=211'));
+  assert.ok(html.includes('room-okey101.css?v=211'));
   assert.ok(html.includes('game-demo-frame.js?v=27'));
 });

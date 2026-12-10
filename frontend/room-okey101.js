@@ -7,6 +7,7 @@
  const dismissedResults=new Set(),retiredRounds=new Set();
  let connectionError='',tableView='table',drag=null,suppressClickUntil=0;
  let slots=[];
+ let retryDrawPlacement=null;
  function cancelDrag(){if(!drag)return;drag.ghost?.remove();drag.source?.classList.remove('o101-drag-source');host()?.querySelectorAll('.o101-drop-hover').forEach(n=>n.classList.remove('o101-drop-hover'));drag=null;}
  const resultKey=s=>rid+'/'+s?.round_id;
  const state=()=>data?.state, me=()=>state()?.players.find(p=>p.user_id===data.my_id);
@@ -252,6 +253,44 @@
  }
 
  // NATURAL_RACK_V22_END
+
+ // DRAW_PLACEMENT_V211C_BEGIN
+
+ function placeDrawnTile(rack,before,after,to){
+
+   if(!Array.isArray(rack)||rack.length!==30||
+      !Array.isArray(before)||!Array.isArray(after)||
+      !Number.isInteger(to)||to<0||to>=30){
+     return null;
+   }
+
+   const old=new Set(before);
+   const fresh=after.filter(t=>!old.has(t));
+
+   if(fresh.length!==1||
+      after.length!==before.length+1||
+      !before.every(t=>after.includes(t))||
+      new Set(after).size!==after.length){
+     return null;
+   }
+
+   const tileId=fresh[0];
+   const next=rack.map(
+     t=>after.includes(t)?t:null
+   );
+
+   let from=next.indexOf(tileId);
+
+   if(from<0){
+     from=next.indexOf(null);
+     if(from<0)return null;
+     next[from]=tileId;
+   }
+
+   return moveRackTile(next,from,to);
+ }
+
+ // DRAW_PLACEMENT_V211C_END
 
  function applyRackMove(tileId,destination){
 
@@ -762,12 +801,50 @@
      }
    }finally{if(polling===token)polling=null;}
  }
- async function send(action,extra={},key=null){if(pending||!rid)return;pending=true;error='';render();const id=rid,gen=epoch;
+ async function send(action,extra={},key=null,placement=null){if(pending||!rid)return;pending=true;error='';render();const id=rid,gen=epoch;
    const body={action,round_id:state()?.round_id||'',version:state()?.version||0,request_key:key||crypto.randomUUID(),...extra};
-   try{const v=await api({method:'POST',body:JSON.stringify(body)});if(id!==rid||gen!==epoch)return;retry=null;if(action==='preview_lay'&&state()?.round_id===v.state?.round_id&&state()?.version>v.state?.version)return;if(action==='preview_lay'){processing={plan:v.processing_plan,version:v.state.version,tiles:extra.tiles??null};}else{groups=[];selected=[];editor=null;processing=null;}receive(v);
+   try{const v=await api({method:'POST',body:JSON.stringify(body)});if(id!==rid||gen!==epoch)return;
+
+     retry=null;
+     retryDrawPlacement=null;
+
+     if(action==='draw'&&placement&&
+        v.state?.round_id===placement.round&&
+        v.state?.hand_number===placement.hand&&
+        state()?.round_id===placement.round&&
+        state()?.hand_number===placement.hand&&
+        state()?.version<=v.state.version){
+
+       const received=v.state.players.find(
+         q=>q.user_id===v.my_id
+       )?.hand;
+
+       const next=placeDrawnTile(
+         slots,
+         placement.before,
+         received,
+         placement.to
+       );
+
+       if(next){
+         slots=next;
+         order=next.filter(t=>t!==null);
+       }
+     }
+
+     if(action==='preview_lay'&&state()?.round_id===v.state?.round_id&&state()?.version>v.state?.version)return;if(action==='preview_lay'){processing={plan:v.processing_plan,version:v.state.version,tiles:extra.tiles??null};}else{groups=[];selected=[];editor=null;processing=null;}receive(v);
      const penalty=v.state?.events?.filter(e=>e.kind==='penalty'&&e.seat===me()?.seat).at(-1);
      if(action==='open'&&penalty?.reason==='wrong_open'&&penalty.seq>body.version)error='Hatalı açılış: '+(penalty.message||'Perleri kontrol edin.')+' • 101 ceza puanı';}
-   catch(e){if(id!==rid||gen!==epoch)return;error=e.message||'İşlem tamamlanamadı.';if(!e.status||e.status>=500)retry=body;await poll();}
+   catch(e){if(id!==rid||gen!==epoch)return;error=e.message||'İşlem tamamlanamadı.';if(!e.status||e.status>=500){
+       retry=body;
+       retryDrawPlacement=placement
+         ?{key:body.request_key,placement}
+         :null;
+     }else{
+       retryDrawPlacement=null;
+     }
+
+     await poll();}
    finally{if(id===rid&&gen===epoch){pending=false;render();}}
  }
  const btn=(label,action,disabled=false)=>'<button type="button" data-action="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
@@ -823,7 +900,6 @@
    const scrollSelector='.o101-table,.o101-table-melds,.o101-rack-area,.o101-meld-row,.o101-editor,.o101-processing,.o101-score-panel';
    const scrollKey=n=>n.matches('.o101-meld-row')?'meld:'+n.closest('[data-meld]').dataset.meld:[...n.classList].find(c=>scrollSelector.includes('.'+c));
    const scrolls=new Map([...content.querySelectorAll(scrollSelector)].map(n=>[scrollKey(n),{top:n.scrollTop,left:n.scrollLeft}]));
-   const toolsOpen=!!content.querySelector('.o101-tools')?.open;
    const focusKey=['data-tile','data-action','data-color','data-number','data-kind'].find(k=>content.contains(document.activeElement)&&document.activeElement?.hasAttribute(k));
    const focusValue=focusKey?document.activeElement.getAttribute(focusKey):null;
    const editorValues=[...content.querySelectorAll('.o101-editor select')].map(n=>({color:n.dataset.color,number:n.dataset.number,value:n.value}));
@@ -838,7 +914,6 @@
    if(lobby){renderLobby(content);}
    else {renderGame(content);}
    content.scrollTop=scrollTop;
-   if(toolsOpen&&content.querySelector('.o101-tools'))content.querySelector('.o101-tools').open=true;
    for(const n of content.querySelectorAll(scrollSelector)){const pos=scrolls.get(scrollKey(n));if(pos){n.scrollTop=pos.top;n.scrollLeft=pos.left;}}
    if(focusKey)content.querySelector('['+focusKey+'="'+CSS.escape(focusValue)+'"]')?.focus({preventScroll:true});
    const detail=content.querySelector('.o101-rules');if(detail)detail.open=detailsOpen;
@@ -1018,7 +1093,33 @@
      if(!active){if(e.pointerType==='touch'&&d.kind==='tile'){e.preventDefault();suppressClickUntil=Date.now()+400;selected=selected.includes(d.t)?selected.filter(t=>t!==d.t):[...selected,d.t];render();}return;}suppressClickUntil=Date.now()+400;e.preventDefault();
      if(!target||!root.contains(target)||d.round!==state().round_id||d.version!==state().version||pending)return;
      if(target.dataset.slot!==undefined){
-       if(d.kind!=='tile'){if(mine()&&state().phase==='draw')send('draw',{source:d.kind});return;}
+       if(d.kind!=='tile'){
+
+         if(mine()&&state().phase==='draw'){
+
+           const destination=Number(
+             target.dataset.slot
+           );
+
+           if(Number.isInteger(destination)&&
+              destination>=0&&destination<30){
+
+             send(
+               'draw',
+               {source:d.kind},
+               null,
+               {
+                 before:[...me().hand],
+                 round:state().round_id,
+                 hand:state().hand_number,
+                 to:destination
+               }
+             );
+           }
+         }
+
+         return;
+       }
        if(applyRackMove(
          d.t,Number(target.dataset.slot)
        ))render();
@@ -1188,7 +1289,7 @@
    const cards='<div class="o101-players o101-table-players">'+s.players.map(q=>'<article data-position="'+position(q.seat)+'" class="'+(q.seat===s.turn?'turn':'')+'">'+playerAvatar(q)+'<b>'+esc(q.name)+(q.user_id===data.my_id?' (Sen)':'')+'</b><small>'+q.hand_count+' taş • '+q.score+' puan'+(q.opened?' • '+(q.opened==='pair'?'Çift':'Seri'):'')+(q.bot?' • BOT':'')+'</small></article>').join('')+'</div>';
    const info='<div class="o101-info"><span>El '+s.hand_number+'/'+s.hand_count+' • Açılış '+s.threshold+' / '+s.pair_threshold+' çift • '+(s.penalties?'Cezalı':'Cezasız')+'</span><span data-clock></span>'+btn('Puanlar','scores')+'</div>';
    const deck='<div class="o101-deck"><div>Gösterge '+tile(s.indicator)+'</div>'+'<button class="o101-stock-count o101-draw-source" data-source="stock" data-action="draw-stock" '+(!mine()||s.phase!=='draw'||pending?'disabled':'')+' aria-label="Kapalı desteden taş çek; ıstakana sürükle"><span class="o101-tile-back">101</span><b>'+s.stock_count+' taş</b></button>'+'<div>Okey <span class="o101-joker-face" style="color:'+colors[s.joker[0]]+'">'+s.joker[1]+' ★</span></div></div>';
-   const discards='<div class="o101-discards o101-spatial-discards">'+[1,2,3,4].map(n=>{const t=s.discards[String(n)].at(-1);const who=s.players.find(p=>p.seat===n);return '<div data-drop="'+(n===mySeat?'discard':'')+'" data-source="'+(n===(mySeat+2)%4+1?'discard':'')+'" data-position="'+position(n)+'"><small>'+esc(who?.name||n+'. oyuncu')+(n===mySeat?' • Buraya at':n===(mySeat+2)%4+1?' • Soldan çek':' • Son taş')+'</small>'+(t===undefined?'<span class="o101-empty-discard">—</span>':tile(t,face(t),n===(mySeat+2)%4+1?'data-action="draw-discard" '+(!mine()||s.phase!=='draw'||pending?'disabled':''):''))+'</div>';}).join('')+'</div>';
+   const discards='<div class="o101-discards o101-spatial-discards">'+[1,2,3,4].map(n=>{const t=s.discards[String(n)].at(-1);const who=s.players.find(p=>p.seat===n);return '<div data-drop="'+(n===mySeat?'discard':'')+'" data-source="'+(n===(mySeat+2)%4+1?'discard':'')+'" data-position="'+position(n)+'"><small>'+esc(who?.name||n+'. oyuncu')+'</small><small class="o101-discard-caption">'+(n===mySeat?'Taş at':n===(mySeat+2)%4+1?'Soldan al':'Son taş')+'</small>'+(t===undefined?'<span class="o101-empty-discard">—</span>':tile(t,face(t),n===(mySeat+2)%4+1?'data-action="draw-discard" '+(!mine()||s.phase!=='draw'||pending?'disabled':''):''))+'</div>';}).join('')+'</div>';
    const table='<div data-view="'+tableView+'" class="o101-table o101-premium-table" role="region" aria-label="Oyun masası ve açılan perler" tabindex="0"><nav class="o101-table-nav" aria-label="Masa görünümü">'+btn('Masa','table-view').replace('data-action="table-view"','data-action="table-view" aria-pressed="'+(tableView==='table')+'"')+btn('Açılan perler · '+s.melds.length,'meld-view').replace('data-action="meld-view"','data-action="meld-view" aria-pressed="'+(tableView==='melds')+'"')+'</nav>'+cards+deck+discards+'<div class="o101-table-melds">'+meldSection(false)+meldSection(true)+'</div>'+
      // FIXED_MELD_DROP_V210C5
      (mineTurn&&selected.length>=2
@@ -1302,32 +1403,44 @@
      );
 
 
-   const extraTools=
-     '<details class="o101-tools">'+
-     '<summary>Diğer işlemler</summary>'+
-     '<div class="o101-extra-menu">'+
-       '<div class="o101-actions">'+
-         (
-           s.phase==='draw'
-           ?btn('Kapalıdan çek','draw-stock',!mine()||pending)+
-            btn('Soldan çek','draw-discard',!mine()||pending)
-           :btn('Per düzenle','editor',!mineTurn||!selected.length)+
-            btn('Taşı at','discard',!mineTurn||selected.length!==1)
-         )+
-         btn(
-           'Alınan taşı geri bırak',
-           'return-discard',
-           !mineTurn||!data.can_return_discard
-         )+
-         btn('Seçimi temizle','clear-selection',!selected.length)+
-         btn('Sola taşı','move-left',selected.length!==1)+
-         btn('Sağa taşı','move-right',selected.length!==1)+
-       '</div>'+
-     '</div></details>';
+   // NATURAL_TABLE_V211A
+   const extraTools=(()=>{
+     const actions=[];
 
-   const rack=p&&s.status==='playing'?'<div class="o101-rack-title"><strong>Istakan · '+hand.length+' taş</strong><span aria-live="polite">'+(selected.length?selected.length+' taş seçili':'Taşları sürükleyerek diz' )+'</span></div><div class="o101-rack" role="group" aria-label="Elinizdeki taşlar">'+slots.map((t,i)=>'<div class="o101-rack-slot'+(seriesTiles.has(t)?' rack-series':'')+(pairTiles.has(t)?' rack-pair':'')+
+     if(mineTurn&&selected.length){
+       actions.push(btn('Per düzenle','editor'));
+     }
+
+     if(mineTurn&&selected.length===1){
+       actions.push(btn('Taşı at','discard'));
+     }
+
+     if(mineTurn&&data.can_return_discard){
+       actions.push(btn(
+         'Alınan taşı geri bırak','return-discard'
+       ));
+     }
+
+     if(selected.length){
+       actions.push(btn(
+         'Seçimi temizle','clear-selection'
+       ));
+     }
+
+     if(selected.length===1){
+       actions.push(btn('Sola taşı','move-left'));
+       actions.push(btn('Sağa taşı','move-right'));
+     }
+
+     return actions.length
+       ?'<div class="o101-context-actions">'+
+         actions.join('')+'</div>'
+       :'';
+   })();
+
+   const rack=p&&s.status==='playing'?'<div class="o101-rack-title"><strong>Istakan · '+hand.length+' taş</strong><span aria-live="polite">'+(selected.length?selected.length+' taş seçili':'Taşları sürükleyerek diz' )+'</span></div>'+extraTools+'<div class="o101-rack" role="group" aria-label="Elinizdeki taşlar">'+slots.map((t,i)=>'<div class="o101-rack-slot'+(seriesTiles.has(t)?' rack-series':'')+(pairTiles.has(t)?' rack-pair':'')+
        (hints.lay.has(t)?' rack-workable':'')+
-       (hints.replace.has(t)?' rack-replaceable':'')+'" data-slot="'+i+'">'+(t===null?'':tile(t,face(t),'data-tile="'+t+'"'))+'</div>').join('')+'</div>'+openingMeter+quickTools+extraTools :(!p?'<p class="o101-watch" data-l10n="İzleyicisiniz. Oyun sürerken oyuncuların taşları gizlidir.">İzleyicisiniz. Oyun sürerken oyuncuların taşları gizlidir.</p>':'');
+       (hints.replace.has(t)?' rack-replaceable':'')+'" data-slot="'+i+'">'+(t===null?'':tile(t,face(t),'data-tile="'+t+'"'))+'</div>').join('')+'</div>'+openingMeter+quickTools :(!p?'<p class="o101-watch" data-l10n="İzleyicisiniz. Oyun sürerken oyuncuların taşları gizlidir.">İzleyicisiniz. Oyun sürerken oyuncuların taşları gizlidir.</p>':'');
    const draftHtml=groups.length?'<div class="o101-draft"><strong>Açılış: '+(pairCount?pairCount+' çift / '+s.pair_threshold+' çift':total+' puan / '+s.threshold+' puan')+'</strong>'+groups.map((g,i)=>'<article>'+g.tiles.map((t,j)=>tile(t,g.faces[j])).join('')+'<button data-action="remove-group" data-group="'+i+'">×</button></article>').join('')+btn('Perleri aç','open',pending)+(remaining.length===1?btn('Aç ve bitir','open-finish',pending):'')+btn('Taslağı temizle','clear-groups')+'</div>':'';
    const lastPenalty=s.penalty_log?.at(-1);const notice=lastPenalty?'<div class="o101-penalty"><b>'+esc(s.players.find(q=>q.seat===lastPenalty.seat)?.name)+'</b> • '+esc(reasons[lastPenalty.reason]||lastPenalty.reason)+' • +'+lastPenalty.points+' puan</div>':'';
    const current=s.players.find(q=>q.seat===s.turn);
@@ -1345,7 +1458,17 @@
    if(a==='hide')return hide();
    if(a==='rules'){editor=null;processing=null;showScores=false;rulesOpen=true;render();return;}
    if(a==='close-rules'){rulesOpen=false;render();return;}
-   if(a==='retry'&&retry){const q=retry;return send(q.action,q,q.request_key);}
+   if(a==='retry'&&retry){
+     const q=retry;
+     const placement=
+       retryDrawPlacement?.key===q.request_key
+       ?retryDrawPlacement.placement
+       :null;
+
+     return send(
+       q.action,q,q.request_key,placement
+     );
+   }
    if(a==='menu'){menu=true;dismissedResults.add(resultKey(state()));rulesOpen=false;editor=null;processing=null;showScores=false;render();return;}
    if(a==='create')return send(menu?'restart':'create',{mode,progressive,hand_count:handCount,penalties});
    if(a==='restart')return send('restart');
@@ -1528,7 +1651,7 @@
     poll();
   }
 
-function leave(){turboDeniedUntil=0;turboNextIdlePoll=Date.now()+6000;cancelDrag();slots=[];retiredRounds.clear();epoch++;pending=false;polling=null;error='';connectionError='';menu=false;showScores=false;rid='';data=null;hidden='';order=[];groups=[];selected=[];retry=null;lastRound='';lastHand=0;window.ErisOkey101Active=false;rulesOpen=false;clear();}
+function leave(){turboDeniedUntil=0;turboNextIdlePoll=Date.now()+6000;cancelDrag();slots=[];retiredRounds.clear();epoch++;pending=false;polling=null;error='';connectionError='';menu=false;showScores=false;rid='';data=null;hidden='';order=[];groups=[];selected=[];retry=null;retryDrawPlacement=null;lastRound='';lastHand=0;window.ErisOkey101Active=false;rulesOpen=false;clear();}
  window.addEventListener('erischat:room-opened',e=>{const id=String(e.detail?.room?.id||window.ErisCurrentRoomId||'');if(!id)return;if(id!==rid){leave();rid=id;}poll();});
  window.addEventListener(
     'erischat:room-closing',()=>{

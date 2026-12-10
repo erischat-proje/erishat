@@ -73,16 +73,20 @@ test('Extra controls do not duplicate sorting',()=>{
   assert.ok(!controls.includes("'sort-pairs'"));
   assert.ok(!controls.includes("'process'"));
 
-  assert.ok(css.includes(
-    'bottom:calc(100% + 4px)'
+  assert.ok(controls.includes(
+    'o101-context-actions'
+  ));
+  assert.ok(!controls.includes(
+    'o101-extra-menu'
+  ));
+  assert.ok(!js.includes(
+    '<summary>Diğer işlemler</summary>'
   ));
 });
 
 test('Draw discard and manual actions preserved',()=>{
 
   for(const action of [
-    'draw-stock',
-    'draw-discard',
     'discard',
     'editor',
     'return-discard',
@@ -190,3 +194,23 @@ test('Narrow rack maximizes physical tile width',()=>{
     'padding-inline:2px;'
   ));
 });
+
+
+test('Natural draw targets remain available',()=>{
+  assert.ok(js.includes('data-action="draw-stock"'));
+  assert.ok(js.includes('data-action="draw-discard"'));
+  assert.ok(js.includes('data-drop="'));
+});
+
+test('Context actions stay in normal layout',()=>{
+  const natural=css.split(
+    '/* NATURAL_TABLE_V211A */'
+  )[1];
+
+  assert.ok(natural);
+  assert.ok(natural.includes('position:static'));
+  assert.ok(natural.includes('text-overflow:clip'));
+  assert.ok(natural.includes('overflow-wrap:anywhere'));
+  assert.ok(!controls.includes('<details'));
+});
+

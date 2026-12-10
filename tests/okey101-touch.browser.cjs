@@ -59,6 +59,17 @@ await page.waitForFunction(()=>!document.querySelector('.o101-stock-count').disa
 await drag(page.locator('.o101-stock-count'),page.locator('[data-slot="29"]'));
 await page.waitForFunction(()=>posts.at(-1).action==='draw');assert.equal(await page.evaluate(()=>posts.at(-1).source),'stock');
 assert.equal(await page.locator('.o101-rack [data-tile]').count(),22);
+
+await page.waitForFunction(()=>
+  document.querySelector(
+    '[data-slot="29"] [data-tile]'
+  )?.dataset.tile==='32'
+);
+
+console.log(
+  'PASS: Stock tile placed at exact drop slot'
+);
+
 // Public per processing uses the server-provided legal target.
 await page.evaluate(()=>{fixture.state.players[0].opened='run';fixture.state.melds=[{id:'touch-meld',owner:2,kind:'run',tiles:[7,8,9],faces:[[0,8],[0,9],[0,10]]}];fixture.lay_options=[{tile:0,meld_id:'touch-meld',end:'left',face:[0,1]}];fixture.state.version++;});
 await page.waitForSelector('[data-meld="touch-meld"]');await drag(tile(0),page.locator('[data-meld="touch-meld"]'));assert.equal(await page.evaluate(()=>posts.at(-1).action),'lay');
@@ -138,6 +149,17 @@ assert(await page.locator('.o101-editor').isVisible());assert.equal(await page.l
 await page.evaluate(()=>{fixture.state.phase='draw';fixture.state.version++;});await page.waitForFunction(()=>!document.querySelector('.o101-stock-count').disabled);
 await drag(page.locator('.o101-discards [data-source="discard"]'),page.locator('[data-slot="28"]'));
 assert.equal(await page.evaluate(()=>posts.at(-1).source),'discard');
+
+await page.waitForFunction(()=>
+  document.querySelector(
+    '[data-slot="28"] [data-tile]'
+  )?.dataset.tile==='83'
+);
+
+console.log(
+  'PASS: Left discard placed at exact drop slot'
+);
+
 // A newer authoritative state cancels an in-progress gesture.
 const oldPosts=await page.evaluate(()=>posts.length);
 const box=await tile(3).boundingBox(),target=await page.locator('[data-drop="discard"]').boundingBox(),cdp=await page.context().newCDPSession(page);
