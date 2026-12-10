@@ -357,3 +357,20 @@ html[data-eris-theme="dark"] .lidya-cinema-panel {
   margin-top: 4px;
   margin-bottom: 0;
 }
+
+
+#lidyaRoomCinemaPanel .lc-source-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:6px 4px 10px;
+}
+#lidyaRoomCinemaPanel .lc-source-row a {
+  color:var(--lc-ink);
+  font-size:11px;
+  font-weight:600;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
