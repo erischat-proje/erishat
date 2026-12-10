@@ -131,3 +131,38 @@ test('Okey demo assets use fresh version',()=>{
   assert.ok(html.includes('room-okey101.css?v=211'));
   assert.ok(html.includes('game-demo-frame.js?v=27'));
 });
+
+
+test('Okey compact frame cache updated',()=>{
+
+  assert.ok(html.includes(
+    'game-demo-frame.css?v=3-okeyv212'
+  ));
+
+  assert.ok(html.includes(
+    'game-demo-frame.js?v=27-okeyv212'
+  ));
+
+  assert.ok(bridge.includes(
+    "'?v=212':'?v=3'"
+  ));
+});
+
+test('Okey fullscreen preference scoped to demo',()=>{
+
+  assert.ok(bridge.includes(
+    'OKEY_WINDOW_TOGGLE_V212'
+  ));
+
+  assert.ok(bridge.includes(
+    'lidya.okey.demo.expanded.v212'
+  ));
+
+  assert.ok(bridge.includes(
+    "if(game!=='okey101')return;"
+  ));
+
+  assert.ok(bridge.includes(
+    'restoreStyle()'
+  ));
+});
