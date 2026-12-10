@@ -72,7 +72,110 @@ console.log(
 
 // Public per processing uses the server-provided legal target.
 await page.evaluate(()=>{fixture.state.players[0].opened='run';fixture.state.melds=[{id:'touch-meld',owner:2,kind:'run',tiles:[7,8,9],faces:[[0,8],[0,9],[0,10]]}];fixture.lay_options=[{tile:0,meld_id:'touch-meld',end:'left',face:[0,1]}];fixture.state.version++;});
-await page.waitForSelector('[data-meld="touch-meld"]');await drag(tile(0),page.locator('[data-meld="touch-meld"]'));assert.equal(await page.evaluate(()=>posts.at(-1).action),'lay');
+
+await page.waitForSelector('[data-meld="touch-meld"]');
+
+const meldTarget=page.locator(
+  '[data-meld="touch-meld"]'
+);
+
+const layGeometry=await page.evaluate(()=>{
+
+  const describe=n=>{
+    if(!n)return null;
+
+    const r=n.getBoundingClientRect();
+
+    const x=r.x+r.width/2;
+    const y=r.y+r.height/2;
+
+    const hit=document.elementFromPoint(x,y);
+
+    return {
+      x,y,
+      width:r.width,
+      height:r.height,
+      top:r.top,
+      bottom:r.bottom,
+      scrollHeight:n.scrollHeight,
+      clientHeight:n.clientHeight,
+      hit:hit?.outerHTML.slice(0,240),
+      hitInside:!!hit&&n.contains(hit)
+    };
+  };
+
+  return {
+    root:describe(
+      document.querySelector('.o101-root')
+    ),
+    board:describe(
+      document.querySelector('.o101-premium-table')
+    ),
+    grid:describe(
+      document.querySelector('.o101-table-melds')
+    ),
+    rack:describe(
+      document.querySelector('.o101-rack')
+    ),
+    source:describe(
+      document.querySelector(
+        '.o101-rack [data-tile="0"]'
+      )
+    ),
+    target:describe(
+      document.querySelector(
+        '[data-meld="touch-meld"]'
+      )
+    )
+  };
+});
+
+console.log(
+  'CENTRAL MELD TOUCH DIAGNOSTIC:',
+  JSON.stringify(layGeometry)
+);
+
+assert.ok(
+  layGeometry.source.hitInside,
+  'Rack source must be touchable'
+);
+
+assert.ok(
+  layGeometry.target.hitInside,
+  'Central meld must be touchable'
+);
+
+const beforeLay=await page.evaluate(
+  ()=>posts.length
+);
+
+await drag(tile(0),meldTarget);
+
+await page.waitForFunction(
+  count=>posts.length>count,
+  beforeLay,
+  {timeout:5000}
+);
+
+assert.equal(
+  await page.evaluate(()=>posts.at(-1).action),
+  'lay'
+);
+
+assert.equal(
+  await page.evaluate(()=>posts.at(-1).tile),
+  0
+);
+
+assert.equal(
+  await page.evaluate(()=>posts.at(-1).meld_id),
+  'touch-meld'
+);
+
+console.log(
+  'PASS: Native central meld processing'
+);
+
 await page.waitForFunction(()=>document.querySelector('.o101-root').getAttribute('aria-busy')==='false');
 // Prepare a selected run by dragging it onto the public table.
 // FIXED_MELD_DROP_BROWSER_V210C5
