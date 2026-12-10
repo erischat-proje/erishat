@@ -2159,3 +2159,147 @@ html:not([data-demo-game="okey101"])
 
 }
 
+
+
+/* COMPACT_LOBBY_V213 */
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-head{
+  padding:3px 6px;
+  gap:4px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-brand-mark{
+  width:28px;
+  height:28px;
+  font-size:13px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-head>button{
+  min-height:30px;
+  height:30px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-seat-strip{
+  flex:0 0 40px;
+  padding:2px 5px;
+  gap:5px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-seat-proxy{
+  flex:0 0 28px!important;
+  width:28px!important;
+  height:28px!important;
+  margin:0 0 7px!important;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-seat-proxy>b{
+  font-size:7px!important;
+  line-height:9px!important;
+  top:100%!important;
+  width:36px!important;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby{
+  padding:4px 6px;
+  margin:0 auto;
+  box-sizing:border-box;
+  font-size:11px;
+  line-height:1.2;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby p{
+  margin:3px 0;
+  font-size:10px;
+  line-height:12px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-settings{
+  gap:4px 6px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-settings label{
+  gap:2px;
+  font-size:10px;
+  line-height:12px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-settings select{
+  min-height:28px;
+  height:28px;
+  padding:2px 5px;
+  font-size:11px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby .o101-players{
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  margin:5px 0;
+  gap:3px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby .o101-players article{
+  min-width:0;
+  padding:4px 2px;
+  text-align:center;
+  border-radius:6px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-players b{
+  font-size:10px;
+  line-height:12px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-players small{
+  font-size:8px;
+  line-height:11px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-stakes{
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:3px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-stakes button{
+  min-width:0;
+  min-height:28px;
+  padding:2px;
+  font-size:11px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby-actions{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:3px;
+  margin:5px 0;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby-actions button{
+  min-height:30px;
+  padding:3px;
+  font-size:11px;
+  line-height:12px;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby-actions [data-action="create"],
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby-actions p{
+  grid-column:1 / -1;
+}
+
+html:not([data-demo-game="okey101"]) body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root[data-phase="lobby"] .o101-lobby>.o101-rules{
+  padding-top:3px;
+  font-size:10px;
+}
+
+
+
+/* LOBBY_VIEWPORT_V213 */
+
+@media(max-width:639px){
+
+  html:not([data-demo-game="okey101"]) body
+  #erisRoomSurface#erisRoomSurface.okey101-mode:has(>.o101-root[data-phase="lobby"]){
+    --eris-adaptive-okey-chat:
+      clamp(140px,24dvh,200px);
+  }
+
+}
+
