@@ -1,0 +1,167 @@
+#erisRoomSurface .lidya-stage-panel{
+  position:absolute;
+  top:76px;
+  left:10px;
+  right:10px;
+  z-index:65;
+  max-height:46%;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  box-sizing:border-box;
+  padding:12px;
+  border:1px solid var(--ui-line);
+  border-radius:18px;
+  background:var(--ui-raised);
+  color:var(--ui-ink);
+  box-shadow:0 8px 24px #0004;
+  text-align:center;
+  font-size:12px;
+}
+.lidya-stage-panel .lst-header,
+.lidya-stage-panel .lst-row,
+.lidya-stage-panel .lst-button{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+.lidya-stage-panel .lst-header{
+  color:#b78c45;
+  font-size:14px;
+}
+.lidya-stage-panel .lst-hero{
+  padding:12px 0;
+  display:grid;
+  justify-items:center;
+  gap:7px;
+}
+.lidya-stage-panel .lst-emblem{
+  display:grid;
+  place-items:center;
+  width:68px;
+  height:68px;
+  border:2px solid #caa367;
+  border-radius:50%;
+  font-size:30px;
+}
+.lidya-stage-panel .lst-time{
+  font-size:25px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+.lidya-stage-panel .lst-jury{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  margin-bottom:10px;
+}
+.lidya-stage-panel .lst-judge{
+  display:grid;
+  justify-items:center;
+  gap:4px;
+  overflow-wrap:anywhere;
+}
+.lidya-stage-panel .lst-avatar{
+  display:grid;
+  place-items:center;
+  width:38px;
+  height:38px;
+  border:1px solid #caa367;
+  border-radius:50%;
+  font-size:21px;
+}
+.lidya-stage-panel .lst-actions{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;
+  margin:8px 0;
+}
+.lidya-stage-panel .lst-button{
+  min-height:36px;
+  padding:6px 10px;
+  border:1px solid var(--ui-line);
+  border-radius:10px;
+  background:var(--ui-raised);
+  color:var(--ui-ink);
+  font:inherit;
+  cursor:pointer;
+}
+.lidya-stage-panel .lst-button:disabled{
+  opacity:.5;
+}
+.lidya-stage-panel .lst-row{
+  flex-wrap:wrap;
+  padding:8px 0;
+  border-bottom:1px solid var(--ui-line);
+  overflow-wrap:anywhere;
+}
+
+/* STAGE AVATAR V11B5C */
+
+.lidya-stage-panel .lst-avatar{
+  overflow:hidden;
+  flex-shrink:0;
+  box-sizing:border-box;
+}
+
+.lidya-stage-panel .lst-avatar img{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  border-radius:50%;
+}
+
+.lidya-stage-panel .lst-hero .lst-avatar{
+  width:76px;
+  height:76px;
+}
+
+.lidya-stage-panel .lst-queue .lst-avatar{
+  width:30px;
+  height:30px;
+}
+
+
+/* STAGE EXTRA V12F4 */
+
+.lidya-stage-panel .lst-extra{
+  display:grid;
+  gap:8px;
+  min-width:0;
+  padding:8px;
+}
+
+.lidya-stage-panel .lst-member-select{
+  width:100%;
+  min-width:0;
+  padding:10px;
+  border:1px solid #caa367;
+  border-radius:10px;
+  background:transparent;
+  color:inherit;
+  font:inherit;
+}
+
+.lidya-stage-panel .lst-ranking-list{
+  display:grid;
+  gap:6px;
+  max-height:280px;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+
+.lidya-stage-panel .lst-ranking-row{
+  display:grid;
+  grid-template-columns:28px minmax(0,1fr) auto auto;
+  align-items:center;
+  gap:8px;
+  padding:8px 4px;
+  border-bottom:1px solid #caa36744;
+}
+
+.lidya-stage-panel .lst-ranking-row span{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}

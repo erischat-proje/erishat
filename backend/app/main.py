@@ -320,6 +320,7 @@ def _initialize_database() -> None:
     from . import room_versus_models
     from . import room_camera_models
     from . import room_cinema_models
+    from . import room_stage_models
     Base.metadata.create_all(bind=engine)
 
     # CINEMA_V1E5: transaction-bound revocations.
@@ -931,6 +932,14 @@ async def stop_cinema_revision_feed():
 # delivery. HTTP commands never wait for socket fanout.
 app.include_router(
     room_cinema_api.register_auth(current_user)
+)
+
+
+# ROOM_STAGE_V1_API
+from . import room_stage_api
+
+app.include_router(
+    room_stage_api.register_auth(current_user)
 )
 
 

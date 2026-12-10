@@ -1629,6 +1629,10 @@
       cinemaMenu?.mount(
         p,cinemaContext,closePanels
       );
+
+      window.LidyaStageMenu?.mount(
+        p,validMenu,closePanels
+      );
     }
   }
 

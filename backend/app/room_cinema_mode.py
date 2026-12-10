@@ -116,6 +116,11 @@ def set_mode(db, room, user, active,
             409, "cinema_stale_revision"
         )
 
+    from .room_stage_mode import stage_mode_requested
+
+    if active and stage_mode_requested(db, room.id):
+        raise HTTPException(409, "cinema_stage_conflict")
+
     if active and state["camera_active"]:
         raise HTTPException(
             409, "cinema_camera_conflict"
