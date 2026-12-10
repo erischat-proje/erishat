@@ -254,11 +254,246 @@ async function referralDesk(s,options={}){
   });
   const budget=note(custom,awLabel('Azami dağıtım: 0 Lidya'));const update=()=>{awBind(budget,'Azami dağıtım: {0} Lidya',[()=>(Number(form.inputs.reward.value)*Number(form.inputs.max_uses.value)).toLocaleString(awLocale())]);};form.inputs.reward.addEventListener('input',update);form.inputs.max_uses.addEventListener('input',update);update();
   const c=card(s.body,awLabel('Standart kod oluştur')),legacyKey=crypto.randomUUID();fields(c,[{name:'kind',title:'Ödül türü',value:'USER',options:{USER:'USER · 2.500 Lidya',TANIDIK:'TANIDIK · 12.500 Lidya'}},{name:'max_uses',title:'En fazla kullanıcı',type:'number',min:1,max:100000,step:1,value:'1'}],'Kodu oluştur',async v=>{const r=await request(s,desk+'/referrals','POST',{kind:v.kind,max_uses:Number(v.max_uses),request_key:legacyKey});await created(r);});
- },paint:(list,r)=>{const c=card(list,r.code);facts(c,[['Tür',r.kind==='CUSTOM'?'Özel referans':r.kind],['Durum',r.state==='active'?'Aktif':r.state==='exhausted'?'Kullanım sınırı doldu':'Pasif / iptal edildi'],['Kişi başına ödül',r.reward==null?'Doğrulanamadı':Number(r.reward).toLocaleString('tr-TR')+' Lidya'],['Kullanım',r.uses+' / '+r.max_uses],['Kalan',Math.max(0,r.max_uses-r.uses)],['Gerçek dağıtılan ödül',r.total_awarded+' Lidya'],['Oluşturma',date(r.created_at)]]);button(c,awLabel('Kullanım ve ödül geçmişi'),()=>referralUses(s,r,opts));button(c,awLabel('İç not ve kayıt geçmişi'),()=>sourcePanel(s,'referral',r.id,()=>referralDesk(s,opts)));
+ },paint:(list,r)=>{const c=card(list,r.code);facts(c,[['Tür',r.kind==='CUSTOM'?'Özel referans':r.kind],['Durum',r.state==='active'?'Aktif':r.state==='exhausted'?'Kullanım sınırı doldu':'Pasif / iptal edildi'],['Kişi başına ödül',r.reward==null?'Doğrulanamadı':Number(r.reward).toLocaleString('tr-TR')+' Lidya'],['Kullanım',r.uses+' / '+r.max_uses],['Kalan',Math.max(0,r.max_uses-r.uses)],['Gerçek dağıtılan ödül',r.total_awarded+' Lidya'],['Oluşturma',date(r.created_at)]]);button(c,awLabel('Kullanım ve ödül geçmişi'),()=>referralUses(s,r,opts));
+   if(r.kind==='CUSTOM'){
+    button(
+      c,
+      awLabel('Bayi / Bayi Temsilcisi Ata'),
+      ()=>referralAssignmentV15(s,r,opts),
+      'aw-referral-assignment-v15'
+    );
+   }
+button(c,awLabel('İç not ve kayıt geçmişi'),()=>sourcePanel(s,'referral',r.id,()=>referralDesk(s,opts)));
   if(r.kind==='CUSTOM'&&r.state!=='exhausted'&&(r.state==='active'||r.reward!=null)){const key=crypto.randomUUID(),d=el('details'),activate=r.state!=='active',label=activate?'Kodu aktifleştir':'Kodu pasifleştir';d.append(el('summary','',label));c.append(d);fields(d,[{name:'note',title:'İşlem gerekçesi',type:'textarea',minLength:20,maxLength:2000}],label,async v=>{await request(s,desk+'/referrals/'+r.id+'/state','POST',{...v,active:activate,request_key:key});await referralDesk(s,opts);});}
   else if(r.kind!=='CUSTOM'&&r.state==='active'){const key=crypto.randomUUID(),d=el('details');d.append(el('summary','','Kodu gerekçeyle iptal et'));c.append(d);fields(d,[{name:'note',title:'İptal gerekçesi',type:'textarea',minLength:20,maxLength:2000}],'Kodu iptal et',async v=>{await request(s,desk+'/referrals/'+r.id+'/cancel','POST',{...v,request_key:key});await referralDesk(s,opts);});}
  }});
 }
+
+// REFERRAL_ADMIN_ASSIGNMENT_V15
+
+async function referralAssignmentV15(s,r,options){
+
+ const version=stage(
+  s,
+  awLabel('Özel Referans Kodu Atama'),
+  awLabel(
+   'Kod ataması yalnızca aktif Lidya bayileri ve bayi temsilcilerine yapılabilir.'
+  )
+ );
+
+ button(
+  s.body,
+  awLabel('← Kodlara dön'),
+  ()=>referralDesk(s,options)
+ );
+
+ const endpoint=
+  '/v1/admin/referrals/'+
+  encodeURIComponent(r.id)+
+  '/assignment';
+
+ const current=card(
+  s.body,
+  awLabel('Mevcut referans ataması')
+ );
+
+ current.append(
+  el('p','aw-code',r.code)
+ );
+
+ const loading=note(
+  current,
+  awLabel('Atama bilgileri yükleniyor…')
+ );
+
+ let data;
+
+ try{
+  data=await request(s,endpoint);
+ }catch(error){
+  if(alive(s)&&s.generation===version){
+   loading.remove();
+   note(current,error.message,true);
+   button(
+    current,
+    awLabel('Tekrar dene'),
+    ()=>referralAssignmentV15(s,r,options)
+   );
+  }
+  return;
+ }
+
+ if(!alive(s)||s.generation!==version)return;
+
+ loading.remove();
+
+ const assigned=data.assignment;
+
+ const expected=assigned?
+  assigned.assignment_id:null;
+
+ const accountKind=kind=>
+  kind==='support'?
+   awLabel('Bayi Temsilcisi (BT)'):
+   awLabel('Lidya Bayisi (LB)');
+
+ if(assigned){
+
+  const details=el('dl','aw-facts');
+
+  info(
+   details,
+   awLabel('Kullanıcı adı'),
+   assigned.nickname
+  );
+
+  info(
+   details,
+   awLabel('Profil ID'),
+   assigned.public_id
+  );
+
+  info(
+   details,
+   awLabel('Hesap türü'),
+   accountKind(assigned.owner_kind)
+  );
+
+  info(
+   details,
+   awLabel('Atama tarihi'),
+   new Date(assigned.assigned_at)
+    .toLocaleString(awLocale(),{
+      timeZone:'Europe/Istanbul'
+    })
+  );
+
+  current.append(details);
+
+ }else{
+  note(
+   current,
+   awLabel('Bu kod henüz bir bayiye atanmadı.')
+  );
+ }
+
+ const editor=card(
+  s.body,
+  awLabel('Yeni referans ataması')
+ );
+
+ const assignmentForm=fields(editor,[
+  {
+   name:'owner_kind',
+   title:awLabel('Hesap türü'),
+   value:assigned?.owner_kind||'dealer',
+   options:{
+    dealer:awLabel('Lidya Bayisi (LB)'),
+    support:awLabel('Bayi Temsilcisi (BT)')
+   }
+  },
+  {
+   name:'public_id',
+   title:awLabel('Atanacak kullanıcı profil ID'),
+   value:assigned?.public_id||'',
+   maxLength:64,
+   autocomplete:'off'
+  }
+ ],awLabel('Atamayı kaydet'),async v=>{
+
+  if(!alive(s)||s.generation!==version)return;
+
+  const publicId=v.public_id.trim();
+
+  if(!publicId){
+   throw Error('Kullanıcı profil ID gerekli.');
+  }
+
+  if(!window.confirm(
+   awFormat(
+    '{0} kodu {1} profil ID hesabına atansın mı?',
+    [r.code,publicId]
+   )
+  ))throw Error('İşlem iptal edildi.');
+
+  await request(s,endpoint,'PUT',{
+   public_id:publicId,
+   owner_kind:v.owner_kind,
+   expected_assignment_id:expected
+  });
+
+  if(!alive(s)||s.generation!==version)return;
+
+  await referralAssignmentV15(s,r,options);
+
+  if(alive(s)){
+   note(
+    s.body,
+    awLabel('Referans kodu ataması kaydedildi.')
+   );
+  }
+
+ });
+
+ assignmentForm.f.classList.add(
+  'aw-referral-form-v15'
+ );
+
+ assignmentForm.f
+  .querySelector('button[type="submit"]')
+  ?.setAttribute('data-ref-icon','✓');
+
+ if(assigned){
+
+  note(
+   editor,
+   awLabel(
+    'Yeni sahibine yalnızca yeni atamadan sonraki kullanımlar yazılır.'
+   )
+  );
+
+  button(
+   editor,
+   awLabel('Mevcut atamayı kaldır'),
+   async()=>{
+
+    if(!alive(s)||s.generation!==version)return;
+
+    if(!window.confirm(
+     awFormat(
+      '{0} kodunun mevcut bayi ataması kaldırılsın mı?',
+      [r.code]
+     )
+    ))return;
+
+    await request(s,endpoint,'PUT',{
+     public_id:null,
+     owner_kind:null,
+     expected_assignment_id:expected
+    });
+
+    if(!alive(s)||s.generation!==version)return;
+
+    await referralAssignmentV15(s,r,options);
+
+    if(alive(s)){
+     note(
+      s.body,
+      awLabel('Referans kodu ataması kaldırıldı.')
+     );
+    }
+
+   }
+  );
+ }
+
+ button(
+  s.body,
+  awLabel('Yenile'),
+  ()=>referralAssignmentV15(s,r,options)
+ );
+}
+
 async function referralUses(s,r,options){
  const version=stage(s,r.code+' · Kullanım geçmişi','Tutarlar yalnız gerçekleşmiş kod kullanımlarından gelir.');button(s.body,awLabel('← Kodlara dön'),()=>referralDesk(s,options));const list=el('div','aw-grid');s.body.append(list);let before=null;
  const load=async()=>{const d=await request(s,desk+'/referrals/'+r.id+'/uses'+(before?'?before='+before:''));if(!alive(s)||s.generation!==version)return;d.items.forEach(x=>facts(card(list,x.name),[['Profil ID',x.public_id],['Ödül',x.amount+' Lidya'],['Tarih',date(x.created_at)]]));if(!d.items.length)note(list,awLabel('Henüz kullanım kaydı yok.'));before=d.next_before;more.hidden=!before;};const more=button(s.body,awLabel('Daha eski kullanımlar'),load);more.hidden=true;await load();

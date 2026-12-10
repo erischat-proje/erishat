@@ -44,12 +44,28 @@ from backend.app.admin_models import AdminRole, AdminAuditLog
 from backend.app.referral_models import ReferralCode, CustomReferralReward, ReferralRedemption
 from backend.tests.test_nobility_online_api_v13 import setup
 
+from backend.app.referral_models import (
+    ReferralAssignmentV15,
+    ReferralAssignmentUseV15,
+)
+from backend.app.dealer_routes import (
+    DealerInventory,
+    DealerDesignation,
+)
+
+
 
 @pytest.fixture
 def api(setup, monkeypatch):
     _, engine=setup
     Base.metadata.create_all(engine, tables=[m.__table__ for m in
-        (AdminAuditLog, ReferralCode, CustomReferralReward, ReferralRedemption)])
+        (
+            AdminAuditLog, ReferralCode,
+            CustomReferralReward, ReferralRedemption,
+            ReferralAssignmentV15,
+            ReferralAssignmentUseV15,
+            DealerInventory, DealerDesignation,
+        )])
     with Session(engine) as db:
         db.add(AdminRole(user_id='owner', role='DA'))
         db.commit()
@@ -137,3 +153,392 @@ def test_freeform_invalid_codes(api, code):
     client,_=api
     r=client.post('/v1/admin/referrals',headers={'Authorization':'Bearer owner'},json=dict(kind='CUSTOM',code=code,reward=1,max_uses=1))
     assert r.status_code==422,r.text
+
+
+
+# REFERRAL_ASSIGNMENT_SECURITY_V15
+
+def prepare_dealers_v15(engine):
+    with Session(engine) as db:
+        for uid in (
+            "knight", "knight2",
+            "king", "inactive", "offline"
+        ):
+            db.add(DealerInventory(
+                user_id=uid,
+                active=uid != "offline",
+                stock=50000
+            ))
+
+        db.add(DealerDesignation(
+            user_id="knight2",
+            kind="support"
+        ))
+
+        db.add(DealerDesignation(
+            user_id="king",
+            kind="coin"
+        ))
+
+        db.commit()
+
+        return {
+            uid: db.get(User, uid).public_id
+            for uid in (
+                "knight", "knight2", "king",
+                "normal", "inactive", "offline",
+                "outsider", "count", "duke"
+            )
+        }
+
+
+def auth_v15(uid):
+    return {"Authorization": "Bearer "+uid}
+
+
+def create_code_v15(client, code="LIDYA-V15"):
+    response = client.post(
+        "/v1/admin/referrals",
+        headers=auth_v15("owner"),
+        json={
+            "kind": "CUSTOM",
+            "code": code,
+            "reward": 7500,
+            "max_uses": 20
+        }
+    )
+
+    assert response.status_code == 200, response.text
+
+    return response.json()["id"]
+
+
+def assign_v15(client, cid, public_id, kind, expected):
+    return client.put(
+        f"/v1/admin/referrals/{cid}/assignment",
+        headers=auth_v15("owner"),
+        json={
+            "public_id": public_id,
+            "owner_kind": kind,
+            "expected_assignment_id": expected
+        }
+    )
+
+
+def redeem_v15(client, uid):
+    return client.post(
+        "/v1/referrals/redeem",
+        headers=auth_v15(uid),
+        json={"code":"LIDYA-V15"}
+    )
+
+
+def test_assignment_lifecycle_v15(api):
+    client, engine = api
+
+    ids = prepare_dealers_v15(engine)
+    cid = create_code_v15(client)
+
+    path = f"/v1/admin/referrals/{cid}/assignment"
+    mine = "/v1/referrals/assigned/me"
+    uses = f"{mine}/{cid}/uses"
+
+    assert client.get(
+        path, headers=auth_v15("owner")
+    ).json()["assignment"] is None
+
+    # Pre-assignment redemptions must never be
+    # attributed to a newly appointed dealer.
+
+    assert redeem_v15(client, "normal").status_code == 200
+
+    result = assign_v15(
+        client, cid, ids["knight"], "dealer", None
+    )
+
+    assert result.status_code == 200, result.text
+
+    first = result.json()["assignment"]["assignment_id"]
+
+    data = client.get(
+        mine, headers=auth_v15("knight")
+    )
+
+    assert data.status_code == 200, data.text
+    assert data.headers["cache-control"] == "no-store"
+
+    row = data.json()["items"][0]
+
+    assert row["assigned"] is True
+    assert row["counts"]["total"] == 0
+
+    # Duplicate assignment is idempotent.
+
+    same = assign_v15(
+        client, cid, ids["knight"], "dealer", first
+    )
+
+    assert same.status_code == 200
+    assert same.json()["assignment"]["assignment_id"] == first
+
+    assert redeem_v15(client, "outsider").status_code == 200
+    assert redeem_v15(client, "outsider").status_code == 409
+
+    data = client.get(
+        mine, headers=auth_v15("knight")
+    ).json()["items"][0]
+
+    assert data["counts"] == {
+        "total": 1,
+        "today": 1,
+        "week": 1,
+        "month": 1
+    }
+
+    history = client.get(
+        uses, headers=auth_v15("knight")
+    ).json()["items"]
+
+    assert len(history) == 1
+    assert history[0]["public_id"] == ids["outsider"]
+    assert "nickname" in history[0]
+    assert "used_at" in history[0]
+
+    assert set(history[0]) == {
+        "id", "public_id", "nickname", "used_at"
+    }
+
+    assert client.get(
+        uses+"?q="+ids["outsider"],
+        headers=auth_v15("knight")
+    ).json()["items"] == history
+
+    assert client.get(
+        uses+"?q=UNMATCHED-USER",
+        headers=auth_v15("knight")
+    ).json()["items"] == []
+
+    for period in ("today", "week", "month", "all"):
+        result = client.get(
+            uses+"?period="+period,
+            headers=auth_v15("knight")
+        )
+        assert result.status_code == 200
+        assert len(result.json()["items"]) == 1
+
+    # Another active dealer cannot inspect this code.
+
+    assert client.get(
+        mine, headers=auth_v15("knight2")
+    ).json()["items"] == []
+
+    assert client.get(
+        uses, headers=auth_v15("knight2")
+    ).status_code == 404
+
+    # Replace owner and retain historical isolation.
+
+    changed = assign_v15(
+        client, cid, ids["knight2"], "support", first
+    )
+
+    assert changed.status_code == 200, changed.text
+
+    second = changed.json()["assignment"]["assignment_id"]
+
+    assert first != second
+
+    assert assign_v15(
+        client, cid, ids["knight"], "dealer", first
+    ).status_code == 409
+
+    assert redeem_v15(client, "count").status_code == 200
+
+    old = client.get(
+        mine, headers=auth_v15("knight")
+    ).json()["items"][0]
+
+    assert old["state"] == "historical"
+    assert old["active"] is False
+    assert old["counts"]["total"] == 1
+
+    new = client.get(
+        mine, headers=auth_v15("knight2")
+    ).json()["items"][0]
+
+    assert new["assigned"] is True
+    assert new["counts"]["total"] == 1
+
+    assert client.get(
+        uses, headers=auth_v15("knight")
+    ).json()["items"][0]["public_id"] == ids["outsider"]
+
+    assert client.get(
+        uses, headers=auth_v15("knight2")
+    ).json()["items"][0]["public_id"] == ids["count"]
+
+    # Unassign and preserve history.
+
+    result = assign_v15(
+        client, cid, None, None, second
+    )
+
+    assert result.status_code == 200
+    assert result.json()["assignment"] is None
+
+    assert redeem_v15(client, "duke").status_code == 200
+
+    with Session(engine) as db:
+        assert db.get(ReferralCode, cid).uses == 4
+
+        assert db.query(
+            ReferralAssignmentV15
+        ).count() == 2
+
+        assert db.query(
+            ReferralAssignmentUseV15
+        ).count() == 2
+
+        for uid in ("knight", "knight2"):
+            assert db.get(
+                DealerInventory, uid
+            ).stock == 50000
+
+        inventory = db.get(
+            DealerInventory, "knight"
+        )
+        inventory.active = False
+
+        db.commit()
+
+    assert client.get(
+        mine, headers=auth_v15("knight")
+    ).status_code == 403
+
+    assert client.get(
+        uses, headers=auth_v15("knight")
+    ).status_code == 403
+
+
+def test_assignment_permissions_v15(api):
+    client, engine = api
+
+    ids = prepare_dealers_v15(engine)
+
+    cid = create_code_v15(client)
+
+    path = f"/v1/admin/referrals/{cid}/assignment"
+
+    mine = "/v1/referrals/assigned/me"
+
+    payload = {
+        "public_id": ids["knight"],
+        "owner_kind": "dealer",
+        "expected_assignment_id": None
+    }
+
+    assert client.get(path).status_code == 401
+    assert client.put(path, json=payload).status_code == 401
+    assert client.get(mine).status_code == 401
+
+    for uid in (
+        "normal", "knight", "knight2", "king"
+    ):
+
+        assert client.get(
+            path, headers=auth_v15(uid)
+        ).status_code == 403
+
+        assert client.put(
+            path,
+            headers=auth_v15(uid),
+            json=payload
+        ).status_code == 403
+
+    for uid in (
+        "normal", "king", "inactive", "offline"
+    ):
+
+        assert client.get(
+            mine, headers=auth_v15(uid)
+        ).status_code == 403
+
+        result = assign_v15(
+            client, cid, ids[uid], "dealer", None
+        )
+
+        assert result.status_code in (403,404), result.text
+
+    assert assign_v15(
+        client, cid, ids["knight"], "support", None
+    ).status_code == 409
+
+    assert assign_v15(
+        client, cid, None, "dealer", None
+    ).status_code == 422
+
+    standard = client.post(
+        "/v1/admin/referrals",
+        headers=auth_v15("owner"),
+        json={"kind":"USER", "max_uses":5}
+    ).json()["id"]
+
+    assert assign_v15(
+        client, standard,
+        ids["knight"], "dealer", None
+    ).status_code == 409
+
+
+def test_assignment_pagination_v15(api):
+    client, engine = api
+
+    ids = prepare_dealers_v15(engine)
+
+    cid = create_code_v15(client)
+
+    result = assign_v15(
+        client, cid, ids["knight"], "dealer", None
+    )
+
+    assert result.status_code == 200
+
+    for uid in ("normal", "outsider", "count"):
+        assert redeem_v15(client, uid).status_code == 200
+
+    url = f"/v1/referrals/assigned/me/{cid}/uses"
+    headers = auth_v15("knight")
+
+    found = []
+    before = None
+
+    for _ in range(3):
+        params = {"limit":1}
+
+        if before is not None:
+            params["before"] = before
+
+        response = client.get(
+            url, headers=headers, params=params
+        )
+
+        assert response.status_code == 200, response.text
+
+        data = response.json()
+
+        assert len(data["items"]) == 1
+
+        found.append(data["items"][0]["id"])
+
+        before = data["next_before"]
+
+    assert before is None
+    assert len(set(found)) == 3
+    assert found == sorted(found, reverse=True)
+
+    assert client.get(
+        url+"?limit=51", headers=headers
+    ).status_code == 422
+
+    assert client.get(
+        url+"?period=invalid", headers=headers
+    ).status_code == 422

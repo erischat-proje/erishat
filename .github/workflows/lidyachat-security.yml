@@ -109,6 +109,9 @@ jobs:
             /frontend/welcome-history-live.js
             /frontend/welcome-payment-live.js
             /frontend/admin-workspace.js
+            /tests/admin-operations.dom.cjs
+            /tests/referral-assignment-v15.dom.cjs
+            /frontend/lidya-dealers.js
             /tests/welcome-admin.dom.cjs
             /frontend/welcome-packages-live.js
             /frontend/welcome-wheel-live.js
@@ -312,6 +315,12 @@ jobs:
         run: |
           PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_delivery_postgres_v7.py
           LIDYACHAT_RTDN_REQUIRE_PG=1 PYTHONPATH=. python -m pytest -v backend/tests/test_welcome_rtdn_postgres_v3.py
+
+
+      - name: Referral V1.5 DOM regression
+        run: |
+          export NODE_PATH="$RUNNER_TEMP/lidya-da-tests/node_modules"
+          node --test tests/admin-operations.dom.cjs tests/referral-assignment-v15.dom.cjs
 
       - name: Custom Referral V1 PostgreSQL concurrency
         env:

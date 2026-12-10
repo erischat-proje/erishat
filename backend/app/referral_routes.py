@@ -13,6 +13,12 @@ from .admin_models import AdminRole, AdminAuditLog
 from .platform_models import Family, FamilyMember, Notification
 from .referral_models import ReferralCode, ReferralRedemption, FamilyReferralClaim, FamilyReferralReceipt, CustomReferralReward, REFERRAL_CODE_LIMIT
 
+
+from .referral_models import (
+    ReferralAssignmentV15,
+    ReferralAssignmentUseV15,
+)
+
 router = APIRouter(prefix='/v1', tags=['referrals'])
 _current_user = None
 
@@ -80,8 +86,473 @@ def require_da(db, user):
     if not role or role.role != 'DA':
         raise HTTPException(403, 'Yalnızca DA yetkilidir')
 
+
+# REFERRAL_ASSIGNMENT_V15
+
+class ReferralAssignmentBodyV15(BaseModel):
+    public_id: str | None = Field(
+        default=None, min_length=1, max_length=64
+    )
+    owner_kind: str | None = Field(
+        default=None, pattern="^(dealer|support)$"
+    )
+    expected_assignment_id: int | None = Field(
+        ..., strict=True, ge=1
+    )
+
+
+def current_assignment_v15(db, code_id):
+    return db.scalar(
+        select(ReferralAssignmentV15).where(
+            ReferralAssignmentV15.code_id == code_id,
+            ReferralAssignmentV15.closed_at.is_(None)
+        )
+    )
+
+
+def assignment_view_v15(db, row):
+    if row is None:
+        return None
+
+    owner = db.get(User, row.owner_id)
+
+    return {
+        "assignment_id": row.id,
+        "public_id": owner.public_id if owner else None,
+        "nickname": owner.nickname if owner else None,
+        "owner_kind": row.owner_kind,
+        "assigned_at": utc(row.assigned_at).isoformat()
+    }
+
+
+
+# REFERRAL_DEALER_TRACKING_V15
+
+from zoneinfo import ZoneInfo
+from fastapi import Query, Response
+from sqlalchemy import func, case, or_
+
+
+def require_referral_owner_v15(db, user):
+    from .dealer_routes import require_dealer
+
+    if not user.is_active:
+        raise HTTPException(403, "Hesap aktif degil")
+
+    require_dealer(db, user)
+
+
+def referral_periods_v15():
+    now = datetime.now(timezone.utc).astimezone(
+        ZoneInfo("Europe/Istanbul")
+    )
+
+    today = now.replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+
+    week = today - timedelta(days=today.weekday())
+    month = today.replace(day=1)
+
+    return {
+        "today": today.astimezone(timezone.utc),
+        "week": week.astimezone(timezone.utc),
+        "month": month.astimezone(timezone.utc)
+    }
+
+
+def owned_codes_v15(user_id):
+    return select(
+        ReferralAssignmentV15.code_id
+    ).where(
+        ReferralAssignmentV15.owner_id == user_id
+    ).distinct()
+
+
+def owned_redemptions_v15(query, user_id):
+    return query.select_from(
+        ReferralRedemption
+    ).join(
+        ReferralAssignmentUseV15,
+        ReferralAssignmentUseV15.redemption_id ==
+        ReferralRedemption.id
+    ).join(
+        ReferralAssignmentV15,
+        ReferralAssignmentV15.id ==
+        ReferralAssignmentUseV15.assignment_id
+    ).where(
+        ReferralAssignmentV15.owner_id == user_id,
+        ReferralAssignmentV15.code_id ==
+        ReferralRedemption.code_id
+    )
+
+
 def install_routes(current_user):
     # Register once before app.include_router.
+
+    @router.get('/admin/referrals/{code_id}/assignment')
+    def get_assignment_v15(
+        code_id: int,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user)
+    ):
+        require_da(db, user)
+
+        code = db.get(ReferralCode, code_id)
+
+        if not code:
+            raise HTTPException(404, 'Kod bulunamadi')
+
+        if code.kind != 'CUSTOM':
+            raise HTTPException(409, 'Yalnizca ozel kodlar')
+
+        return {
+            "code_id": code.id,
+            "assignment": assignment_view_v15(
+                db, current_assignment_v15(db, code.id)
+            )
+        }
+
+
+    @router.put('/admin/referrals/{code_id}/assignment')
+    def set_assignment_v15(
+        code_id: int,
+        payload: ReferralAssignmentBodyV15,
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user)
+    ):
+        from .dealer_routes import (
+            target_by_public_id,
+            require_dealer,
+            designation
+        )
+
+        require_da(db, user)
+
+        # Same lock used by referral redemption.
+        code = db.get(
+            ReferralCode, code_id,
+            with_for_update=True
+        )
+
+        if not code:
+            raise HTTPException(404, 'Kod bulunamadi')
+
+        if code.kind != 'CUSTOM':
+            raise HTTPException(409, 'Yalnizca ozel kodlar')
+
+        old = current_assignment_v15(db, code.id)
+
+        current_id = old.id if old else None
+
+        if payload.expected_assignment_id != current_id:
+            raise HTTPException(
+                409, 'Atama degisti. Listeyi yenileyin.'
+            )
+
+        if (payload.public_id is None) != (
+            payload.owner_kind is None
+        ):
+            raise HTTPException(
+                422, 'Hesap ID ve hesap turu birlikte gerekli'
+            )
+
+        target = None
+
+        if payload.public_id is not None:
+            target = target_by_public_id(
+                db, payload.public_id
+            )
+
+            require_dealer(db, target, lock=True)
+
+            actual_kind = designation(db, target.id)
+
+            if actual_kind != payload.owner_kind:
+                raise HTTPException(
+                    409, 'Hesap turu uyusmuyor'
+                )
+
+            if (
+                old and
+                old.owner_id == target.id and
+                old.owner_kind == actual_kind
+            ):
+                return {
+                    "ok": True,
+                    "assignment": assignment_view_v15(
+                        db, old
+                    )
+                }
+
+        if old is None and target is None:
+            return {"ok": True, "assignment": None}
+
+        now = datetime.now(timezone.utc)
+
+        try:
+            if old:
+                old.closed_at = now
+                old.closed_by = user.id
+
+                # Close previous owner before inserting new.
+                db.flush()
+
+            new = None
+
+            if target is not None:
+                new = ReferralAssignmentV15(
+                    code_id=code.id,
+                    owner_id=target.id,
+                    owner_kind=payload.owner_kind,
+                    assigned_by=user.id,
+                    assigned_at=now
+                )
+
+                db.add(new)
+                db.flush()
+
+            db.add(AdminAuditLog(
+                admin_id=user.id,
+                action='referral_assignment_v15',
+                target_id=str(code.id),
+                details=(
+                    f'old={current_id};'
+                    f'new={new.id if new else None};'
+                    f'owner={target.id if target else None};'
+                    f'kind={payload.owner_kind}'
+                )
+            ))
+
+            result = assignment_view_v15(db, new)
+
+            db.commit()
+
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                409, 'Atama cakismasi. Tekrar deneyin.'
+            )
+
+        return {
+            "ok": True,
+            "assignment": result
+        }
+
+
+
+    @router.get('/referrals/assigned/me')
+    def my_assigned_codes_v15(
+        response: Response,
+        before: int | None = Query(None, ge=1),
+        limit: int = Query(30, ge=1, le=50),
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user)
+    ):
+        require_referral_owner_v15(db, user)
+
+        response.headers["Cache-Control"] = "no-store"
+
+        periods = referral_periods_v15()
+
+        query = select(ReferralCode).where(
+            ReferralCode.id.in_(owned_codes_v15(user.id)),
+            ReferralCode.kind == "CUSTOM"
+        )
+
+        if before is not None:
+            query = query.where(
+                ReferralCode.id < before
+            )
+
+        rows = list(db.scalars(
+            query.order_by(
+                ReferralCode.id.desc()
+            ).limit(limit + 1)
+        ))
+
+        more = len(rows) > limit
+        rows = rows[:limit]
+
+        ids = [row.id for row in rows]
+
+        counts = {}
+        assigned_ids = set()
+
+        if ids:
+            stats = owned_redemptions_v15(
+                select(
+                    ReferralRedemption.code_id,
+                    func.count(ReferralRedemption.id),
+                    func.sum(case(
+                        (
+                            ReferralRedemption.created_at >=
+                            periods["today"], 1
+                        ), else_=0
+                    )),
+                    func.sum(case(
+                        (
+                            ReferralRedemption.created_at >=
+                            periods["week"], 1
+                        ), else_=0
+                    )),
+                    func.sum(case(
+                        (
+                            ReferralRedemption.created_at >=
+                            periods["month"], 1
+                        ), else_=0
+                    ))
+                ),
+                user.id
+            ).where(
+                ReferralRedemption.code_id.in_(ids)
+            ).group_by(
+                ReferralRedemption.code_id
+            )
+
+            for cid, total, today, week, month in db.execute(stats):
+                counts[cid] = {
+                    "total": int(total or 0),
+                    "today": int(today or 0),
+                    "week": int(week or 0),
+                    "month": int(month or 0)
+                }
+
+            assigned_ids = set(db.scalars(
+                select(ReferralAssignmentV15.code_id).where(
+                    ReferralAssignmentV15.owner_id == user.id,
+                    ReferralAssignmentV15.code_id.in_(ids),
+                    ReferralAssignmentV15.closed_at.is_(None)
+                )
+            ))
+
+        items = []
+
+        for row in rows:
+            assigned = row.id in assigned_ids
+
+            active = bool(
+                assigned and
+                row.active and
+                row.uses < row.max_uses
+            )
+
+            items.append({
+                "id": row.id,
+                "code": row.code,
+                "assigned": assigned,
+                "active": active,
+                "state": (
+                    "historical" if not assigned else
+                    "exhausted" if row.uses >= row.max_uses else
+                    "active" if active else
+                    "cancelled"
+                ),
+                "counts": counts.get(row.id, {
+                    "total": 0,
+                    "today": 0,
+                    "week": 0,
+                    "month": 0
+                })
+            })
+
+        return {
+            "items": items,
+            "timezone": "Europe/Istanbul",
+            "next_before": (
+                rows[-1].id if more and rows else None
+            )
+        }
+
+
+    @router.get('/referrals/assigned/me/{code_id}/uses')
+    def my_assigned_code_uses_v15(
+        code_id: int,
+        response: Response,
+        period: str = Query(
+            "all",
+            pattern="^(all|today|week|month)$"
+        ),
+        q: str = Query("", max_length=100),
+        before: int | None = Query(None, ge=1),
+        limit: int = Query(30, ge=1, le=50),
+        db: Session = Depends(get_db),
+        user: User = Depends(current_user)
+    ):
+        require_referral_owner_v15(db, user)
+
+        response.headers["Cache-Control"] = "no-store"
+
+        owned = db.scalar(
+            select(ReferralAssignmentV15.id).where(
+                ReferralAssignmentV15.code_id == code_id,
+                ReferralAssignmentV15.owner_id == user.id
+            ).limit(1)
+        )
+
+        if owned is None:
+            raise HTTPException(
+                404, "Referans kaydi bulunamadi"
+            )
+
+        query = owned_redemptions_v15(
+            select(ReferralRedemption, User),
+            user.id
+        ).join(
+            User,
+            User.id == ReferralRedemption.user_id
+        ).where(
+            ReferralRedemption.code_id == code_id
+        )
+
+        if period != "all":
+            query = query.where(
+                ReferralRedemption.created_at >=
+                referral_periods_v15()[period]
+            )
+
+        keyword = q.strip()
+
+        if keyword:
+            query = query.where(or_(
+                User.public_id.contains(
+                    keyword, autoescape=True
+                ),
+                User.nickname.icontains(
+                    keyword, autoescape=True
+                )
+            ))
+
+        if before is not None:
+            query = query.where(
+                ReferralRedemption.id < before
+            )
+
+        rows = list(db.execute(
+            query.order_by(
+                ReferralRedemption.id.desc()
+            ).limit(limit + 1)
+        ))
+
+        more = len(rows) > limit
+        rows = rows[:limit]
+
+        return {
+            "items": [{
+                "id": redemption.id,
+                "public_id": person.public_id,
+                "nickname": person.nickname,
+                "used_at": utc(
+                    redemption.created_at
+                ).isoformat()
+            } for redemption, person in rows],
+            "timezone": "Europe/Istanbul",
+            "next_before": (
+                rows[-1][0].id if more and rows else None
+            )
+        }
+
+
     @router.post('/admin/referrals')
     def create_code(payload: NewCode, db: Session = Depends(get_db), user: User = Depends(current_user)):
         require_da(db, user)
@@ -173,7 +644,26 @@ def install_routes(current_user):
         wallet.lidya = int(wallet.lidya or 0) + amount
         code.uses += 1
         if code.uses >= code.max_uses: code.active = False
-        db.add(ReferralRedemption(code_id=code.id, user_id=user.id, amount=amount))
+        redemption = ReferralRedemption(
+            code_id=code.id,
+            user_id=user.id,
+            amount=amount
+        )
+        db.add(redemption)
+
+        # REFERRAL_ASSIGNMENT_ATTRIBUTION_V15
+        # Keep attribution in the existing reward transaction.
+        if code.kind == 'CUSTOM':
+            assignment = current_assignment_v15(db, code.id)
+
+            if assignment is not None:
+                db.flush()
+
+                db.add(ReferralAssignmentUseV15(
+                    redemption_id=redemption.id,
+                    assignment_id=assignment.id
+                ))
+
         db.commit()
         return {'ok': True, 'code': code.code, 'amount': amount, 'balance': wallet.lidya}
 
