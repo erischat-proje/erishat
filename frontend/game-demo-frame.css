@@ -673,3 +673,98 @@ html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mod
   }
 }
 
+
+
+/* SMALL_SCREEN_SELECTION_V212C */
+
+@media(max-height:520px){
+
+  html[data-demo-game="okey101"]
+  .game-demo-banner{
+    height:30px;
+  }
+
+  html[data-demo-game="okey101"]
+  .game-demo-footer{
+    height:18px;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root{
+    inset:30px 0 18px;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-table-v26 .o101-premium-table{
+    grid-template-rows:
+      32px 40px minmax(0,1fr) 38px;
+    gap:2px;
+    padding:2px;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-discards>div{
+    height:30px;
+    min-height:30px;
+    max-height:30px;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-discards>div>:is(
+    .o101-tile,.o101-empty-discard
+  ){
+    height:25px!important;
+    min-height:25px!important;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-player-avatar{
+    width:14px;
+    height:14px;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-table-players small{
+    font-size:7px;
+    line-height:8px;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-table-v26 .o101-deck{
+    height:38px;
+    max-height:38px;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-deck :is(
+    .o101-tile,.o101-joker-face
+  ){
+    height:22px!important;
+    min-height:22px!important;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-stock-count .o101-tile-back{
+    height:22px;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-context-actions{
+    display:flex;
+    flex-wrap:nowrap;
+    gap:1px;
+    padding:1px 0;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-context-actions button{
+    flex:1 1 0;
+    min-width:0;
+    min-height:28px;
+    padding:1px;
+    font-size:8px;
+    line-height:10px;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-quick-tools button{
+    min-height:27px!important;
+  }
+
+  html[data-demo-game="okey101"] body #erisRoomSurface#erisRoomSurface.okey101-mode .o101-root .o101-meld-section h3{
+    position:static;
+    font-size:8px;
+    line-height:10px;
+  }
+}
+
