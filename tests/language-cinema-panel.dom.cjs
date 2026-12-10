@@ -8,7 +8,8 @@ const {
 
 function fixture(
   sharedMode = false,
-  canManage = false
+  canManage = false,
+  onCloseMode = null
 ) {
   const dom = new JSDOM(
     '<button id="open">Open</button><section id="erisRoomSurface" class="show"><div id="erisLiveSeats"></div></section>',
@@ -54,6 +55,7 @@ function fixture(
     roomId: 'room-a',
     sharedMode,
     canManage,
+    onCloseMode,
     win,
     doc,
     bridge: {},
@@ -560,5 +562,43 @@ test('Fullscreen retries blocked shared playback',async()=>{
       f.panel.root.classList.contains('lc-expanded'),
       true
     );
+  }finally{f.cleanup()}
+});
+
+test('Manager can close shared Cinema',async()=>{
+  let calls=0;
+  const f=fixture(true,true,async()=>{calls++});
+  try{
+    await f.panel.ready;
+
+    const close=f.panel.root.querySelector(
+      '[data-lc-action="close"]'
+    );
+
+    assert.equal(close.hidden,false);
+    await close.onclick();
+    assert.equal(calls,1);
+
+    f.panel.setCanManage(false);
+    assert.equal(close.hidden,true);
+
+    await close.onclick();
+    assert.equal(calls,1);
+  }finally{f.cleanup()}
+});
+
+test('Guest cannot close shared Cinema',async()=>{
+  let calls=0;
+  const f=fixture(true,false,async()=>{calls++});
+  try{
+    await f.panel.ready;
+
+    const close=f.panel.root.querySelector(
+      '[data-lc-action="close"]'
+    );
+
+    assert.equal(close.hidden,true);
+    await close.onclick();
+    assert.equal(calls,0);
   }finally{f.cleanup()}
 });

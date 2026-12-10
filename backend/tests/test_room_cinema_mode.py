@@ -315,6 +315,76 @@ class CinemaRoomModeTests(unittest.TestCase):
             )
 
 
+
+    def test_last_member_closes_cinema(self):
+        self.change()
+
+        self.assertTrue(mode.close_empty_room_mode(
+            self.db, self.room.id, 0
+        ))
+
+        state = mode.mode_view(
+            self.db, self.room, self.owner
+        )
+
+        self.assertFalse(state["active"])
+        self.assertEqual(state["revision"], 2)
+
+    def test_remaining_members_keep_cinema(self):
+        self.change()
+
+        self.assertFalse(mode.close_empty_room_mode(
+            self.db, self.room.id, 1
+        ))
+
+        self.assertTrue(mode.cinema_mode_requested(
+            self.db, self.room.id
+        ))
+
+    def test_empty_room_close_is_idempotent(self):
+        self.change()
+
+        self.assertTrue(mode.close_empty_room_mode(
+            self.db, self.room.id, 0
+        ))
+
+        self.assertFalse(mode.close_empty_room_mode(
+            self.db, self.room.id, 0
+        ))
+
+        self.assertEqual(mode.mode_view(
+            self.db, self.room, self.owner
+        )["revision"], 2)
+
+    def test_empty_room_rejects_stale_revision(self):
+        self.change()
+
+        mode.close_empty_room_mode(
+            self.db, self.room.id, 0
+        )
+
+        with self.assertRaises(HTTPException) as exc:
+            self.change(True, 1)
+
+        self.assertEqual(
+            exc.exception.status_code, 409
+        )
+
+    def test_empty_room_cleanup_is_transactional(self):
+        self.change()
+        self.db.commit()
+
+        mode.close_empty_room_mode(
+            self.db, self.room.id, 0
+        )
+
+        self.db.rollback()
+
+        self.assertTrue(mode.cinema_mode_requested(
+            self.db, self.room.id
+        ))
+
+
 class CinemaModePostgreSQLTests(unittest.TestCase):
 
     def test_concurrent_camera_and_cinema(self):

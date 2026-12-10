@@ -134,3 +134,33 @@ def set_mode(db, room, user, active,
     db.flush()
 
     return mode_view(db, room, user)
+
+
+def close_empty_room_mode(db, room_id, remaining):
+    """Called under the existing room transaction lock."""
+    if remaining != 0 or not mode_enabled():
+        return False
+
+    epoch = activation_epoch()
+
+    if not epoch:
+        return False
+
+    row = db.get(
+        RoomCinemaMode,
+        room_id,
+        populate_existing=True,
+    )
+
+    if (
+        row is None
+        or row.activation_epoch != epoch
+        or not row.active
+    ):
+        return False
+
+    row.active = False
+    row.revision += 1
+
+    db.flush()
+    return True

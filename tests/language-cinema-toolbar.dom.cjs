@@ -30,7 +30,7 @@ function fixture(){
           hidden>Camera</button>
       </div>
       <div class="room-v5-panel show">
-        <section class="room-v5-dialog">
+        <section class="room-v5-dialog" data-lrt-menu="tools">
           <div class="room-center-identity"></div>
           <section class="room-center-section"></section>
         </section>

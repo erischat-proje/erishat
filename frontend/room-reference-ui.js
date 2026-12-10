@@ -1354,7 +1354,11 @@
     return overlay.querySelector('.room-v5-dialog');
   }
 
+  let centerMenuRevision=0;
+
   function closePanels(){
+    centerMenuRevision++;
+    window.LidyaRoomToolbar?.unmount();
     window.LidyaCinemaMenu?.cancelMenu();
     root()?.querySelectorAll('.room-v5-panel,.room-v3-panel').forEach(p=>p.classList.remove('show'));
   }
@@ -1434,7 +1438,21 @@
   }
 
   async function menu(){
+    return openCenter('center');
+  }
+
+  async function openCenter(kind){
     closePanels();
+
+    const toolsOnly=kind==='tools';
+    const revision=centerMenuRevision;
+    const roomId=String(rid());
+
+    const validMenu=()=>(
+      revision===centerMenuRevision &&
+      String(rid())===roomId &&
+      root()?.classList.contains('show')
+    );
     const p=panel();if(!p)return;
     const cinemaMenu=window.LidyaCinemaMenu;
     const cinemaContext=cinemaMenu?.begin();
@@ -1443,7 +1461,7 @@
     const role=owner?'ODA SAHİBİ':staff?'MODERATÖR':'KULLANICI';
     const platformAdmin=await window.ErisPlatform?.api?.('/admin/me').catch(()=>null);
     const canRoomBan=['UA','DA'].includes(platformAdmin?.role);
-    const groups=[
+    let groups=[
       ['ODA',[
         ['info','⌂','Oda bilgileri'],
         ['ludo','🎮','Ludo'+(Number(r.level||1)<4?' 🔒':'')],
@@ -1486,6 +1504,24 @@
       ['promote','＋','Moderatör yap'],
       ['theme','◈','Oda görünümü']
     ]]);
+    if(!validMenu())return;
+
+    const toolKeys=new Set([
+      'music','ludo','okey101','uno','versus'
+    ]);
+
+    groups=groups.map(([heading,items])=>[
+      heading,
+      items.filter(item=>
+        toolKeys.has(item[0])===toolsOnly
+      )
+    ]).filter(group=>group[1].length);
+
+    if(toolsOnly)
+      groups=[['ODA',groups.flatMap(g=>g[1])]];
+
+    p.dataset.lrtMenu=kind;
+
     p.innerHTML='<div class="room-center-eyebrow">LİDYACHAT • ODA</div>'
       +'<div class="room-center-heading"><div><h2>Oda Merkezi</h2>'
       +'<p>Oda araçları ve yetkine uygun işlemler.</p></div>'
@@ -1581,13 +1617,19 @@
       else window.ErisRoomCompleteV3?.openMenu?.(tab);
     });
 
-    window.LidyaRoomToolbar?.mount(
-      p,closePanels
-    );
+    if(toolsOnly){
+      p.querySelector('.room-center-heading h2')
+        .textContent=window.LidyaI18n?.language?.()==='az'
+          ?'Alətlər':'Araçlar';
 
-    cinemaMenu?.mount(
-      p,cinemaContext,closePanels
-    );
+      window.LidyaRoomToolbar?.mount(
+        p,closePanels
+      );
+
+      cinemaMenu?.mount(
+        p,cinemaContext,closePanels
+      );
+    }
   }
 
   async function theme(){
@@ -1931,6 +1973,7 @@
     });
   }
   window.ErisRoomCenterMenu=menu;
+  window.ErisRoomToolsMenu=()=>openCenter('tools');
   window.ErisRoomPasswordModal=passwordModal;
 
   function bind(){

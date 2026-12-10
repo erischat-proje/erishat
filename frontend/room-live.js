@@ -1110,6 +1110,7 @@ const finish=v=>{if(done)return;done=true;wrap.remove();resolve(v)};
   }
 
   async function closeRealRoom(options={}){
+    window.LidyaCinemaMenu?.closeRoom();
     const closingRequest=++roomOpenRequest;stopRoomPresenceRefresh();stopRoomHeartbeat();reconnectRoomTransport=()=>{};
     window.ErisRoomRTC?.leaveRoom?.();
     joinedRoomId=null;window.__erisCurrentCoupleId=null;window.ErisRoomEntrance?.clear?.();

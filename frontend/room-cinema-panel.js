@@ -94,6 +94,7 @@
     roomId,
     sharedMode = false,
     canManage = false,
+    onCloseMode = null,
     win = window,
     doc = document,
     bridge = win.LidyaCinemaRoom,
@@ -101,6 +102,7 @@
       win.LidyaCinemaView.createCinemaView
   }) {
     let disposed = false;
+    let closingMode = false;
     let manager = !sharedMode || canManage === true;
     let view = null;
     let searchPanel = null;
@@ -311,6 +313,9 @@
       const hasVideo = !!state?.video_id;
 
       get('.lc-head').hidden = !manager;
+
+      button('close').hidden = !manager;
+      button('close').disabled = closingMode;
       get('.lc-details').hidden = !manager;
       get('.lc-actions').hidden = !manager;
       button('manage').hidden = !manager;
@@ -719,8 +724,34 @@
       render();
     };
 
-    button('close').onclick = close;
-    button('close').hidden = sharedMode;
+    button('close').onclick = async () => {
+      if (!canManagePanel() || closingMode)
+        return;
+
+      if (!sharedMode) {
+        close();
+        return;
+      }
+
+      if (typeof onCloseMode !== 'function')
+        return;
+
+      closingMode = true;
+      render();
+
+      try {
+        await onCloseMode();
+      } catch {
+        win.toast?.(
+          win.LidyaI18n?.language?.()==='az'
+            ? 'Kino bağlana bilmədi'
+            : 'Sinema kapatılamadı'
+        );
+      } finally {
+        closingMode = false;
+        render();
+      }
+    };
 
     async function preparePlayer() {
       if (busy || !isActive()) return;
