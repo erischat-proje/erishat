@@ -33,7 +33,21 @@ const links=[...html.matchAll(/<link[^>]+href=["']([^"']+\.css(?:\?[^"']*)?)["']
   const fit=await page.evaluate(()=>{const r=n=>n.getBoundingClientRect(),root=document.querySelector('.o101-root'),chat=document.querySelector('.eris-room-chat'),list=document.getElementById('erisLiveChat'),rack=document.querySelector('.o101-rack'),a=r(root),b=r(chat),l=r(list),row=r(document.querySelector('.eris-room-compose'));const intersection=Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));list.scrollTop=list.scrollHeight;return {intersection,chatWidth:b.width,listHeight:l.height,composeHeight:row.height,rootWidth:a.width,felt:getComputedStyle(document.querySelector('.o101-table')).backgroundImage,rackLabel:getComputedStyle(document.querySelector('.o101-rack-title')).color,rootOverflow:root.scrollWidth>root.clientWidth+1,rackOverflow:rack.scrollWidth>rack.clientWidth+1,twoMessages:[...list.children].filter(n=>!n.hidden&&r(n).top>=l.top-1&&r(n).bottom<=l.bottom+1).length,tiles:[...rack.querySelectorAll('button')].map(n=>({color:getComputedStyle(n).color,fill:getComputedStyle(n.querySelector('b')).webkitTextFillColor,suit:n.dataset.suit,w:r(n).width,h:r(n).height})),primaryVisible:[...document.querySelectorAll('.o101-primary-actions button')].every(n=>r(n).bottom<=a.bottom+1&&r(n).top>=a.top)};});
 
 
-  assert(fit.felt.includes('40, 106, 81'),fit.felt);assert.equal(fit.rackLabel,'rgb(255, 244, 209)');assert.equal(fit.intersection,0,JSON.stringify({width,height,theme,fit}));assert(!fit.rootOverflow&&!fit.rackOverflow,JSON.stringify({width,height,theme,fit}));assert(fit.twoMessages>=2,JSON.stringify({width,height,theme,fit}));assert(fit.tiles.every(t=>t.color!=='rgb(255, 255, 255)'&&t.fill===t.color&&t.w>=18&&t.h>=34),JSON.stringify({width,height,theme,fit}));cases++;
+  /* OKEY_V210_THEME_EXPECTATIONS */
+  assert(
+    fit.felt.includes(
+      theme==='light'
+        ?'234, 217, 181'
+        :'8, 100, 71'
+    ),
+    fit.felt
+  );
+  assert.equal(
+    fit.rackLabel,
+    theme==='light'
+      ?'rgb(81, 55, 25)'
+      :'rgb(249, 227, 180)'
+  );assert.equal(fit.intersection,0,JSON.stringify({width,height,theme,fit}));assert(!fit.rootOverflow&&!fit.rackOverflow,JSON.stringify({width,height,theme,fit}));assert(fit.twoMessages>=2,JSON.stringify({width,height,theme,fit}));assert(fit.tiles.every(t=>t.color!=='rgb(255, 255, 255)'&&t.fill===t.color&&t.w>=18&&t.h>=34),JSON.stringify({width,height,theme,fit}));cases++;
  }
  await page.setViewportSize({width:393,height:820});await page.evaluate(()=>document.documentElement.dataset.erisTheme='dark');await page.waitForTimeout(100);await page.screenshot({path:'/tmp/lidya-101-dark.png'});
  await page.evaluate(()=>document.documentElement.dataset.erisTheme='light');await page.screenshot({path:'/tmp/lidya-101-light.png'});
@@ -44,7 +58,7 @@ const links=[...html.matchAll(/<link[^>]+href=["']([^"']+\.css(?:\?[^"']*)?)["']
  await page.locator('.o101-rack [data-tile="1"]').click();assert.equal(await page.locator('.o101-rack [aria-pressed="true"]').count(),1);await page.locator('.o101-tools summary').click();assert(await page.locator('[data-action="discard"]').isEnabled());
  await page.locator('[data-action="move-right"]').click();assert.equal(await page.locator('.o101-rack button').nth(2).getAttribute('data-tile'),'1');assert(await page.locator('.o101-tools').evaluate(n=>n.open));
  await page.locator('.o101-rack [data-tile="2"]').click();assert(await page.locator('[data-action="discard"]').isDisabled());await page.locator('[data-action="clear-selection"]').click();assert.equal(await page.locator('.o101-rack [aria-pressed="true"]').count(),0);
- await page.locator('.o101-tools [data-action="sort"]').click();await page.locator('.o101-tools summary').click();
+ await page.locator('.o101-quick-tools [data-action="sort"]').click();await page.locator('.o101-tools summary').click();
  // A server update must retain the public table's scroll and must not alter room chat scroll.
  await page.evaluate(()=>{fixture.state.melds=Array.from({length:12},(_,i)=>({id:'m'+i,owner:2,kind:'run',tiles:[40,41,42],faces:[[1,2],[1,3],[1,4]]}));fixture.state.version++;});await page.waitForSelector('[data-meld="m11"]');
  const scroll=await page.evaluate(()=>{const t=document.querySelector('.o101-table-melds');t.scrollTop=100;return t.scrollTop;});await page.locator('.o101-rack [data-tile="1"]').click();assert.equal(await page.locator('.o101-table-melds').evaluate(n=>n.scrollTop),scroll);

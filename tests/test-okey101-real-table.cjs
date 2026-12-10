@@ -1,0 +1,120 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+
+const js=fs.readFileSync(
+  'frontend/room-okey101.js','utf8'
+);
+
+const css=fs.readFileSync(
+  'frontend/room-okey101.css','utf8'
+).split('/* REAL_TABLE_V26')[1];
+
+const controls=js.split(
+  'const extraTools='
+)[1].split('const rack=p')[0];
+
+test('Scoped playing table layout',()=>{
+
+  assert.ok(js.includes(
+    "o101-content o101-game o101-table-v26"
+  ));
+
+  assert.ok(css.includes(
+    '.o101-table-v26 .o101-premium-table'
+  ));
+});
+
+test('All four spatial positions retained',()=>{
+
+  for(const name of [
+    'top','left','right','bottom'
+  ]){
+
+    assert.ok(css.includes(
+      `article[data-position="${name}"]`
+    ));
+
+    assert.ok(css.includes(
+      `.o101-discards>div[data-position="${name}"]`
+    ));
+  }
+});
+
+test('Indicator and stock remain visible',()=>{
+
+  assert.ok(css.includes(
+    '.o101-table-v26 .o101-deck'
+  ));
+
+  assert.ok(css.includes(
+    'grid-row:1 / 3'
+  ));
+
+  assert.ok(js.includes(
+    "tile(s.indicator)"
+  ));
+});
+
+test('Central public meld area scrolls independently',()=>{
+
+  assert.ok(css.includes(
+    'grid-row:2 / 4'
+  ));
+
+  assert.ok(css.includes(
+    'touch-action:pan-y'
+  ));
+});
+
+test('Extra controls do not duplicate sorting',()=>{
+
+  assert.ok(!controls.includes("'sort'"));
+  assert.ok(!controls.includes("'sort-pairs'"));
+  assert.ok(!controls.includes("'process'"));
+
+  assert.ok(css.includes(
+    'bottom:calc(100% + 4px)'
+  ));
+});
+
+test('Draw discard and manual actions preserved',()=>{
+
+  for(const action of [
+    'draw-stock',
+    'draw-discard',
+    'discard',
+    'editor',
+    'return-discard',
+    'clear-selection'
+  ]){
+
+    assert.ok(controls.includes(
+      "'"+action+"'"
+    ));
+  }
+});
+
+test('Opening target is contextual',()=>{
+
+  assert.ok(js.includes(
+    'mineTurn&&selected.length>=2'
+  ));
+
+  assert.ok(js.includes(
+    'data-drop="open"'
+  ));
+});
+
+test('Rack remains independent from central board',()=>{
+
+  assert.ok(css.includes(
+    '.o101-table-v26 .o101-rack-area'
+  ));
+
+  assert.ok(css.includes('flex:0 0 auto'));
+
+  assert.ok(css.includes(
+    '@media(max-width:360px)'
+  ));
+});

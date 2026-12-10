@@ -1473,7 +1473,12 @@ async function gameDemoCenter(s){
  const scenarios={
    okey101:[
      ['normal','Normal oyun'],
-     ['okey_finish','Aç ve bitir']
+     ['okey_finish','Aç ve bitir'],
+     ['okey_open','Seri açma'],
+     ['okey_pairs','Çift açma'],
+     ['okey_process','Otomatik taş işleme'],
+     ['okey_replace','Okey değiştirme'],
+     ['okey_pair_process','Çift açan taş işleme']
    ],
    uno:[
      ['normal','Normal oyun'],

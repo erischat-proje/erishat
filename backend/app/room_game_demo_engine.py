@@ -454,7 +454,9 @@ def interface_snapshot(demo):
     v["suggestions"] = []
     v["pair_suggestions"] = []
     v["lay_options"] = []
+    v["replace_options"] = []
     v["can_return_discard"] = False
+    v["taken_tile"] = None
     v["legal"] = []
     v["moves"] = []
 
@@ -477,9 +479,16 @@ def interface_snapshot(demo):
                 s,seat
             )
 
+            v["replace_options"] = okey.replacement_options(
+                s,seat
+            )
+
             v["can_return_discard"] = (
                 s.get("taken") in p["hand"]
             )
+
+            if v["can_return_discard"]:
+                v["taken_tile"] = s.get("taken")
 
     elif game == "ludo":
 

@@ -161,6 +161,53 @@ def lay(s,seat,tile,mid,end,as_face=None):
         if s['progressive']:s['threshold']=max(s['threshold'],p['opening_points']+1)
     event(s,'lay',seat=seat,tile=tile,meld_id=mid,end=end)
 
+
+# VISUAL_REPLACE_V25
+
+def replacement_options(s,seat):
+
+    p=player(s,seat)
+
+    if (
+        s["status"]!="playing" or
+        s["turn"]!=seat or
+        s["phase"]!="discard" or
+        not p.get("opened")
+    ):
+        return []
+
+    out=[]
+
+    for g in s["melds"]:
+
+        if g["kind"]=="set" and len(g["tiles"])<4:
+            continue
+
+        for index,old in enumerate(g["tiles"]):
+
+            if not wild(s,old):
+                continue
+
+            target=tuple(g["faces"][index])
+
+            for tile in p["hand"]:
+
+                if wild(s,tile):
+                    continue
+
+                if face(s,tile)!=target:
+                    continue
+
+                out.append(dict(
+                    tile=tile,
+                    meld_id=g["id"],
+                    index=index,
+                    face=list(target)
+                ))
+
+    return out
+
+
 def replace(s,seat,tile,mid,index):
     check_turn(s,seat);p=player(s,seat)
     g=next((g for g in s['melds'] if g['id']==mid),None)
@@ -228,7 +275,7 @@ def legal_lays(s,seat,tiles=None,allow_wild=True):
     chosen=p['hand'] if tiles is None else tiles
     return [o for t in chosen if t in p['hand'] for o in tile_options(s,seat,t,allow_wild)]
 
-def auto_plan(s,seat,tiles=None):
+def _greedy_auto_plan(s,seat,tiles=None):
     """Deterministic greedy plan; never automatically spends an okey or last discard tile."""
     trial=copy.deepcopy(s);p=player(trial,seat);plan=[]
     chosen=list(p['hand']) if tiles is None else list(tiles)
@@ -241,6 +288,172 @@ def auto_plan(s,seat,tiles=None):
         o=opts[0];lay(trial,seat,o['tile'],o['meld_id'],o['end'],o['face']);plan.append(o)
         chosen.remove(o['tile']);p=player(trial,seat)
     return plan
+
+
+# SMART_AUTO_LAY_V24
+
+AUTO_SEARCH_LIMIT = 384
+
+
+def auto_plan(s,seat,tiles=None):
+    """Bounded deterministic search over legal natural-tile placements."""
+
+    p=player(s,seat)
+
+    chosen=list(p["hand"]) if tiles is None else list(tiles)
+
+    if (
+        len(set(chosen))!=len(chosen) or
+        not set(chosen)<=set(p["hand"])
+    ):
+        raise ValueError("İşlenecek taşlar elinizde olmalı.")
+
+    if not p.get("opened") or len(p["hand"])<2:
+        return []
+
+    check_turn(s,seat)
+
+    chosen=[
+        t for t in chosen
+        if not wild(s,t)
+    ]
+
+    if not chosen:
+        return []
+
+    required=s.get("taken")
+
+    must_use=required in chosen
+
+    def score(plan):
+        ids={o["tile"] for o in plan}
+
+        return (
+            int(not must_use or required in ids),
+            len(plan),
+            sum(face(s,t)[1] for t in ids)
+        )
+
+    # Preserve the previous valid algorithm as fallback.
+
+    best=_greedy_auto_plan(s,seat,chosen)
+    best_score=score(best)
+
+    capacity=min(
+        len(chosen),
+        len(p["hand"])-1
+    )
+
+    if p["opened"]=="pair":
+        capacity=min(
+            capacity,
+            max(0,2-s.get("pair_laid",0))
+        )
+
+    if capacity<=0:
+        return []
+
+    max_points=sum(
+        sorted(
+            (face(s,t)[1] for t in chosen),
+            reverse=True
+        )[:capacity]
+    )
+
+    upper=(1,capacity,max_points)
+
+    if best_score==upper:
+        return best
+
+    visited=set()
+    nodes=0
+
+    def signature(state):
+
+        return (
+            tuple(sorted(
+                player(state,seat)["hand"]
+            )),
+            state.get("pair_laid",0),
+            tuple(
+                (
+                    g["id"],
+                    tuple(g["tiles"]),
+                    tuple(tuple(f) for f in g["faces"])
+                )
+                for g in state["melds"]
+            )
+        )
+
+    def search(state,plan):
+
+        nonlocal nodes,best,best_score
+
+        if nodes>=AUTO_SEARCH_LIMIT:
+            return
+
+        if best_score==upper:
+            return
+
+        key=signature(state)
+
+        if key in visited:
+            return
+
+        visited.add(key)
+        nodes+=1
+
+        current=score(plan)
+
+        if current>best_score:
+            best=list(plan)
+            best_score=current
+
+        if (
+            len(plan)>=capacity or
+            len(player(state,seat)["hand"])<2
+        ):
+            return
+
+        options=legal_lays(
+            state,seat,chosen,False
+        )
+
+        options.sort(key=lambda o:(
+            o["tile"]!=required,
+            -face(state,o["tile"])[1],
+            o["tile"],
+            o["meld_id"],
+            o["end"]
+        ))
+
+        for option in options:
+
+            if (
+                nodes>=AUTO_SEARCH_LIMIT or
+                best_score==upper
+            ):
+                break
+
+            trial=copy.deepcopy(state)
+
+            lay(
+                trial,seat,
+                option["tile"],
+                option["meld_id"],
+                option["end"],
+                option["face"]
+            )
+
+            search(
+                trial,
+                plan+[option]
+            )
+
+    search(copy.deepcopy(s),[])
+
+    return best
+
 
 def auto_lay(s,seat,tiles=None,expected=None):
     check_turn(s,seat)
