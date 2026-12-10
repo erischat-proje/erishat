@@ -1633,6 +1633,10 @@
       window.LidyaStageMenu?.mount(
         p,validMenu,closePanels
       );
+
+      window.LidyaRadioMenu?.mount(
+        p,validMenu,closePanels
+      );
     }
   }
 

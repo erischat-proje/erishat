@@ -1,0 +1,124 @@
+name: LidyaChat Room Radio Security
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  radio-security:
+    name: Radio Security and Regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      PYTHONPATH: backend
+      DATABASE_URL: "sqlite://"
+      ROOM_RADIO_ENABLED: "false"
+      ROOM_RADIO_EPOCH: ""
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install -r backend/requirements.txt
+          python -m pip install httpx
+
+      - name: Backend syntax
+        run: |
+          python -m py_compile backend/app/room_radio_*.py
+          python -m py_compile backend/app/main.py
+          python -m py_compile backend/app/room_routes.py
+
+      - name: Backend policy tests
+        run: |
+          for FILE in backend/tests/test_room_radio_*_v1.py
+          do
+            python "$FILE" -v || exit 1
+          done
+
+      - name: Real HTTP integration
+        run: |
+          python backend/tests/test_room_radio_http.py
+
+      - name: SQLite service security
+        run: |
+          python backend/tests/test_room_radio_sqlite.py
+
+      - name: Frontend dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/radio-deps" \
+            --no-save --no-package-lock --ignore-scripts \
+            jsdom@26.1.0
+
+      - name: Frontend syntax
+        run: |
+          for FILE in frontend/room-radio-*.js
+          do
+            node --check "$FILE" || exit 1
+          done
+
+      - name: Radio frontend regression
+        env:
+          NODE_PATH: ${{ runner.temp }}/radio-deps/node_modules
+        run: |
+          node --test tests/test-room-radio-player.cjs \
+            tests/test-room-radio-session.cjs \
+            tests/test-room-radio-panel.cjs \
+            tests/test-room-radio-panel.dom.cjs \
+            tests/test-room-radio-audio-integration.cjs
+
+  radio-postgres:
+    name: Radio PostgreSQL Security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: radio_test
+          POSTGRES_PASSWORD: radio_test
+          POSTGRES_DB: radio_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U radio_test -d radio_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      PYTHONPATH: backend
+      DATABASE_URL: "sqlite://"
+      ROOM_RADIO_TEST_DATABASE_URL: postgresql+psycopg://radio_test:radio_test@127.0.0.1:5432/radio_test
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Mandatory PostgreSQL security tests
+        run: |
+          test -n "$ROOM_RADIO_TEST_DATABASE_URL"
+          python backend/tests/test_room_radio_postgres.py

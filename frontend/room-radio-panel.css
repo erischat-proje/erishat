@@ -1,0 +1,168 @@
+#erisRoomSurface .lidya-radio-panel{
+  position:absolute;
+  top:76px;
+  left:10px;
+  right:10px;
+  z-index:66;
+  box-sizing:border-box;
+  max-height:60%;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:12px;
+  border:1px solid var(--ui-line);
+  border-radius:18px;
+  background:var(--ui-raised);
+  color:var(--ui-ink);
+  box-shadow:0 8px 24px #0003;
+  font-size:12px;
+  text-align:left;
+}
+.lidya-radio-panel .lr-header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  position:sticky;
+  top:-12px;
+  padding:8px 0;
+  background:var(--ui-raised);
+  z-index:2;
+}
+.lidya-radio-panel .lr-brand{
+  font-size:14px;
+  letter-spacing:1.2px;
+  color:var(--ui-gold,#b38b4e);
+}
+.lidya-radio-panel .lr-hero{
+  display:grid;
+  justify-items:center;
+  gap:8px;
+  padding:16px 8px;
+  text-align:center;
+  border:1px solid var(--ui-line);
+  border-radius:16px;
+  background:linear-gradient(
+    150deg,
+    color-mix(in srgb,#bd945c 18%,var(--ui-raised)),
+    var(--ui-panel)
+  );
+}
+.lidya-radio-panel .lr-disc{
+  display:grid;
+  place-items:center;
+  height:96px;
+  width:96px;
+  border-radius:50%;
+  border:2px solid #bd945c;
+  background:repeating-radial-gradient(
+    circle,
+    #22190f 0,
+    #22190f 4px,
+    #513b26 5px,
+    #513b26 6px
+  );
+}
+.lidya-radio-panel .lr-disc-center{
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  height:40px;
+  width:40px;
+  color:#302215;
+  background:linear-gradient(
+    140deg,#ffe4ad,#ad7d42
+  );
+  font-size:25px;
+}
+.lidya-radio-panel .lr-track{
+  overflow-wrap:anywhere;
+  font-size:15px;
+}
+.lidya-radio-panel .lr-broadcast{
+  letter-spacing:1.4px;
+  font-size:10px;
+  color:var(--ui-gold,#b38b4e);
+}
+.lidya-radio-panel .lr-time{
+  font-size:20px;
+  font-variant-numeric:tabular-nums;
+}
+.lidya-radio-panel .lr-section{
+  display:grid;
+  gap:6px;
+  margin-top:12px;
+}
+.lidya-radio-panel .lr-section h3{
+  margin:4px 0;
+  font-size:12px;
+  color:var(--ui-gold,#b38b4e);
+}
+.lidya-radio-panel .lr-button{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-height:38px;
+  padding:8px 12px;
+  border:1px solid var(--ui-line);
+  border-radius:11px;
+  background:color-mix(
+    in srgb,#bd945c 9%,var(--ui-raised)
+  );
+  color:var(--ui-ink);
+  font:inherit;
+  text-align:left;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+}
+.lidya-radio-panel .lr-button:disabled{
+  opacity:.45;
+}
+.lidya-radio-panel .lr-icon{
+  flex-shrink:0;
+  color:var(--ui-gold,#b38b4e);
+  font-size:15px;
+}
+.lidya-radio-panel .lr-request{
+  display:grid;
+  gap:6px;
+  padding:10px;
+  border:1px solid var(--ui-line);
+  border-radius:12px;
+  overflow-wrap:anywhere;
+}
+.lidya-radio-panel .lr-input{
+  box-sizing:border-box;
+  min-width:0;
+  width:100%;
+  padding:10px;
+  border:1px solid var(--ui-line);
+  border-radius:10px;
+  background:var(--ui-panel);
+  color:var(--ui-ink);
+  font:inherit;
+}
+.lidya-radio-panel .lr-volume{
+  width:100%;
+  accent-color:#bd945c;
+}
+.lidya-radio-panel .lr-muted{
+  color:var(--ui-muted);
+}
+.lidya-radio-panel .lr-error{
+  padding:8px;
+  color:var(--ui-ink);
+  border:1px solid var(--ui-line);
+  border-radius:8px;
+}
+#erisRoomSurface .lidya-radio-panel.lr-collapsed{
+  max-height:58px;
+  padding:3px 10px;
+}
+
+.lidya-radio-panel .lr-mic-active{
+  border-color:#bd945c;
+  background:color-mix(
+    in srgb,#bd945c 24%,var(--ui-raised)
+  );
+}

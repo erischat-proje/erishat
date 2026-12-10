@@ -124,6 +124,11 @@ def set_mode(db, room, user, active,
     if state["revision"] != expected_revision:
         raise HTTPException(409, "stage_stale_revision")
 
+    from .room_radio_mode import radio_mode_requested
+
+    if active and radio_mode_requested(db, room.id):
+        raise HTTPException(409, "stage_radio_conflict")
+
     if active and (
         state["camera_active"]
         or state["cinema_active"]

@@ -1365,6 +1365,13 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         active_user_ban = db.scalar(select(UserBan).where(UserBan.user_id == user.id, UserBan.active.is_(True), (UserBan.expires_at.is_(None)) | (UserBan.expires_at > datetime.now(timezone.utc))))
         if active_user_ban and not admin_mode: raise HTTPException(status_code=403, detail="Hesabınız yasaklı")
         if room_is_locked(room) and not stored and room.owner_id != user.id and not ghost: raise HTTPException(status_code=403, detail="Oda kilitli")
+        from .room_radio_lifecycle import before_member_join
+
+        before_member_join(
+            db, room.id, user.id,
+            datetime.now(timezone.utc)
+        )
+
         existing_member = db.scalar(select(RoomMember).where(RoomMember.room_id==room.id,RoomMember.user_id==user.id))
         if not existing_member:
             count = db.scalar(select(func.count(RoomMember.id)).where(RoomMember.room_id == room.id, RoomMember.ghost.is_(False))) or 0
@@ -1550,6 +1557,11 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         )
 
         close_stage_mode(db, room.id, remaining)
+
+        # ROOM_RADIO_V1: empty room cleanup.
+        from .room_radio_lifecycle import on_departure as radio_departure
+
+        radio_departure(db, room.id, user.id, remaining)
 
         # ROOM_CHARISMA_V106_EXPLICIT_LEAVE
         from . import room_charisma_flags
@@ -1970,6 +1982,11 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         if not db.scalar(select(RoomBan.id).where(RoomBan.room_id == room.id, RoomBan.user_id == payload.user_id)):
             db.add(RoomBan(room_id=room.id, user_id=payload.user_id, banned_by=user.id)); db.execute(delete(RoomMember).where(RoomMember.room_id == room.id, RoomMember.user_id == payload.user_id)); db.execute(delete(RoomSeat).where(RoomSeat.room_id == room.id, RoomSeat.user_id == payload.user_id)); db.execute(delete(RoomModerator).where(RoomModerator.room_id == room.id, RoomModerator.user_id == payload.user_id)); db.execute(delete(RoomChatMute).where(RoomChatMute.room_id == room.id, RoomChatMute.user_id == payload.user_id))
 
+            from .room_radio_lifecycle import after_member_removal
+            after_member_removal(
+                db, room.id, payload.user_id
+            )
+
             from . import room_charisma_flags
             from . import room_charisma_service
 
@@ -2203,6 +2220,11 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
                 day=day,
                 remaining=remaining,
             ))
+
+            from .room_radio_lifecycle import after_member_removal
+            after_member_removal(
+                db, room.id, target_id
+            )
 
             from . import room_charisma_flags
             from . import room_charisma_service
