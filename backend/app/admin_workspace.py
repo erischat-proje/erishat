@@ -21,6 +21,7 @@ router=APIRouter(prefix='/v1/admin/workspace',tags=['admin-workspace'])
 ALL=('SA','UA','FA','DA');REVIEW=('FA','DA');DA=('DA',)
 # This is the canonical inventory. Private tools never enter lower-role responses.
 CATALOG=[
+ ('game-demo','Oyun Geliştirme Merkezi','Sistem yönetimi',DA,'101 Okey, UNO ve Ludo bağımsız demo masaları.','Oyun seç → ayarları belirle → botlarla test et.'),
  ('tickets','Destek talepleri','Günlük operasyon',ALL,'Göreve özel filtreli destek masası; görüşme, iç not ve olay dosyasına aktarım.','Talebi kabul et → görüşmeyi tamamla → gerekçeli sonuçlandır.'),
  ('announcement','Duyuru gönder','Günlük operasyon',REVIEW,'Kullanıcı duyurusu yayınlama, geçmişi inceleme ve yayından kaldırma.','Taslak kaydet → kayıtlı sürümü önizle → açık onayla yayınla.'),
  ('gaps','Uygulama Geri Bildirimi Paneli','Günlük operasyon',DA,'Geri bildirimleri okuma onayı, sorumlu, durum ve geçmiş ile takip etme.','Öneriyi oku → sorumlu ata → plan/çalışma/sonuç durumunu kaydet.'),

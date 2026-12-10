@@ -1081,6 +1081,8 @@ async def stop_room_fire_worker():
 app.include_router(ludo_live.router)
 app.include_router(okey101_live.router)
 app.include_router(uno_live.router)
+from . import room_game_demo_api
+app.include_router(room_game_demo_api.register_auth(current_user))
 # These legacy router handlers were mounted before the authoritative DM
 # handlers below, so FastAPI resolved requests to the stale versions first.
 # Keep only the conversation and text-message routes implemented in this file.
