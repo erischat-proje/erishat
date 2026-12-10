@@ -21,6 +21,10 @@ router=APIRouter(prefix='/v1/admin/workspace',tags=['admin-workspace'])
 ALL=('SA','UA','FA','DA');REVIEW=('FA','DA');DA=('DA',)
 # This is the canonical inventory. Private tools never enter lower-role responses.
 CATALOG=[
+ ('bayi','Lidya Bayisi Ata','Bayi ve temsilci yönetimi',DA,'Bayi yetkisi ve ayrı stok yönetimi.','Profil ID doğrula → mevcut bayi atama işlemi.'),
+ ('bayi-ara','Lidya Bayisi Ara','Bayi ve temsilci yönetimi',DA,'Bayi sorgulama, stok takibi ve kayıtlı bayi temsilcileri.','Bayi sorgula → temsilci kayıtlarını incele.'),
+ ('support-assign','Bayi Temsilcisi Ata','Bayi ve temsilci yönetimi',DA,'Mevcut BT temsilci yetkisi atama işlemi.','Profil ID doğrula → temsilci yetkisi ata.'),
+ ('dealer-revoke','Bayi / Temsilci Yetkisini Kaldır','Bayi ve temsilci yönetimi',DA,'Mevcut bayi ve temsilci yetkisini kaldırma işlemi.','Profil ID doğrula → mevcut güvenli onay işlemi.'),
  ('game-demo','Oyun Geliştirme Merkezi','Sistem yönetimi',DA,'101 Okey, UNO ve Ludo bağımsız demo masaları.','Oyun seç → ayarları belirle → botlarla test et.'),
  ('tickets','Destek talepleri','Günlük operasyon',ALL,'Göreve özel filtreli destek masası; görüşme, iç not ve olay dosyasına aktarım.','Talebi kabul et → görüşmeyi tamamla → gerekçeli sonuçlandır.'),
  ('announcement','Duyuru gönder','Günlük operasyon',REVIEW,'Kullanıcı duyurusu yayınlama, geçmişi inceleme ve yayından kaldırma.','Taslak kaydet → kayıtlı sürümü önizle → açık onayla yayınla.'),
