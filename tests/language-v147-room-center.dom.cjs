@@ -86,12 +86,19 @@ const assert=require('node:assert/strict');
       const panel=()=>document.querySelector(
         '.room-v5-dialog'
       );
-      const closePanels=()=>document.querySelector(
-        '.room-v5-panel'
-      ).classList.remove('show');
+      let centerMenuRevision=0;
+      const root=()=>document.getElementById(
+        'erisRoomSurface'
+      );
+      const closePanels=()=>{
+        centerMenuRevision++;
+        document.querySelector('.room-v5-panel')
+          .classList.remove('show');
+      };
       const theme=()=>{};
       ${s.slice(a,b)}
       window.testRoomCenter=menu;
+      window.testRoomTools=()=>openCenter('tools');
     })()`);
 
     const q=s=>d.querySelector(s);
@@ -136,6 +143,15 @@ const assert=require('node:assert/strict');
       assert.equal(button(key),null,key);
     }
 
+    assert.equal(button('ludo'),null);
+    assert.equal(button('music'),null);
+
+    await w.testRoomTools();
+
+    assert.equal(button('settings'),null);
+    assert.equal(button('info'),null);
+    assert.ok(button('music'));
+
     assert.equal(
       button('ludo').getAttribute('aria-disabled'),
       'true'
@@ -151,6 +167,8 @@ const assert=require('node:assert/strict');
     assert.equal(actions.length,0);
 
     console.log('PASS: Member permissions and game level gate');
+
+    await w.testRoomCenter();
 
     const before=requests.length;
 
@@ -242,6 +260,15 @@ const assert=require('node:assert/strict');
     room.level=4;
 
     await w.testRoomCenter();
+
+    assert.equal(button('ludo'),null);
+    assert.equal(button('music'),null);
+
+    await w.testRoomTools();
+
+    assert.equal(button('settings'),null);
+    assert.equal(button('info'),null);
+    assert.ok(button('music'));
 
     assert.equal(
       button('ludo').getAttribute('aria-disabled'),
