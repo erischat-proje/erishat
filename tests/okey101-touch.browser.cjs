@@ -64,7 +64,75 @@ await page.evaluate(()=>{fixture.state.players[0].opened='run';fixture.state.mel
 await page.waitForSelector('[data-meld="touch-meld"]');await drag(tile(0),page.locator('[data-meld="touch-meld"]'));assert.equal(await page.evaluate(()=>posts.at(-1).action),'lay');
 await page.waitForFunction(()=>document.querySelector('.o101-root').getAttribute('aria-busy')==='false');
 // Prepare a selected run by dragging it onto the public table.
-await tile(3).tap();await tile(4).tap();await tile(5).tap();await drag(tile(3),page.locator('[data-drop="open"]'));
+// FIXED_MELD_DROP_BROWSER_V210C5
+
+await tile(3).tap();
+await tile(4).tap();
+await tile(5).tap();
+
+assert.equal(
+  await page.locator(
+    '.o101-rack [aria-pressed="true"]'
+  ).count(),3
+);
+
+const openingTarget=page.locator(
+  '.o101-premium-table > [data-drop="open"]'
+);
+
+await openingTarget.waitFor();
+
+const geometry=await openingTarget.evaluate(n=>{
+
+  const a=n.getBoundingClientRect();
+  const table=n.parentElement.getBoundingClientRect();
+
+  const hit=document.elementFromPoint(
+    a.x+a.width/2,
+    a.y+a.height/2
+  );
+
+  return {
+    width:a.width,
+    height:a.height,
+    insideTable:
+      a.left>=table.left-1&&
+      a.right<=table.right+1&&
+      a.top>=table.top-1&&
+      a.bottom<=table.bottom+1,
+    hit:hit?.closest('[data-drop]')?.dataset.drop,
+    insideScroll:!!n.closest('.o101-table-melds'),
+    selected:[...document.querySelectorAll(
+      '.o101-rack [aria-pressed="true"]'
+    )].map(n=>n.dataset.tile)
+  };
+});
+
+console.log(
+  'MANUAL MELD DROP DIAGNOSTIC:',
+  JSON.stringify(geometry)
+);
+
+assert.ok(geometry.width>=20);
+assert.ok(geometry.height>=20);
+assert.ok(geometry.insideTable);
+assert.equal(geometry.insideScroll,false);
+assert.equal(geometry.hit,'open');
+
+await drag(tile(3),openingTarget);
+
+console.log(
+  'MANUAL EDITOR DIAGNOSTIC:',
+  await page.locator('.o101-editor').count()
+);
+
+await page.locator('.o101-editor').waitFor({
+  state:'visible',
+  timeout:5000
+});
+
+console.log('PASS: Native manual meld drag');
+
 assert(await page.locator('.o101-editor').isVisible());assert.equal(await page.locator('[data-kind]').inputValue(),'run');await page.locator('[data-action="cancel-editor"]').tap();
 // Left discard is a physical source too.
 await page.evaluate(()=>{fixture.state.phase='draw';fixture.state.version++;});await page.waitForFunction(()=>!document.querySelector('.o101-stock-count').disabled);

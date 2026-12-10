@@ -118,3 +118,26 @@ test('Rack remains independent from central board',()=>{
     '@media(max-width:360px)'
   ));
 });
+
+
+test('Opening target has dedicated board position',()=>{
+
+  assert.ok(
+    js.includes('FIXED_MELD_DROP_V210C5')
+  );
+
+  const fixed=css.split(
+    '/* FIXED_MELD_DROP_V210C5 */'
+  )[1];
+
+  assert.ok(fixed);
+
+  assert.ok(fixed.includes(
+    '.o101-premium-table>.o101-open-drop'
+  ));
+
+  assert.ok(fixed.includes('grid-column:1;'));
+  assert.ok(fixed.includes('grid-row:4;'));
+  assert.ok(fixed.includes('pointer-events:auto;'));
+  assert.ok(fixed.includes('touch-action:none;'));
+});

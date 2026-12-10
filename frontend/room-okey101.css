@@ -877,3 +877,65 @@ html[data-demo-game="okey101"][data-eris-theme="dark"]
   background:#062c23;
   color:#dfbf7c;
 }
+
+
+/* FIXED_MELD_DROP_V210C5 */
+
+#erisRoomSurface.okey101-mode
+.o101-table-v26
+.o101-premium-table>.o101-open-drop{
+
+  grid-column:1;
+  grid-row:4;
+  align-self:stretch;
+  justify-self:stretch;
+
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+
+  box-sizing:border-box;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  max-width:none;
+
+  margin:0;
+  padding:2px;
+
+  font-size:9px;
+  line-height:11px;
+  text-align:center;
+
+  border:1px dashed var(--o101-rail);
+  border-radius:6px;
+
+  background:var(--o101-panel);
+  color:var(--o101-ink);
+
+  touch-action:none;
+  pointer-events:auto;
+  z-index:4;
+}
+
+#erisRoomSurface.okey101-mode
+.o101-table-v26
+.o101-premium-table>.o101-open-drop.o101-drop-hover{
+
+  background:var(--o101-active);
+  color:var(--o101-active-ink);
+  outline:2px solid var(--o101-rail);
+}
+
+@media(max-height:550px) and (min-width:640px){
+
+  #erisRoomSurface.okey101-mode
+  .o101-table-v26
+  .o101-premium-table>.o101-open-drop{
+
+    font-size:8px;
+    line-height:9px;
+  }
+}
