@@ -34,6 +34,11 @@ jobs:
         run: |
           node --test tests/test-room-game-demo-bridge.cjs
 
+      - name: Okey V2 persistent regressions
+        run: |
+          python -m unittest discover -s tests -p 'test_okey101*.py' -v
+          node --test tests/test-okey101-*.cjs
+
       - name: Install HTTP dependencies
         run: |
           python -m pip install \
@@ -68,3 +73,18 @@ jobs:
       - name: Mandatory three-game browser integration
         run: |
           node tests/test-room-game-demo-browser.cjs
+
+
+      - name: Mandatory real-room Okey integration
+        run: |
+          node tests/okey101-room.browser.cjs
+          node tests/okey101-touch.browser.cjs
+
+      - name: Upload Okey browser screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: okey-v29-screenshots
+          path: artifacts/okey-v29/
+          if-no-files-found: ignore
+          retention-days: 7

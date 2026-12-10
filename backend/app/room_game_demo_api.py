@@ -30,6 +30,9 @@ class DemoModel(BaseModel):
 class DemoCreate(DemoModel):
     scenario: Literal[
         "normal","okey_finish",
+        "okey_open","okey_pairs",
+        "okey_process","okey_replace",
+        "okey_pair_process",
         "uno_finish","uno_draw4",
         "ludo_finish","ludo_capture"
     ]="normal"

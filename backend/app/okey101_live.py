@@ -121,6 +121,7 @@ def view(db, room, row, user):
     suggestions=[]
     pair_suggestions=[]
     lay_options=[]
+    replace_options=[]
     can_return_discard=False
     if state and state['status']=='playing':
         p=next((p for p in state['players'] if p['user_id']==user.id),None)
@@ -132,10 +133,11 @@ def view(db, room, row, user):
                 log.exception('101 Okey hamle onerileri hesaplanamadi; oyun durumu korunuyor')
             if state['turn']==p['seat'] and state['phase']=='discard':
                 lay_options=rules.legal_lays(state,p['seat'])
+                replace_options=rules.replacement_options(state,p['seat'])
                 can_return_discard=state.get('taken') in p['hand']
     return dict(state=safe,seats=cards,my_id=user.id,balance=user.lidya,
                 can_manage=can_manage(db,room,user),unlocked=room.level>=4,
-                suggestions=suggestions,pair_suggestions=pair_suggestions,lay_options=lay_options,can_return_discard=can_return_discard,server_time=time.time())
+                suggestions=suggestions,pair_suggestions=pair_suggestions,lay_options=lay_options,replace_options=replace_options,can_return_discard=can_return_discard,taken_tile=state.get('taken') if can_return_discard else None,server_time=time.time())
 
 def resolve(db,rid,user,lock=False):
     # Existing room lookup refreshes authoritative level before locking.

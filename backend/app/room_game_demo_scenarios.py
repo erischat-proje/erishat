@@ -8,7 +8,12 @@ from . import ludo_engine as ludo
 
 
 SCENARIOS = {
-    "okey101": ("normal", "okey_finish"),
+    "okey101": (
+        "normal","okey_finish",
+        "okey_open","okey_pairs",
+        "okey_process","okey_replace",
+        "okey_pair_process"
+    ),
     "uno": ("normal", "uno_finish", "uno_draw4"),
     "ludo": ("normal", "ludo_finish", "ludo_capture")
 }
@@ -52,6 +57,174 @@ def prepare_okey(s):
         turn=1,
         phase="discard",
         taken=None,
+        deadline=time.time()+okey.TURN_SECONDS
+    )
+
+    okey.invariant(s)
+
+
+
+# ADVANCED_OKEY_SCENARIOS_V28
+
+def prepare_advanced_okey(s,scenario):
+
+    s["indicator"]=103
+    s["joker"]=[3,1]
+
+    melds=[]
+    opened=None
+
+    if scenario=="okey_open":
+
+        hand=[
+            t
+            for c in range(3)
+            for t in range(c*26+6,c*26+10)
+        ]+[0,13,1,14,2,15,3,16,4,17]
+
+    elif scenario=="okey_pairs":
+
+        hand=[
+            0,13,1,14,2,15,3,16,4,17,
+            26,27,28,29,30,31,
+            32,33,34,35,36,37
+        ]
+
+    elif scenario in (
+        "okey_process",
+        "okey_pair_process"
+    ):
+
+        hand=[6,5,26]
+
+        opened=(
+            "pair"
+            if scenario=="okey_pair_process"
+            else "series"
+        )
+
+        melds=[
+            dict(
+                id="000000000001",
+                owner=2,
+                kind="run",
+                tiles=[3,4,18],
+                faces=[[0,4],[0,5],[0,6]]
+            ),
+            dict(
+                id="000000000002",
+                owner=3,
+                kind="run",
+                tiles=[7,8,9],
+                faces=[[0,8],[0,9],[0,10]]
+            )
+        ]
+
+        if opened=="pair":
+
+            hand.append(10)
+
+    elif scenario=="okey_replace":
+
+        opened="series"
+        hand=[30,26,50]
+
+        melds=[
+            dict(
+                id="000000000001",
+                owner=2,
+                kind="run",
+                tiles=[29,78,31],
+                faces=[[1,4],[1,5],[1,6]]
+            )
+        ]
+
+    else:
+
+        raise ValueError("Unknown Okey scenario")
+
+    for g in melds:
+
+        checked=okey.meld(
+            s,g["tiles"],g["kind"],g["faces"]
+        )
+
+        g.update(checked)
+
+        g["tile_owners"]=[
+            g["owner"]
+        ]*len(g["tiles"])
+
+    used=[s["indicator"],*hand]
+
+    for g in melds:
+
+        used.extend(g["tiles"])
+
+    assert len(used)==len(set(used))
+
+    rest=[
+        t for t in range(106)
+        if t not in used
+    ]
+
+    for p in s["players"]:
+
+        p.update(
+            opened=None,
+            opened_turn=None,
+            opening_points=0,
+            penalty_points=0
+        )
+
+        if p["seat"]==1:
+
+            p["hand"]=hand
+
+            if opened:
+
+                p.update(
+                    opened=opened,
+                    opened_turn=0,
+                    opening_points=(
+                        5 if opened=="pair" else 101
+                    )
+                )
+
+        else:
+
+            count=12 if opened else 21
+
+            p["hand"]=rest[:count]
+
+            del rest[:count]
+
+            if any(
+                g["owner"]==p["seat"]
+                for g in melds
+            ):
+
+                p.update(
+                    opened="series",
+                    opened_turn=0,
+                    opening_points=101
+                )
+
+    s.update(
+        stock=rest,
+        melds=melds,
+        discards={
+            str(n):[] for n in range(1,5)
+        },
+        turn=1,
+        turn_seq=2,
+        pair_laid=0,
+        phase="discard",
+        taken=None,
+        threshold=102 if (
+            opened and s["progressive"]
+        ) else 101,
+        pair_threshold=5,
         deadline=time.time()+okey.TURN_SECONDS
     )
 
@@ -213,7 +386,11 @@ def apply_scenario(demo,scenario):
     s=demo["state"]
 
     if game=="okey101":
-        prepare_okey(s)
+        if scenario=="okey_finish":
+            prepare_okey(s)
+        else:
+            prepare_advanced_okey(s,scenario)
+
         okey.event(s,"demo_scenario",name=scenario)
 
     elif game=="uno":

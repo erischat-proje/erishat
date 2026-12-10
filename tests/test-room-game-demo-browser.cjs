@@ -164,6 +164,435 @@ const readline=require('node:readline');
         'PASS: Okey original touch action',width
       );
 
+
+      // OKEY_BROWSER_V29
+
+      async function mountOkey(scenario){
+
+        await page.evaluate(
+          scenario=>window.mountDemo(
+            'okey101',scenario
+          ),
+          scenario
+        );
+
+        const f=page.frameLocator(
+          '.lidya-game-demo-frame'
+        );
+
+        await f.locator('.o101-rack').waitFor();
+
+        return f;
+      }
+
+      frame=await mountOkey('okey_open');
+
+      // Verify actual rendered theme variables.
+
+      for(const [theme,color] of [
+        ['light','#f8f2e4'],
+        ['dark','#062c23']
+      ]){
+
+        await page.evaluate(theme=>{
+          document.documentElement.setAttribute(
+            'data-eris-theme',theme
+          );
+        },theme);
+
+        await frame.locator(
+          'html[data-eris-theme="'+theme+'"]'
+        ).waitFor({state:'attached'});
+
+        const actual=await frame.locator(
+          '.o101-root'
+        ).evaluate(n=>
+          getComputedStyle(n)
+            .getPropertyValue('--o101-bg').trim()
+        );
+
+        assert.equal(actual,color);
+
+        console.log(
+          'PASS: Rendered Okey theme',
+          width,theme
+        );
+
+        require('node:fs').mkdirSync(
+          'artifacts/okey-v29',
+          {recursive:true}
+        );
+
+        await page.screenshot({
+          path:'artifacts/okey-v29/'+
+            width+'-'+theme+'.png'
+        });
+      }
+
+      // Stable board and rack geometry.
+
+      const board=frame.locator(
+        '.o101-premium-table'
+      );
+
+      const rack=frame.locator(
+        '.o101-rack'
+      );
+
+      const before=await board.boundingBox();
+      const rackBox=await rack.boundingBox();
+
+      assert.ok(before.height>=176);
+      assert.ok(rackBox.width<=width+1);
+
+      assert.ok(
+        before.y+before.height<=rackBox.y+1
+      );
+
+      assert.equal(
+        await rack.locator('[data-slot]').count(),
+        30
+      );
+
+      assert.equal(
+        await rack.locator('[data-tile]').count(),
+        22
+      );
+
+      await frame.locator(
+        '.o101-tools summary'
+      ).tap();
+
+      await frame.locator(
+        '.o101-extra-menu'
+      ).waitFor();
+
+      const after=await board.boundingBox();
+
+      assert.ok(
+        Math.abs(before.height-after.height)<=1
+      );
+
+      await frame.locator(
+        '.o101-tools summary'
+      ).tap();
+
+      console.log(
+        'PASS: Stable board and rack layout',width
+      );
+
+      // Real Chromium touch dragging.
+
+      const source=rack.locator(
+        '[data-tile]'
+      ).first();
+
+      const id=await source.getAttribute(
+        'data-tile'
+      );
+
+      const destination=rack.locator(
+        '[data-slot]:not(:has([data-tile]))'
+      ).first();
+
+      const slot=await destination.getAttribute(
+        'data-slot'
+      );
+
+      await source.scrollIntoViewIfNeeded();
+      await destination.scrollIntoViewIfNeeded();
+
+      const a=await source.boundingBox();
+      const b=await destination.boundingBox();
+
+      const cdp=await page.context()
+        .newCDPSession(page);
+
+      const start={
+        x:a.x+a.width/2,
+        y:a.y+a.height/2
+      };
+
+      const end={
+        x:b.x+b.width/2,
+        y:b.y+b.height/2
+      };
+
+      const actionCount=await page.evaluate(
+        ()=>calls.filter(
+          c=>c.body?.action
+        ).length
+      );
+
+      try{
+
+        await cdp.send(
+          'Input.dispatchTouchEvent',{
+            type:'touchStart',
+            touchPoints:[start]
+          }
+        );
+
+        for(let i=1;i<=12;i++){
+
+          await cdp.send(
+            'Input.dispatchTouchEvent',{
+              type:'touchMove',
+              touchPoints:[{
+                x:start.x+(end.x-start.x)*i/12,
+                y:start.y+(end.y-start.y)*i/12
+              }]
+            }
+          );
+        }
+
+        await cdp.send(
+          'Input.dispatchTouchEvent',{
+            type:'touchEnd',
+            touchPoints:[]
+          }
+        );
+
+      }finally{
+
+        await cdp.detach();
+      }
+
+      await rack.locator(
+        '[data-slot="'+slot+'"] '+
+        '[data-tile="'+id+'"]'
+      ).waitFor({timeout:5000});
+
+      assert.equal(
+        await rack.locator('[data-tile]').count(),
+        22
+      );
+
+      assert.equal(
+        await page.evaluate(
+          ()=>calls.filter(c=>c.body?.action).length
+        ),
+        actionCount
+      );
+
+      console.log(
+        'PASS: Native touch rack movement',width
+      );
+
+
+      // TOUCH_SORT_DIAGNOSTIC_V210C3
+
+      await frame.locator(
+        '.o101-root'
+      ).evaluate(root=>{
+
+        window.okeySortEvents=[];
+
+        for(const type of [
+          'pointerdown',
+          'pointerup',
+          'pointercancel',
+          'click'
+        ]){
+
+          root.addEventListener(type,e=>{
+
+            const b=e.target.closest(
+              '[data-action]'
+            );
+
+            if(b){
+
+              window.okeySortEvents.push({
+                type,
+                action:b.dataset.action,
+                pointer:e.pointerType||null
+              });
+            }
+          },true);
+        }
+      });
+
+      async function sortDiagnostic(){
+
+        return frame.locator(
+          '.o101-root'
+        ).evaluate(root=>({
+
+          meter:root.querySelector(
+            '.o101-opening-meter'
+          )?.textContent,
+
+          turn:root.querySelector(
+            '.o101-turn-status'
+          )?.textContent,
+
+          busy:root.getAttribute('aria-busy'),
+
+          slots:[...root.querySelectorAll(
+            '.o101-rack [data-slot]'
+          )].map(n=>(
+            n.querySelector('[data-tile]')
+              ?.dataset.tile??null
+          )),
+
+          buttons:[...root.querySelectorAll(
+            '.o101-quick-tools button'
+          )].map(b=>({
+            action:b.dataset.action,
+            disabled:b.disabled
+          })),
+
+          events:window.okeySortEvents
+
+        }));
+      }
+
+      // Direct series opening.
+
+      await frame.locator(
+        '.o101-quick-tools [data-action="sort"]'
+      ).tap();
+
+      console.log(
+        'SERIES SORT DIAGNOSTIC:',
+        JSON.stringify(await sortDiagnostic())
+      );
+
+      await page.screenshot({
+        path:'artifacts/okey-v29/'+
+          width+'-after-series-sort.png'
+      });
+
+      await frame.locator(
+        '[data-action="rack-open-series"]:enabled'
+      ).tap({timeout:10000});
+
+      await frame.locator(
+        '.o101-opening-meter .opened'
+      ).waitFor();
+
+      assert.ok(
+        await rack.locator('[data-tile]').count()<22
+      );
+
+      console.log(
+        'PASS: Direct series opening',width
+      );
+
+      // Direct five-pair opening.
+
+      frame=await mountOkey('okey_pairs');
+
+      await frame.locator(
+        '.o101-quick-tools [data-action="sort-pairs"]'
+      ).tap();
+
+      await frame.locator(
+        '[data-action="rack-open-pair"]:enabled'
+      ).tap();
+
+      await frame.locator(
+        '.o101-opening-meter .opened'
+      ).waitFor();
+
+      assert.ok(
+        (await frame.locator(
+          '.o101-opening-meter .opened'
+        ).textContent()).includes('Çift')
+      );
+
+      console.log(
+        'PASS: Direct pair opening',width
+      );
+
+      // Advanced automatic processing.
+
+      frame=await mountOkey('okey_process');
+
+      assert.ok(
+        await frame.locator(
+          '.rack-workable'
+        ).count()>0
+      );
+
+      await frame.locator(
+        '.o101-quick-tools [data-action="process"]'
+      ).tap();
+
+      await frame.locator('.o101-plan').waitFor();
+
+      assert.ok(
+        (await frame.locator(
+          '.o101-plan strong'
+        ).textContent()).includes('2 taş')
+      );
+
+      await frame.locator(
+        '[data-action="confirm-auto"]:enabled'
+      ).tap();
+
+      await frame.locator(
+        '.o101-rack [data-tile="26"]'
+      ).waitFor();
+
+      await frame.locator(
+        '.o101-rack [data-tile="6"]'
+      ).waitFor({state:'detached'});
+
+      assert.equal(
+        await frame.locator(
+          '.o101-rack [data-tile]'
+        ).count(),
+        1
+      );
+
+      console.log(
+        'PASS: Atomic chain processing',width
+      );
+
+      // Exact joker replacement.
+
+      frame=await mountOkey('okey_replace');
+
+      await frame.locator(
+        '.rack-replaceable [data-tile="30"]'
+      ).tap();
+
+      await frame.locator(
+        '[data-replace="000000000001"][data-index="1"]'
+      ).tap();
+
+      await frame.locator(
+        '.o101-rack [data-tile="78"]'
+      ).waitFor();
+
+      assert.equal(
+        await frame.locator(
+          '.o101-rack [data-tile="30"]'
+        ).count(),
+        0
+      );
+
+      console.log(
+        'PASS: Visual joker replacement',width
+      );
+
+      // Verify sandbox remains isolated.
+
+      assert.equal(
+        await page.locator(
+          '.lidya-game-demo-frame'
+        ).evaluate(
+          n=>n.getAttribute('sandbox')
+        ),
+        'allow-scripts allow-modals'
+      );
+
+      console.log(
+        'PASS: Okey premium browser suite',width
+      );
+
       // UNO: last card and original result screen.
 
       await page.evaluate(

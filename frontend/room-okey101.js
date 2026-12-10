@@ -19,6 +19,721 @@
    return '<button type="button" class="o101-tile '+(isWild?'wild ':'')+(isFake?'fake ':'')+(selected.includes(t)&&selectable?'chosen':'')+'" data-suit="'+f[0]+'" style="--tile-color:'+colors[f[0]]+'" '+attrs+(selectable?' aria-pressed="'+selected.includes(t)+'"':attrs?'':' tabindex="-1"')+' aria-label="'+names[f[0]]+' '+f[1]+(isWild?' gerçek okey':isFake?' sahte okey':'')+'"><b>'+f[1]+'</b><i aria-hidden="true">'+(isWild?'★':isFake?'◇':['●','◆','♠','✦'][f[0]])+'</i></button>';
  }
 
+
+ // SMART_RACK_V21_BEGIN
+
+ function smartRack(hand,suggestions){
+
+   const unique=[...new Set(hand)];
+
+   const owned=new Set(unique);
+   const used=new Set();
+   const groups=[];
+
+   for(const g of suggestions||[]){
+
+     const tiles=g?.tiles;
+
+     if(!Array.isArray(tiles))continue;
+
+     const min=g.kind==='pair'?2:3;
+
+     if(!['pair','run','set'].includes(g.kind))continue;
+
+     if(tiles.length<min||tiles.length>13)continue;
+
+     if(g.kind==='pair'&&tiles.length!==2)continue;
+
+     if(g.kind==='set'&&tiles.length>4)continue;
+
+     if(new Set(tiles).size!==tiles.length)continue;
+
+     if(tiles.some(t=>!owned.has(t)||used.has(t)))continue;
+
+     groups.push([...tiles]);
+
+     tiles.forEach(t=>used.add(t));
+   }
+
+   const loose=unique.filter(t=>!used.has(t));
+
+   // Pack complete groups into two rows of 15.
+   // Prefer a blank slot between separate groups.
+
+   for(const gap of [1,0]){
+
+     const rows=[[],[]];
+
+     function search(index){
+
+       if(index===groups.length){
+
+         const spare=30-rows[0].length-rows[1].length;
+
+         if(spare<loose.length)return null;
+
+         return rows.map(r=>[...r]);
+       }
+
+       const group=groups[index];
+
+       for(let row=0;row<2;row++){
+
+         const previous=rows[row].length;
+
+         const spacing=previous?gap:0;
+
+         if(previous+spacing+group.length>15)continue;
+
+         if(spacing)rows[row].push(null);
+
+         rows[row].push(...group);
+
+         const result=search(index+1);
+
+         if(result)return result;
+
+         rows[row].length=previous;
+       }
+
+       return null;
+     }
+
+     const packed=search(0);
+
+     if(!packed)continue;
+
+     const result=Array(30).fill(null);
+
+     const reserve=new Set();
+
+     for(let row=0;row<2;row++){
+
+       for(let i=0;i<packed[row].length;i++){
+
+         result[row*15+i]=packed[row][i];
+
+         if(packed[row][i]===null){
+           reserve.add(row*15+i);
+         }
+       }
+     }
+
+     const free=[];
+
+     // Separate unmatched tiles from completed groups
+     // wherever the rack has sufficient room.
+
+     for(let row=0;row<2;row++){
+
+       const start=packed[row].length;
+
+       for(let i=start;i<15;i++){
+
+         if(start&&i===start)continue;
+
+         free.push(row*15+i);
+       }
+     }
+
+     for(let i=0;i<30;i++){
+
+       if(
+         result[i]===null&&
+         !reserve.has(i)&&
+         !free.includes(i)
+       )free.push(i);
+     }
+
+     if(free.length<loose.length)continue;
+
+     loose.forEach((t,i)=>{
+       result[free[i]]=t;
+     });
+
+     return result;
+   }
+
+   // Defensive fallback: never lose a physical tile.
+
+   const result=[...groups.flat(),...loose];
+
+   while(result.length<30)result.push(null);
+
+   return result;
+ }
+
+ // SMART_RACK_V21_END
+
+
+ // NATURAL_RACK_V22_BEGIN
+
+ function moveRackTile(rack,from,to){
+
+   if(!Array.isArray(rack)||rack.length!==30){
+     return null;
+   }
+
+   if(
+     !Number.isInteger(from)||
+     !Number.isInteger(to)||
+     from<0||from>=30||
+     to<0||to>=30||
+     rack[from]===null
+   )return null;
+
+   const result=[...rack];
+
+   if(from===to)return result;
+
+   const moving=result[from];
+
+   // Empty destination: preserve every other position.
+
+   if(result[to]===null){
+     result[to]=moving;
+     result[from]=null;
+     return result;
+   }
+
+   result[from]=null;
+
+   const rowStart=Math.floor(to/15)*15;
+   const rowEnd=rowStart+14;
+
+   let right=-1,left=-1;
+
+   for(let i=to+1;i<=rowEnd;i++){
+     if(result[i]===null){
+       right=i;
+       break;
+     }
+   }
+
+   for(let i=to-1;i>=rowStart;i--){
+     if(result[i]===null){
+       left=i;
+       break;
+     }
+   }
+
+   // Shift toward the closest available space.
+   // Prefer right when distances are equal.
+
+   if(
+     right!==-1&&
+     (left===-1||right-to<=to-left)
+   ){
+
+     for(let i=right;i>to;i--){
+       result[i]=result[i-1];
+     }
+
+     result[to]=moving;
+
+   }else if(left!==-1){
+
+     for(let i=left;i<to;i++){
+       result[i]=result[i+1];
+     }
+
+     result[to]=moving;
+
+   }else{
+
+     // Destination row is completely full:
+     // exchange the two physical tiles.
+
+     result[from]=result[to];
+     result[to]=moving;
+   }
+
+   return result;
+ }
+
+ // NATURAL_RACK_V22_END
+
+ function applyRackMove(tileId,destination){
+
+   if(!me()?.hand?.includes(tileId))return false;
+
+   const from=slots.indexOf(tileId);
+
+   const next=moveRackTile(
+     slots,from,destination
+   );
+
+   if(!next)return false;
+
+   const reserved=new Set(
+     groups.flatMap(g=>g.tiles)
+   );
+
+   slots=next;
+
+   order=[
+     ...slots.filter(t=>t!==null),
+     ...me().hand.filter(t=>reserved.has(t))
+   ];
+
+   return true;
+ }
+
+
+ // RACK_OPENING_V23_BEGIN
+
+ function rackOpeningPlan(rack,hand,joker,mode){
+
+   const empty={
+     groups:[],
+     points:0,
+     count:0,
+     remaining:[...hand]
+   };
+
+   if(
+     !Array.isArray(rack)||
+     rack.length!==30||
+     !['series','pair'].includes(mode)
+   )return empty;
+
+   const occupied=rack.filter(t=>t!==null);
+
+   if(
+     occupied.length!==hand.length||
+     new Set(occupied).size!==occupied.length||
+     occupied.some(t=>!hand.includes(t))
+   )return empty;
+
+   if(hand.length<2)return empty;
+
+   const face=t=>t>=104
+     ?[...joker]
+     :[Math.floor(t/26),t%13+1];
+
+   const wild=t=>t<104&&
+     face(t).every((v,i)=>v===joker[i]);
+
+   const equal=(a,b)=>
+     a[0]===b[0]&&a[1]===b[1];
+
+   function matches(tiles,faces){
+
+     return tiles.every(
+       (t,i)=>wild(t)||equal(face(t),faces[i])
+     );
+   }
+
+   function points(g){
+
+     return mode==='pair'
+       ?1
+       :g.faces.reduce((n,f)=>n+f[1],0);
+   }
+
+   function candidate(tiles){
+
+     const natural=tiles
+       .filter(t=>!wild(t))
+       .map(face);
+
+     if(!natural.length)return null;
+
+     const candidates=[];
+
+     if(mode==='pair'){
+
+       if(tiles.length!==2)return null;
+
+       const faces=[
+         [...natural[0]],
+         [...natural[0]]
+       ];
+
+       if(matches(tiles,faces)){
+         return {
+           kind:'pair',
+           tiles:[...tiles],
+           faces
+         };
+       }
+
+       return null;
+     }
+
+     if(tiles.length<3)return null;
+
+     // Ascending and descending same-color runs.
+
+     for(const ts of [
+       [...tiles],
+       [...tiles].reverse()
+     ]){
+
+       for(let start=1;
+         start+ts.length-1<=13;
+         start++
+       ){
+
+         const faces=ts.map(
+           (_,i)=>[natural[0][0],start+i]
+         );
+
+         if(matches(ts,faces)){
+           candidates.push({
+             kind:'run',
+             tiles:ts,
+             faces
+           });
+         }
+       }
+     }
+
+     // Same number, different colors.
+
+     if(tiles.length<=4){
+
+       const rank=natural[0][1];
+
+       const colors=natural.map(f=>f[0]);
+
+       if(
+         natural.every(f=>f[1]===rank)&&
+         new Set(colors).size===colors.length
+       ){
+
+         const unused=[0,1,2,3].filter(
+           c=>!colors.includes(c)
+         );
+
+         const faces=tiles.map(
+           t=>wild(t)
+             ?[unused.shift(),rank]
+             :face(t)
+         );
+
+         candidates.push({
+           kind:'set',
+           tiles:[...tiles],
+           faces
+         });
+       }
+     }
+
+     candidates.sort(
+       (a,b)=>points(b)-points(a)
+     );
+
+     return candidates[0]||null;
+   }
+
+   const options=Array.from(
+     {length:30},()=>[]
+   );
+
+   for(let i=0;i<30;i++){
+
+     if(rack[i]===null)continue;
+
+     const rowEnd=Math.floor(i/15)*15+15;
+
+     const limit=mode==='pair'?2:13;
+
+     for(let length=1;
+       length<=limit&&i+length<=rowEnd;
+       length++
+     ){
+
+       const tiles=rack.slice(i,i+length);
+
+       if(tiles.includes(null))break;
+
+       const g=candidate(tiles);
+
+       if(g)options[i].push(g);
+     }
+   }
+
+   const memo=new Map();
+
+   function solve(i,budget){
+
+     if(i>=30||budget<=0){
+       return {groups:[],points:0,count:0};
+     }
+
+     const key=i+':'+budget;
+
+     if(memo.has(key))return memo.get(key);
+
+     let best=solve(i+1,budget);
+
+     for(const g of options[i]){
+
+       if(g.tiles.length>budget)continue;
+
+       const rest=solve(
+         i+g.tiles.length,
+         budget-g.tiles.length
+       );
+
+       const next={
+         groups:[g,...rest.groups],
+         points:points(g)+rest.points,
+         count:g.tiles.length+rest.count
+       };
+
+       if(
+         next.points>best.points||
+         (
+           next.points===best.points&&
+           next.count>best.count
+         )
+       )best=next;
+     }
+
+     memo.set(key,best);
+
+     return best;
+   }
+
+   // At least one physical discard tile must remain.
+
+   const plan=solve(0,hand.length-1);
+
+   const used=new Set(
+     plan.groups.flatMap(g=>g.tiles)
+   );
+
+   return {
+     ...plan,
+     remaining:hand.filter(t=>!used.has(t))
+   };
+ }
+
+ function rackOpenAllowed(
+   plan,mode,s,p,finish=false
+ ){
+
+   if(
+     !p||
+     s.status!=='playing'||
+     s.turn!==p.seat||
+     s.phase!=='discard'||
+     !plan.groups.length||
+     !plan.remaining.length
+   )return false;
+
+   if(finish){
+
+     return !p.opened&&
+       mode==='series'&&
+       plan.remaining.length===1;
+   }
+
+   if(p.opened==='pair'&&mode==='series'){
+     return false;
+   }
+
+   if(
+     p.opened==='series'&&
+     mode==='pair'&&
+     !s.players.some(q=>q.opened==='pair')
+   )return false;
+
+   if(p.opened)return true;
+
+   return plan.points>=(
+     mode==='pair'
+       ?s.pair_threshold
+       :s.threshold
+   );
+ }
+
+ // RACK_OPENING_V23_END
+
+ function currentRackPlans(){
+
+   const hand=me()?.hand||[];
+
+   return {
+     series:rackOpeningPlan(
+       slots,hand,state().joker,'series'
+     ),
+     pair:rackOpeningPlan(
+       slots,hand,state().joker,'pair'
+     )
+   };
+ }
+
+
+ // VISUAL_PROCESSING_V25_BEGIN
+
+ function processingHints(snapshot,player){
+
+   const result={
+     lay:new Set(),
+     replace:new Set()
+   };
+
+   const s=snapshot?.state;
+
+   if(
+     !player?.opened||
+     s?.status!=='playing'||
+     s.turn!==player.seat||
+     s.phase!=='discard'
+   )return result;
+
+   const hand=new Set(player.hand||[]);
+
+   for(const o of snapshot.lay_options||[]){
+
+     if(hand.has(o.tile)){
+       result.lay.add(o.tile);
+     }
+   }
+
+   for(const o of snapshot.replace_options||[]){
+
+     if(hand.has(o.tile)){
+       result.replace.add(o.tile);
+     }
+   }
+
+   return result;
+ }
+
+ function takenOpeningAllowed(plan,snapshot){
+
+   if(!snapshot.can_return_discard)return true;
+
+   if(!Number.isInteger(snapshot.taken_tile)){
+     return false;
+   }
+
+   return plan.groups.some(
+     g=>g.tiles.includes(snapshot.taken_tile)
+   );
+ }
+
+ // VISUAL_PROCESSING_V25_END
+
+
+ // PREMIUM_AVATAR_V27_BEGIN
+
+ function safePlayerAvatar(raw,base){
+
+   if(typeof raw!=='string')return '';
+
+   raw=raw.trim();
+
+   if(
+     !raw||
+     raw.length>2048||
+     raw.startsWith('//')||
+     /[\u0000-\u001f\u007f\\]/.test(raw)
+   )return '';
+
+   if(
+     !/^https:\/\//i.test(raw)&&
+     !/^(\/|\.\/|assets\/)/.test(raw)
+   )return '';
+
+   try{
+
+     const url=new URL(raw,base);
+
+     if(
+       url.protocol!=='https:'||
+       url.username||
+       url.password
+     )return '';
+
+     return url.href;
+
+   }catch(e){
+
+     return '';
+   }
+ }
+
+ // PREMIUM_AVATAR_V27_END
+
+ function playerAvatar(q){
+
+   const card=(data.seats||[]).find(
+     item=>item.seat===q.seat&&
+       item.user_id===q.user_id
+   );
+
+   let raw=card?.avatar||'';
+
+   try{
+
+     if(raw&&window.ErisChatCosmetics?.assetUrl){
+
+       raw=window.ErisChatCosmetics.assetUrl(raw);
+     }
+
+   }catch(e){
+
+     raw='';
+   }
+
+   const url=safePlayerAvatar(
+     raw,window.location.href
+   );
+
+   const initial=esc(
+     String(q.name||'?')
+       .trim()
+       .slice(0,1)
+       .toLocaleUpperCase('tr-TR')
+   );
+
+   return '<span class="o101-player-avatar" '+
+     'aria-hidden="true">'+initial+
+     (
+       url
+       ?'<img class="o101-avatar-image" '+
+         'src="'+esc(url)+'" alt="" '+
+         'referrerpolicy="no-referrer" '+
+         'decoding="async">'
+       :''
+     )+
+     '</span>';
+ }
+
+ function bindPlayerAvatars(root){
+
+   root.querySelectorAll(
+     '.o101-avatar-image'
+   ).forEach(img=>{
+
+     const loaded=()=>{
+
+       if(img.naturalWidth>0){
+
+         img.classList.add('loaded');
+       }
+     };
+
+     img.addEventListener('load',loaded);
+
+     img.addEventListener(
+       'error',()=>img.remove(),
+       {once:true}
+     );
+
+     if(img.complete){
+
+       if(img.naturalWidth>0)loaded();
+       else img.remove();
+     }
+   });
+ }
+
  function clear(){cancelDrag();slots=[];host()?.querySelectorAll('.o101-root').forEach(n=>n.remove());host()?.classList.remove('okey101-mode');visible=false;editor=null;processing=null;}
  function hide(){hidden=state()?.round_id||'empty';clear();}
  function viewSignature(v){if(!v)return '';const s=v.state?{...v.state}:null;if(s){delete s.version;delete s.events;delete s.deadline;delete s.bot_due;delete s.server_time;}return JSON.stringify({...v,state:s,server_time:undefined});}
@@ -131,19 +846,106 @@
    if(editor)for(const v of editorValues){const select=content.querySelector(v.color!==undefined?'[data-color="'+v.color+'"]':'[data-number="'+v.number+'"]');if(select)select.value=v.value;}
    root.querySelector('.o101-rule-overlay')?.remove();
    if(rulesOpen){const overlay=document.createElement('section');overlay.className='o101-rule-overlay';overlay.innerHTML=btn('×','close-rules')+rules;overlay.querySelector("details").open=true;root.append(overlay);}
-   root.onclick=e=>{if(Date.now()<suppressClickUntil){e.preventDefault();return;}const b=e.target.closest('button');if(!b||b.disabled)return;
+   root.onclick=e=>{
+
+     if(Date.now()<suppressClickUntil){
+       e.preventDefault();
+       return;
+     }
+
+     const slot=e.target.closest(
+       '.o101-rack [data-slot]'
+     );
+
+     if(
+       slot&&
+       !slot.querySelector('[data-tile]')&&
+       selected.length===1&&
+       !pending&&!editor&&!processing&&
+       !rulesOpen&&!showScores
+     ){
+
+       if(applyRackMove(
+         selected[0],
+         Number(slot.dataset.slot)
+       )){
+         selected=[];
+         render();
+       }
+
+       return;
+     }
+
+     const b=e.target.closest('button');
+     if(!b||b.disabled)return;
      if(b.dataset.tile!==undefined){const t=+b.dataset.tile;selected=selected.includes(t)?selected.filter(x=>x!==t):[...selected,t];render();return;}
      if(b.dataset.option!==undefined){const o=(data.lay_options||[])[+b.dataset.option];if(o)send('lay',{tile:o.tile,meld_id:o.meld_id,end:o.end,face:o.face});return;}
      if(b.dataset.lay){if(selected.length!==1)return notice('İşlemek için bir taş seçin.');const g=s.melds.find(x=>x.id===b.dataset.lay);openLay(g,b.dataset.end);return;}
-     if(b.dataset.replace){if(selected.length!==1)return notice('Okey yerine koyacağınız tek taşı seçin.');send('replace',{tile:selected[0],meld_id:b.dataset.replace,index:+b.dataset.index});return;}
+     if(b.dataset.replace){
+
+       if(selected.length!==1)return notice(
+         'Okey yerine koyacağınız tek taşı seçin.'
+       );
+
+       const match=(data.replace_options||[]).find(
+         o=>o.tile===selected[0]&&
+           o.meld_id===b.dataset.replace&&
+           o.index===+b.dataset.index
+       );
+
+       if(
+         !match||!mine()||
+         state().phase!=='discard'||pending
+       )return;
+
+       send('replace',{
+         tile:match.tile,
+         meld_id:match.meld_id,
+         index:match.index
+       });
+
+       return;
+     }
      action(b.dataset.action,b);
    };
+   bindPlayerAvatars(root);
    bindGestures(root);
  }
 
  function bindGestures(root){
+
+   // TOUCH_SORT_V210C3
+
+   let sortTouch=null;
+
    root.onpointerdown=e=>{
      suppressClickUntil=0;
+
+     sortTouch=null;
+
+     const sortButton=e.target.closest(
+       '.o101-quick-tools [data-action="sort"],'+
+       '.o101-quick-tools [data-action="sort-pairs"]'
+     );
+
+     if(
+       e.pointerType==='touch'&&
+       e.button===0&&e.isPrimary&&
+       sortButton&&!sortButton.disabled&&
+       !pending&&!editor&&!processing&&
+       !rulesOpen&&!showScores
+     ){
+
+       sortTouch={
+         pointer:e.pointerId,
+         action:sortButton.dataset.action,
+         x:e.clientX,
+         y:e.clientY
+       };
+
+       return;
+     }
+
      if(e.button!==0||!e.isPrimary||pending||editor||processing||rulesOpen||showScores)return;
      const source=e.target.closest('.o101-rack [data-tile],.o101-deck [data-source],.o101-discards [data-source="discard"]');
      if(!source||source.disabled)return;
@@ -153,25 +955,75 @@
 
    };
    root.onpointermove=e=>{
+
+     if(sortTouch?.pointer===e.pointerId){
+
+       if(Math.hypot(
+         e.clientX-sortTouch.x,
+         e.clientY-sortTouch.y
+       )>7){
+
+         sortTouch=null;
+       }
+
+       return;
+     }
+
      const d=drag;if(!d||d.pointer!==e.pointerId)return;
      if(!d.active&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<7)return;
      e.preventDefault();
      if(!d.active){root.setPointerCapture(e.pointerId);d.active=true;d.ghost=(d.source.querySelector('.o101-tile')||d.source).cloneNode(true);d.ghost.classList.add('o101-drag-ghost');d.ghost.removeAttribute('id');d.ghost.setAttribute('aria-hidden','true');root.append(d.ghost);d.source.classList.add('o101-drag-source');}
      d.ghost.style.left=e.clientX+'px';d.ghost.style.top=e.clientY+'px';
      root.querySelectorAll('.o101-drop-hover').forEach(n=>n.classList.remove('o101-drop-hover'));
-     const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-slot],[data-drop],.o101-meld');
+     const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-slot],[data-drop],[data-option],[data-replace],.o101-meld');
      if(target&&root.contains(target))target.classList.add('o101-drop-hover');
    };
    root.onpointerup=e=>{
+
+     if(sortTouch?.pointer===e.pointerId){
+
+       const touch=sortTouch;
+       sortTouch=null;
+
+       const b=document.elementFromPoint(
+         e.clientX,e.clientY
+       )?.closest(
+         '.o101-quick-tools [data-action]'
+       );
+
+       if(
+         !pending&&!editor&&!processing&&
+         !rulesOpen&&!showScores&&
+         b&&!b.disabled&&
+         b.dataset.action===touch.action&&
+         Math.hypot(
+           e.clientX-touch.x,
+           e.clientY-touch.y
+         )<=7
+       ){
+
+         e.preventDefault();
+
+         suppressClickUntil=Date.now()+400;
+
+         action(touch.action,b);
+       }
+
+       return;
+     }
+
      const d=drag;if(!d||d.pointer!==e.pointerId)return;
-     const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-slot],[data-drop],.o101-meld');
+     const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-slot],[data-drop],[data-option],[data-replace],.o101-meld');
      const active=d.active;cancelDrag();if(root.hasPointerCapture(e.pointerId))root.releasePointerCapture(e.pointerId);
      if(!active){if(e.pointerType==='touch'&&d.kind==='tile'){e.preventDefault();suppressClickUntil=Date.now()+400;selected=selected.includes(d.t)?selected.filter(t=>t!==d.t):[...selected,d.t];render();}return;}suppressClickUntil=Date.now()+400;e.preventDefault();
      if(!target||!root.contains(target)||d.round!==state().round_id||d.version!==state().version||pending)return;
      if(target.dataset.slot!==undefined){
        if(d.kind!=='tile'){if(mine()&&state().phase==='draw')send('draw',{source:d.kind});return;}
-       const from=slots.indexOf(d.t),to=Number(target.dataset.slot);if(from<0)return;
-       [slots[from],slots[to]]=[slots[to],slots[from]];order=slots.filter(t=>t!==null);render();return;
+       if(applyRackMove(
+         d.t,Number(target.dataset.slot)
+       ))render();
+
+       return;
      }
      if(d.kind!=='tile'||!me()?.hand.includes(d.t)||!mine()||state().phase!=='discard')return;
      if(target.dataset.drop==='discard'){send('discard',{tile:d.t});return;}
@@ -180,6 +1032,47 @@
        if(selected.length<2)return notice('Per açmak için birlikte kullanılacak taşları seçip masaya sürükle.');
        editor={tiles:[...selected]};render();return;
      }
+
+     if(target.dataset.replace){
+
+       const match=(
+         data.replace_options||[]
+       ).find(o=>
+         o.tile===d.t&&
+         o.meld_id===target.dataset.replace&&
+         o.index===+target.dataset.index
+       );
+
+       if(match){
+         send('replace',{
+           tile:match.tile,
+           meld_id:match.meld_id,
+           index:match.index
+         });
+       }
+
+       return;
+     }
+
+     if(target.dataset.option!==undefined){
+
+       const match=(data.lay_options||[])[
+         +target.dataset.option
+       ];
+
+       if(match?.tile===d.t){
+
+         send('lay',{
+           tile:match.tile,
+           meld_id:match.meld_id,
+           end:match.end,
+           face:match.face
+         });
+       }
+
+       return;
+     }
+
      if(target.dataset.meld){
        const opts=(data.lay_options||[]).filter(o=>o.tile===d.t&&o.meld_id===target.dataset.meld);
        selected=[d.t];
@@ -188,7 +1081,10 @@
        else notice('Bu taş bu pere işlenemez.');
      }
    };
-   root.onpointercancel=()=>cancelDrag();root.onlostpointercapture=e=>{if(e.target===root)cancelDrag();};
+   root.onpointercancel=()=>{
+     sortTouch=null;
+     cancelDrag();
+   };root.onlostpointercapture=e=>{if(e.target===root)cancelDrag();};
  }
  function notice(s){error=s;render();}
  function renderLobby(out){const s=state(),p=me(),seat=data.seats.find(p=>p.user_id===data.my_id)?.seat,first=s?.players.find(p=>p.seat===1),active=s?.status==='lobby';
@@ -204,12 +1100,66 @@
    if(g.kind==='set')return f.length>=3&&f.length<=4&&new Set(f.map(x=>x[0])).size===f.length&&new Set(f.map(x=>x[1])).size===1;
    return f.length>=3&&new Set(f.map(x=>x[0])).size===1&&f.every((x,i)=>x[1]===f[0][1]+i&&x[1]<=13);
  }
+
  function meldArt(g){
-   const opts=(data.lay_options||[]).filter(o=>selected.length===1&&o.tile===selected[0]&&o.meld_id===g.id);
-   const owner=state().players.find(p=>p.seat===g.owner);
-   const target=end=>{const list=opts.filter(o=>o.end===end);return list.map(o=>'<button type="button" class="o101-target" data-option="'+data.lay_options.indexOf(o)+'" aria-label="'+names[o.face[0]]+' '+o.face[1]+' işle">＋'+o.face[1]+'</button>').join('');};
-   return '<article data-meld="'+g.id+'" class="o101-meld '+(opts.length?'can-lay':'')+'"><small>'+esc(owner?.name||g.owner)+ ' • '+(g.kind==='pair'?'Çift':g.kind==='run'?'Seri':'Grup')+'</small><div class="o101-meld-row">'+target('left')+g.tiles.map((t,i)=>tile(t,g.faces[i],wild(t)?'data-replace="'+g.id+'" data-index="'+i+'"':'')).join('')+target('right')+'</div></article>';
+
+   const opts=(data.lay_options||[]).filter(
+     o=>selected.length===1&&
+       o.tile===selected[0]&&
+       o.meld_id===g.id
+   );
+
+   const replacements=(
+     data.replace_options||[]
+   ).filter(o=>o.meld_id===g.id);
+
+   const owner=state().players.find(
+     p=>p.seat===g.owner
+   );
+
+   const target=end=>opts
+     .filter(o=>o.end===end)
+     .map(o=>
+       '<button type="button" '+
+       'class="o101-target o101-live-target" '+
+       'data-option="'+data.lay_options.indexOf(o)+'" '+
+       'style="--target-color:'+colors[o.face[0]]+'" '+
+       'aria-label="'+names[o.face[0]]+
+       ' '+o.face[1]+' işle">'+
+       '＋'+o.face[1]+'</button>'
+     ).join('');
+
+   const tiles=g.tiles.map((t,i)=>{
+
+     const available=replacements.some(
+       o=>o.index===i&&
+         (
+           selected.length!==1||
+           o.tile===selected[0]
+         )
+     );
+
+     return tile(
+       t,g.faces[i],
+       available
+       ?'data-replace="'+g.id+'" data-index="'+i+'"'
+       :''
+     );
+   }).join('');
+
+   return '<article data-meld="'+g.id+
+     '" class="o101-meld '+
+     (opts.length?'can-lay':'')+'">'+
+     '<small>'+esc(owner?.name||g.owner)+
+     ' • '+(
+       g.kind==='pair'?'Çift':
+       g.kind==='run'?'Seri':'Grup'
+     )+'</small>'+
+     '<div class="o101-meld-row">'+
+     target('left')+tiles+target('right')+
+     '</div></article>';
  }
+
  function renderScores(){
    const s=state();
    const table='<div class="o101-score-scroll"><table><thead><tr><th>El</th>'+s.players.map(p=>'<th>'+esc(p.name)+'</th>').join('')+'</tr></thead><tbody>'+s.history.map(h=>'<tr><td>'+h.hand+(h.kind==='redeal'?' • yeniden':'')+'</td>'+s.players.map(p=>'<td>'+h.scores[String(p.seat)]+'</td>').join('')+'</tr>').join('')+'<tr><th>Toplam</th>'+s.players.map(p=>'<th>'+p.score+'</th>').join('')+'</tr></tbody></table></div>';
@@ -220,7 +1170,7 @@
  }
  function renderProcessing(){const plan=processing?.plan,chosen=selected.length===1?selected[0]:null;
    const opts=(data.lay_options||[]).filter(o=>o.tile===chosen);
-   return '<section class="o101-processing" role="dialog" aria-label="Taş işle"><header><strong data-l10n="Taş işle">Taş işle</strong>'+btn('×','cancel-processing')+'</header><p data-l10n="Elle işlemek için bir taş seçip masada vurgulanan yere dokun. Okeyin temsil edeceği renk ve sayı hedefte gösterilir.">Elle işlemek için bir taş seçip masada vurgulanan yere dokun. Okeyin temsil edeceği renk ve sayı hedefte gösterilir.</p>'+btn('Elle seç: ıstakaya dön','manual-processing')+btn('Otomatik planı göster','preview-auto',pending)+ (selected.length?btn('Yalnız seçtiğim taşları planla','preview-selected',pending):'')+(plan?'<div class="o101-plan"><strong>'+plan.length+' taş işlenecek</strong>'+plan.map(o=>{const g=state().melds.find(g=>g.id===o.meld_id),owner=state().players.find(p=>p.seat===g?.owner);return '<div>'+tile(o.tile,o.face)+'<span>→ '+esc(owner?.name||'Masa')+' / '+(g?.kind==='run'?'Seri':'Grup')+' / '+(g?.faces||[]).map(f=>f[1]).join('–')+' / '+(o.end==='left'?'Başına':'Sonuna')+'</span></div>';}).join('')+'</div><p data-l10n="Gerçek okey otomatik kullanılmaz; son atış taşı elde kalır.">Gerçek okey otomatik kullanılmaz; son atış taşı elde kalır.</p>'+btn('Onayla ve işle','confirm-auto',pending||!plan.length||processing.version!==state().version):'')+'<small>Birden fazla geçerli yer varsa otomatik planı uygulamak yerine kendi yerini seçebilirsin. Otomatik plan geçerli bir öneridir; her durumda en iyi stratejiyi bulma iddiası yoktur. Çift açan oyuncu tur başına en fazla iki taş işler.</small>'+ (chosen!==null?'<div class="o101-manual-options">'+opts.map(o=>{const g=state().melds.find(g=>g.id===o.meld_id),owner=state().players.find(p=>p.seat===g?.owner);return btn(names[o.face[0]]+' '+o.face[1]+' → '+esc(owner?.name||'Masa')+' / '+(g?.faces||[]).map(f=>f[1]).join('–')+' / '+(o.end==='left'?'Başına':'Sonuna'),'manual-option').replace('data-action="manual-option"','data-option="'+data.lay_options.indexOf(o)+'"');}).join('')+'</div>':'')+'</section>';
+   return '<section class="o101-processing" role="dialog" aria-label="Taş işle"><header><strong data-l10n="Taş işle">Taş işle</strong>'+btn('×','cancel-processing')+'</header><p data-l10n="Elle işlemek için bir taş seçip masada vurgulanan yere dokun. Okeyin temsil edeceği renk ve sayı hedefte gösterilir.">Elle işlemek için bir taş seçip masada vurgulanan yere dokun. Okeyin temsil edeceği renk ve sayı hedefte gösterilir.</p>'+btn('Elle seç: ıstakaya dön','manual-processing')+btn('Otomatik planı göster','preview-auto',pending)+ (selected.length?btn('Yalnız seçtiğim taşları planla','preview-selected',pending):'')+(plan?'<div class="o101-plan"><strong>'+plan.length+' taş işlenecek</strong>'+plan.map(o=>{const g=state().melds.find(g=>g.id===o.meld_id),owner=state().players.find(p=>p.seat===g?.owner);return '<div>'+tile(o.tile,o.face)+'<span>→ '+esc(owner?.name||'Masa')+' / '+(g?.kind==='run'?'Seri':'Grup')+' / '+(g?.faces||[]).map(f=>f[1]).join('–')+' / '+(o.end==='left'?'Başına':'Sonuna')+'</span></div>';}).join('')+'</div><p data-l10n="Gerçek okey otomatik kullanılmaz; son atış taşı elde kalır.">Gerçek okey otomatik kullanılmaz; son atış taşı elde kalır.</p>'+btn('Onayla ve işle','confirm-auto',pending||!plan.length||processing.version!==state().version):'')+'<small>Birden fazla geçerli yer varsa otomatik planı uygulamak yerine kendi yerini seçebilirsin. Otomatik plan farklı hedefleri ve işlem sıralarını değerlendirir. Gerçek okey kullanılmaz; son atış taşı korunur. Çift açan oyuncu tur başına en fazla iki taş işler.</small>'+ (chosen!==null?'<div class="o101-manual-options">'+opts.map(o=>{const g=state().melds.find(g=>g.id===o.meld_id),owner=state().players.find(p=>p.seat===g?.owner);return btn(names[o.face[0]]+' '+o.face[1]+' → '+esc(owner?.name||'Masa')+' / '+(g?.faces||[]).map(f=>f[1]).join('–')+' / '+(o.end==='left'?'Başına':'Sonuna'),'manual-option').replace('data-action="manual-option"','data-option="'+data.lay_options.indexOf(o)+'"');}).join('')+'</div>':'')+'</section>';
  }
  function renderGame(out){const s=state(),p=me(),hand=p?.hand||[];
    order=order.filter(t=>hand.includes(t));hand.forEach(t=>{if(!order.includes(t))order.push(t);});selected=selected.filter(t=>hand.includes(t));
@@ -229,22 +1179,155 @@
    if(processing&&(!mine()||s.phase!=='discard'))processing=null;
    const draft=new Set(groups.flatMap(g=>g.tiles)),remaining=hand.filter(t=>!draft.has(t));
    const total=groups.reduce((n,g)=>n+(g.kind==='pair'?0:g.faces.reduce((a,f)=>a+f[1],0)),0),pairCount=groups.filter(g=>g.kind==='pair').length;
-   out.className='o101-content o101-game';
+   // REAL_TABLE_V26
+   out.className='o101-content o101-game o101-table-v26';
    const mineTurn=mine()&&s.phase==='discard'&&!pending;
    const mySeat=p?.seat||1;
    const position=n=>['bottom','right','top','left'][(n-mySeat+4)%4];
    const meldSection=(pair)=>'<section class="o101-meld-section"><h3>'+(pair?'Çift alanı':'Seri ve grup alanı')+'</h3><div class="o101-melds">'+s.melds.filter(g=>(g.kind==='pair')===pair).map(meldArt).join('')+'</div></section>';
-   const cards='<div class="o101-players o101-table-players">'+s.players.map(q=>'<article data-position="'+position(q.seat)+'" class="'+(q.seat===s.turn?'turn':'')+'"><b>'+esc(q.name)+(q.user_id===data.my_id?' (Sen)':'')+'</b><small>'+q.hand_count+' taş • '+q.score+' puan'+(q.opened?' • '+(q.opened==='pair'?'Çift':'Seri'):'')+(q.bot?' • BOT':'')+'</small></article>').join('')+'</div>';
+   const cards='<div class="o101-players o101-table-players">'+s.players.map(q=>'<article data-position="'+position(q.seat)+'" class="'+(q.seat===s.turn?'turn':'')+'">'+playerAvatar(q)+'<b>'+esc(q.name)+(q.user_id===data.my_id?' (Sen)':'')+'</b><small>'+q.hand_count+' taş • '+q.score+' puan'+(q.opened?' • '+(q.opened==='pair'?'Çift':'Seri'):'')+(q.bot?' • BOT':'')+'</small></article>').join('')+'</div>';
    const info='<div class="o101-info"><span>El '+s.hand_number+'/'+s.hand_count+' • Açılış '+s.threshold+' / '+s.pair_threshold+' çift • '+(s.penalties?'Cezalı':'Cezasız')+'</span><span data-clock></span>'+btn('Puanlar','scores')+'</div>';
    const deck='<div class="o101-deck"><div>Gösterge '+tile(s.indicator)+'</div>'+'<button class="o101-stock-count o101-draw-source" data-source="stock" data-action="draw-stock" '+(!mine()||s.phase!=='draw'||pending?'disabled':'')+' aria-label="Kapalı desteden taş çek; ıstakana sürükle"><span class="o101-tile-back">101</span><b>'+s.stock_count+' taş</b></button>'+'<div>Okey <span class="o101-joker-face" style="color:'+colors[s.joker[0]]+'">'+s.joker[1]+' ★</span></div></div>';
    const discards='<div class="o101-discards o101-spatial-discards">'+[1,2,3,4].map(n=>{const t=s.discards[String(n)].at(-1);const who=s.players.find(p=>p.seat===n);return '<div data-drop="'+(n===mySeat?'discard':'')+'" data-source="'+(n===(mySeat+2)%4+1?'discard':'')+'" data-position="'+position(n)+'"><small>'+esc(who?.name||n+'. oyuncu')+(n===mySeat?' • Buraya at':n===(mySeat+2)%4+1?' • Soldan çek':' • Son taş')+'</small>'+(t===undefined?'<span class="o101-empty-discard">—</span>':tile(t,face(t),n===(mySeat+2)%4+1?'data-action="draw-discard" '+(!mine()||s.phase!=='draw'||pending?'disabled':''):''))+'</div>';}).join('')+'</div>';
-   const table='<div data-view="'+tableView+'" class="o101-table o101-premium-table" role="region" aria-label="Oyun masası ve açılan perler" tabindex="0"><nav class="o101-table-nav" aria-label="Masa görünümü">'+btn('Masa','table-view').replace('data-action="table-view"','data-action="table-view" aria-pressed="'+(tableView==='table')+'"')+btn('Açılan perler · '+s.melds.length,'meld-view').replace('data-action="meld-view"','data-action="meld-view" aria-pressed="'+(tableView==='melds')+'"')+'</nav>'+cards+deck+discards+'<div class="o101-table-melds">'+meldSection(false)+meldSection(true)+'</div><div class="o101-open-drop" data-drop="open">Seçtiğin per taşlarını buraya sürükle</div></div>';
+   const table='<div data-view="'+tableView+'" class="o101-table o101-premium-table" role="region" aria-label="Oyun masası ve açılan perler" tabindex="0"><nav class="o101-table-nav" aria-label="Masa görünümü">'+btn('Masa','table-view').replace('data-action="table-view"','data-action="table-view" aria-pressed="'+(tableView==='table')+'"')+btn('Açılan perler · '+s.melds.length,'meld-view').replace('data-action="meld-view"','data-action="meld-view" aria-pressed="'+(tableView==='melds')+'"')+'</nav>'+cards+deck+discards+'<div class="o101-table-melds">'+meldSection(false)+meldSection(true)+'</div>'+
+     // FIXED_MELD_DROP_V210C5
+     (mineTurn&&selected.length>=2
+       ?'<div class="o101-open-drop" data-drop="open" role="region" aria-label="Per açmak için buraya bırak">Per açmak için buraya bırak</div>'
+       :'')+
+     '</div>';
    const result=s.status==='finished'?'<div class="o101-result"><strong data-l10n="Maç tamamlandı">Maç tamamlandı</strong><p>'+s.players.filter(q=>s.winners.includes(q.seat)).map(q=>esc(q.name)+' • '+s.payouts?.[String(q.seat)]+' Lidya').join('<br>')+'</p>'+btn('Ana menü','menu')+btn('Tekrar','restart',pending)+btn('Puan cetveli','scores')+'</div>':s.status==='hand_finished'?'<div class="o101-result"><strong>'+(s.redeal?'Dört oyuncu çift açtı':'El tamamlandı')+'</strong><p>'+s.players.map(q=>esc(q.name)+': '+s.round_scores[String(q.seat)]).join(' • ')+'</p><small>'+(s.redeal?'Aynı el yeniden dağıtılacak.':'Sonraki el otomatik başlayacak.')+'</small>'+btn('Puan cetveli','scores')+'</div>':'';
    const rackTiles=order.filter(t=>!draft.has(t));
    slots=slots.map(t=>rackTiles.includes(t)?t:null);
    if(!slots.length)slots=Array(30).fill(null);
    for(const t of rackTiles)if(!slots.includes(t)){let i=slots.indexOf(null);if(i<0)i=slots.length;slots[i]=t;}
-   const rack=p&&s.status==='playing'?'<div class="o101-rack-title"><strong>Istakan · '+hand.length+' taş</strong><span aria-live="polite">'+(selected.length?selected.length+' taş seçili':'Taşları sürükleyerek diz' )+'</span></div><div class="o101-rack" role="group" aria-label="Elinizdeki taşlar">'+slots.map((t,i)=>'<div class="o101-rack-slot" data-slot="'+i+'">'+(t===null?'':tile(t,face(t),'data-tile="'+t+'"'))+'</div>').join('')+'</div><div class="o101-quick-tools">'+btn('Seri diz','sort')+btn('Çift diz','sort-pairs')+btn('Per aç','editor',!mineTurn||!selected.length)+btn('İşle','process',!mineTurn||!p.opened)+'</div><details class="o101-tools"><summary>Diğer işlemler</summary><div class="o101-actions o101-primary-actions">'+(s.phase==='draw'?btn('Kapalıdan çek','draw-stock',!mine()||pending):btn('Per hazırla','editor',!mineTurn||!selected.length))+(s.phase==='draw'?btn('Soldan çek','draw-discard',!mine()||pending):btn('Taş işle','process',!mineTurn||!p.opened))+btn('Taşı at','discard',!mineTurn||selected.length!==1)+'</div><div class="o101-actions">'+btn('Seri diz','sort')+btn('Çift diz','sort-pairs')+btn('Per ekle','editor',!mineTurn||!selected.length)+btn('Seri öner','suggest',!mineTurn)+btn('Çift öner','suggest-pairs',!mineTurn)+btn('Sola taşı','move-left',selected.length!==1)+btn('Sağa taşı','move-right',selected.length!==1)+btn('Seçimi temizle','clear-selection',!selected.length)+btn('Alınan taşı geri bırak','return-discard',!mineTurn||!data.can_return_discard)+'</div></details>' :(!p?'<p class="o101-watch" data-l10n="İzleyicisiniz. Oyun sürerken oyuncuların taşları gizlidir.">İzleyicisiniz. Oyun sürerken oyuncuların taşları gizlidir.</p>':'');
+
+   const plans=currentRackPlans();
+
+   const hints=processingHints(data,p);
+
+
+   const canSeries=mineTurn&&
+     !groups.length&&
+     rackOpenAllowed(
+       plans.series,'series',s,p
+     )&&(
+       p.opened||takenOpeningAllowed(plans.series,data)
+     );
+
+   const canPairs=mineTurn&&
+     !groups.length&&
+     rackOpenAllowed(
+       plans.pair,'pair',s,p
+     )&&(
+       p.opened||takenOpeningAllowed(plans.pair,data)
+     );
+
+   const canFinish=mineTurn&&
+     !groups.length&&
+     takenOpeningAllowed(plans.series,data)&&
+     !canSeries&&
+     rackOpenAllowed(
+       plans.series,'series',s,p,true
+     );
+
+   const seriesTiles=new Set(
+     plans.series.groups.flatMap(g=>g.tiles)
+   );
+
+   const pairTiles=new Set(
+     plans.pair.groups.flatMap(g=>g.tiles)
+   );
+
+   const openingMeter=
+     '<div class="o101-opening-meter">'+
+       '<span class="'+
+         (plans.series.points>=s.threshold
+           ?'ready':'')+
+       '">Seri: <b>'+
+         plans.series.points+' / '+s.threshold+
+       '</b></span>'+
+       '<span class="'+
+         (plans.pair.points>=s.pair_threshold
+           ?'ready':'')+
+       '">Çift: <b>'+
+         plans.pair.points+' / '+s.pair_threshold+
+       '</b></span>'+
+       (p?.opened
+         ?'<span class="opened">'+
+           (p.opened==='pair'
+             ?'Çift açıldı'
+             :'Seri açıldı')+
+         '</span>'
+         :'')+
+     '</div>';
+
+   const quickTools=
+     '<div class="o101-quick-tools">'+
+       btn('Seri diz','sort')+
+       btn('Çift diz','sort-pairs')+
+       (
+         p?.opened
+         ?(
+           btn(
+             'Yeni per aç',
+             p.opened==='pair'
+               ?'rack-open-pair'
+               :'rack-open-series',
+             p.opened==='pair'
+               ?!canPairs
+               :!canSeries
+           )+
+           btn('İşle','process',!mineTurn)
+         )
+         :(
+           btn(
+             'Seri aç',
+             'rack-open-series',
+             !canSeries
+           )+
+           btn(
+             'Çift aç',
+             'rack-open-pair',
+             !canPairs
+           )
+         )
+       )+
+     '</div>'+
+     (
+       canFinish
+       ?'<div class="o101-rack-finish">'+
+         btn('Aç ve bitir','rack-open-finish')+
+       '</div>'
+       :''
+     );
+
+
+   const extraTools=
+     '<details class="o101-tools">'+
+     '<summary>Diğer işlemler</summary>'+
+     '<div class="o101-extra-menu">'+
+       '<div class="o101-actions">'+
+         (
+           s.phase==='draw'
+           ?btn('Kapalıdan çek','draw-stock',!mine()||pending)+
+            btn('Soldan çek','draw-discard',!mine()||pending)
+           :btn('Per düzenle','editor',!mineTurn||!selected.length)+
+            btn('Taşı at','discard',!mineTurn||selected.length!==1)
+         )+
+         btn(
+           'Alınan taşı geri bırak',
+           'return-discard',
+           !mineTurn||!data.can_return_discard
+         )+
+         btn('Seçimi temizle','clear-selection',!selected.length)+
+         btn('Sola taşı','move-left',selected.length!==1)+
+         btn('Sağa taşı','move-right',selected.length!==1)+
+       '</div>'+
+     '</div></details>';
+
+   const rack=p&&s.status==='playing'?'<div class="o101-rack-title"><strong>Istakan · '+hand.length+' taş</strong><span aria-live="polite">'+(selected.length?selected.length+' taş seçili':'Taşları sürükleyerek diz' )+'</span></div><div class="o101-rack" role="group" aria-label="Elinizdeki taşlar">'+slots.map((t,i)=>'<div class="o101-rack-slot'+(seriesTiles.has(t)?' rack-series':'')+(pairTiles.has(t)?' rack-pair':'')+
+       (hints.lay.has(t)?' rack-workable':'')+
+       (hints.replace.has(t)?' rack-replaceable':'')+'" data-slot="'+i+'">'+(t===null?'':tile(t,face(t),'data-tile="'+t+'"'))+'</div>').join('')+'</div>'+openingMeter+quickTools+extraTools :(!p?'<p class="o101-watch" data-l10n="İzleyicisiniz. Oyun sürerken oyuncuların taşları gizlidir.">İzleyicisiniz. Oyun sürerken oyuncuların taşları gizlidir.</p>':'');
    const draftHtml=groups.length?'<div class="o101-draft"><strong>Açılış: '+(pairCount?pairCount+' çift / '+s.pair_threshold+' çift':total+' puan / '+s.threshold+' puan')+'</strong>'+groups.map((g,i)=>'<article>'+g.tiles.map((t,j)=>tile(t,g.faces[j])).join('')+'<button data-action="remove-group" data-group="'+i+'">×</button></article>').join('')+btn('Perleri aç','open',pending)+(remaining.length===1?btn('Aç ve bitir','open-finish',pending):'')+btn('Taslağı temizle','clear-groups')+'</div>':'';
    const lastPenalty=s.penalty_log?.at(-1);const notice=lastPenalty?'<div class="o101-penalty"><b>'+esc(s.players.find(q=>q.seat===lastPenalty.seat)?.name)+'</b> • '+esc(reasons[lastPenalty.reason]||lastPenalty.reason)+' • +'+lastPenalty.points+' puan</div>':'';
    const current=s.players.find(q=>q.seat===s.turn);
@@ -273,15 +1356,136 @@
    if(a==='draw-stock'||a==='draw-discard')return send('draw',{source:a==='draw-stock'?'stock':'discard'});
    if(a==='return-discard'){if(window.confirm('Soldan aldığın taş hâlâ elindeyse geri bırakılır ve kapalıdan çekilir.'+(state().penalties?' Kullanılmadan geri bırakılan taş için 101 ceza yazılır.':'')))send('return_discard');return;}
    if(a==='clear-selection'){selected=[];render();return;}
-   if(a==='move-left'||a==='move-right'){if(selected.length!==1)return;const t=selected[0],i=order.indexOf(t),j=i+(a==='move-left'?-1:1);if(i>=0&&j>=0&&j<order.length){const a=slots.indexOf(order[i]),b=slots.indexOf(order[j]);[slots[a],slots[b]]=[slots[b],slots[a]];[order[i],order[j]]=[order[j],order[i]];render();}return;}
+   if(a==='move-left'||a==='move-right'){
+
+     if(selected.length!==1)return;
+
+     const tileId=selected[0];
+     const from=slots.indexOf(tileId);
+
+     const to=from+(a==='move-left'?-1:1);
+
+     if(from<0||to<0||to>=30)return;
+
+     if(applyRackMove(tileId,to)){
+       render();
+     }
+
+     return;
+   }
    if(a==='discard')return send('discard',{tile:selected[0]});
-   if(a==='sort'||a==='sort-pairs'){slots=[];order.sort((x,y)=>a==='sort'?face(x)[0]-face(y)[0]||face(x)[1]-face(y)[1]:face(x)[1]-face(y)[1]||face(x)[0]-face(y)[0]);render();return;}
+
+   if(a==='sort'||a==='sort-pairs'){
+
+     const reserved=new Set(
+       groups.flatMap(g=>g.tiles)
+     );
+
+     const available=order.filter(
+       t=>!reserved.has(t)
+     );
+
+     available.sort((x,y)=>
+       a==='sort'
+       ?face(x)[0]-face(y)[0]||face(x)[1]-face(y)[1]
+       :face(x)[1]-face(y)[1]||face(x)[0]-face(y)[0]
+     );
+
+     const suggestions=a==='sort'
+       ?data.suggestions
+       :data.pair_suggestions;
+
+     slots=smartRack(
+       available,
+       suggestions
+     );
+
+     order=[
+       ...slots.filter(t=>t!==null),
+       ...order.filter(t=>reserved.has(t))
+     ];
+
+     selected=[];
+
+     render();
+
+     return;
+   }
+
+
+   if([
+     'rack-open-series',
+     'rack-open-pair',
+     'rack-open-finish'
+   ].includes(a)){
+
+     if(
+       pending||!mine()||
+       s.phase!=='discard'||
+       groups.length
+     )return;
+
+     const mode=a==='rack-open-pair'
+       ?'pair':'series';
+
+     const finish=a==='rack-open-finish';
+
+     const plan=currentRackPlans()[mode];
+
+     if(
+       !rackOpenAllowed(
+         plan,mode,s,me(),finish
+       )||
+       ((!me().opened||finish)&&
+        !takenOpeningAllowed(plan,data))
+     )return;
+
+     const payload={
+       groups:plan.groups
+     };
+
+     if(finish){
+       payload.finish_tile=plan.remaining[0];
+     }
+
+     return send('open',payload);
+   }
+
    if(a==='scores'){editor=null;processing=null;rulesOpen=false;showScores=!showScores;render();return;}
-   if(a==='process'){editor=null;showScores=false;rulesOpen=false;processing={};render();return;}
+   if(a==='process'){
+
+     if(
+       pending||retry||!mine()||
+       !me()?.opened||
+       s.phase!=='discard'
+     )return;
+
+     editor=null;
+     showScores=false;
+     rulesOpen=false;
+
+     return send('preview_lay',{
+       tiles:null
+     });
+   }
    if(a==='manual-processing'){processing=null;tableView='melds';notice('Istakadan tek taş seç; masada vurgulanan işleme yerine dokun.');return;}
    if(a==='cancel-processing'){processing=null;render();return;}
    if(a==='preview-auto'||a==='preview-selected')return send('preview_lay',{tiles:a==='preview-selected'?[...selected]:null});
-   if(a==='confirm-auto')return send('auto_lay',{tiles:processing.tiles,plan:processing.plan});
+   if(a==='confirm-auto'){
+
+     if(
+       pending||retry||!mine()||
+       !me()?.opened||
+       s.phase!=='discard'||
+       !processing?.plan?.length||
+       processing.version!==s.version
+     )return;
+
+     return send('auto_lay',{
+       tiles:processing.tiles,
+       plan:processing.plan
+     });
+   }
    if(a==='open-finish'){const used=new Set(groups.flatMap(g=>g.tiles));const rest=me().hand.filter(t=>!used.has(t));if(rest.length===1)send('open',{groups,finish_tile:rest[0]});return;}
    if(a==='editor'){processing=null;showScores=false;rulesOpen=false;editor={tiles:[...selected]};render();return;}
    if(a==='cancel-editor'){editor=null;render();return;}

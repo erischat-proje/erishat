@@ -132,6 +132,23 @@
 
     if(!m||m.scope!==scope)return;
 
+
+    // OKEY_FRAME_THEME_V27
+
+    if(
+      game==='okey101'&&
+      ['init','theme'].includes(m.type)&&
+      ['light','dark'].includes(m.theme)
+    ){
+
+      document.documentElement.setAttribute(
+        'data-eris-theme',
+        m.theme
+      );
+    }
+
+    if(m.type==='theme')return;
+
     if(m.type==='init'&&!initialized){
       initialized=true;
       status('Aktif');
