@@ -446,7 +446,7 @@ jobs:
         run: docker run --rm -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
   android-java:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
         with:
@@ -455,6 +455,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
       - name: Restore Firebase Android config
         env:
           FIREBASE_CONFIG: ${{ secrets.LIDYACHAT_GOOGLE_SERVICES_JSON }}
@@ -521,9 +522,54 @@ jobs:
           java -cp "$RUNNER_TEMP/payment-flow-tests" PaymentFlowGateTest
 
       - name: Compile debug Java without signing credentials
+        shell: bash
         run: |
+          # MAVEN_429_RECOVERY_V211F19
+          set -euo pipefail
+
           chmod +x android-native/gradlew
-          android-native/gradlew -p android-native :app:compileDebugJavaWithJavac --no-daemon
+
+          LOG="$RUNNER_TEMP/android-java-compile.log"
+
+          for ATTEMPT in 1 2 3
+          do
+            echo "=== ANDROID JAVA ATTEMPT $ATTEMPT/3 ==="
+
+            if android-native/gradlew -p android-native :app:compileDebugJavaWithJavac --no-daemon 2>&1 | tee "$LOG"
+            then
+              echo "PASS: Android Java compilation"
+              exit 0
+            else
+              RC=$?
+            fi
+
+            if ! grep -Eq '429 Too Many Requests|429 from server|status code 429' "$LOG"
+            then
+              echo "FAIL: Non-rate-limit compilation error"
+              exit "$RC"
+            fi
+
+            if ! grep -q 'repo.maven.apache.org' "$LOG"
+            then
+              echo "FAIL: Unconfirmed Maven Central error"
+              exit "$RC"
+            fi
+
+            if [ "$ATTEMPT" -eq 3 ]
+            then
+              echo "FAIL: Maven Central rate limit persists"
+              exit "$RC"
+            fi
+
+            DELAY=$((ATTEMPT * 120))
+
+            echo "Maven Central rate limit detected"
+            echo "Backoff: ${DELAY}s"
+
+            sleep "$DELAY"
+          done
+
+          exit 1
 
   messaging-security:
     runs-on: ubuntu-latest

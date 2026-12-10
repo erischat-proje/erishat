@@ -451,7 +451,7 @@
 
     window.addEventListener('message',receive);
 
-    frame.src='./'+pages[game]+(game==='okey101'?'?v=27':'?v=3');
+    frame.src='./'+pages[game]+(game==='okey101'?'?v=211':'?v=3');
 
     container.replaceChildren(frame);
 

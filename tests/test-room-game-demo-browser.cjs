@@ -146,9 +146,6 @@ const readline=require('node:readline');
         '.o101-rack [data-tile="79"]'
       ).tap();
 
-      await frame.locator(
-        '.o101-tools summary'
-      ).tap();
 
       await frame.locator(
         '[data-action="discard"]'
@@ -190,7 +187,7 @@ const readline=require('node:readline');
       // Verify actual rendered theme variables.
 
       for(const [theme,color] of [
-        ['light','#f8f2e4'],
+        ['light','#faf5e9'],
         ['dark','#062c23']
       ]){
 
@@ -259,23 +256,58 @@ const readline=require('node:readline');
         22
       );
 
-      await frame.locator(
-        '.o101-tools summary'
-      ).tap();
-
-      await frame.locator(
-        '.o101-extra-menu'
-      ).waitFor();
-
-      const after=await board.boundingBox();
-
-      assert.ok(
-        Math.abs(before.height-after.height)<=1
+      assert.equal(
+        await frame.locator(
+          '.o101-tools,.o101-extra-menu'
+        ).count(),0
       );
 
-      await frame.locator(
-        '.o101-tools summary'
-      ).tap();
+      const geometry=await board.evaluate(n=>{
+        const rect=e=>e.getBoundingClientRect();
+
+        const source=n.querySelector(
+          '[data-source="discard"]'
+        );
+
+        const destination=n.querySelector(
+          '[data-drop="discard"]'
+        );
+
+        const rack=document.querySelector('.o101-rack');
+
+        const a=rect(source);
+        const b=rect(destination);
+        const r=rect(rack);
+
+        return {
+          pockets:n.querySelectorAll(
+            '.o101-discards>div'
+          ).length,
+          source:source.dataset.position,
+          destination:destination.dataset.position,
+          sourceLeft:a.right<=r.left+r.width/2,
+          destinationRight:b.left>=r.left+r.width/2,
+          overlap:Math.max(
+            0,rect(n).bottom-r.top
+          ),
+          slots:rack.querySelectorAll(
+            '[data-slot]'
+          ).length
+        };
+      });
+
+      assert.equal(geometry.pockets,4);
+      assert.equal(geometry.source,'left');
+      assert.equal(geometry.destination,'bottom');
+      assert.ok(geometry.sourceLeft);
+      assert.ok(geometry.destinationRight);
+      assert.ok(geometry.overlap<=1);
+      assert.equal(geometry.slots,30);
+
+      console.log(
+        'PASS: Four independent discard pockets',
+        JSON.stringify(geometry)
+      );
 
       console.log(
         'PASS: Stable board and rack layout',width
