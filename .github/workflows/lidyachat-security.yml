@@ -109,6 +109,9 @@ jobs:
             /frontend/welcome-history-live.js
             /frontend/welcome-payment-live.js
             /frontend/admin-workspace.js
+            /tests/admin-operations.dom.cjs
+            /tests/referral-assignment-v15.dom.cjs
+            /frontend/lidya-dealers.js
             /tests/welcome-admin.dom.cjs
             /frontend/welcome-packages-live.js
             /frontend/welcome-wheel-live.js
