@@ -17,6 +17,8 @@ from .room_cinema_models import (
 
 from .room_cinema_dj import (
     require_controller,
+    shared_mode_enabled,
+    moderator_membership,
     current_member,
     utc_time,
 )
@@ -120,7 +122,23 @@ def authorize_playback(db, identifier, user):
 
     grant_stamp = None
 
-    if room.owner_id != uid:
+    if room.owner_id != uid and shared_mode_enabled():
+        moderator = moderator_membership(
+            db, rid, uid
+        )
+
+        if moderator is None:
+            raise HTTPException(
+                403, "cinema_controller_required"
+            )
+
+        grant_stamp = (
+            "moderator",
+            moderator.id,
+            utc_time(moderator.created_at),
+        )
+
+    elif room.owner_id != uid:
         grant = db.get(
             RoomCinemaDJ,
             rid,

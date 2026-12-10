@@ -39,6 +39,10 @@ class CinemaRoomModeTests(unittest.TestCase):
                 "INSERT INTO rooms VALUES ('room-a'),('room-b')"
             ))
 
+        room_models.RoomModerator.__table__.create(
+            self.engine
+        )
+
         RoomCinemaMode.__table__.create(self.engine)
         RoomCameraSettings.__table__.create(self.engine)
 
@@ -161,6 +165,154 @@ class CinemaRoomModeTests(unittest.TestCase):
 
             self.assertFalse(state["active"])
             self.assertEqual(state["revision"], 0)
+
+
+    def add_moderator(self, uid="guest", rid="room-a"):
+        row = room_models.RoomModerator(
+            room_id=rid,
+            user_id=uid,
+        )
+
+        self.db.add(row)
+        self.db.flush()
+
+        return row
+
+    def test_shared_moderator_can_open_and_close(self):
+        self.add_moderator()
+
+        first = self.change(user=self.guest)
+
+        self.assertTrue(first["active"])
+        self.assertTrue(first["can_manage"])
+
+        second = self.change(
+            False, 1, user=self.guest
+        )
+
+        self.assertFalse(second["active"])
+
+    def test_removed_moderator_cannot_manage(self):
+        row = self.add_moderator()
+
+        self.change(user=self.guest)
+
+        self.db.delete(row)
+        self.db.flush()
+
+        with self.assertRaises(HTTPException) as exc:
+            self.change(
+                False, 1, user=self.guest
+            )
+
+        self.assertEqual(
+            exc.exception.status_code, 403
+        )
+
+    def test_foreign_room_moderator_denied(self):
+        self.add_moderator(rid="room-b")
+
+        with self.assertRaises(HTTPException) as exc:
+            self.change(user=self.guest)
+
+        self.assertEqual(
+            exc.exception.status_code,403
+        )
+
+    def test_shared_moderator_playback_authority(self):
+        from app import room_cinema_dj as dj
+
+        self.add_moderator()
+
+        with patch.object(
+            dj,"require_room",return_value=self.room
+        ), patch.object(
+            dj,"current_dj",return_value=None
+        ):
+            role = dj.role_view(
+                self.db,self.room,self.guest
+            )
+
+            self.assertTrue(role["is_moderator"])
+            self.assertTrue(role["can_control"])
+            self.assertFalse(role["can_assign_dj"])
+
+            self.assertEqual(
+                dj.require_controller(
+                    self.db,self.room.id,self.guest
+                ),
+                self.room
+            )
+
+    def test_shared_guest_dj_cannot_control(self):
+        from app import room_cinema_dj as dj
+
+        with patch.object(
+            dj,"require_room",return_value=self.room
+        ), patch.object(
+            dj,"current_dj",return_value=self.guest.id
+        ):
+            role = dj.role_view(
+                self.db,self.room,self.guest
+            )
+
+            self.assertFalse(role["can_control"])
+
+            with self.assertRaises(HTTPException) as exc:
+                dj.require_controller(
+                    self.db,self.room.id,self.guest
+                )
+
+            self.assertEqual(
+                exc.exception.status_code,403
+            )
+
+    def test_removed_moderator_playback_denied(self):
+        from app import room_cinema_dj as dj
+
+        row = self.add_moderator()
+
+        with patch.object(
+            dj,"require_room",return_value=self.room
+        ):
+            dj.require_controller(
+                self.db,self.room.id,self.guest
+            )
+
+            self.db.delete(row)
+            self.db.flush()
+
+            with self.assertRaises(HTTPException) as exc:
+                dj.require_controller(
+                    self.db,self.room.id,self.guest
+                )
+
+            self.assertEqual(
+                exc.exception.status_code,403
+            )
+
+    def test_legacy_dj_authority_preserved(self):
+        from app import room_cinema_dj as dj
+
+        with patch.dict(os.environ,{
+            "ROOM_CINEMA_ROOM_MODE_ENABLED":"false"
+        }), patch.object(
+            dj,"require_room",return_value=self.room
+        ), patch.object(
+            dj,"current_dj",return_value=self.guest.id
+        ):
+            role = dj.role_view(
+                self.db,self.room,self.guest
+            )
+
+            self.assertTrue(role["can_control"])
+
+            self.assertEqual(
+                dj.require_controller(
+                    self.db,self.room.id,self.guest
+                ),
+                self.room
+            )
 
 
 class CinemaModePostgreSQLTests(unittest.TestCase):

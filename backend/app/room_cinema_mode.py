@@ -49,6 +49,17 @@ def require_epoch():
     return epoch
 
 
+def can_manage_mode(db, room, user):
+    from .room_cinema_dj import moderator_membership
+
+    return (
+        room.owner_id == user.id
+        or moderator_membership(
+            db, room.id, user.id
+        ) is not None
+    )
+
+
 def mode_view(db, room, user):
     epoch = require_epoch()
 
@@ -81,14 +92,14 @@ def mode_view(db, room, user):
         "camera_active": camera_active,
         "activation_epoch": epoch,
         "revision": row.revision if current else 0,
-        "can_manage": room.owner_id == user.id,
+        "can_manage": can_manage_mode(db, room, user),
     }
 
 
 def set_mode(db, room, user, active,
              expected_epoch, expected_revision):
 
-    if room.owner_id != user.id:
+    if not can_manage_mode(db, room, user):
         raise HTTPException(
             403, "cinema_owner_required"
         )

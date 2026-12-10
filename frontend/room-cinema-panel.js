@@ -25,7 +25,7 @@
       cinema_joined: 'İzlemeye katıldın',
       cinema_player_closed: 'İzleme kapatıldı',
       cinema_player_hidden: 'Arka planda izleme kapatıldı',
-      cinema_tap_to_play: 'İzlemeye katıl düğmesine dokun',
+      cinema_tap_to_play: 'Oynatma engellendiyse videoya veya tam ekran düğmesine dokun',
       cinema_disabled: 'Sinema şu anda kullanılamıyor',
       cinema_access_denied: 'Sinema erişimi bulunmuyor',
       cinema_youtube_identity_required: 'YouTube oynatıcı kimliği doğrulanamadı',
@@ -56,7 +56,7 @@
       cinema_joined: 'İzləməyə qoşuldun',
       cinema_player_closed: 'İzləmə bağlandı',
       cinema_player_hidden: 'Arxa planda izləmə bağlandı',
-      cinema_tap_to_play: 'İzləməyə qoşul düyməsinə toxun',
+      cinema_tap_to_play: 'Oynatma bloklanıbsa videoya və ya tam ekran düyməsinə toxun',
       cinema_disabled: 'Kino hazırda əlçatan deyil',
       cinema_access_denied: 'Kinoya giriş icazəsi yoxdur',
       cinema_youtube_identity_required: 'YouTube pleyerinin kimliyi təsdiqlənmədi',
@@ -93,6 +93,7 @@
   function createPanel({
     roomId,
     sharedMode = false,
+    canManage = false,
     win = window,
     doc = document,
     bridge = win.LidyaCinemaRoom,
@@ -100,6 +101,7 @@
       win.LidyaCinemaView.createCinemaView
   }) {
     let disposed = false;
+    let manager = !sharedMode || canManage === true;
     let view = null;
     let searchPanel = null;
     let djPanel = null;
@@ -129,6 +131,7 @@
     let viewportTimer = null;
     let expanded = false;
     let autoAttempt = null;
+    let autoAttemptAt = 0;
     let manualStopped = false;
 
     root.className = 'lidya-cinema-panel';
@@ -253,6 +256,35 @@
         win.ErisCurrentRoomId || ''
       ) === String(roomId);
 
+    function canManagePanel() {
+      return manager && isActive();
+    }
+
+    function setCanManage(value) {
+      if (disposed || !sharedMode) return;
+
+      const next = value === true;
+
+      if (next === manager) return;
+
+      manager = next;
+
+      if (!manager) {
+        get('.lc-extensions').hidden = true;
+        manualStopped = false;
+        autoAttempt = null;
+        searchPanel?.invalidate();
+        djPanel?.sync(null);
+      } else {
+        djPanel?.sync(state);
+      }
+
+      controlPanel?.render();
+      searchPanel?.render();
+      render();
+      scheduleAutoPrepare();
+    }
+
     function render() {
       if (disposed) return;
 
@@ -278,19 +310,38 @@
 
       const hasVideo = !!state?.video_id;
 
-      button('prepare').hidden = prepared;
+      get('.lc-head').hidden = !manager;
+      get('.lc-details').hidden = !manager;
+      get('.lc-actions').hidden = !manager;
+      button('manage').hidden = !manager;
+
+      get('.lc-status').hidden =
+        !manager && statusKey !== 'cinema_tap_to_play';
+
+      if (!manager) {
+        get('.lc-extensions').hidden = true;
+        button('manage').setAttribute(
+          'aria-expanded', 'false'
+        );
+      }
+
+      button('prepare').hidden =
+        !manager || prepared;
 
       button('prepare').disabled =
         busy || !hasVideo;
 
-      button('join').hidden = !prepared;
+      button('join').hidden =
+        !manager || !prepared;
 
       button('join').disabled =
         busy || !hasVideo;
 
-      button('leave').hidden = !prepared;
+      button('leave').hidden =
+        !manager || !prepared;
 
-      button('refresh').disabled = busy;
+      button('refresh').hidden = !manager;
+      button('refresh').disabled = busy || !manager;
 
       button('fullscreen').disabled =
         !expanded && (!prepared || !hasVideo || busy);
@@ -347,7 +398,7 @@
               : 'paused';
       }
 
-      djPanel?.sync(value);
+      djPanel?.sync(manager ? value : null);
 
       if (!state) {
         prepared = false;
@@ -365,6 +416,9 @@
       if (disposed) return;
 
       statusKey = value;
+
+      if (value === 'cinema_player_hidden')
+        autoAttempt = null;
 
       if (value === 'cinema_joined') {
         joined = true;
@@ -489,8 +543,10 @@
         viewportTimer = null;
 
         if (!disposed && prepared &&
-            !playerVisible())
+            !playerVisible()) {
+          autoAttempt = null;
           view?.leavePlayback();
+        }
       }, 160);
     }
 
@@ -505,10 +561,14 @@
             manualStopped ||
             !state?.video_id ||
             !playerVisible() ||
-            autoAttempt === state.video_id)
+            (
+              autoAttempt === state.video_id &&
+              Date.now() - autoAttemptAt < 8000
+            ))
           return;
 
         autoAttempt = state.video_id;
+        autoAttemptAt = Date.now();
         preparePlayer();
       });
     }
@@ -575,6 +635,7 @@
         doc,
         isActive,
         isVisible: playerVisible,
+        autoWatch: sharedMode,
         onState,
         onStatus
       });
@@ -582,7 +643,7 @@
       if (win.LidyaCinemaSearch) {
         searchPanel = win.LidyaCinemaSearch.createSearch({
           mount: get('.lc-extensions'),
-          view, win, doc, isActive,
+          view, win, doc, isActive: canManagePanel,
           canSelect: () =>
             controlPanel?.canSelect() === true,
           onSelect: id => controlPanel?.run(
@@ -594,7 +655,7 @@
       if (win.LidyaCinemaDJ) {
         djPanel = win.LidyaCinemaDJ.createDJ({
           mount: get('.lc-extensions'),
-          view, win, doc, isActive,
+          view, win, doc, isActive: canManagePanel,
           onChange: () => {
             controlPanel?.render();
             searchPanel?.render();
@@ -606,7 +667,7 @@
         controlPanel =
           win.LidyaCinemaControls.createControls({
             mount: get('.lc-extensions'),
-            view, win, doc, isActive,
+            view, win, doc, isActive: canManagePanel,
             canControl: () =>
               djPanel?.canControl() === true,
             onChange: () => searchPanel?.render()
@@ -622,7 +683,7 @@
         viewportObserver.observe(get('.lc-mount'));
       }
 
-      djPanel?.sync(state);
+      djPanel?.sync(manager ? state : null);
       searchPanel?.render();
 
     } catch (error) {
@@ -634,13 +695,17 @@
       if (!isActive()) return;
       if (!expanded && !prepared) return;
 
+      if (sharedMode &&
+          statusKey === 'cinema_tap_to_play')
+        view.join();
+
       setExpanded(!expanded);
     };
 
     doc.addEventListener('keydown', onEscape);
 
     button('manage').onclick = () => {
-      if (!isActive()) return;
+      if (!canManagePanel()) return;
 
       const management = get('.lc-extensions');
 
@@ -675,17 +740,19 @@
     }
 
     button('prepare').onclick = () => {
+      if (!canManagePanel()) return;
       manualStopped = false;
       autoAttempt = state?.video_id || null;
       return preparePlayer();
     };
 
     button('join').onclick = () => {
-      if (!busy && isActive())
+      if (!busy && canManagePanel())
         view.join();
     };
 
     button('leave').onclick = () => {
+      if (!canManagePanel()) return;
       manualStopped = true;
       view.leavePlayback();
       prepared = false;
@@ -694,7 +761,7 @@
     };
 
     button('refresh').onclick = async () => {
-      if (busy || !isActive()) return;
+      if (busy || !canManagePanel()) return;
 
       busy = true;
       render();
@@ -768,6 +835,7 @@
       ready,
       close,
       isActive,
+      setCanManage,
       t,
       render,
       extensions: get('.lc-extensions')

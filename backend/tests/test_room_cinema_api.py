@@ -291,6 +291,56 @@ class CinemaAPITests(unittest.TestCase):
         )
 
 
+    def test_shared_viewer_search_denied_before_quota(self):
+        from app import room_cinema_dj as dj
+
+        with patch.dict(os.environ,{
+            "ROOM_CINEMA_ENABLED":"true",
+            "ROOM_CINEMA_ROOM_MODE_ENABLED":"true",
+        }), patch.object(
+            dj,"require_controller",
+            side_effect=HTTPException(
+                403,"cinema_controller_required"
+            )
+        ):
+            result = self.client.post(
+                self.path+"/search",
+                json={"query":"music"},
+            )
+
+        self.assertEqual(result.status_code,403)
+        self.search_for_user.assert_not_called()
+
+    def test_shared_search_rechecks_moderator(self):
+        from app import room_cinema_dj as dj
+
+        self.search_for_user.return_value = [
+            {"video_id":"abcdefghijk"}
+        ]
+
+        with patch.dict(os.environ,{
+            "ROOM_CINEMA_ENABLED":"true",
+            "ROOM_CINEMA_ROOM_MODE_ENABLED":"true",
+        }), patch.object(
+            dj,"require_controller",
+            side_effect=[
+                self.room,
+                HTTPException(
+                    403,"cinema_controller_required"
+                ),
+            ]
+        ):
+            result = self.client.post(
+                self.path+"/search",
+                json={"query":"music"},
+            )
+
+        self.assertEqual(result.status_code,403)
+        self.assertNotIn(
+            "abcdefghijk",result.text
+        )
+
+
 class CinemaFeatureFlagTests(unittest.TestCase):
 
     def test_disabled_by_default(self):

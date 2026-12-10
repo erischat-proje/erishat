@@ -391,8 +391,88 @@
       return true;
     }
 
+    function reconcile(payload) {
+      if (disposed || !consent ||
+          !applied || !isVisible())
+        return false;
+
+      const state = normalizeState(
+        payload, roomId
+      );
+
+      if (
+        state.activation_epoch !==
+          applied.activation_epoch ||
+        state.revision !== applied.revision ||
+        state.video_id !== applied.video_id ||
+        state.server_now < applied.server_now ||
+        state.video_id === null
+      ) return false;
+
+      if (
+        typeof player.getCurrentTime !== 'function' ||
+        typeof player.getPlayerState !== 'function'
+      ) return false;
+
+      const local = player.getCurrentTime();
+      const playerState = player.getPlayerState();
+
+      if (!Number.isFinite(local))
+        return false;
+
+      if (state.ended) {
+        if (playerState === 1 ||
+            playerState === 3)
+          player.pauseVideo();
+
+        return true;
+      }
+
+      if (!state.playing) {
+        if (playerState === 1 ||
+            playerState === 3)
+          player.pauseVideo();
+
+        return true;
+      }
+
+      // Let the current buffering operation finish.
+      if (playerState === 3)
+        return false;
+
+      const drift = Math.abs(
+        local - state.position
+      );
+
+      if (playerState === 1 && drift <= 2)
+        return false;
+
+      if (playerState === 1 ||
+          playerState === 2) {
+        if (drift > 2)
+          player.seekTo(state.position, true);
+
+        if (playerState === 2)
+          player.playVideo();
+
+        return true;
+      }
+
+      if ([-1, 0, 5].includes(playerState)) {
+        player.loadVideoById({
+          videoId: state.video_id,
+          startSeconds: state.position
+        });
+
+        return true;
+      }
+
+      return false;
+    }
+
     return {
       apply,
+      reconcile,
 
       joinPlayback(state) {
         if (disposed || !isVisible())

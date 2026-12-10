@@ -413,3 +413,148 @@ test('Periodic same revision does not force local seek',()=>{
 
   adapter.dispose();
 });
+
+test('Shared drift correction seeks to server position',()=>{
+  const {player,calls}=mockPlayer();
+
+  player.getCurrentTime=()=>30;
+  player.getPlayerState=()=>1;
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.joinPlayback(state());
+  calls.length=0;
+
+  adapter.reconcile(state({
+    position:90,
+    server_now:1060
+  }));
+
+  assert.deepEqual(calls,[
+    ['seekTo',90,true]
+  ]);
+
+  adapter.dispose();
+});
+
+test('Shared synchronized player is not interrupted',()=>{
+  const {player,calls}=mockPlayer();
+
+  player.getCurrentTime=()=>89;
+  player.getPlayerState=()=>1;
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.joinPlayback(state());
+  calls.length=0;
+
+  adapter.reconcile(state({
+    position:90,
+    server_now:1060
+  }));
+
+  assert.deepEqual(calls,[]);
+  adapter.dispose();
+});
+
+test('Shared buffering player is not repeatedly seeked',()=>{
+  const {player,calls}=mockPlayer();
+
+  player.getCurrentTime=()=>30;
+  player.getPlayerState=()=>3;
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.joinPlayback(state());
+  calls.length=0;
+
+  adapter.reconcile(state({
+    position:90,
+    server_now:1060
+  }));
+
+  assert.deepEqual(calls,[]);
+  adapter.dispose();
+});
+
+test('Shared reconciliation restores paused local player',()=>{
+  const {player,calls}=mockPlayer();
+
+  player.getCurrentTime=()=>30;
+  player.getPlayerState=()=>2;
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.joinPlayback(state());
+  calls.length=0;
+
+  adapter.reconcile(state({
+    position:90,
+    server_now:1060
+  }));
+
+  assert.deepEqual(calls,[
+    ['seekTo',90,true],
+    ['playVideo']
+  ]);
+
+  adapter.dispose();
+});
+
+test('Shared reconciliation stops at video end',()=>{
+  const {player,calls}=mockPlayer();
+
+  player.getCurrentTime=()=>299;
+  player.getPlayerState=()=>1;
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>true
+  });
+
+  adapter.joinPlayback(state());
+  calls.length=0;
+
+  adapter.reconcile(state({
+    position:300,
+    playing:false,
+    ended:true,
+    server_now:1270
+  }));
+
+  assert.deepEqual(calls,[['pauseVideo']]);
+
+  adapter.dispose();
+});
+
+test('Shared hidden player cannot reconcile',()=>{
+  const {player,calls}=mockPlayer();
+
+  let visible=true;
+
+  player.getCurrentTime=()=>30;
+  player.getPlayerState=()=>2;
+
+  const adapter=createPlayerAdapter({
+    player,roomId,isVisible:()=>visible
+  });
+
+  adapter.joinPlayback(state());
+  calls.length=0;
+  visible=false;
+
+  adapter.reconcile(state({
+    position:90,
+    server_now:1060
+  }));
+
+  assert.deepEqual(calls,[]);
+  adapter.dispose();
+});

@@ -1581,6 +1581,10 @@
       else window.ErisRoomCompleteV3?.openMenu?.(tab);
     });
 
+    window.LidyaRoomToolbar?.mount(
+      p,closePanels
+    );
+
     cinemaMenu?.mount(
       p,cinemaContext,closePanels
     );

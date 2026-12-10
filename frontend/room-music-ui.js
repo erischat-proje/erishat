@@ -124,6 +124,7 @@
   }
 
   function resetMusic(){
+    window.LidyaLocalMusicUI?.reset();
     musicEpoch++;
     musicDeniedUntil=0;
     loading=false;
@@ -246,7 +247,11 @@
               window.toast?.(musicTr(e.message));
           }
         };item.append(del);box.append(item)}
-      const active=rows.find(x=>x.is_playing);if(active){try{const player=await ensureAudio(active,scope);
+      const active=rows.find(x=>x.is_playing);
+      window.LidyaLocalMusicUI?.setRoomPlayback(
+        Boolean(active)
+      );
+      if(active){try{const player=await ensureAudio(active,scope);
       if(!musicValid(scope)||player!==audio)return;
       const position=Number(active.position_seconds||0)+(active.started_at?Math.max(0,(Date.now()-Date.parse(active.started_at))/1000):0);if(Number.isFinite(position)&&Math.abs(player.currentTime-position)>3)player.currentTime=position;if(player.paused)await player.play()}catch(e){if(musicValid(scope)&&e.name!=='NotAllowedError')
         window.toast?.(musicTr(e.message));
@@ -300,6 +305,7 @@
     }
   }
   function mount(){if(document.getElementById('erisMusicPanel'))return;const panel=document.createElement('div');panel.id='erisMusicPanel';panel.style.cssText="display:none;position:fixed;inset:0;z-index:40050;pointer-events:auto;background:var(--ui-overlay);align-items:flex-end;justify-content:center;color:var(--ui-ink)";panel.innerHTML="<div style=\"width:min(520px,100%);max-height:82vh;overflow:auto;background:var(--ui-panel);border-radius:24px 24px 0 0;padding:15px\"><div style=\"display:flex;justify-content:space-between\"><b data-l10n=\"🎵 Oda Müziği\">🎵 Oda Müziği</b><button data-close aria-label=\"Kapat\" data-l10n-aria-label=\"Kapat\">×</button></div><p data-l10n=\"Telefonundan MP3, M4A, OGG, FLAC veya WAV seç. En fazla 8 MB. Müziği ücretsiz ekleyebilirsin. Oynatmak için koltuğa oturman ve susturulmamış olman gerekir.\">Telefonundan MP3, M4A, OGG, FLAC veya WAV seç. En fazla 8 MB. Müziği ücretsiz ekleyebilirsin. Oynatmak için koltuğa oturman ve susturulmamış olman gerekir.</p><div data-pass style=\"padding:13px;border-radius:17px;border:1px solid var(--ui-line);background:linear-gradient(130deg,var(--ui-panel),var(--ui-panel));margin:13px 0\"><strong data-pass-state>🎵 Müzik erişimi kontrol ediliyor…</strong></div><div data-upload><input data-title placeholder=\"Parça adı\" data-l10n-placeholder=\"Parça adı\" maxlength=\"128\" style=\"width:100%;box-sizing:border-box\"><input data-file type=\"file\" accept=\".mp3,.m4a,.ogg,.flac,.wav,audio/*\" style=\"width:100%;margin:10px 0\"><button data-add type=\"button\" data-l10n=\"Müziği odaya ekle\">Müziği odaya ekle</button></div>"+"<section id=\"erisMusicPlayer\" style=\"margin:16px 0;padding:15px;border:1px solid var(--ui-line);border-radius:20px;background:linear-gradient(145deg,var(--ui-panel),var(--ui-panel))\">\n<b id=\"erisMusicNow\" style=\"display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\">Çalan parça yok</b>\n<input id=\"erisMusicProgress\" aria-label=\"Parçada ilerle\" data-l10n-aria-label=\"Parçada ilerle\" type=\"range\" min=\"0\" max=\"100\" value=\"0\" style=\"width:100%;accent-color:var(--ui-gold);margin:14px 0\">\n<div style=\"display:flex;gap:10px;align-items:center;justify-content:center\">\n<button type=\"button\" data-prev aria-label=\"Önceki parça\" data-l10n-aria-label=\"Önceki parça\" style=\"min-width:48px;min-height:46px\">⏮</button>\n<button type=\"button\" data-toggle aria-label=\"Oynat veya duraklat\" data-l10n-aria-label=\"Oynat veya duraklat\" style=\"min-width:54px;min-height:50px;border-radius:50%;background:linear-gradient(120deg,var(--ui-button),var(--ui-danger-bg));color:var(--ui-ink)\">▶</button>\n<button type=\"button\" data-next aria-label=\"Sonraki parça\" data-l10n-aria-label=\"Sonraki parça\" style=\"min-width:48px;min-height:46px\">⏭</button>\n</div>\n<label style=\"display:flex;gap:12px;align-items:center;margin-top:14px\">🔊 <input id=\"erisMusicVolume\" aria-label=\"Müzik ses düzeyi\" data-l10n-aria-label=\"Müzik ses düzeyi\" type=\"range\" min=\"0\" max=\"100\" value=\"70\" style=\"flex:1;accent-color:var(--ui-gold)\"></label>\n</section>"+'<div id="erisMusicList" role="status"></div></div>';document.body.append(panel);
+    window.LidyaLocalMusicUI?.mount(panel);
 
     window.LidyaI18n?.apply(panel);
 
@@ -340,7 +346,10 @@
           window.toast?.(musicTr(e.message));
       });
     };
-    panel.querySelector('[data-close]').onclick=()=>{panel.style.display='none'};
+    panel.querySelector('[data-close]').onclick=()=>{
+      window.LidyaLocalMusicUI?.close();
+      panel.style.display='none';
+    };
     panel.querySelector('[data-add]').onclick=async()=>{
       const scope=musicScope();
       if(!scope||!musicValid(scope))return;
@@ -369,7 +378,13 @@
       tracks=[];
     }
     roomId=nextRoom;
-    mount();const panel=document.getElementById('erisMusicPanel');panel.style.setProperty('display','flex','important');panel.style.setProperty('z-index','40050','important');panel.style.setProperty('pointer-events','auto','important');refreshAccess();load()}};
+    mount();const panel=document.getElementById('erisMusicPanel');panel.style.setProperty('display','flex','important');panel.style.setProperty('z-index','40050','important');panel.style.setProperty('pointer-events','auto','important');window.LidyaLocalMusicUI?.open(
+      panel,scope,musicValid
+    );
+    window.LidyaLocalMusicUI?.setRoomPlayback(
+      tracks.some(x=>x.is_playing)
+    );
+    refreshAccess();load()}};
   window.ErisRoom=window.ErisRoom||{};window.ErisRoom.music=id=>api(path(id));
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});else mount();
   window.addEventListener(
@@ -398,6 +413,7 @@
   window.ErisRoomMusicUI=Object.assign(window.ErisRoomMusicUI||{},{
     close(){
       const panel=document.getElementById('erisMusicPanel');
+      window.LidyaLocalMusicUI?.close();
       if(panel)panel.style.display='none';
     }
   });

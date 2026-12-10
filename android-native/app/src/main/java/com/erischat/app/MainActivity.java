@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     private int mediaPageGeneration;
     private volatile boolean viewportInsetsHandled;
     private WebView webView;
+    private LocalMusicLibrary localMusicLibrary;
     private PlayBillingCatalog playBillingCatalog;
     private LidyaRewardedAds lidyaRewardedAds;
     private LidyaNativeAdSession lidyaNativeAdSession;
@@ -305,6 +306,9 @@ public class MainActivity extends Activity {
             @Override public void onPageStarted(WebView view, String url, Bitmap icon) {
                 bundledContent.refresh();
                 pageGeneration++;
+
+                if (localMusicLibrary != null)
+                    localMusicLibrary.invalidate();
                 screenProtectionRevision++;
                 getWindow().addFlags(
                     WindowManager.LayoutParams.FLAG_SECURE
@@ -349,6 +353,18 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+
+        localMusicLibrary = new LocalMusicLibrary(
+            this,
+            webView,
+            () -> activityResumed &&
+                documentPageTrusted &&
+                trustedPage() &&
+                !isFinishing() &&
+                !isDestroyed()
+        );
+
+        localMusicLibrary.install();
 
         webView.loadUrl(ERISCHAT_URL);
         requestLidyaNotificationPermission();
@@ -418,6 +434,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         activityResumed = true;
+        notifyLocalMusicResume();
         notifyCameraLifecycle(true);
         if (!microphoneDialogOpen)
             completePendingMediaPermission();
@@ -448,6 +465,9 @@ public class MainActivity extends Activity {
             WindowManager.LayoutParams.FLAG_SECURE
         );
         activityResumed = false;
+
+        if (localMusicLibrary != null)
+            localMusicLibrary.invalidate();
         if (!microphoneDialogOpen)
             notifyCameraLifecycle(false);
 
@@ -461,6 +481,17 @@ public class MainActivity extends Activity {
         welcomeLaunchGeneration++;
         applyScreenAwake();
         super.onPause();
+    }
+
+    private void notifyLocalMusicResume() {
+        if (webView == null ||
+            !activityResumed ||
+            !trustedPage()) return;
+
+        webView.evaluateJavascript(
+            "window.dispatchEvent(new Event('lidya:local-music-resume'))",
+            null
+        );
     }
 
     private void notifyCameraLifecycle(boolean foreground) {
@@ -1298,6 +1329,14 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+
+        if (requestCode == LocalMusicLibrary.REQUEST_PERMISSION) {
+            if (localMusicLibrary != null)
+                localMusicLibrary.permissionResult();
+
+            notifyLocalMusicResume();
+            return;
+        }
         if (requestCode == FILE_CAMERA_PERMISSION) {
             Intent intent = pendingCameraIntent;
             pendingCameraIntent = null;
@@ -1451,6 +1490,11 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (localMusicLibrary != null) {
+            localMusicLibrary.close();
+            localMusicLibrary = null;
+        }
+
         if (lidyaBannerAds != null) {
             lidyaBannerAds.close();
         }

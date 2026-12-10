@@ -6,7 +6,10 @@ const {
   createPanel
 } = require('../frontend/room-cinema-panel.js');
 
-function fixture(sharedMode = false) {
+function fixture(
+  sharedMode = false,
+  canManage = false
+) {
   const dom = new JSDOM(
     '<button id="open">Open</button><section id="erisRoomSurface" class="show"><div id="erisLiveSeats"></div></section>',
     {url: 'https://lidyachat.com'}
@@ -50,6 +53,7 @@ function fixture(sharedMode = false) {
   const panel = createPanel({
     roomId: 'room-a',
     sharedMode,
+    canManage,
     win,
     doc,
     bridge: {},
@@ -71,6 +75,7 @@ function fixture(sharedMode = false) {
 
         join() {
           joined++;
+          hooks.onStatus('cinema_joined');
           return true;
         },
 
@@ -397,17 +402,17 @@ test('Shared guest prepares video automatically', async () => {
       '[data-lc-action="join"]'
     );
 
-    assert.equal(join.hidden, false);
+    assert.equal(join.hidden, true);
 
-    join.click();
-    assert.equal(f.joined(), 1);
+    join.onclick();
+    assert.equal(f.joined(), 0);
   } finally {
     f.cleanup();
   }
 });
 
 test('Manual stop prevents automatic restart', async () => {
-  const f = fixture(true);
+  const f = fixture(true,true);
 
   try {
     await f.panel.ready;
@@ -470,4 +475,90 @@ test('Hidden room surface closes cinema', async () => {
   } finally {
     f.cleanup();
   }
+});
+
+
+test('Shared viewer sees only video and fullscreen',async()=>{
+  const f=fixture(true);
+
+  try{
+    await f.panel.ready;
+    await new Promise(setImmediate);
+
+    const root=f.panel.root;
+    const get=q=>root.querySelector(q);
+
+    for(const q of [
+      '.lc-head',
+      '.lc-details',
+      '.lc-actions',
+      '.lc-status',
+      '.lc-manage',
+      '.lc-extensions'
+    ]){
+      assert.equal(get(q).hidden,true,q);
+    }
+
+    assert.equal(get('.lc-fullscreen').hidden,false);
+    assert.equal(get('.lc-fullscreen').disabled,false);
+
+    get('.lc-manage').onclick();
+
+    assert.equal(get('.lc-extensions').hidden,true);
+
+    get('[data-lc-action="leave"]').onclick();
+
+    assert.equal(f.leaves(),0);
+  }finally{f.cleanup()}
+});
+
+test('Moderator promotion and removal update live UI',async()=>{
+  const f=fixture(true);
+
+  try{
+    await f.panel.ready;
+    await new Promise(setImmediate);
+
+    const get=q=>f.panel.root.querySelector(q);
+
+    f.panel.setCanManage(true);
+
+    assert.equal(get('.lc-manage').hidden,false);
+
+    get('.lc-manage').click();
+
+    assert.equal(f.panel.extensions.hidden,false);
+
+    f.panel.setCanManage(false);
+
+    assert.equal(get('.lc-manage').hidden,true);
+    assert.equal(f.panel.extensions.hidden,true);
+    assert.equal(get('.lc-actions').hidden,true);
+    assert.equal(f.panel.root.isConnected,true);
+    assert.equal(f.prepares(),1);
+  }finally{f.cleanup()}
+});
+
+test('Fullscreen retries blocked shared playback',async()=>{
+  const f=fixture(true);
+
+  try{
+    await f.panel.ready;
+    await new Promise(setImmediate);
+
+    f.hooks().onStatus('cinema_tap_to_play');
+
+    const get=q=>f.panel.root.querySelector(q);
+
+    assert.equal(get('.lc-status').hidden,false);
+    assert.equal(get('.lc-actions').hidden,true);
+
+    get('.lc-fullscreen').click();
+
+    assert.equal(f.joined(),1);
+    assert.equal(
+      f.panel.root.classList.contains('lc-expanded'),
+      true
+    );
+  }finally{f.cleanup()}
 });

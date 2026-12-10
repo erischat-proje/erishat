@@ -1,0 +1,319 @@
+/* ROOM TOOLBAR V1: one compact room action row */
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready{
+  --lrt-action:40px;
+  --lrt-tools:86px;
+  --lrt-gap:6px;
+  --lrt-top:calc(var(--fit-header,70px) + 4px);
+  --lrt-ink:#513b24;
+  --lrt-card:#eee0c6;
+  --lrt-line:#c6a565;
+  --lrt-gold:#99703c;
+}
+
+html[data-eris-theme="dark"] body
+#erisRoomSurface#erisRoomSurface.lrt-ready{
+  --lrt-ink:#f0e5ce;
+  --lrt-card:#103b2c;
+  --lrt-line:#b99a60;
+  --lrt-gold:#dfbd76;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.eris-room-top{
+  display:grid!important;
+  grid-template-columns:40px minmax(0,1fr) 60px 36px 36px!important;
+  gap:5px!important;
+  align-items:center!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.eris-room-title{
+  min-width:0!important;
+  max-width:100%!important;
+  overflow:hidden!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+#erisRoomContributionButton{
+  position:absolute!important;
+  top:var(--lrt-top)!important;
+  left:8px!important;
+  right:auto!important;
+  bottom:auto!important;
+  width:calc(100% - var(--lrt-action) - var(--lrt-tools) - 30px)!important;
+  max-width:220px!important;
+  min-width:0!important;
+  height:var(--lrt-action)!important;
+  min-height:var(--lrt-action)!important;
+  padding:5px 8px!important;
+  box-sizing:border-box!important;
+  transform:none!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+#erisRoomContributionButton .lidya-contribution-total{
+  min-width:0!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  color:var(--rc-total-ink,#39270f)!important;
+  -webkit-text-fill-color:var(--rc-total-ink,#39270f)!important;
+  text-shadow:none!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.eris-room-quick-actions{
+  position:absolute!important;
+  top:var(--lrt-top)!important;
+  right:8px!important;
+  left:auto!important;
+  bottom:auto!important;
+  width:calc(var(--lrt-action) + var(--lrt-tools) + var(--lrt-gap))!important;
+  height:var(--lrt-action)!important;
+  gap:var(--lrt-gap)!important;
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+  transform:none!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.eris-room-quick-actions #erisRoomGift{
+  flex:0 0 var(--lrt-action)!important;
+  width:var(--lrt-action)!important;
+  min-width:var(--lrt-action)!important;
+  max-width:var(--lrt-action)!important;
+  height:var(--lrt-action)!important;
+  min-height:var(--lrt-action)!important;
+}
+
+/* Keep original nodes and handlers, remove them from layout. */
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+[data-lrt-overflow="true"]{
+  position:absolute!important;
+  inset:0 auto auto 0!important;
+  flex:none!important;
+  width:1px!important;
+  min-width:1px!important;
+  max-width:1px!important;
+  height:1px!important;
+  min-height:1px!important;
+  max-height:1px!important;
+  padding:0!important;
+  margin:0!important;
+  overflow:hidden!important;
+  clip-path:inset(50%)!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+#lidyaRoomTools{
+  position:relative!important;
+  display:flex!important;
+  flex:0 0 var(--lrt-tools)!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  width:var(--lrt-tools)!important;
+  min-width:var(--lrt-tools)!important;
+  max-width:var(--lrt-tools)!important;
+  height:var(--lrt-action)!important;
+  min-height:var(--lrt-action)!important;
+  padding:5px 9px!important;
+  border:1px solid var(--lrt-line)!important;
+  border-radius:12px!important;
+  background:var(--lrt-card)!important;
+  background-image:var(--rp-secondary)!important;
+  background-size:100% 100%!important;
+  box-sizing:border-box!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+#lidyaRoomTools b{
+  color:var(--lrt-ink)!important;
+  -webkit-text-fill-color:var(--lrt-ink)!important;
+  text-shadow:none!important;
+  font-size:12px!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+#lidyaRoomTools span{
+  display:block!important;
+  color:var(--lrt-gold)!important;
+  -webkit-text-fill-color:var(--lrt-gold)!important;
+  text-shadow:none!important;
+  font-size:20px!important;
+}
+
+#lidyaRoomTools[data-fire-active="true"]::after{
+  content:"";
+  position:absolute;
+  right:3px;
+  top:3px;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:#f7ab43;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.lrt-card{
+  display:flex!important;
+  flex-direction:row!important;
+  justify-content:space-between!important;
+  align-items:center!important;
+  gap:8px!important;
+  min-height:64px!important;
+  min-width:0!important;
+  padding:10px!important;
+  border:1px solid var(--lrt-line)!important;
+  border-radius:13px!important;
+  background:var(--lrt-card)!important;
+  background-image:var(--rp-secondary)!important;
+  background-size:100% 100%!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.lrt-card b{
+  color:var(--lrt-ink)!important;
+  -webkit-text-fill-color:var(--lrt-ink)!important;
+  text-shadow:none!important;
+  font-size:12px!important;
+  text-align:left!important;
+  white-space:normal!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.lrt-card-icon{
+  display:grid!important;
+  place-items:center!important;
+  flex:0 0 34px!important;
+  width:34px!important;
+  height:34px!important;
+  color:var(--lrt-gold)!important;
+  -webkit-text-fill-color:var(--lrt-gold)!important;
+  font-size:24px!important;
+}
+
+.lrt-card-icon img{
+  width:32px;
+  height:32px;
+  object-fit:contain;
+}
+
+@media(max-width:360px){
+  html body #erisRoomSurface#erisRoomSurface.lrt-ready{
+    --lrt-action:36px;
+    --lrt-tools:76px;
+  }
+}
+
+/* Cinema contrast: override inherited room white text. */
+html body #erisRoomSurface#erisRoomSurface
+#lidyaRoomCinemaPanel{
+  color:var(--lc-ink)!important;
+  -webkit-text-fill-color:var(--lc-ink)!important;
+  text-shadow:none!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#lidyaRoomCinemaPanel
+:is(b,strong,small,span,p,label,input,select,
+button,h1,h2,h3,h4){
+  color:var(--lc-ink)!important;
+  -webkit-text-fill-color:var(--lc-ink)!important;
+  text-shadow:none!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+#lidyaRoomCinemaPanel .lc-primary,
+html body #erisRoomSurface#erisRoomSurface
+#lidyaRoomCinemaPanel .lc-primary span{
+  color:var(--lc-button-ink)!important;
+  -webkit-text-fill-color:var(--lc-button-ink)!important;
+}
+
+/* V1.2: final geometry authority over legacy room rules. */
+
+html body #erisRoomSurface#erisRoomSurface#erisRoomSurface.lrt-ready
+> .eris-room-top {
+  display:flex!important;
+  flex-flow:row nowrap!important;
+  gap:5px!important;
+  align-items:center!important;
+  overflow:hidden!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface#erisRoomSurface.lrt-ready
+> .eris-room-top > .eris-room-title {
+  flex:1 1 0!important;
+  width:auto!important;
+  min-width:0!important;
+  max-width:none!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface#erisRoomSurface.lrt-ready
+> .eris-room-quick-actions {
+  top:var(--lrt-top)!important;
+  width:calc(var(--lrt-action) + var(--lrt-tools) + var(--lrt-gap))!important;
+  gap:var(--lrt-gap)!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface#erisRoomSurface.lrt-ready
+> #erisRoomContributionButton {
+  top:var(--lrt-top)!important;
+  width:calc(100% - var(--lrt-action) - var(--lrt-tools) - 30px)!important;
+  max-width:220px!important;
+  min-height:var(--lrt-action)!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface#erisRoomSurface.lrt-ready
+[data-lrt-overflow="true"] {
+  position:absolute!important;
+  inset:0 auto auto 0!important;
+  flex:none!important;
+  width:1px!important;
+  min-width:1px!important;
+  max-width:1px!important;
+  height:1px!important;
+  min-height:1px!important;
+  max-height:1px!important;
+  padding:0!important;
+  margin:0!important;
+  overflow:hidden!important;
+  clip-path:inset(50%)!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+
+#lidyaRoomTools[data-rain-active="true"]::after {
+  content:"";
+  position:absolute;
+  right:3px;
+  top:3px;
+  width:7px;
+  height:7px;
+  border-radius:50%;
+  background:#e5bd64;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.lrt-active-status {
+  color:var(--lrt-gold)!important;
+  -webkit-text-fill-color:var(--lrt-gold)!important;
+  text-shadow:none!important;
+  font-size:11px!important;
+  margin:5px 0 9px!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.lrt-active-status[hidden] {
+  display:none!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface.lrt-ready
+.lrt-card:disabled {
+  opacity:.45!important;
+  cursor:not-allowed!important;
+}
