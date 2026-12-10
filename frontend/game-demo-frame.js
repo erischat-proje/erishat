@@ -199,7 +199,34 @@
         }
       };
 
+
+      // OKEY_MELD_OWNER_V212
+      if(game==='okey101'){
+
+        document.addEventListener('click',e=>{
+
+          const label=document.getElementById(
+            'demoMeldOwner'
+          );
+
+          if(!label)return;
+
+          const meld=e.target.closest?.(
+            '.o101-meld'
+          );
+
+          const owner=meld?.querySelector(
+            'small'
+          )?.textContent;
+
+          label.textContent=owner||
+            'Test oturumu • 1 DA + 3 bot';
+
+        },true);
+      }
+
       send({type:'ready'});
+
     }
   );
 

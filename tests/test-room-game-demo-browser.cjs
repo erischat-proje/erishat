@@ -38,10 +38,10 @@ const readline=require('node:readline');
       args:['--no-sandbox']
     });
 
-    for(const width of [393,360]){
+    for(const [width,height] of [[393,800],[360,740],[320,640]]){
 
       const page=await browser.newPage({
-        viewport:{width,height:800},
+        viewport:{width,height},
         isMobile:true,
         hasTouch:true,
         reducedMotion:'reduce'
@@ -112,7 +112,123 @@ const readline=require('node:readline');
         };
       });
 
+
+      await page.evaluate(()=>{
+
+        const host=document.getElementById('demo');
+
+        host.style.width='calc(100vw - 24px)';
+        host.style.height='clamp(380px,76dvh,900px)';
+        host.style.margin='0 auto';
+
+      });
+
+      async function assertFullFit(frame,label){
+
+        const fit=await frame.locator(
+          '.o101-root'
+        ).evaluate(root=>{
+
+          const r=root.getBoundingClientRect();
+
+          const selectors=[
+            '.o101-premium-table',
+            '.o101-table-melds',
+            '.o101-table-players article',
+            '.o101-discards>div',
+            '.o101-stock-count',
+            '.o101-rack',
+            '.o101-rack-slot',
+            '.o101-opening-meter',
+            '.o101-quick-tools',
+            '.o101-quick-tools button'
+          ];
+
+          const nodes=selectors.flatMap(
+            selector=>[
+              ...root.querySelectorAll(selector)
+            ]
+          );
+
+          const outside=nodes.filter(n=>{
+
+            const a=n.getBoundingClientRect();
+
+            return a.width<=0 ||
+              a.height<=0 ||
+              a.top<r.top-1 ||
+              a.bottom>r.bottom+1 ||
+              a.left<r.left-1 ||
+              a.right>r.right+1 ||
+              a.bottom>innerHeight+1;
+
+          }).map(n=>({
+            class:n.className,
+            position:n.dataset.position,
+            slot:n.dataset.slot
+          }));
+
+          const board=root.querySelector(
+            '.o101-premium-table'
+          );
+
+          const game=root.querySelector(
+            '.o101-table-v26'
+          );
+
+          const clippedPockets=[
+            ...root.querySelectorAll(
+              '.o101-discards>div'
+            )
+          ].filter(n=>{
+
+            const a=n.getBoundingClientRect();
+
+            const hit=document.elementFromPoint(
+              a.x+a.width/2,a.y+a.height/2
+            );
+
+            return !hit||!n.contains(hit);
+
+          }).length;
+
+          return {
+            outside,
+            clippedPockets,
+            players:root.querySelectorAll(
+              '.o101-table-players article'
+            ).length,
+            pockets:root.querySelectorAll(
+              '.o101-discards>div'
+            ).length,
+            slots:root.querySelectorAll(
+              '.o101-rack-slot'
+            ).length,
+            gameOverflow:
+              game.scrollHeight>game.clientHeight+2,
+            boardOverflow:
+              board.scrollHeight>board.clientHeight+2
+          };
+        });
+
+        console.log(
+          'OKEY FULL FIT V212:',
+          width,height,label,JSON.stringify(fit)
+        );
+
+        assert.equal(fit.players,4);
+        assert.equal(fit.pockets,4);
+        assert.equal(fit.slots,30);
+
+        assert.deepEqual(fit.outside,[]);
+        assert.equal(fit.clippedPockets,0);
+
+        assert.equal(fit.gameOverflow,false);
+        assert.equal(fit.boardOverflow,false);
+      }
+
       // 101 Okey: original rack and rules.
+
 
       await page.evaluate(
         ()=>window.mountDemo('okey101','okey_finish')
@@ -226,7 +342,90 @@ const readline=require('node:readline');
         });
       }
 
+
+      // EXPAND / COLLAPSE V212
+
+      const toggle=page.locator(
+        '.lidya-okey-window-toggle'
+      );
+
+      await assertFullFit(frame,'compact');
+
+      const compactHeight=await page.locator(
+        '.lidya-game-demo-frame'
+      ).evaluate(n=>n.clientHeight);
+
+      await page.evaluate(()=>{
+        window.originalOkeyFrame=window.mounted.frame;
+      });
+
+      const rackBeforeToggle=await frame.locator(
+        '.o101-rack [data-tile]'
+      ).evaluateAll(nodes=>nodes.map(
+        n=>n.dataset.tile
+      ));
+
+      await toggle.tap();
+
+      assert.equal(
+        await toggle.getAttribute('aria-pressed'),
+        'true'
+      );
+
+      const expandedHeight=await page.locator(
+        '.lidya-game-demo-frame'
+      ).evaluate(n=>n.clientHeight);
+
+      assert.ok(
+        expandedHeight>compactHeight
+      );
+
+      assert.ok(await page.evaluate(()=>
+        window.originalOkeyFrame===window.mounted.frame
+      ));
+
+      assert.deepEqual(
+        await frame.locator(
+          '.o101-rack [data-tile]'
+        ).evaluateAll(nodes=>nodes.map(
+          n=>n.dataset.tile
+        )),
+        rackBeforeToggle
+      );
+
+      await assertFullFit(frame,'expanded');
+
+      assert.equal(await page.evaluate(()=>
+        localStorage.getItem(
+          'lidya.okey.demo.expanded.v212'
+        )
+      ),'true');
+
+      // Remount with saved preference.
+      frame=await mountOkey('okey_open');
+
+      assert.equal(
+        await toggle.getAttribute('aria-pressed'),
+        'true'
+      );
+
+      await assertFullFit(frame,'restored expanded');
+
+      await toggle.tap();
+
+      assert.equal(
+        await toggle.getAttribute('aria-pressed'),
+        'false'
+      );
+
+      await assertFullFit(frame,'restored compact');
+
+      console.log(
+        'PASS: Expand collapse and persisted preference'
+      );
+
       // Stable board and rack geometry.
+
 
       const board=frame.locator(
         '.o101-premium-table'
@@ -508,9 +707,36 @@ const readline=require('node:readline');
         await rack.locator('[data-tile]').count()<22
       );
 
+
+      await assertFullFit(frame,'after opening');
+
+      const smallTiles=await frame.locator(
+        '.o101-meld-row .o101-tile'
+      ).evaluateAll(nodes=>nodes.map(n=>{
+
+        const r=n.getBoundingClientRect();
+
+        return {
+          width:r.width,
+          height:r.height
+        };
+      }));
+
+      assert.ok(smallTiles.length>0);
+
+      assert.ok(smallTiles.every(
+        n=>n.width<=13.5&&n.height<=19.5
+      ));
+
+      console.log(
+        'PASS: Ultra compact central tiles',
+        JSON.stringify(smallTiles)
+      );
+
       console.log(
         'PASS: Direct series opening',width
       );
+
 
       // Direct five-pair opening.
 
@@ -625,7 +851,18 @@ const readline=require('node:readline');
         'PASS: Okey premium browser suite',width
       );
 
+
+      await page.evaluate(()=>{
+
+        const host=document.getElementById('demo');
+
+        host.style.width='100vw';
+        host.style.height='100dvh';
+
+      });
+
       // UNO: last card and original result screen.
+
 
       await page.evaluate(
         ()=>window.mountDemo('uno','uno_finish')

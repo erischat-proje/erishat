@@ -307,7 +307,127 @@
     frame.style.cssText=
       'display:block;width:100%;height:100%;border:0;';
 
+
+    // OKEY_WINDOW_TOGGLE_V212
+
+    const originalStyle=container.getAttribute('style');
+
+    const preference='lidya.okey.demo.expanded.v212';
+
+    let expanded=false;
+    let toggle=null;
+
+    function restoreStyle(){
+
+      if(originalStyle===null){
+        container.removeAttribute('style');
+      }else{
+        container.setAttribute(
+          'style',originalStyle
+        );
+      }
+    }
+
+    function setExpanded(value){
+
+      if(game!=='okey101'||!toggle)return;
+
+      expanded=!!value;
+
+      restoreStyle();
+
+      if(expanded){
+
+        Object.assign(container.style,{
+          position:'fixed',
+          inset:'0',
+          width:'100%',
+          height:'100dvh',
+          maxWidth:'100%',
+          maxHeight:'100dvh',
+          margin:'0',
+          border:'0',
+          borderRadius:'0',
+          zIndex:'2147483647',
+          overflow:'hidden',
+          boxSizing:'border-box'
+        });
+
+      }else{
+
+        container.style.position='relative';
+      }
+
+      container.dataset.okeyExpanded=
+        String(expanded);
+
+      const title=expanded?'Küçült':'Büyüt';
+
+      toggle.textContent=expanded?'⤡':'⤢';
+
+      toggle.title=title;
+      toggle.setAttribute('aria-label',title);
+
+      toggle.setAttribute(
+        'aria-pressed',String(expanded)
+      );
+
+      try{
+        localStorage.setItem(
+          preference,String(expanded)
+        );
+      }catch{}
+    }
+
+    function mountWindowToggle(){
+
+      if(game!=='okey101')return;
+
+      toggle=document.createElement('button');
+
+      toggle.type='button';
+
+      toggle.className='lidya-okey-window-toggle';
+
+      toggle.style.cssText=[
+        'position:absolute',
+        'top:2px',
+        'right:3px',
+        'z-index:10',
+        'width:35px',
+        'height:30px',
+        'min-height:30px',
+        'padding:0',
+        'display:grid',
+        'place-items:center',
+        'border:1px solid #b18a4c',
+        'border-radius:7px',
+        'background:#064735',
+        'color:#e7c782',
+        'font:700 21px system-ui',
+        'cursor:pointer',
+        'touch-action:manipulation'
+      ].join(';');
+
+      toggle.onclick=()=>{
+        setExpanded(!expanded);
+      };
+
+      container.append(toggle);
+
+      let saved=false;
+
+      try{
+        saved=localStorage.getItem(
+          preference
+        )==='true';
+      }catch{}
+
+      setExpanded(saved);
+    }
+
     // DEMO_SECURITY_V110A
+
     let disposed=false;
     let watchdog=null;
 
@@ -360,7 +480,19 @@
 
       observer.disconnect();
       clearInterval(watchdog);
+
+      if(toggle){
+
+        toggle.remove();
+        toggle=null;
+
+        restoreStyle();
+
+        delete container.dataset.okeyExpanded;
+      }
+
       frame.remove();
+
 
       await transport.close().catch(()=>{});
     }
@@ -451,9 +583,13 @@
 
     window.addEventListener('message',receive);
 
-    frame.src='./'+pages[game]+(game==='okey101'?'?v=211':'?v=3');
+    frame.src='./'+pages[game]+(game==='okey101'?'?v=212':'?v=3');
+
 
     container.replaceChildren(frame);
+
+    mountWindowToggle();
+
 
     observer.observe(document.body,{
       childList:true,
