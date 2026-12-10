@@ -1,0 +1,98 @@
+name: LidyaChat Room Stage Security
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stage-security:
+    name: Stage Security and Regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Stage backend syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          files = list(Path("backend/app").glob("room_stage*.py"))
+          assert len(files) >= 11
+          for p in files:
+              compile(p.read_text(), str(p), "exec")
+          print("Stage backend syntax passed")
+          PY
+
+      - name: Stage frontend syntax
+        run: node --check frontend/room-stage-panel.js
+
+      - name: Stage backend security
+        run: |
+          python -m unittest discover \
+            -s tests \
+            -p 'test_room_stage*.py' -v
+
+      - name: Stage frontend regression
+        run: node --test tests/test-room-stage-panel.cjs
+
+  stage-postgres:
+    name: Stage PostgreSQL Security
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: stage_test
+          POSTGRES_PASSWORD: stage_test
+          POSTGRES_DB: stage_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stage_test -d stage_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      ROOM_STAGE_TEST_DATABASE_URL: postgresql+psycopg://stage_test:stage_test@127.0.0.1:5432/stage_test
+      DATABASE_URL: postgresql+psycopg://stage_test:stage_test@127.0.0.1:5432/stage_test
+      PYTHONPATH: backend
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+
+      - name: Mandatory Stage PostgreSQL tests
+        run: |
+          test -n "$ROOM_STAGE_TEST_DATABASE_URL"
+          test -s backend/tests/test_room_stage_postgres.py
+          python backend/tests/test_room_stage_postgres.py

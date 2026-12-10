@@ -266,6 +266,12 @@ def change_microphone(
             db, room, user, node, enabled
         )
 
+    from .room_stage_microphone import restrict_seat
+
+    seated = restrict_seat(
+        db, room, user.id, seated
+    )
+
     def legacy():
         return request_microphone(
             node, room.id, user.id, enabled,

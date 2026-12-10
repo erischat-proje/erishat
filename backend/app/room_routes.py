@@ -1544,6 +1544,13 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
             db, room.id, remaining
         )
 
+        # STAGE V1: empty room cleanup.
+        from .room_stage_mode import (
+            close_empty_room_mode as close_stage_mode
+        )
+
+        close_stage_mode(db, room.id, remaining)
+
         # ROOM_CHARISMA_V106_EXPLICIT_LEAVE
         from . import room_charisma_flags
         from . import room_charisma_service

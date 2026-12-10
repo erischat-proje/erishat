@@ -254,6 +254,15 @@ def reconcile_participant(
         from .room_camera_flags import enabled as camera_enabled
         from .room_camera_models import RoomCameraSettings
 
+        from .room_stage_microphone import restrict_seat
+
+        seated = bool(seat and not seat.locked)
+
+        if eligible:
+            seated = restrict_seat(
+                db, room, user_id, seated
+            )
+
         camera_room = False
 
         if eligible and camera_enabled(db):
@@ -265,7 +274,7 @@ def reconcile_participant(
         ):
             return reconcile_media(
                 db, room, node, user_id,
-                seated=bool(seat and not seat.locked),
+                seated=seated,
                 muted=bool(seat is None or seat.muted),
                 mic_enabled=(
                     os.getenv("LIDYA_VOICE_MIC_CONTROL_ENABLED")
@@ -275,9 +284,7 @@ def reconcile_participant(
 
         action = required_action(
             eligible=eligible,
-            seated=bool(
-                seat and not seat.locked
-            ),
+            seated=seated,
             muted=bool(
                 seat is None or seat.muted
             ),
@@ -319,7 +326,12 @@ def cohort_room_snapshot(room_id, participants):
             camera_mic_mode
         )
 
-        if camera_mic_mode(db, room):
+        from .room_stage_mode import stage_mode_requested
+
+        if (
+            camera_mic_mode(db, room)
+            or stage_mode_requested(db, room.id)
+        ):
             return states
 
         for offset in range(0, len(ids), 128):
