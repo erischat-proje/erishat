@@ -939,3 +939,143 @@ html[data-demo-game="okey101"][data-eris-theme="dark"]
     line-height:9px;
   }
 }
+
+
+/* RESPONSIVE_RACK_V210C7 */
+
+@media(max-height:700px){
+
+  #erisRoomSurface.okey101-mode
+  .o101-table-v26{
+
+    min-height:0;
+    gap:2px;
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+
+  #erisRoomSurface.okey101-mode
+  .o101-table-v26 .o101-premium-table{
+
+    flex:1 1 176px;
+    min-height:56px;
+
+    overflow-y:auto;
+    overflow-x:hidden;
+
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    touch-action:pan-y;
+  }
+
+  #erisRoomSurface.okey101-mode
+  .o101-table-v26 .o101-rack-area{
+
+    flex:0 0 auto;
+    min-height:0;
+    max-height:none;
+    padding:3px;
+    margin-bottom:3px;
+  }
+
+  .o101-root .o101-rack{
+
+    grid-template-columns:
+      repeat(15,minmax(0,1fr));
+
+    grid-template-rows:repeat(2,auto);
+
+    padding:4px 3px;
+    gap:2px;
+  }
+
+  .o101-root .o101-rack-slot{
+
+    min-height:36px;
+  }
+
+  .o101-root .o101-rack-slot .o101-tile{
+
+    height:36px!important;
+    min-height:36px!important;
+  }
+
+  .o101-root .o101-rack-slot .o101-tile b{
+
+    font-size:17px;
+    line-height:19px;
+  }
+
+  .o101-root .o101-rack-slot .o101-tile i{
+
+    font-size:8px;
+    line-height:9px;
+  }
+
+  .o101-table-v26 .o101-rack-title{
+
+    margin-bottom:2px;
+    font-size:9px;
+  }
+
+  .o101-table-v26 .o101-info{
+
+    min-height:23px;
+    padding-block:1px;
+  }
+
+  .o101-table-v26 .o101-info button{
+
+    min-height:23px;
+  }
+
+  .o101-table-v26 .o101-turn-status{
+
+    padding-block:2px;
+    font-size:10px;
+  }
+
+  .o101-table-v26 .o101-opening-meter{
+
+    margin-block:2px;
+    padding:2px 4px;
+  }
+
+  .o101-table-v26 .o101-quick-tools{
+
+    margin-top:3px;
+    gap:3px;
+  }
+
+  .o101-table-v26 .o101-quick-tools button{
+
+    min-height:26px!important;
+  }
+
+  .o101-table-v26 .o101-tools summary{
+
+    min-height:20px;
+    padding-block:1px;
+  }
+}
+
+@media(max-height:550px) and (min-width:640px){
+
+  #erisRoomSurface.okey101-mode
+  .o101-table-v26 .o101-premium-table{
+
+    flex:1 1 150px;
+    min-height:56px;
+  }
+
+  .o101-root .o101-rack-slot{
+
+    min-height:34px;
+  }
+
+  .o101-root .o101-rack-slot .o101-tile{
+
+    height:34px!important;
+    min-height:34px!important;
+  }
+}

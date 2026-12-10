@@ -141,3 +141,30 @@ test('Opening target has dedicated board position',()=>{
   assert.ok(fixed.includes('pointer-events:auto;'));
   assert.ok(fixed.includes('touch-action:none;'));
 });
+
+
+test('Short screens prioritize the complete rack',()=>{
+
+  const compact=css.split(
+    '/* RESPONSIVE_RACK_V210C7 */'
+  )[1];
+
+  assert.ok(compact);
+
+  for(const requirement of [
+    '@media(max-height:700px)',
+    'flex:1 1 176px;',
+    'min-height:56px;',
+    'overflow-y:auto;',
+    'flex:0 0 auto;',
+    'repeat(15,minmax(0,1fr))',
+    'grid-template-rows:repeat(2,auto)',
+    'min-height:34px!important;'
+  ]){
+
+    assert.ok(
+      compact.includes(requirement),
+      requirement
+    );
+  }
+});

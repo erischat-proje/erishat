@@ -148,7 +148,97 @@ await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:targ
 for(const [width,height] of [[320,640],[393,820],[430,932],[844,390]])for(const theme of ['light','dark']){
 await page.setViewportSize({width,height});await page.evaluate(t=>document.documentElement.dataset.erisTheme=t,theme);
 assert(await page.locator('.o101-rack').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
-assert(await page.locator('.o101-rack').evaluate(n=>n.getBoundingClientRect().bottom<=innerHeight));
+// RESPONSIVE_RACK_BROWSER_V210C7
+
+const dimensions=()=>{
+
+  const rack=document.querySelector('.o101-rack');
+  const root=document.querySelector('.o101-root');
+  const board=document.querySelector('.o101-premium-table');
+  const content=document.querySelector('.o101-content');
+
+  const rect=n=>{
+
+    const r=n.getBoundingClientRect();
+
+    return {
+      top:r.top,
+      bottom:r.bottom,
+      height:r.height,
+      width:r.width
+    };
+  };
+
+  return {
+    viewport:{width:innerWidth,height:innerHeight},
+    rack:rect(rack),
+    root:rect(root),
+    board:rect(board),
+    content:rect(content),
+    slots:rack.querySelectorAll('[data-slot]').length
+  };
+};
+
+try{
+
+  await page.waitForFunction(()=>{
+
+    const rack=document.querySelector('.o101-rack');
+    const root=document.querySelector('.o101-root');
+
+    if(!rack||!root)return false;
+
+    const r=rack.getBoundingClientRect();
+    const g=root.getBoundingClientRect();
+
+    return (
+      r.bottom<=innerHeight+1&&
+      r.bottom<=g.bottom+1&&
+      r.top>=g.top-1
+    );
+
+  },null,{timeout:5000});
+
+}finally{
+
+  const geometry=await page.evaluate(dimensions);
+
+  console.log(
+    'RESPONSIVE RACK DIAGNOSTIC:',
+    JSON.stringify({
+      width,height,theme,...geometry
+    })
+  );
+
+  await require('node:fs').promises.mkdir(
+    'artifacts/okey-v29',
+    {recursive:true}
+  );
+
+  await page.screenshot({
+    path:'artifacts/okey-v29/room-'+
+      width+'x'+height+'-'+theme+'.png'
+  });
+}
+
+const geometry=await page.evaluate(dimensions);
+
+assert.equal(geometry.slots,30);
+
+assert.ok(
+  geometry.rack.bottom<=geometry.viewport.height+1,
+  JSON.stringify(geometry)
+);
+
+assert.ok(
+  geometry.rack.bottom<=geometry.root.bottom+1,
+  JSON.stringify(geometry)
+);
+
+console.log(
+  'PASS: Complete rack within game viewport',
+  width,height,theme
+);
 }
 await page.setViewportSize({width:430,height:932});await page.screenshot({path:'/tmp/okey-touch.png'});
 assert.deepEqual(errors,[]);await browser.close();await new Promise(r=>server.close(r));console.log('PASS: rack gaps, cancel, physical discard, wrong turn, deck drag, 8 viewport/theme cases');
