@@ -4,6 +4,8 @@
   const messages = Object.freeze({
     tr: {
       title: 'Sinema',
+      source: 'Video kaynağı: YouTube',
+      privacy: 'Gizlilik Politikası',
       fullscreen: 'Tam ekran',
       exit_fullscreen: 'Tam ekrandan çık',
       fullscreen_error: 'YouTube tam ekran düğmesini kullan',
@@ -35,6 +37,8 @@
 
     az: {
       title: 'Kino',
+      source: 'Video mənbəyi: YouTube',
+      privacy: 'Məxfilik Siyasəti',
       fullscreen: 'Tam ekran',
       exit_fullscreen: 'Tam ekrandan çıx',
       fullscreen_error: 'YouTube tam ekran düyməsini istifadə et',
@@ -161,6 +165,20 @@
                 aria-hidden="true">×</span>
         </button>
       </header>
+
+
+      <div class="lc-source-row">
+        <a class="lc-youtube-source"
+           href="https://www.youtube.com/"
+           target="_blank"
+           rel="noopener noreferrer"
+           data-lc-text="source"></a>
+        <a class="lc-privacy-link"
+           href="https://www.lidyachat.com/privacy.html"
+           target="_blank"
+           rel="noopener noreferrer"
+           data-lc-text="privacy"></a>
+      </div>
 
       <div class="lc-player">
         <div class="lc-mount"></div>
@@ -300,6 +318,12 @@
 
       get('.lc-status').textContent =
         t(statusKey);
+
+
+      get('.lc-privacy-link').href =
+        language() === 'az'
+          ? 'https://www.lidyachat.com/privacy-az.html'
+          : 'https://www.lidyachat.com/privacy.html';
 
       renderClock();
 

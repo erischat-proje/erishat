@@ -3,7 +3,8 @@
 
   const labels = {
     tr: {
-      title: 'Video arama',
+      title: 'YouTube video arama',
+      source: 'Kaynak: YouTube',
       placeholder: 'YouTube videosu ara…',
       search: 'Ara',
       select: 'Videoyu seç',
@@ -19,7 +20,8 @@
       offline: 'Sinema bağlantısı bekleniyor'
     },
     az: {
-      title: 'Video axtarışı',
+      title: 'YouTube video axtarışı',
+      source: 'Mənbə: YouTube',
       placeholder: 'YouTube videosu axtar…',
       search: 'Axtar',
       select: 'Videonu seç',
@@ -202,7 +204,12 @@
         Math.floor(n / 60) + ':' +
         String(n % 60).padStart(2, '0');
 
-      copy.append(title, channel, duration);
+
+      const source = doc.createElement('small');
+      source.dataset.lcs = 'source';
+      source.className = 'lc-result-source';
+
+      copy.append(title, channel, duration, source);
 
       const choose=doc.createElement('button');
       choose.type='button';

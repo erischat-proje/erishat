@@ -644,3 +644,49 @@ test('YouTube requires more than half of player area visible', async () => {
     f.cleanup();
   }
 });
+
+test('Cinema source and privacy TR/AZ',async()=>{
+  const f=fixture(true,false);
+
+  try{
+    await f.panel.ready;
+
+    const root=f.panel.root;
+    const source=root.querySelector('.lc-youtube-source');
+    const privacy=root.querySelector('.lc-privacy-link');
+
+    assert.equal(source.href,'https://www.youtube.com/');
+    assert.equal(source.textContent,'Video kaynağı: YouTube');
+
+    assert.equal(
+      privacy.href,
+      'https://www.lidyachat.com/privacy.html'
+    );
+
+    f.setLanguage('az');
+
+    assert.equal(source.textContent,'Video mənbəyi: YouTube');
+
+    assert.equal(
+      privacy.href,
+      'https://www.lidyachat.com/privacy-az.html'
+    );
+
+    for(const a of [source,privacy]){
+      assert.equal(a.target,'_blank');
+      assert.ok(a.relList.contains('noopener'));
+      assert.ok(a.relList.contains('noreferrer'));
+    }
+
+    f.setLanguage('tr');
+
+    assert.equal(privacy.textContent,'Gizlilik Politikası');
+
+    console.log('PASS: Cinema source attribution');
+    console.log('PASS: TR/AZ privacy links');
+    console.log('PASS: Secure external links');
+
+  }finally{
+    f.cleanup();
+  }
+});
