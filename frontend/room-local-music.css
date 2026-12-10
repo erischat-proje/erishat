@@ -1,0 +1,122 @@
+#erisMusicPanel {
+  --lm-bg:#f8f0df;
+  --lm-card:#eee0c6;
+  --lm-ink:#513b24;
+  --lm-muted:#816747;
+  --lm-gold:#99703c;
+  --lm-line:#c6a565;
+}
+
+html[data-eris-theme="dark"] #erisMusicPanel {
+  --lm-bg:#071e17;
+  --lm-card:#103b2c;
+  --lm-ink:#f0e5ce;
+  --lm-muted:#c8b996;
+  --lm-gold:#dfbd76;
+  --lm-line:#b99a60;
+}
+
+#erisMusicPanel .lm-local {
+  color:var(--lm-ink);
+  background:var(--lm-bg);
+  border-radius:16px;
+  padding:10px;
+}
+
+#erisMusicPanel :is(.lm-local,.lm-queue,.lm-button)[hidden]{
+  display:none!important;
+}
+
+#erisMusicPanel .lm-tabs,
+#erisMusicPanel .lm-controls {
+  display:flex;
+  gap:8px;
+  margin:10px 0;
+}
+
+#erisMusicPanel .lm-tabs button,
+#erisMusicPanel .lm-controls button {
+  flex:1;
+  min-width:0;
+}
+
+#erisMusicPanel .lm-button {
+  border:1px solid var(--lm-line)!important;
+  background:var(--lm-card)!important;
+  color:var(--lm-ink)!important;
+  border-radius:12px!important;
+  min-height:42px;
+}
+
+#erisMusicPanel .lm-tabs [aria-selected="true"]{
+  border:2px solid var(--lm-gold)!important;
+  font-weight:800;
+}
+
+#erisMusicPanel .lm-search{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  background:var(--lm-card)!important;
+  color:var(--lm-ink)!important;
+  border-color:var(--lm-line)!important;
+}
+
+#erisMusicPanel .lm-track{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-height:58px;
+  padding:7px;
+  margin:6px 0;
+  background:var(--lm-card);
+  border:1px solid var(--lm-line);
+  border-radius:12px;
+}
+
+#erisMusicPanel .lm-icon{
+  color:var(--lm-gold);
+  font-size:25px;
+  flex:none;
+}
+
+#erisMusicPanel .lm-info{
+  flex:1;
+  min-width:0;
+}
+
+#erisMusicPanel :is(.lm-title,.lm-detail,.lm-now){
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+#erisMusicPanel :is(.lm-title,.lm-now){
+  color:var(--lm-ink)!important;
+  font-size:13px;
+}
+
+#erisMusicPanel :is(.lm-detail,.lm-count,.lm-time,.lm-status){
+  color:var(--lm-muted)!important;
+  font-size:11px;
+}
+
+#erisMusicPanel .lm-list{
+  max-height:34dvh;
+  overflow:auto;
+}
+
+#erisMusicPanel .lm-player{
+  padding:12px;
+  margin-top:12px;
+  background:var(--lm-card);
+  border:1px solid var(--lm-line);
+  border-radius:16px;
+}
+
+#erisMusicPanel :is(.lm-progress,.lm-volume){
+  width:100%;
+  box-sizing:border-box;
+  accent-color:var(--lm-gold);
+}
