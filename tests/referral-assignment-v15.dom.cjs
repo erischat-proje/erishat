@@ -265,3 +265,57 @@ for(const kind of ['dealer','support']){
  });
 
 }
+
+
+for(const kind of ['dealer','support']){
+
+ test(kind+' stock summary loads automatically',async()=>{
+
+  const f=await fixture(kind);
+
+  try{
+
+   const summary=f.d.querySelector(
+    '.lb-referral-stock-summary-v15'
+   );
+
+   assert.ok(summary);
+   assert.ok(summary.textContent.includes('LIDYA 👑'));
+
+   assert.equal(
+    summary.querySelectorAll(
+     '.lb-referral-counters-v15 strong'
+    ).length,4
+   );
+
+   assert.ok(f.calls.some(
+    c=>c.path==='/v1/referrals/assigned/me'
+       &&c.query.get('limit')==='5'
+   ));
+
+   f.w.localStorage.setItem(
+    'erischat.accessToken.v1',
+    'different-account'
+   );
+
+   f.w.dispatchEvent(
+    new f.w.Event('erischat:auth')
+   );
+
+   assert.equal(
+    f.d.querySelector('.lb-mask'),null
+   );
+
+   assert.ok(
+    !f.d.body.textContent.includes('LIDYA 👑')
+   );
+
+  }finally{
+
+   f.close();
+
+  }
+
+ });
+
+}

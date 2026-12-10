@@ -657,6 +657,8 @@ async function showAssignedReferralsV15(){
   refT15('Özel Referans Kodlarım')
  );
 
+ refTrack15(panel,session);
+
  refButton15(
   panel,'Stok Yönetimine Dön','←',
   openDealer
@@ -815,6 +817,8 @@ async function showReferralUsesV15(row,session){
  const panel=overlay(
   refT15('Referans Kullanım Geçmişi')
  );
+
+ refTrack15(panel,session);
 
  refButton15(
   panel,'Kodlarıma dön','←',
@@ -1036,20 +1040,144 @@ async function showReferralUsesV15(row,session){
 }
 
 
-function mountAssignedReferralV15(panel){
+// REFERRAL_STOCK_SUMMARY_V15
+
+let refTrackedPanel15=null;
+
+function refTrack15(panel,session){
+
+ refTrackedPanel15={panel,session};
+
+}
+
+function refSessionCheck15(){
+
+ const current=refTrackedPanel15;
+
+ if(!current)return;
+
+ if(!refGuard15(
+  current.panel,current.session
+ ))refTrackedPanel15=null;
+
+}
+
+window.addEventListener(
+ 'erischat:auth',refSessionCheck15
+);
+
+window.addEventListener(
+ 'storage',refSessionCheck15
+);
+
+async function mountAssignedReferralV15(panel){
+
+ const session=token();
+
+ if(!refGuard15(panel,session))return;
+
+ refTrack15(panel,session);
 
  const wrap=elt(
-  'div','lb-assigned-referral-v15'
+  'section','lb-assigned-referral-v15'
  );
 
  wrap.style.cssText='margin:8px 0 16px';
 
  refButton15(
   wrap,'Özel Referans Kodlarım','🎟',
-  showAssignedReferralsV15
+  ()=>{
+
+   if(!refGuard15(panel,session))return;
+
+   return showAssignedReferralsV15();
+
+  }
  );
 
+ const status=refLabel15(
+  'p','lb-msg',
+  'Referans bilgileri yükleniyor…'
+ );
+
+ status.setAttribute('role','status');
+
+ const list=elt(
+  'div','lb-referral-stock-summary-v15'
+ );
+
+ wrap.append(status,list);
  panel.append(wrap);
+
+ try{
+
+  const data=await refApi15(
+   '?limit=5',session
+  );
+
+  if(!refGuard15(panel,session))return;
+
+  const rows=data.items||[];
+
+  if(!rows.length){
+
+   status.replaceWith(refLabel15(
+    'p','lb-msg',
+    'Henüz özel referans kodunuz tanımlanmadı.'
+   ));
+
+   return;
+
+  }
+
+  status.remove();
+
+  for(const row of rows){
+
+   const card=refCard15(list);
+
+   const code=elt(
+    'strong','lb-stock',row.code
+   );
+
+   code.style.cssText=
+    'display:block;font-size:19px;'+
+    'white-space:pre-wrap;overflow-wrap:anywhere';
+
+   card.append(
+    code,
+    elt('p','lb-msg',refState15(row))
+   );
+
+   refCounters15(card,row.counts);
+
+   refButton15(
+    card,'Kullanım geçmişi','›',
+    ()=>{
+
+     if(!refGuard15(panel,session))return;
+
+     return showReferralUsesV15(
+      row,session
+     );
+
+    }
+   );
+
+  }
+
+ }catch(error){
+
+  if(refGuard15(panel,session)){
+
+   status.replaceWith(
+    elt('p','lb-msg',refError15(error))
+   );
+
+  }
+
+ }
+
 }
 
 
@@ -1225,7 +1353,7 @@ async function boot(){
   }
  }catch{if(serial===checkSerial){document.getElementById('lidya-dealer-menu')?.remove();updateMyProfile(null);}}
 }
-function sync(){const v=token();if(v!==lastToken){lastToken=v;boot();}}
+function sync(){refSessionCheck15();const v=token();if(v!==lastToken){lastToken=v;boot();}}
 window.addEventListener('erischat:auth',()=>{lastToken=token();boot()});window.addEventListener('pageshow',boot);window.addEventListener('online',boot);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')boot()});setInterval(()=>{if(document.visibilityState==='visible'&&token())boot()},20000);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();setInterval(sync,5000);
 // Public LB badge, independent of the SA/UA/FA/DA staff-identity rendering.
 const cache=new Map();let pending=false;
