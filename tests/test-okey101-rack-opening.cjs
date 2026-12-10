@@ -340,3 +340,77 @@ test('Direct opening retains original server action',()=>{
     )
   );
 });
+
+
+test('Actual demo server suggestions enable series and pair opening',()=>{
+
+  const {execFileSync}=require('node:child_process');
+
+  const snapshots=JSON.parse(
+    execFileSync('python',['-c',`
+import sys,json
+sys.path.insert(0,'backend')
+
+from app.room_game_demo_engine import (
+    create_demo,interface_snapshot
+)
+
+print(json.dumps([
+    interface_snapshot(create_demo(
+        "okey101",scenario=name
+    ))
+    for name in ("okey_open","okey_pairs")
+]))
+`],{encoding:'utf8'})
+  );
+
+  const smartCode=source.split(
+    '// SMART_RACK_V21_BEGIN'
+  )[1].split(
+    '// SMART_RACK_V21_END'
+  )[0];
+
+  const smartRack=vm.runInNewContext(
+    smartCode+'\nsmartRack;'
+  );
+
+  for(const [i,v] of snapshots.entries()){
+
+    const p=v.state.players.find(
+      p=>p.user_id===v.my_id
+    );
+
+    const mode=i?'pair':'series';
+
+    const rack=smartRack(
+      p.hand,
+      i?v.pair_suggestions:v.suggestions
+    );
+
+    const result=plan(
+      rack,p.hand,v.state.joker,mode
+    );
+
+    assert.equal(rack.length,30);
+
+    assert.equal(
+      rack.filter(t=>t!==null).length,
+      p.hand.length
+    );
+
+    assert.ok(
+      result.points>=(
+        i?v.state.pair_threshold:v.state.threshold
+      ),
+      JSON.stringify({mode,rack,result})
+    );
+
+    assert.equal(
+      allowed(result,mode,v.state,p),
+      true
+    );
+
+    assert.ok(result.remaining.length>=1);
+  }
+});
+

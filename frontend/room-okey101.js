@@ -913,8 +913,39 @@
  }
 
  function bindGestures(root){
+
+   // TOUCH_SORT_V210C3
+
+   let sortTouch=null;
+
    root.onpointerdown=e=>{
      suppressClickUntil=0;
+
+     sortTouch=null;
+
+     const sortButton=e.target.closest(
+       '.o101-quick-tools [data-action="sort"],'+
+       '.o101-quick-tools [data-action="sort-pairs"]'
+     );
+
+     if(
+       e.pointerType==='touch'&&
+       e.button===0&&e.isPrimary&&
+       sortButton&&!sortButton.disabled&&
+       !pending&&!editor&&!processing&&
+       !rulesOpen&&!showScores
+     ){
+
+       sortTouch={
+         pointer:e.pointerId,
+         action:sortButton.dataset.action,
+         x:e.clientX,
+         y:e.clientY
+       };
+
+       return;
+     }
+
      if(e.button!==0||!e.isPrimary||pending||editor||processing||rulesOpen||showScores)return;
      const source=e.target.closest('.o101-rack [data-tile],.o101-deck [data-source],.o101-discards [data-source="discard"]');
      if(!source||source.disabled)return;
@@ -924,6 +955,20 @@
 
    };
    root.onpointermove=e=>{
+
+     if(sortTouch?.pointer===e.pointerId){
+
+       if(Math.hypot(
+         e.clientX-sortTouch.x,
+         e.clientY-sortTouch.y
+       )>7){
+
+         sortTouch=null;
+       }
+
+       return;
+     }
+
      const d=drag;if(!d||d.pointer!==e.pointerId)return;
      if(!d.active&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<7)return;
      e.preventDefault();
@@ -934,6 +979,39 @@
      if(target&&root.contains(target))target.classList.add('o101-drop-hover');
    };
    root.onpointerup=e=>{
+
+     if(sortTouch?.pointer===e.pointerId){
+
+       const touch=sortTouch;
+       sortTouch=null;
+
+       const b=document.elementFromPoint(
+         e.clientX,e.clientY
+       )?.closest(
+         '.o101-quick-tools [data-action]'
+       );
+
+       if(
+         !pending&&!editor&&!processing&&
+         !rulesOpen&&!showScores&&
+         b&&!b.disabled&&
+         b.dataset.action===touch.action&&
+         Math.hypot(
+           e.clientX-touch.x,
+           e.clientY-touch.y
+         )<=7
+       ){
+
+         e.preventDefault();
+
+         suppressClickUntil=Date.now()+400;
+
+         action(touch.action,b);
+       }
+
+       return;
+     }
+
      const d=drag;if(!d||d.pointer!==e.pointerId)return;
      const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-slot],[data-drop],[data-option],[data-replace],.o101-meld');
      const active=d.active;cancelDrag();if(root.hasPointerCapture(e.pointerId))root.releasePointerCapture(e.pointerId);
@@ -1003,7 +1081,10 @@
        else notice('Bu taş bu pere işlenemez.');
      }
    };
-   root.onpointercancel=()=>cancelDrag();root.onlostpointercapture=e=>{if(e.target===root)cancelDrag();};
+   root.onpointercancel=()=>{
+     sortTouch=null;
+     cancelDrag();
+   };root.onlostpointercapture=e=>{if(e.target===root)cancelDrag();};
  }
  function notice(s){error=s;render();}
  function renderLobby(out){const s=state(),p=me(),seat=data.seats.find(p=>p.user_id===data.my_id)?.seat,first=s?.players.find(p=>p.seat===1),active=s?.status==='lobby';

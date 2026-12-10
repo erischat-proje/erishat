@@ -379,15 +379,94 @@ const readline=require('node:readline');
         'PASS: Native touch rack movement',width
       );
 
+
+      // TOUCH_SORT_DIAGNOSTIC_V210C3
+
+      await frame.locator(
+        '.o101-root'
+      ).evaluate(root=>{
+
+        window.okeySortEvents=[];
+
+        for(const type of [
+          'pointerdown',
+          'pointerup',
+          'pointercancel',
+          'click'
+        ]){
+
+          root.addEventListener(type,e=>{
+
+            const b=e.target.closest(
+              '[data-action]'
+            );
+
+            if(b){
+
+              window.okeySortEvents.push({
+                type,
+                action:b.dataset.action,
+                pointer:e.pointerType||null
+              });
+            }
+          },true);
+        }
+      });
+
+      async function sortDiagnostic(){
+
+        return frame.locator(
+          '.o101-root'
+        ).evaluate(root=>({
+
+          meter:root.querySelector(
+            '.o101-opening-meter'
+          )?.textContent,
+
+          turn:root.querySelector(
+            '.o101-turn-status'
+          )?.textContent,
+
+          busy:root.getAttribute('aria-busy'),
+
+          slots:[...root.querySelectorAll(
+            '.o101-rack [data-slot]'
+          )].map(n=>(
+            n.querySelector('[data-tile]')
+              ?.dataset.tile??null
+          )),
+
+          buttons:[...root.querySelectorAll(
+            '.o101-quick-tools button'
+          )].map(b=>({
+            action:b.dataset.action,
+            disabled:b.disabled
+          })),
+
+          events:window.okeySortEvents
+
+        }));
+      }
+
       // Direct series opening.
 
       await frame.locator(
         '.o101-quick-tools [data-action="sort"]'
       ).tap();
 
+      console.log(
+        'SERIES SORT DIAGNOSTIC:',
+        JSON.stringify(await sortDiagnostic())
+      );
+
+      await page.screenshot({
+        path:'artifacts/okey-v29/'+
+          width+'-after-series-sort.png'
+      });
+
       await frame.locator(
         '[data-action="rack-open-series"]:enabled'
-      ).tap();
+      ).tap({timeout:10000});
 
       await frame.locator(
         '.o101-opening-meter .opened'
