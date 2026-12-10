@@ -80,7 +80,7 @@ test('Cinema search live Azerbaijani localization', () => {
 
     assert.equal(
       f.search.root.querySelector('h3').textContent,
-      'Video axtarışı'
+      'YouTube video axtarışı'
     );
   } finally {
     f.close();
@@ -164,6 +164,44 @@ test('Cinema duplicate requests blocked', async () => {
 
     f.complete();
     await task;
+  } finally {
+    f.close();
+  }
+});
+
+
+test('Cinema search YouTube source attribution TR/AZ', async () => {
+  const f = fixture();
+
+  try {
+    assert.equal(
+      f.search.root.querySelector('h3').textContent,
+      'YouTube video arama'
+    );
+
+    const task = f.search.search();
+    f.complete();
+    await task;
+
+    const source = f.search.root.querySelector(
+      '.lc-result-source'
+    );
+
+    assert.ok(source);
+    assert.equal(source.textContent, 'Kaynak: YouTube');
+
+    f.az();
+
+    assert.equal(source.textContent, 'Mənbə: YouTube');
+
+    assert.equal(
+      f.search.root.querySelector('h3').textContent,
+      'YouTube video axtarışı'
+    );
+
+    console.log('PASS: YouTube result attribution');
+    console.log('PASS: Search live TR/AZ localization');
+
   } finally {
     f.close();
   }
