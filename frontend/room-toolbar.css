@@ -317,3 +317,66 @@ html body #erisRoomSurface#erisRoomSurface.lrt-ready
   opacity:.45!important;
   cursor:not-allowed!important;
 }
+
+/* V2.2: Original room premium artwork */
+
+html body #erisRoomSurface#erisRoomSurface#erisRoomSurface
+#lidyaRoomTools {
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:4px!important;
+  background-image:var(--rp-secondary)!important;
+  border-color:var(--rp-line)!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface#erisRoomSurface
+#lidyaRoomTools > b {
+  order:0!important;
+  flex:1 1 auto!important;
+  min-width:0!important;
+  position:static!important;
+  font-size:11px!important;
+  color:var(--rp-ink)!important;
+  -webkit-text-fill-color:var(--rp-ink)!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface#erisRoomSurface
+#lidyaRoomTools > img.rp-icon {
+  order:1!important;
+  position:static!important;
+  width:20px!important;
+  height:20px!important;
+  flex:0 0 20px!important;
+  margin:0!important;
+  object-fit:contain!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+[data-lrt-menu="tools"] .room-center-item {
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  background-image:var(--rp-secondary)!important;
+  background-size:100% 100%!important;
+  border-color:var(--rp-line)!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+[data-lrt-menu="tools"] .room-center-item > b {
+  order:0!important;
+  flex:1!important;
+  min-width:0!important;
+  text-align:left!important;
+  color:var(--rp-ink)!important;
+  -webkit-text-fill-color:var(--rp-ink)!important;
+}
+
+html body #erisRoomSurface#erisRoomSurface
+[data-lrt-menu="tools"] .room-center-item > span {
+  order:1!important;
+  flex:none!important;
+}
+

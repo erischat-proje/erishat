@@ -13,6 +13,7 @@
     let activePanel=null;
     let sharedPanel=false;
     let roomTracker=null;
+    let roomClosing=false;
 
     function closeStage(){
       const previous=activePanel;
@@ -28,11 +29,13 @@
       if(!previous)return;
 
       win.clearTimeout(previous.timer);
+      previous.observer?.disconnect();
       previous.api.dispose();
     }
 
     function trackerValid(t){
-      return roomTracker===t &&
+      return !roomClosing &&
+        roomTracker===t &&
         doc.getElementById('erisRoomSurface')
           ?.classList.contains('show') &&
         sameIdentity(t);
@@ -99,7 +102,8 @@
           roomId:t.roomId,
           win,doc,
           sharedMode:true,
-          canManage:mode.can_manage===true
+          canManage:mode.can_manage===true,
+          onCloseMode:()=>changeMode(t,false)
         });
 
         sharedPanel=true;
@@ -188,6 +192,32 @@
       };
 
       roomTracker=t;
+
+      const surface=doc.getElementById(
+        'erisRoomSurface'
+      );
+
+      if(surface&&win.MutationObserver){
+        t.observer=new win.MutationObserver(()=>{
+          if(roomTracker===t&&
+             (!surface.isConnected||
+              !surface.classList.contains('show')||
+              surface.hidden||
+              surface.style.display==='none'))
+            closeRoom();
+        });
+
+        t.observer.observe(surface,{
+          attributes:true,
+          attributeFilter:['class','style','hidden']
+        });
+
+        if(surface.parentElement)
+          t.observer.observe(surface.parentElement,{
+            childList:true
+          });
+      }
+
       pollMode(t);
 
       return t;
@@ -238,6 +268,7 @@
 
     function roomOpened(){
       closeAll();
+      roomClosing=false;
 
       const ctx=begin();
       if(ctx)startTracker(ctx);
@@ -270,8 +301,15 @@
       closeStage();
     }
 
+    function closeRoom(){
+      roomClosing=true;
+      closeAll();
+    }
+
     function begin(){
       cancelMenu();
+
+      if(roomClosing)return null;
 
       const platform=win.ErisPlatform;
       const token=platform?.getAccessToken?.();
@@ -296,7 +334,8 @@
     }
 
     function valid(panel,ctx){
-      return sameIdentity(ctx)&&
+      return !roomClosing&&
+        sameIdentity(ctx)&&
         ctx.generation===generation&&
         panel?.isConnected&&
         !!panel.closest('.room-v5-panel.show')&&
@@ -438,7 +477,11 @@
       'erischat:auth',
       'pagehide'
     ]){
-      win.addEventListener(name,closeAll);
+      win.addEventListener(
+        name,
+        name==='erischat:room-opened'
+          ?closeAll:closeRoom
+      );
     }
 
     win.addEventListener(
@@ -454,7 +497,7 @@
     );
 
     return {
-      begin,mount,cancelMenu,
+      begin,mount,cancelMenu,closeRoom,
 
       dispose(){
         closeAll();
@@ -475,7 +518,11 @@
           'erischat:auth',
           'pagehide'
         ]){
-          win.removeEventListener(name,closeAll);
+          win.removeEventListener(
+        name,
+        name==='erischat:room-opened'
+          ?closeAll:closeRoom
+      );
         }
 
         win.removeEventListener(

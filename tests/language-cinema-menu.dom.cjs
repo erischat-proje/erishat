@@ -404,3 +404,37 @@ test('Shared role changes do not recreate player',async()=>{
     assert.equal(f.closed(),0);
   }finally{f.cleanup()}
 });
+
+test('Cinema closes when room surface is hidden',async()=>{
+  const f=sharedFixture(true);
+
+  try{
+    await f.start();
+    assert.equal(f.opened(),1);
+
+    f.doc.getElementById('erisRoomSurface')
+      .style.display='none';
+
+    await new Promise(setImmediate);
+
+    assert.equal(f.closed(),1);
+
+    await f.refresh();
+
+    assert.equal(f.opened(),1);
+  }finally{f.cleanup()}
+});
+
+test('Cinema closes when room surface is removed',async()=>{
+  const f=sharedFixture();
+
+  try{
+    await f.start();
+
+    f.doc.getElementById('erisRoomSurface').remove();
+
+    await new Promise(setImmediate);
+
+    assert.equal(f.closed(),1);
+  }finally{f.cleanup()}
+});

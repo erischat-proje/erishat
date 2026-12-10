@@ -79,6 +79,7 @@
 
       if(!ctx || !s?.classList.contains('show') ||
          !ctx.panel.isConnected ||
+         ctx.panel.dataset.lrtMenu!=='tools' ||
          !ctx.panel.closest('.room-v5-panel')
            ?.classList.contains('show') ||
          !ctx.panel.querySelector(
@@ -176,6 +177,7 @@
           const original=entry.button;
 
           if(context!==ctx ||
+             ctx.panel.dataset.lrtMenu!=='tools' ||
              room()!==s ||
              !s.classList.contains('show') ||
              ctx.roomId!==String(
@@ -241,12 +243,12 @@
         tools.dataset.lidyaDynamic='1';
 
         tools.innerHTML=
-          '<b></b><span aria-hidden="true">▦</span>';
+          '<b></b>';
 
         tools.onclick=()=>{
           if(room()===s &&
              s.classList.contains('show'))
-            win.ErisRoomCenterMenu?.();
+            win.ErisRoomToolsMenu?.();
         };
 
         quick.append(tools);
@@ -410,7 +412,7 @@
     schedule();
 
     return {
-      mount,refresh,
+      mount,refresh,unmount:clear,
       dispose(){
         observer.disconnect();
         clear();

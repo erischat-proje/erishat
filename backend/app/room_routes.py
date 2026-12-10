@@ -1537,6 +1537,13 @@ def register_room_auth(current_user_dependency, join_announcement=None, disconne
         remaining = int(db.scalar(select(func.count(RoomMember.id)).where(RoomMember.room_id == room.id, RoomMember.ghost.is_(False))) or 0)
         room.is_active = remaining > 0
 
+        # CINEMA V1L: close shared mode only when empty.
+        from .room_cinema_mode import close_empty_room_mode
+
+        close_empty_room_mode(
+            db, room.id, remaining
+        )
+
         # ROOM_CHARISMA_V106_EXPLICIT_LEAVE
         from . import room_charisma_flags
         from . import room_charisma_service
