@@ -1316,14 +1316,308 @@ async function welcomePremium(s, options={}){
  }
 }
 
+async function gameDemoCenter(s){
+
+ const version=stage(
+   s,
+   'Oyun Geliştirme Merkezi',
+   'DA özel demo ortamı. Gerçek bakiye ve ödül kullanılmaz.'
+ );
+
+ const root=el('section','aw-game-demo');
+ s.body.append(root);
+
+ const valid=()=>alive(s)&&
+   s.generation===version&&root.isConnected;
+
+ // DEMO_SECURITY_V110A
+
+ const requestDemo=async(path,method='GET',body)=>{
+
+   if(s.access!==token()){
+     throw Object.assign(
+       Error('Oturum değişti.'),{status:401}
+     );
+   }
+
+   if(!valid()&&method!=='DELETE'){
+     throw Object.assign(
+       Error('Demo ekranı kapalı.'),{status:403}
+     );
+   }
+
+   if(!/^[/]v1[/]admin[/]game-demo(?:[/]catalog|[/]sessions(?:[/][a-f0-9]{32}(?:[/](?:action|bots))?)?)$/.test(path)){
+     throw Error('Geçersiz demo API yolu.');
+   }
+
+   const response=await fetch(base+path,{
+     method,
+     cache:'no-store',
+     headers:{
+       Authorization:'Bearer '+s.access,
+       ...(body?{'Content-Type':'application/json'}:{})
+     },
+     ...(body?{body:JSON.stringify(body)}:{})
+   });
+
+   const data=await response.json().catch(()=>({}));
+
+   if(!response.ok){
+     throw Object.assign(
+       Error(
+         typeof data.detail==='string'
+         ?data.detail:'Demo işlemi başarısız.'
+       ),
+       {status:response.status}
+     );
+   }
+
+   return data;
+ };
+
+ const catalog=await requestDemo(
+   '/v1/admin/game-demo/catalog'
+ );
+
+ if(!valid())return;
+
+ if(!catalog.demo||catalog.real_currency!==false){
+   throw Error('Demo güvenlik doğrulaması başarısız.');
+ }
+
+ if(!window.LidyaGameDemoBridge){
+   throw Error('Demo modülü yüklenemedi.');
+ }
+
+ let mounted=null;
+ let busy=false;
+
+ const controls=el('div','aw-game-demo-controls');
+ const screen=el('div','aw-game-demo-screen');
+
+ root.append(controls,screen);
+ screen.hidden=true;
+
+ const gameNames={
+   okey101:'101 Okey',
+   uno:'UNO',
+   ludo:'Ludo'
+ };
+
+ function optionField(parent,title,values){
+   const label=el('label','aw-field');
+   const select=el('select','aw-select');
+
+   label.append(el('span','',title),select);
+
+   for(const [value,text] of values){
+     const option=el('option','',text);
+     option.value=value;
+     select.append(option);
+   }
+
+   parent.append(label);
+   return select;
+ }
+
+ const game=optionField(
+   controls,'Oyun seç',
+   [
+     ['okey101','101 Okey'],
+     ['uno','UNO'],
+     ['ludo','Ludo']
+   ].filter(([key])=>catalog.games.includes(key))
+ );
+
+ const mode=optionField(
+   controls,'Oyun modu',
+   [['solo','Tekli'],['paired','Eşli']]
+ );
+
+ const okeySettings=el('div','aw-game-demo-settings');
+
+ const hands=optionField(
+   okeySettings,'El sayısı',
+   [['1','1 el'],['3','3 el'],['5','5 el'],['7','7 el']]
+ );
+
+ hands.value='3';
+
+ const progressive=optionField(
+   okeySettings,'Katlama',
+   [['false','Katlamasız'],['true','Katlamalı']]
+ );
+
+ const penalties=optionField(
+   okeySettings,'Ceza sistemi',
+   [['true','Cezalı'],['false','Cezasız']]
+ );
+
+ controls.append(okeySettings);
+
+ const unoSettings=el('div','aw-game-demo-settings');
+
+ const victory=optionField(
+   unoSettings,'Maç tipi',
+   [['quick','Hızlı oyun'],['points','500 puan']]
+ );
+
+ controls.append(unoSettings);
+
+ // DEMO_SCENARIO_SELECTOR_V19
+
+ const scenario=optionField(
+   controls,'Test senaryosu',[]
+ );
+
+ const scenarios={
+   okey101:[
+     ['normal','Normal oyun'],
+     ['okey_finish','Aç ve bitir']
+   ],
+   uno:[
+     ['normal','Normal oyun'],
+     ['uno_finish','Son kart'],
+     ['uno_draw4','+4 itirazı']
+   ],
+   ludo:[
+     ['normal','Normal oyun'],
+     ['ludo_finish','Son piyon'],
+     ['ludo_capture','Rakip piyon kırma']
+   ]
+ };
+
+ function updateSettings(){
+   scenario.replaceChildren();
+
+   for(const [value,text] of scenarios[game.value]){
+     const option=el('option','',text);
+     option.value=value;
+     scenario.append(option);
+   }
+
+   okeySettings.hidden=game.value!=='okey101';
+   unoSettings.hidden=game.value!=='uno';
+ }
+
+ game.onchange=updateSettings;
+ updateSettings();
+
+ note(controls,'1 DA + 3 bot • Test bakiyesi: 0');
+
+ const actions=el('div','aw-actions');
+ controls.append(actions);
+
+ const lockControls=locked=>{
+   controls.querySelectorAll('select').forEach(
+     node=>node.disabled=locked
+   );
+ };
+
+ async function stop(){
+   if(mounted){
+     const old=mounted;
+     mounted=null;
+     await old.dispose();
+   }
+
+   screen.replaceChildren();
+   screen.hidden=true;
+ }
+
+ const start=button(
+   actions,'Demo başlat',
+   async()=>{
+
+     if(busy||!valid())return;
+
+     busy=true;
+     lockControls(true);
+
+     try{
+       await stop();
+
+       if(!valid())return;
+
+       screen.hidden=false;
+
+       mounted=await window.LidyaGameDemoBridge.mountGame(
+         screen,
+         requestDemo,
+         {
+           game:game.value,
+           scenario:scenario.value,
+           mode:mode.value,
+           hand_count:Number(hands.value),
+           progressive:progressive.value==='true',
+           penalties:penalties.value==='true',
+           victory:victory.value,
+           onDenied:()=>{
+             if(!valid())return;
+
+             screen.hidden=true;
+             start.textContent='Demo başlat';
+
+             note(
+               controls,
+               'Demo erişimi veya oturumu sona erdi.',
+               true
+             );
+           }
+         },
+         valid
+       );
+
+       if(!valid()){
+         await stop();
+         return;
+       }
+
+       if(!mounted){
+         screen.hidden=true;
+         throw Error('Demo başlatılamadı.');
+       }
+
+       start.textContent='Demoyu yeniden başlat';
+
+     }catch(error){
+       await stop();
+       throw error;
+
+     }finally{
+       busy=false;
+       lockControls(false);
+     }
+   },
+   'aw-primary'
+ );
+
+ button(actions,'Demoyu kapat',async()=>{
+   if(busy)return;
+
+   busy=true;
+   start.disabled=true;
+
+   try{
+     await stop();
+     start.textContent='Demo başlat';
+
+   }finally{
+     busy=false;
+     start.disabled=false;
+   }
+ });
+}
+
 async function open(key,me,p){
- if(!['welcome-premium','tickets','referrals','announcement','gaps','payments','banappeals','lookup','roles','deleteaccount','ghost','saactions','uaactions','faactions','daactions'].includes(key))return false;
+ if(!['game-demo','welcome-premium','tickets','referrals','announcement','gaps','payments','banappeals','lookup','roles','deleteaccount','ghost','saactions','uaactions','faactions','daactions'].includes(key))return false;
  if(key==='tickets'?!['SA','UA','FA','DA'].includes(me.role):['announcement','banappeals'].includes(key)?!['FA','DA'].includes(me.role):me.role!=='DA')throw Error('Bu araca erişim yetkiniz yok.');const body=p.querySelector('#eaBody'),s={panel:p,body,me,access:token(),generation:0,back:()=>window.ErisAdmin.open()};states.set(p,s);
  if(key.endsWith('actions')){await window.LidyaManagementCenter.open('audit',{role:key.slice(0,2).toUpperCase()});return true;}
  if(key==='tickets')await supportDesk(s);
  else if(key==='referrals')await referralDesk(s);
  else if(key==='announcement')await announcementDesk(s);
  else if(key==='gaps')await feedbackDesk(s);
+ else if(key==='game-demo')await gameDemoCenter(s);
  else if(key==='welcome-premium')await welcomePremium(s);
  else if(key==='payments')await paymentDesk(s);
  else if(key==='banappeals')await appealDesk(s);

@@ -1,0 +1,142 @@
+html,body{
+  margin:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:#102b24;
+  color:#fff6df;
+  font-family:system-ui,sans-serif;
+}
+
+#erisRoomSurface{
+  position:fixed;
+  inset:0;
+  overflow:hidden;
+  --eris-room-header:58px;
+  --eris-adaptive-okey-chat:36px;
+}
+
+.game-demo-banner{
+  position:absolute;
+  inset:0 0 auto;
+  height:58px;
+  padding:7px 10px;
+  box-sizing:border-box;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+  background:#1b2924;
+  border-bottom:1px solid #c8a561;
+  color:#edcb84;
+}
+
+.game-demo-banner div{
+  min-width:0;
+  display:grid;
+  gap:3px;
+}
+
+.game-demo-banner strong{
+  font-size:13px;
+}
+
+.game-demo-banner small{
+  font-size:10px;
+  color:#fff6df;
+}
+
+.game-demo-banner button{
+  border:1px solid #c8a561;
+  border-radius:9px;
+  background:#3e4e38;
+  color:#fff6df;
+  min-height:36px;
+  padding:6px 10px;
+  font:inherit;
+  font-size:12px;
+}
+
+.game-demo-footer{
+  position:absolute;
+  bottom:0;
+  left:0;
+  right:0;
+  height:36px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:0 10px;
+  background:#1b2924;
+  font-size:10px;
+  color:#edcb84;
+}
+
+#demoStatus{
+  max-width:50%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+#erisRoomSurface .o101-seat-strip{
+  display:none;
+}
+
+/* DEMO_UNO_LAYOUT_V16 */
+
+#erisRoomSurface.uno-mode .uno-root{
+  inset:58px 0 36px;
+  width:auto;
+  max-width:none;
+  margin:0;
+  border-radius:0;
+}
+
+#erisRoomSurface.uno-mode .uno-root .uno-room-seats{
+  display:none!important;
+}
+
+#erisRoomSurface .uno-brand{
+  display:flex;
+  align-items:center;
+  gap:5px;
+  font-size:20px;
+}
+
+#erisRoomSurface .uno-brand .lg-room-logo{
+  width:28px;
+  height:28px;
+  object-fit:contain;
+}
+
+
+/* DEMO_LUDO_LAYOUT_V17 */
+
+#erisRoomSurface.ludo-mode{
+  --ludo-chat:36px;
+}
+
+#erisRoomSurface.ludo-mode>.ludo-room,
+#erisRoomSurface.ludo-mode>.ludo-modal{
+  inset:58px 0 36px!important;
+}
+
+#erisRoomSurface.ludo-mode .ludo-seat-strip,
+#erisRoomSurface.ludo-mode .ludo-lobby-seats{
+  display:none!important;
+}
+
+#erisRoomSurface.ludo-mode [data-media-gift],
+#erisRoomSurface.ludo-mode [data-media-music],
+#erisRoomSurface.ludo-mode [data-seat-permission]{
+  display:none!important;
+}
+
+#erisRoomSurface .ludo-toolbar .lg-room-logo{
+  width:26px;
+  height:26px;
+  object-fit:contain;
+}
+

@@ -255,3 +255,46 @@ html body .eris-admin-overlay:has(
 ){
   z-index:2147483000!important;
 }
+
+
+/* GAME_DEMO_CENTER_V18 */
+
+.eris-admin-overlay .aw-game-demo{
+  display:grid;
+  gap:12px;
+  min-width:0;
+}
+
+.eris-admin-overlay .aw-game-demo-controls{
+  display:grid;
+  gap:10px;
+  padding:12px;
+  border:1px solid var(--ea-line);
+  border-radius:12px;
+  background:var(--ea-panel);
+  color:var(--ea-ink);
+}
+
+.eris-admin-overlay .aw-game-demo-settings{
+  display:grid;
+  gap:10px;
+}
+
+.eris-admin-overlay .aw-game-demo-screen{
+  height:clamp(380px,76dvh,900px);
+  min-width:0;
+  overflow:hidden;
+  border:1px solid var(--ea-gold);
+  border-radius:12px;
+}
+
+.eris-admin-overlay .aw-game-demo [hidden]{
+  display:none!important;
+}
+
+.eris-admin-overlay .lidya-game-demo-frame{
+  display:block;
+  width:100%;
+  height:100%;
+  border:0;
+}

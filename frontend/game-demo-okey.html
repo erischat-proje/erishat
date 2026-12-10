@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy"
+content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>LidyaChat 101 Okey Demo</title>
+<link rel="stylesheet" href="./room-okey101.css">
+<link rel="stylesheet" href="./game-demo-frame.css?v=3">
+<script defer src="./game-demo-frame.js?v=3"></script>
+<script defer src="./room-okey101.js"></script>
+</head>
+<body>
+<section id="erisRoomSurface" class="show">
+  <header class="game-demo-banner">
+    <div>
+      <strong>101 OKEY · DEMO</strong>
+      <small>DA test masası · Gerçek bakiye kullanılmaz</small>
+    </div>
+    <button type="button" id="demoReopen">Oyunu aç</button>
+  </header>
+  <div class="eris-room-stage"></div>
+  <footer class="game-demo-footer">
+    Test oturumu • 1 DA + 3 bot
+    <span id="demoStatus" role="status">Bağlanıyor…</span>
+  </footer>
+</section>
+</body>
+</html>
