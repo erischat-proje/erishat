@@ -1079,3 +1079,16 @@ html[data-demo-game="okey101"][data-eris-theme="dark"]
     min-height:34px!important;
   }
 }
+
+
+/* NARROW_RACK_V210C10 */
+
+@media(max-width:360px){
+
+  #erisRoomSurface.okey101-mode
+  .o101-table-v26 .o101-rack{
+
+    column-gap:1px;
+    padding-inline:2px;
+  }
+}

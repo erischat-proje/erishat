@@ -168,3 +168,25 @@ test('Short screens prioritize the complete rack',()=>{
     );
   }
 });
+
+
+test('Narrow rack maximizes physical tile width',()=>{
+
+  const narrow=css.split(
+    '/* NARROW_RACK_V210C10 */'
+  )[1];
+
+  assert.ok(narrow);
+
+  assert.ok(narrow.includes(
+    '@media(max-width:360px)'
+  ));
+
+  assert.ok(narrow.includes(
+    'column-gap:1px;'
+  ));
+
+  assert.ok(narrow.includes(
+    'padding-inline:2px;'
+  ));
+});
