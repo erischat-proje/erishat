@@ -462,3 +462,269 @@ test('Stage stale ranking response rejected',async()=>{
     x.api.context.stageRanking.rows.length,0
   );
 });
+
+// STAGE_VISIBILITY_V115C
+
+function visibilitySetup(initialActive=false){
+  let active=initialActive;
+  let ready=true;
+  let serial=0;
+
+  const timers=new Map();
+  const events={};
+  const calls=[];
+
+  function walk(n){
+    return [n,...n.children.flatMap(walk)];
+  }
+
+  function element(tag){
+    return {
+      tagName:tag,
+      className:'',
+      textContent:'',
+      children:[],
+      dataset:{},
+      scrollTop:0,
+      style:{
+        values:{},
+        setProperty(k,v){this.values[k]=v}
+      },
+      classList:{
+        toggle(){},
+        contains(){return ready}
+      },
+      append(...items){
+        for(const n of items){
+          n.parent=this;
+          this.children.push(n);
+        }
+      },
+      replaceChildren(...items){
+        this.children=[];
+        this.scrollTop=0;
+        this.append(...items);
+      },
+      remove(){
+        if(this.parent){
+          this.parent.children=
+            this.parent.children.filter(n=>n!==this);
+        }
+      },
+      setAttribute(){},
+      querySelector(selector){
+        return walk(this).find(n=>
+          n.className.split(' ')
+            .includes(selector.slice(1))
+        )||null;
+      }
+    };
+  }
+
+  const surface=element('section');
+
+  surface.getBoundingClientRect=()=>({
+    top:0,bottom:700,height:700
+  });
+
+  const rectangles={
+    '.eris-room-top':{top:0,bottom:64},
+    '.eris-room-stage':{top:82,bottom:504},
+    '.eris-room-chat':{top:520,bottom:700},
+    '#erisRoomActivity':{
+      top:480,bottom:504,height:24
+    }
+  };
+
+  surface.querySelector=selector=>{
+    const rect=rectangles[selector];
+    return rect
+      ?{getBoundingClientRect:()=>rect}
+      :null;
+  };
+
+  const win={
+    ErisCurrentRoomId:'room1',
+    ErisCurrentUserId:'viewer',
+    ErisPlatform:{
+      getAccessToken:()=> 'token1',
+      async api(url){
+        calls.push(url);
+        return {
+          available:true,
+          active,
+          can_manage:false,
+          session_id:'session1',
+          duration_seconds:180,
+          judges:[],
+          queue:[]
+        };
+      }
+    },
+    addEventListener(name,fn){
+      events[name]=fn;
+    }
+  };
+
+  const sandbox={
+    window:win,
+    document:{
+      hidden:false,
+      createElement:element,
+      getElementById:()=>surface,
+      addEventListener(){}
+    },
+    performance:{now:()=>1000},
+    AbortController,
+    setTimeout(fn,ms){
+      const id=++serial;
+      timers.set(id,{fn,ms});
+      return id;
+    },
+    clearTimeout:id=>timers.delete(id),
+    setInterval:()=>99999,
+    clearInterval(){}
+  };
+
+  vm.createContext(sandbox);
+
+  vm.runInContext(fs.readFileSync(
+    path.join(root,'frontend/room-stage-panel.js'),
+    'utf8'
+  ),sandbox);
+
+  return {
+    events,calls,timers,
+    setActive:v=>{active=v},
+    setReady:v=>{ready=v},
+    panel:()=>surface.children.find(
+      n=>n.className==='lidya-stage-panel'
+    ),
+    text:n=>walk(n).map(x=>x.textContent).join(' '),
+
+    async tick(){
+      const next=[...timers.entries()]
+        .sort((a,b)=>a[1].ms-b[1].ms)[0];
+
+      assert.ok(next,'Expected scheduled update');
+
+      timers.delete(next[0]);
+      next[1].fn();
+
+      await new Promise(setImmediate);
+
+      return next[1].ms;
+    }
+  };
+}
+
+test('Stage existing listener sees activation',async()=>{
+  const x=visibilitySetup(false);
+
+  x.events['erischat:room-opened']();
+  await x.tick();
+
+  assert.equal(x.panel(),undefined);
+
+  x.setActive(true);
+
+  assert.equal(await x.tick(),5000);
+  assert.ok(x.panel());
+
+  assert.match(
+    x.text(x.panel()),/Sanatçı bekleniyor/
+  );
+
+  assert.doesNotMatch(
+    x.text(x.panel()),/Sahneyi kapat/
+  );
+});
+
+test('Stage late joining listener sees active mode',async()=>{
+  const x=visibilitySetup(true);
+
+  x.events['erischat:room-opened']();
+  await x.tick();
+
+  assert.ok(x.panel());
+  assert.equal(
+    x.calls[0],'/rooms/room1/stage'
+  );
+});
+
+test('Stage delayed room surface recovers',async()=>{
+  const x=visibilitySetup(true);
+
+  x.setReady(false);
+
+  x.events['erischat:room-opened']();
+
+  await x.tick();
+
+  assert.equal(x.panel(),undefined);
+  assert.equal(x.calls.length,0);
+
+  x.setReady(true);
+
+  await x.tick();
+
+  assert.ok(x.panel());
+});
+
+test('Stage respects header and chat boundaries',async()=>{
+  const x=visibilitySetup(true);
+
+  x.events['erischat:room-opened']();
+
+  await x.tick();
+
+  const style=x.panel().style.values;
+
+  assert.equal(style['--lst-top'],'88px');
+  assert.equal(style['--lst-height'],'386px');
+});
+
+test('Stage refresh preserves scroll position',async()=>{
+  const x=visibilitySetup(true);
+
+  x.events['erischat:room-opened']();
+
+  await x.tick();
+
+  x.panel().scrollTop=120;
+
+  await x.tick();
+
+  assert.equal(x.panel().scrollTop,120);
+});
+
+test('Stage close removes panel and timers',async()=>{
+  const x=visibilitySetup(true);
+
+  x.events['erischat:room-opened']();
+
+  await x.tick();
+
+  assert.ok(x.panel());
+
+  x.events['erischat:room-closed']();
+
+  assert.equal(x.panel(),undefined);
+  assert.equal(x.timers.size,0);
+});
+
+test('Stage deactivation removes listener panel',async()=>{
+  const x=visibilitySetup(true);
+
+  x.events['erischat:room-opened']();
+
+  await x.tick();
+
+  assert.ok(x.panel());
+
+  x.setActive(false);
+
+  await x.tick();
+
+  assert.equal(x.panel(),undefined);
+});

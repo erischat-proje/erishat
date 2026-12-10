@@ -10,6 +10,8 @@
   let pending=null;
   let writing=false;
   let collapsed=false;
+  let bootTimer=null; // STAGE_VISIBILITY_BOOT_V115A
+
 
   const surface=()=>document.getElementById(
     'erisRoomSurface'
@@ -89,7 +91,87 @@
     }
   }
 
+  // STAGE_LAYOUT_V115B
+
+  function bootStage(delay=0,attempt=0){
+    clearTimeout(bootTimer);
+
+    bootTimer=setTimeout(()=>{
+      bootTimer=null;
+
+      if(document.hidden)return;
+
+      const surf=surface();
+
+      if(!surf?.classList.contains('show')||
+         !identity()){
+        if(attempt<20)
+          bootStage(300,attempt+1);
+        return;
+      }
+
+      start();
+    },delay);
+  }
+
+  function layoutStage(){
+    const surf=surface();
+
+    if(!root||!surf||!root.style)return;
+
+    const bounds=surf.getBoundingClientRect();
+
+    const top=surf.querySelector(
+      '.eris-room-top'
+    )?.getBoundingClientRect();
+
+    const chat=surf.querySelector(
+      '.eris-room-chat'
+    )?.getBoundingClientRect();
+
+    const area=surf.querySelector(
+      '.eris-room-stage'
+    )?.getBoundingClientRect();
+
+    const activity=surf.querySelector(
+      '#erisRoomActivity'
+    )?.getBoundingClientRect();
+
+    const upper=Math.max(
+      bounds.top,
+      top?.bottom??bounds.top+76,
+      area?.top??bounds.top+76
+    )+6;
+
+    let lower=Math.min(
+      bounds.bottom,
+      chat?.top??bounds.bottom-196,
+      area?.bottom??bounds.bottom
+    );
+
+    if(activity&&activity.height>0&&
+       activity.top>upper+100){
+      lower=Math.min(lower,activity.top);
+    }
+
+    const height=Math.max(
+      0,Math.floor(lower-upper-6)
+    );
+
+    root.style.setProperty(
+      '--lst-top',
+      Math.ceil(upper-bounds.top)+'px'
+    );
+
+    root.style.setProperty(
+      '--lst-height',
+      height+'px'
+    );
+  }
+
   function close(){
+    clearTimeout(bootTimer);
+    bootTimer=null;
     stopCountdown();
     if(ctx){
       for(const controller of ctx.requests)
@@ -665,8 +747,12 @@
     }
 
     root.setAttribute('aria-label',t('Sahne','Səhnə'));
+    const savedScroll=root.scrollTop||0;
     root.replaceChildren();
+    layoutStage();
     root.classList.toggle('lst-collapsed',collapsed);
+    root.classList.toggle('lst-can-manage',!!state?.can_manage);
+    root.classList.toggle('lst-stage-active',!!state?.active);
 
     const header=el('header','lst-header');
 
@@ -877,6 +963,7 @@
 
     root.append(queue);
     renderRankings(root,c,sid);
+    root.scrollTop=savedScroll;
   }
 
   async function poll(c){
@@ -897,13 +984,15 @@
 
     if(valid(c))
       timer=setTimeout(
-        ()=>poll(c),state?.active?3000:15000
+        ()=>poll(c),state?.active?3000:5000
       );
   }
 
   function start(){
     const i=identity();
-    if(!i)return null;
+    if(!i||
+       !surface()?.classList.contains('show'))
+      return null;
 
     if(valid(ctx))return ctx;
 
@@ -968,7 +1057,15 @@
 
   window.addEventListener('erischat:room-opened',()=>{
     close();
-    start();
+    bootStage(150);
+  });
+
+  window.addEventListener('focus',()=>{
+    if(!ctx)bootStage(0);
+  });
+
+  window.addEventListener('pageshow',()=>{
+    if(!ctx)bootStage(0);
   });
 
   window.addEventListener('erischat:room-closed',close);
@@ -985,8 +1082,22 @@
       root=null;
     }else if(valid(ctx)){
       refresh(ctx).catch(()=>{});
+    }else{
+      bootStage(0);
     }
   });
+
+  window.addEventListener(
+    'resize',layoutStage
+  );
+
+  window.visualViewport?.addEventListener(
+    'resize',layoutStage
+  );
+
+  window.addEventListener(
+    'orientationchange',layoutStage
+  );
 
   window.LidyaStageMenu={mount,close};
 
