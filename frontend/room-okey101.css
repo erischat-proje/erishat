@@ -1994,3 +1994,168 @@ html:not([data-demo-game="okey101"])
   }
 }
 
+
+
+/* ADAPTIVE_OPEN_TARGET_V211F11 */
+
+@media(max-width:639px){
+
+  /* Reserve the lower table row during manual
+     opening and physical tile drawing. */
+
+  html:not([data-demo-game="okey101"]) body
+  #erisRoomSurface#erisRoomSurface.okey101-mode
+  .o101-root .o101-table-v26
+  .o101-premium-table:is(
+    :has(>.o101-open-drop),
+    :has(.o101-stock-count:not(:disabled))
+  ){
+
+    grid-template-rows:
+      40px
+      48px
+      minmax(0,1fr)
+      48px;
+
+    grid-auto-rows:0;
+
+    min-height:0;
+    min-width:0;
+
+    gap:3px;
+    padding:3px;
+
+    overflow-y:auto;
+    overflow-x:hidden;
+
+    align-content:stretch;
+  }
+
+  /* The public meld area can scroll independently
+     without pushing physical discard pockets away. */
+
+  html:not([data-demo-game="okey101"]) body
+  #erisRoomSurface#erisRoomSurface.okey101-mode
+  .o101-root .o101-table-v26
+  .o101-premium-table:is(
+    :has(>.o101-open-drop),
+    :has(.o101-stock-count:not(:disabled))
+  ) .o101-table-melds{
+
+    min-height:0;
+    max-height:100%;
+
+    overflow-y:auto;
+    overflow-x:hidden;
+
+    align-content:start;
+    align-self:stretch;
+
+    overscroll-behavior:contain;
+  }
+
+  /* Keep compact deck inside its assigned row. */
+
+  html:not([data-demo-game="okey101"])
+  .o101-root .o101-table-v26
+  .o101-premium-table:is(
+    :has(>.o101-open-drop),
+    :has(.o101-stock-count:not(:disabled))
+  ) .o101-deck{
+
+    height:46px;
+    min-height:0;
+    max-height:46px;
+
+    padding:1px;
+    margin:0;
+    gap:2px;
+  }
+
+  html:not([data-demo-game="okey101"])
+  .o101-root .o101-table-v26
+  .o101-premium-table:is(
+    :has(>.o101-open-drop),
+    :has(.o101-stock-count:not(:disabled))
+  ) .o101-deck .o101-tile,
+
+  html:not([data-demo-game="okey101"])
+  .o101-root .o101-table-v26
+  .o101-premium-table:is(
+    :has(>.o101-open-drop),
+    :has(.o101-stock-count:not(:disabled))
+  ) .o101-joker-face{
+
+    height:26px!important;
+    min-height:26px!important;
+  }
+
+  html:not([data-demo-game="okey101"])
+  .o101-root .o101-table-v26
+  .o101-premium-table:is(
+    :has(>.o101-open-drop),
+    :has(.o101-stock-count:not(:disabled))
+  ) .o101-tile-back{
+
+    height:25px;
+    width:22px;
+  }
+
+  html:not([data-demo-game="okey101"])
+  .o101-root .o101-table-v26
+  .o101-premium-table:is(
+    :has(>.o101-open-drop),
+    :has(.o101-stock-count:not(:disabled))
+  ) .o101-stock-count{
+
+    min-height:0!important;
+    padding:0!important;
+  }
+
+  /* Dedicated target within the visible lower row. */
+
+  html:not([data-demo-game="okey101"]) body
+  #erisRoomSurface#erisRoomSurface.okey101-mode
+  .o101-root .o101-table-v26
+  .o101-premium-table>.o101-open-drop{
+
+    grid-column:2;
+    grid-row:4;
+
+    align-self:end;
+    justify-self:stretch;
+
+    width:100%;
+    height:24px;
+    min-height:24px;
+    max-height:24px;
+
+    box-sizing:border-box;
+
+    margin:0;
+    padding:1px 2px;
+
+    position:relative;
+    z-index:4;
+    pointer-events:auto;
+    touch-action:none;
+
+    font-size:9px;
+    line-height:10px;
+
+    background:var(--o101-panel);
+    color:var(--o101-ink);
+  }
+
+  /* Reduce contextual controls only when several
+     tiles are selected for opening a meld. */
+
+  #erisRoomSurface.okey101-mode
+  .o101-root .o101-table-v26:has(.o101-open-drop) .o101-context-actions{
+
+    padding:1px 0;
+    gap:3px;
+  }
+
+}
+
