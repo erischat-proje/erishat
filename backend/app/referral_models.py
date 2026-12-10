@@ -57,3 +57,87 @@ class FamilyReferralReceipt(Base):
     claim_id: Mapped[int] = mapped_column(ForeignKey('family_referral_claims.id'), nullable=False)
     user_id: Mapped[str] = mapped_column(ForeignKey('users.id'), nullable=False)
     amount: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+# REFERRAL_ASSIGNMENT_V15
+# Independent from dealer enrollment and wallet rewards.
+
+from sqlalchemy import CheckConstraint, Index
+
+
+class ReferralAssignmentV15(Base):
+    __tablename__ = "referral_assignments_v15"
+
+    id: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=True
+    )
+
+    code_id: Mapped[int] = mapped_column(
+        ForeignKey("referral_codes.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
+
+    owner_kind: Mapped[str] = mapped_column(
+        String(16), nullable=False
+    )
+
+    assigned_by: Mapped[str] = mapped_column(
+        String(64), nullable=False
+    )
+
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True
+    )
+
+    closed_by: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "owner_kind IN ('dealer', 'support')",
+            name="ck_referral_assignment_kind_v15"
+        ),
+        Index(
+            "uq_referral_assignment_open_v15",
+            "code_id",
+            unique=True,
+            postgresql_where=text("closed_at IS NULL"),
+            sqlite_where=text("closed_at IS NULL")
+        ),
+    )
+
+
+class ReferralAssignmentUseV15(Base):
+    __tablename__ = "referral_assignment_uses_v15"
+
+    redemption_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "referral_redemptions.id",
+            ondelete="CASCADE"
+        ),
+        primary_key=True
+    )
+
+    assignment_id: Mapped[int] = mapped_column(
+        ForeignKey(
+            "referral_assignments_v15.id",
+            ondelete="CASCADE"
+        ),
+        nullable=False,
+        index=True
+    )

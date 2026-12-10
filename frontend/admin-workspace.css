@@ -298,3 +298,57 @@ html body .eris-admin-overlay:has(
   height:100%;
   border:0;
 }
+
+
+/* REFERRAL_THEME_V15 */
+
+.aw-referral-assignment-v15,
+.aw-referral-form-v15 button[data-ref-icon] {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ gap: 10px;
+ min-height: 44px;
+ text-align: start;
+ white-space: normal;
+ overflow-wrap: anywhere;
+}
+
+.aw-referral-assignment-v15::after {
+ content: "＋";
+ flex: 0 0 auto;
+ font-size: 19px;
+}
+
+.aw-referral-form-v15 button[data-ref-icon]::after {
+ content: attr(data-ref-icon);
+ flex: 0 0 auto;
+ font-size: 18px;
+}
+
+.lb-referral-card-v15 {
+ color: var(--ui-ink,#3d2a17);
+}
+
+.lb-referral-card-v15 .lb-stock {
+ user-select: text;
+ -webkit-user-select: text;
+ overflow-wrap: anywhere;
+}
+
+.lb-referral-button-v15 > span:first-child {
+ flex: 1;
+ min-width: 0;
+ text-align: start;
+ overflow-wrap: anywhere;
+}
+
+.lb-referral-button-v15 > span:last-child {
+ flex: 0 0 auto;
+}
+
+.lb-referral-button-v15:focus-visible,
+.aw-referral-assignment-v15:focus-visible {
+ outline: 2px solid var(--ui-gold,#b58e4b);
+ outline-offset: 3px;
+}

@@ -443,7 +443,619 @@ async function mountBTReferencePanel(panel,balance){
  tools.append(codeBtn,teamBtn);
  balance.insertAdjacentElement('afterend',tools);
 }
-async function openDealer(){const panel=overlay('Temsilci Sistemi'),summary=elt('p','','Stok yükleniyor…'),balance=elt('div','lb-stock','—');panel.append(summary,balance);try{const me=await api('/me');panel.querySelector('h2').textContent=roleTitle(me.kind)+' · Stok Yönetimi';summary.textContent=(globalThis.window?.LidyaI18n?.t?.("Yalnızca bayi stoğu · Kişisel Lidya bakiyenden bağımsız")??"Yalnızca bayi stoğu · Kişisel Lidya bakiyenden bağımsız");balance.textContent=amount(me.stock);if(me.kind==='support')mountBTReferencePanel(panel,balance).catch(console.error);if(me.kind==='dealer')mountLBReferencePanel(panel,balance).catch(console.error)}catch(e){summary.textContent=e.message;return;}form(panel,'Kullanıcıya Lidya gönder',[['recipient_public_id','Alıcının profil ID’si'],['amount','Gönderilecek Lidya','number'],['evidence','Zorunlu Dekont (JPG, PNG, WEBP, PDF)','file']], 'Stoktan aktar',async v=>{if(!await confirmDealerTransfer({kind:'transfer',publicId:v.recipient_public_id,quantity:v.amount}))throw Error('İşlem iptal edildi');const r=await api('/transfer','POST',{...v,request_key:crypto.randomUUID()});return {...r,message:'Aktarıldı · İşlem '+r.transfer_id}});const historyButton=elt('button','lb-primary','📋 İşlem geçmişi');historyButton.type='button';historyButton.onclick=()=>window.LidyaDealerHistoryV10?.open({admin:false});panel.append(historyButton);
+
+// REFERRAL_DEALER_UI_V15
+
+const refT15=key=>window.LidyaI18n?.t?.(key)??key;
+
+function refLabel15(tag,cls,key){
+
+ const node=elt(tag,cls);
+
+ if(window.LidyaI18n?.bindText){
+  window.LidyaI18n.bindText(node,key);
+ }else{
+  node.textContent=refT15(key);
+ }
+
+ return node;
+}
+
+function refError15(error){
+
+ const message=error?.message||
+  'İşlem tamamlanamadı.';
+
+ return window.LidyaI18n?.displayError?.(
+  message
+ )??message;
+}
+
+
+const refDate15=value=>value?
+ new Date(value).toLocaleString(
+  window.LidyaI18n?.language()==='az'?
+   'az-AZ':'tr-TR',
+  {timeZone:'Europe/Istanbul'}
+ ):'—';
+
+function refButton15(parent,label,icon,action){
+
+ const b=elt('button','lb-primary lb-referral-button-v15');
+
+ b.type='button';
+ b.style.cssText=
+  'display:flex;align-items:center;justify-content:space-between;'+
+  'gap:8px;width:100%;box-sizing:border-box;'+
+  'min-height:44px;margin:4px 0;white-space:normal';
+
+ const symbol=elt('span','',icon);
+ symbol.setAttribute('aria-hidden','true');
+
+ b.append(
+  refLabel15('span','',label),
+  symbol
+ );
+
+ b.onclick=async()=>{
+
+  if(b.disabled)return;
+
+  b.disabled=true;
+
+  try{
+   await action();
+  }catch(error){
+
+   if(b.isConnected){
+    const status=elt(
+     'p','lb-msg',
+     refError15(error)
+    );
+
+    status.setAttribute('role','alert');
+
+    b.after(status);
+   }
+
+  }finally{
+   b.disabled=false;
+  }
+
+ };
+
+ parent.append(b);
+
+ return b;
+}
+
+
+function refGuard15(panel,session){
+
+ if(!panel.isConnected)return false;
+
+ if(!session||session!==token()){
+  panel.closest('.lb-mask')?.remove();
+  return false;
+ }
+
+ return true;
+}
+
+
+async function refApi15(path,session){
+
+ if(!session||session!==token()){
+  throw Error(refT15('Oturum değişti.'));
+ }
+
+ const response=await fetch(
+  base+'/v1/referrals/assigned/me'+path,
+  {
+   method:'GET',
+   cache:'no-store',
+   headers:{
+    Authorization:'Bearer '+session
+   }
+  }
+ );
+
+ const data=await response.json().catch(()=>({}));
+
+ if(session!==token()){
+  throw Error(refT15('Oturum değişti.'));
+ }
+
+ if(!response.ok){
+  throw Error(
+   typeof data.detail==='string'?
+    data.detail:
+    refT15('Referans bilgileri alınamadı.')
+  );
+ }
+
+ return data;
+}
+
+
+function refCard15(parent){
+
+ const card=elt('section','lb-referral-card-v15');
+
+ card.style.cssText=
+  'border:1px solid var(--ui-line,#ac894d);'+
+  'background:var(--ui-raised,#f8e8c7);'+
+  'border-radius:14px;padding:12px;margin:8px 0;'+
+  'overflow-wrap:anywhere;box-sizing:border-box;'+
+  'min-width:0';
+
+ parent.append(card);
+
+ return card;
+}
+
+
+function refState15(row){
+
+ const states={
+  active:'Aktif',
+  exhausted:'Kullanım sınırı doldu',
+  cancelled:'Pasif / iptal edildi',
+  historical:'Geçmiş atama'
+ };
+
+ return refT15(states[row.state]||'Pasif');
+}
+
+
+function refCounters15(parent,counts){
+
+ const grid=elt('div','lb-referral-counters-v15');
+
+ grid.style.cssText=
+  'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));'+
+  'gap:8px;margin:10px 0';
+
+ for(const [label,key] of [
+  ['Toplam kullanım','total'],
+  ['Bugün','today'],
+  ['Bu hafta','week'],
+  ['Bu ay','month']
+ ]){
+
+  const item=elt('div','');
+
+  item.style.cssText=
+   'padding:9px;border:1px solid var(--ui-line,#ac894d);'+
+   'border-radius:10px;text-align:center;min-width:0';
+
+  const title=refLabel15('small','',label);
+
+  const value=elt(
+   'strong','',
+   String(Number(counts?.[key]||0))
+  );
+
+  value.style.cssText=
+   'display:block;font-size:23px;'+
+   'color:var(--ui-gold,#996820)';
+
+  item.append(title,value);
+
+  grid.append(item);
+ }
+
+ parent.append(grid);
+}
+
+
+async function showAssignedReferralsV15(){
+
+ const session=token();
+
+ const panel=overlay(
+  refT15('Özel Referans Kodlarım')
+ );
+
+ refButton15(
+  panel,'Stok Yönetimine Dön','←',
+  openDealer
+ );
+
+ const status=elt(
+  'p','lb-msg',
+  refT15('Referans bilgileri yükleniyor…')
+ );
+
+ status.setAttribute('role','status');
+
+ panel.append(status);
+
+ const list=elt('div','lb-referral-list-v15');
+
+ panel.append(list);
+
+ let before=null;
+ let busy=false;
+
+ function paint(row){
+
+  const card=refCard15(list);
+
+  const code=elt(
+   'strong','lb-stock',row.code
+  );
+
+  code.style.cssText=
+   'display:block;font-size:21px;'+
+   'white-space:pre-wrap;overflow-wrap:anywhere';
+
+  card.append(
+   code,
+   elt('p','lb-msg',refState15(row))
+  );
+
+  if(row.assigned&&row.active){
+
+   refButton15(
+    card,'Kodu kopyala','⧉',
+    async()=>{
+
+     if(!refGuard15(panel,session))return;
+
+     if(!navigator.clipboard?.writeText){
+      throw Error(
+       refT15('Kod seçilerek kopyalanabilir.')
+      );
+     }
+
+     await navigator.clipboard.writeText(row.code);
+
+     if(refGuard15(panel,session)){
+      status.textContent=refT15('Kod kopyalandı');
+     }
+
+    }
+   );
+
+  }
+
+  refCounters15(card,row.counts);
+
+  refButton15(
+   card,'Kullanım geçmişi','›',
+   ()=>{
+
+    if(!refGuard15(panel,session))return;
+
+    return showReferralUsesV15(row,session);
+
+   }
+  );
+
+ }
+
+ const more=refButton15(
+  panel,'Daha fazla kod','↓',
+  ()=>load(false)
+ );
+
+ more.hidden=true;
+ more.style.display='none';
+
+ refButton15(
+  panel,'Yenile','↻',
+  ()=>load(true)
+ );
+
+ async function load(reset){
+
+  if(busy||!refGuard15(panel,session))return;
+
+  busy=true;
+
+  if(reset){
+
+   before=null;
+   list.replaceChildren();
+
+   more.hidden=true;
+   more.style.display='none';
+
+  }
+
+  status.textContent=
+   refT15('Referans bilgileri yükleniyor…');
+
+  try{
+
+   const params=new URLSearchParams({limit:'30'});
+
+   if(before!==null){
+    params.set('before',String(before));
+   }
+
+   const data=await refApi15(
+    '?'+params.toString(),session
+   );
+
+   if(!refGuard15(panel,session))return;
+
+   for(const row of data.items||[])paint(row);
+
+   before=data.next_before??null;
+
+   more.hidden=before===null;
+   more.style.display=before===null?'none':'flex';
+
+   status.textContent=list.children.length?
+    '':
+    refT15('Henüz özel referans kodunuz tanımlanmadı.');
+
+  }catch(error){
+
+   if(refGuard15(panel,session)){
+    status.textContent=refError15(error);
+   }
+
+  }finally{
+   busy=false;
+  }
+
+ }
+
+ await load(true);
+}
+
+
+async function showReferralUsesV15(row,session){
+
+ if(!session||session!==token())return;
+
+ const panel=overlay(
+  refT15('Referans Kullanım Geçmişi')
+ );
+
+ refButton15(
+  panel,'Kodlarıma dön','←',
+  showAssignedReferralsV15
+ );
+
+ const heading=refCard15(panel);
+
+ heading.append(
+  elt('strong','lb-stock',row.code)
+ );
+
+ refCounters15(heading,row.counts);
+
+ const filters=refCard15(panel);
+
+ const search=elt('input','');
+
+ search.type='search';
+ search.maxLength=100;
+ search.autocomplete='off';
+
+ search.placeholder=refT15(
+  'Kullanıcı adı veya ID ara'
+ );
+
+ search.setAttribute(
+  'aria-label',search.placeholder
+ );
+
+ if(window.LidyaI18n?.bindText){
+
+  window.LidyaI18n.bindText(
+   search,'Kullanıcı adı veya ID ara',
+   [],'placeholder'
+  );
+
+  window.LidyaI18n.bindText(
+   search,'Kullanıcı adı veya ID ara',
+   [],'aria-label'
+  );
+
+ }
+
+
+ const period=elt('select','');
+
+ period.setAttribute(
+  'aria-label',refT15('Kullanım dönemi')
+ );
+
+ period.style.cssText=
+  'width:100%;min-height:44px;margin:8px 0;'+
+  'border:1px solid var(--ui-line,#ac894d);'+
+  'border-radius:10px;padding:8px;'+
+  'background:var(--ui-raised,#fff);'+
+  'color:var(--ui-ink,#302314)';
+
+ for(const [value,label] of [
+  ['all','Tümü'],
+  ['today','Bugün'],
+  ['week','Haftalık'],
+  ['month','Aylık']
+ ]){
+
+  const option=refLabel15('option','',label);
+
+  option.value=value;
+
+  period.append(option);
+ }
+
+ filters.append(search,period);
+
+ const status=elt('p','lb-msg','');
+
+ status.setAttribute('role','status');
+
+ const list=elt('div','lb-referral-uses-v15');
+
+ panel.append(status,list);
+
+ let before=null;
+ let revision=0;
+ let busy=false;
+ let query={
+  q:'',
+  period:'all'
+ };
+
+ function paint(person){
+
+  const item=refCard15(list);
+
+  item.append(
+   elt('strong','',person.nickname||'—'),
+   elt(
+    'p','',
+    refT15('Profil ID')+': '+person.public_id
+   ),
+   elt(
+    'small','',
+    refT15('Kullanım tarihi')+': '+
+    refDate15(person.used_at)
+   )
+  );
+
+ }
+
+ const more=refButton15(
+  panel,'Daha eski kullanımlar','↓',
+  ()=>load(false)
+ );
+
+ more.hidden=true;
+ more.style.display='none';
+
+ async function load(reset){
+
+  if(!refGuard15(panel,session))return;
+
+  if(busy&&!reset)return;
+
+  if(reset){
+
+   revision++;
+   before=null;
+   list.replaceChildren();
+
+   more.hidden=true;
+   more.style.display='none';
+
+   query={
+    q:search.value.trim(),
+    period:period.value
+   };
+
+  }
+
+  const current=revision;
+
+  busy=true;
+
+  status.textContent=
+   refT15('Kullanım geçmişi yükleniyor…');
+
+  try{
+
+   const params=new URLSearchParams({
+    ...query,
+    limit:'30'
+   });
+
+   if(before!==null){
+    params.set('before',String(before));
+   }
+
+   const data=await refApi15(
+    '/'+encodeURIComponent(row.id)+
+    '/uses?'+params.toString(),
+    session
+   );
+
+   if(
+    !refGuard15(panel,session)||
+    current!==revision
+   )return;
+
+   for(const person of data.items||[]){
+    paint(person);
+   }
+
+   before=data.next_before??null;
+
+   more.hidden=before===null;
+   more.style.display=before===null?'none':'flex';
+
+   status.textContent=list.children.length?
+    '':
+    refT15('Henüz kullanım kaydı yok.');
+
+  }catch(error){
+
+   if(
+    refGuard15(panel,session)&&
+    current===revision
+   ){
+    status.textContent=refError15(error);
+   }
+
+  }finally{
+
+   if(current===revision)busy=false;
+
+  }
+
+ }
+
+ refButton15(
+  filters,'Ara / Yenile','⌕',
+  ()=>load(true)
+ );
+
+ period.onchange=()=>load(true);
+
+ search.onkeydown=e=>{
+
+  if(e.key==='Enter'){
+
+   e.preventDefault();
+
+   load(true);
+
+  }
+
+ };
+
+ await load(true);
+}
+
+
+function mountAssignedReferralV15(panel){
+
+ const wrap=elt(
+  'div','lb-assigned-referral-v15'
+ );
+
+ wrap.style.cssText='margin:8px 0 16px';
+
+ refButton15(
+  wrap,'Özel Referans Kodlarım','🎟',
+  showAssignedReferralsV15
+ );
+
+ panel.append(wrap);
+}
+
+
+async function openDealer(){const panel=overlay('Temsilci Sistemi'),summary=elt('p','','Stok yükleniyor…'),balance=elt('div','lb-stock','—');panel.append(summary,balance);try{const me=await api('/me');panel.querySelector('h2').textContent=roleTitle(me.kind)+' · Stok Yönetimi';summary.textContent=(globalThis.window?.LidyaI18n?.t?.("Yalnızca bayi stoğu · Kişisel Lidya bakiyenden bağımsız")??"Yalnızca bayi stoğu · Kişisel Lidya bakiyenden bağımsız");balance.textContent=amount(me.stock);if(me.kind==='support')mountBTReferencePanel(panel,balance).catch(console.error);if(me.kind==='dealer')mountLBReferencePanel(panel,balance).catch(console.error)
+;if(me.kind==='dealer'||me.kind==='support')mountAssignedReferralV15(panel)
+}catch(e){summary.textContent=e.message;return;}form(panel,'Kullanıcıya Lidya gönder',[['recipient_public_id','Alıcının profil ID’si'],['amount','Gönderilecek Lidya','number'],['evidence','Zorunlu Dekont (JPG, PNG, WEBP, PDF)','file']], 'Stoktan aktar',async v=>{if(!await confirmDealerTransfer({kind:'transfer',publicId:v.recipient_public_id,quantity:v.amount}))throw Error('İşlem iptal edildi');const r=await api('/transfer','POST',{...v,request_key:crypto.randomUUID()});return {...r,message:'Aktarıldı · İşlem '+r.transfer_id}});const historyButton=elt('button','lb-primary','📋 İşlem geçmişi');historyButton.type='button';historyButton.onclick=()=>window.LidyaDealerHistoryV10?.open({admin:false});panel.append(historyButton);
  const repsButton=elt('button','lb-primary lb-bt-open','🎧 Bayi Temsilcileri');
  repsButton.type='button';repsButton.onclick=openRepresentatives;
  panel.append(repsButton);

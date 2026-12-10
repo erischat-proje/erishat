@@ -1,12 +1,14 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {JSDOM}=require(process.env.ERIS_JSDOM_MODULE||'jsdom');
 const tick=async()=>{for(let i=0;i<8;i++)await new Promise(r=>setImmediate(r));};
-async function fixture(role='DA'){
+async function fixture(role='DA',custom=false){
  const dom=new JSDOM('<!doctype html><html><head></head><body><div id="adminMenuMount"></div></body></html>',{url:'https://fixture.test',runScripts:'outside-only'}),w=dom.window,d=w.document,calls=[],launched=[];
  w.setTimeout=()=>1;w.clearTimeout=()=>{};w.setInterval=()=>1;w.ERISCHAT_API_BASE='https://fixture.test';w.localStorage.setItem('erischat.accessToken.v1','fixture');w.toast=m=>{throw Error(m)};w.LidyaManagementCenter={open:async(...args)=>launched.push(['case',...args])};
  for(const [name,methods]of Object.entries({ErisSupport:['openAdmin','openAssigned'],ErisSuggestions:['openAdmin','openReview'],ErisReferral:['openAdmin'],ErisPaymentAssistance:['openQueue','openRequest','openRecord']}))w[name]=Object.fromEntries(methods.map(m=>[m,async(...a)=>launched.push([name,m,...a])]));
  let draft=null,publication=false,canManage=false,workflowConflict=false,caseId=null,sourceNotes=[],lastReferral=null;
  const desk='/v1/admin/operations-desk';
+ let assignment=null;
+
  w.fetch=async(url,opt={})=>{const u=new URL(url),p=u.pathname,method=opt.method||'GET',body=opt.body?JSON.parse(opt.body):undefined;calls.push({p,method,body,query:u.searchParams});let status=200,data={};
  if(p==='/v1/admin/me')data={id:role,role,security_owner:false};
  else if(p==='/v1/admin/workspace')data={role,counts:{},tools:[...d.querySelectorAll('[data-a]')].map(b=>({key:b.dataset.a,title:b.textContent,description:'Task '+b.dataset.a,flow:'Inceleme',section:'Operations'}))};
@@ -18,7 +20,39 @@ async function fixture(role='DA'){
  }
  else if(p===desk+'/referrals'){
   if(method==='POST'){lastReferral={id:2,code:'NEWFIXTURECODE',...body};data=lastReferral;}
-  else data={items:[{id:1,code:'FIXTURECODE',kind:'USER',uses:1,max_uses:5,total_awarded:'2500',state:'active'}],next_before:null};
+  else data={items:[{id:1,code:'FIXTURECODE',kind:custom?'CUSTOM':'USER',reward:7500,uses:1,max_uses:5,total_awarded:'2500',state:'active'}],next_before:null};
+ }
+
+ else if(p==='/v1/admin/referrals/1/assignment'){
+
+  if(method==='PUT'){
+
+   if(body.expected_assignment_id!==
+      (assignment?.assignment_id??null)){
+
+    status=409;
+    data={detail:'Atama değişti'};
+
+   }else{
+
+    assignment=body.public_id?{
+     assignment_id:71,
+     public_id:body.public_id,
+     nickname:'Fixture Bayi',
+     owner_kind:body.owner_kind,
+     assigned_at:'2026-12-10T18:00:00Z'
+    }:null;
+
+    data={ok:true,assignment};
+
+   }
+
+  }else{
+
+   data={code_id:1,assignment};
+
+  }
+
  }
  else if(p===desk+'/referrals/1/uses')data={items:[{id:1,name:'Fixture member',public_id:'1234567890',amount:'2500'}],next_before:null};
  else if(p===desk+'/referrals/1/cancel')data={cancelled:true};
@@ -72,4 +106,120 @@ test('custom referral form accepts Turkish, symbols, emoji, short and long codes
    assert.ok(f.d.body.textContent.includes(code));
   }
  }finally{f.close();}
+});
+
+
+// REFERRAL_ASSIGNMENT_DOM_V15
+
+test('DA assigns and removes a custom referral',async()=>{
+
+ const f=await fixture('DA',true);
+
+ try{
+
+  f.w.confirm=()=>true;
+
+  await f.open('referrals');
+
+  await f.click('Bayi / Bayi Temsilcisi Ata');
+
+  assert.ok(
+   f.d.body.textContent.includes(
+    'Bu kod henüz bir bayiye atanmadı.'
+   )
+  );
+
+  await f.submit('Atamayı kaydet',{
+   owner_kind:'dealer',
+   public_id:'1234567890'
+  });
+
+  const call=f.calls.filter(
+   x=>x.p.endsWith('/assignment')&&x.method==='PUT'
+  ).at(-1);
+
+  assert.equal(call.body.public_id,'1234567890');
+  assert.equal(call.body.owner_kind,'dealer');
+  assert.equal(call.body.expected_assignment_id,null);
+
+  assert.ok(
+   f.d.body.textContent.includes('Fixture Bayi')
+  );
+
+  await f.click('Mevcut atamayı kaldır');
+
+  const remove=f.calls.filter(
+   x=>x.p.endsWith('/assignment')&&x.method==='PUT'
+  ).at(-1);
+
+  assert.equal(remove.body.public_id,null);
+  assert.equal(remove.body.owner_kind,null);
+  assert.equal(remove.body.expected_assignment_id,71);
+
+ }finally{
+
+  f.close();
+
+ }
+
+});
+
+
+test('cancelled assignment sends no mutation',async()=>{
+
+ const f=await fixture('DA',true);
+
+ try{
+
+  f.w.confirm=()=>false;
+
+  await f.open('referrals');
+  await f.click('Bayi / Bayi Temsilcisi Ata');
+
+  await f.submit('Atamayı kaydet',{
+   owner_kind:'support',
+   public_id:'1234567890'
+  });
+
+  assert.equal(
+   f.calls.filter(
+    x=>x.p.endsWith('/assignment')&&x.method==='PUT'
+   ).length,0
+  );
+
+  assert.ok(
+   !f.d.body.textContent.includes(
+    'Referans kodu ataması kaydedildi.'
+   )
+  );
+
+ }finally{
+
+  f.close();
+
+ }
+
+});
+
+
+test('standard referral has no assignment action',async()=>{
+
+ const f=await fixture('DA');
+
+ try{
+
+  await f.open('referrals');
+
+  assert.ok(
+   !f.d.body.textContent.includes(
+    'Bayi / Bayi Temsilcisi Ata'
+   )
+  );
+
+ }finally{
+
+  f.close();
+
+ }
+
 });
