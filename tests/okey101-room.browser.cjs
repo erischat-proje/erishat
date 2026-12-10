@@ -76,10 +76,253 @@ const links=[...html.matchAll(/<link[^>]+href=["']([^"']+\.css(?:\?[^"']*)?)["']
  // Finished results return to a configurable lobby; stake changes retain mode/hand choices.
  await page.evaluate(()=>{Object.assign(fixture.state,{status:'finished',winners:[1],payouts:{1:200},version:fixture.state.version+1});});await page.waitForSelector('.o101-result');await page.locator('[data-action="menu"]').click();
  await page.locator('[data-config="mode"]').selectOption('paired');await page.locator('[data-config="handCount"]').selectOption('5');await page.locator('[data-action="stake"][data-stake="100"]').click();assert.equal(await page.locator('[data-config="mode"]').inputValue(),'paired');assert.equal(await page.locator('[data-config="handCount"]').inputValue(),'5');await page.locator('[data-action="create"]').click();await page.waitForFunction(()=>fixture.state.status==='lobby');assert.equal(await page.evaluate(()=>posts.at(-1).mode),'paired');assert.equal(await page.evaluate(()=>posts.at(-1).hand_count),5);await page.locator('[data-action="ready"]').click();await page.waitForFunction(()=>fixture.state.players.length===1);assert.equal(await page.evaluate(()=>posts.at(-1).stake),100);assert(await page.locator('[data-action="start"]').isDisabled());
+
+ // LOBBY_VIEWPORT_V213
+ for(const [width,height] of [
+   [320,640],[360,740],[393,820],[430,932]
+ ])for(const theme of ['light','dark']){
+
+   await page.setViewportSize({width,height});
+
+   await page.evaluate(t=>{
+     document.documentElement.dataset.erisTheme=t;
+   },theme);
+
+   await page.waitForTimeout(100);
+
+   const fit=await page.locator(
+     '.o101-lobby'
+   ).evaluate(lobby=>{
+
+     lobby.scrollTop=0;
+
+     const r=lobby.getBoundingClientRect();
+
+     const nodes=[...lobby.querySelectorAll(
+       'select,.o101-players article,'+
+       '.o101-stakes button,'+
+       '.o101-lobby-actions button'
+     )];
+
+     return {
+       players:lobby.querySelectorAll(
+         '.o101-players article'
+       ).length,
+       settings:lobby.querySelectorAll(
+         'select'
+       ).length,
+       stakes:lobby.querySelectorAll(
+         '.o101-stakes button'
+       ).length,
+       outside:nodes.filter(n=>{
+         const b=n.getBoundingClientRect();
+         return b.width<=0||b.height<=0||
+           b.top<r.top-1||
+           b.bottom>r.bottom+1||
+           b.left<r.left-1||
+           b.right>r.right+1;
+       }).map(n=>n.textContent.trim())
+     };
+   });
+
+   console.log(
+     'LOBBY FULL FIT:',
+     width,height,theme,JSON.stringify(fit)
+   );
+
+   assert.equal(fit.players,4);
+   assert.equal(fit.settings,4);
+   assert.equal(fit.stakes,6);
+   assert.deepEqual(fit.outside,[]);
+ }
+
+ await page.setViewportSize({
+   width:393,height:820
+ });
+
+ console.log('PASS: Eight lobby viewport cases');
+
  // Closing the game preserves the room. Reopening works; leaving removes game state.
- await page.locator('[data-action="hide"]').click();assert.equal(await page.locator('.o101-root').count(),0);assert(await page.locator('#erisRoomSurface').evaluate(n=>n.classList.contains('show')));await page.evaluate(()=>ErisOkey101.open());await page.waitForSelector('.o101-root');
+ await page.locator('[data-action="hide"]').click();assert.equal(await page.locator('.o101-root').count(),0);assert(await page.locator('#erisRoomSurface').evaluate(n=>n.classList.contains('show')));// ROOM_MENU_ISOLATION_V213
+ await page.evaluate(()=>{
+   window.okeyMenuFallbacks=[];
+   window.ErisRoomCompleteV3.openMenu=tab=>{
+     okeyMenuFallbacks.push(tab);
+   };
+   return ErisRoomToolsMenu();
+ });
+
+ await page.locator('[data-v5="okey101"]').click();
+
+ await page.waitForSelector('.o101-root');
+
+ assert.deepEqual(
+   await page.evaluate(()=>okeyMenuFallbacks),[]
+ );
+
+ assert.equal(
+   await page.locator('.room-v3-panel.show').count(),0
+ );
+
+ assert.equal(
+   await page.locator('.room-v5-panel.show').count(),0
+ );
+
+ console.log('PASS: Okey menu opens only the game');
+
  await page.setViewportSize({width:844,height:390});await page.waitForTimeout(100);await page.screenshot({path:'/tmp/lidya-101-landscape.png'});
  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('erischat:room-closed')));assert.equal(await page.locator('.o101-root').count(),0);
  assert.deepEqual(errors,[]);console.log(`PASS: ${cases} viewport/theme cases; four tile colours; true/fake jokers; rack selection/reorder; draw/discard; duplicate prevention and idempotent retry; spectators; table scroll; two visible messages; history anchoring; unread navigation; send; dialogs; reopen/leave`);
+
+
+ // SHARED_LOBBY_BROWSER_V213
+
+ const shared={
+   state:null,
+   seats:[1,2,3,4].map(n=>({
+     seat:n,user_id:'u'+n,name:'Oyuncu '+n
+   })),
+   unlocked:true,
+   balance:5000,
+   suggestions:[],
+   pair_suggestions:[],
+   lay_options:[],
+   replace_options:[]
+ };
+
+ const mutations=[];
+
+ async function member(id,manager=false){
+
+   const client=await browser.newPage({
+     viewport:{width:393,height:820}
+   });
+
+   await client.goto(origin);
+
+   await client.exposeFunction(
+     'sharedOkeyApi',(route,opts)=>{
+
+       assert.equal(
+         route,'/rooms/shared-room/okey101'
+       );
+
+       if(opts?.method==='POST'){
+
+         const body=JSON.parse(opts.body);
+
+         mutations.push({
+           user:id,action:body.action
+         });
+
+         assert.equal(body.action,'create');
+         assert.equal(id,'u1');
+         assert.equal(shared.state,null);
+
+         shared.state={
+           round_id:'shared-round',
+           version:1,
+           status:'lobby',
+           host:id,
+           players:[],
+           pool:0,
+           mode:body.mode,
+           progressive:body.progressive,
+           hand_count:body.hand_count,
+           penalties:body.penalties
+         };
+       }
+
+       return structuredClone({
+         ...shared,
+         my_id:id,
+         can_manage:manager,
+         server_time:Date.now()/1000
+       });
+     }
+   );
+
+   await client.evaluate(()=>{
+
+     document.body.innerHTML=
+       '<div id="erisRoomSurface" '+
+       'class="show"></div>';
+
+     window.ErisCurrentRoomId='shared-room';
+
+     window.ErisPlatform={
+       api:window.sharedOkeyApi
+     };
+
+     window.toast=()=>{};
+   });
+
+   await client.addScriptTag({
+     url:origin+'/room-okey101.js'
+   });
+
+   await client.evaluate(()=>{
+     window.dispatchEvent(
+       new CustomEvent(
+         'erischat:room-opened',{
+           detail:{
+             room:{id:'shared-room'}
+           }
+         }
+       )
+     );
+   });
+
+   return client;
+ }
+
+ const owner=await member('u1',true);
+ const player=await member('u2');
+ const watcher=await member('u5');
+
+ await owner.evaluate(()=>ErisOkey101.open());
+
+ for(const client of [owner,player,watcher]){
+
+   await client.waitForSelector(
+     '.o101-root[data-phase="lobby"]',
+     {timeout:15000}
+   );
+
+   assert.equal(
+     await client.locator(
+       '.o101-lobby .o101-players article'
+     ).count(),4
+   );
+ }
+
+ assert.deepEqual(mutations,[
+   {user:'u1',action:'create'}
+ ]);
+
+ assert.equal(shared.state.players.length,0);
+ assert.equal(shared.balance,5000);
+
+ console.log(
+   'PASS: Shared lobby visible to all room members'
+ );
+
+ const newcomer=await member('u6');
+
+ await newcomer.waitForSelector(
+   '.o101-root[data-phase="lobby"]',
+   {timeout:15000}
+ );
+
+ assert.equal(mutations.length,1);
+
+ console.log('PASS: Late joiner sees existing lobby');
+ console.log('PASS: No automatic stake payment');
+ console.log('PASS: Single shared lobby creation');
+
+ for(const client of [
+   owner,player,watcher,newcomer
+ ])await client.close();
+
  await browser.close();await new Promise(r=>server.close(r));
 })().catch(e=>{console.error(e);process.exit(1)});

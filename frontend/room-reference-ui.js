@@ -1609,7 +1609,7 @@
       if(['moderators','promote','theme'].includes(tab)&&!owner)return;
       closePanels();
       if(tab==='uno'){window.ErisUno?.open?.();return;}
-      if(tab==='okey101'){if(Number(r.level||1)<4){window.toast?.(roomCenterTr('101 Okey 4. oda seviyesinde açılır.'));return;}window.ErisOkey101?.open?.();}
+      if(tab==='okey101'){if(Number(r.level||1)<4){window.toast?.(roomCenterTr('101 Okey 4. oda seviyesinde açılır.'));return;}return window.ErisOkey101?.open?.();}
       if(tab==='ludo'){if(Number(r.level||1)<4){window.toast?.(roomCenterTr('Ludo 4. oda seviyesinde açılır.'));return;}window.ErisLudo?.open?.();}
       else if(tab==='adminroomban'&&canRoomBan)window.ErisBan?.openRoom?.(r.public_id||r.id);
       else if(tab==='theme')theme();

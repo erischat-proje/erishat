@@ -787,8 +787,14 @@
    if(hidden&&hidden!==s.round_id)hidden='';
    if(!same||!visible||!host()?.querySelector('.o101-root'))render();
  }
- async function poll(){if(!rid||polling||document.hidden||!window.ErisPlatform?.api)return;const token={};polling=token;const id=rid,gen=epoch;
-   try{const v=await api();if(id===rid&&gen===epoch){turboDeniedUntil=0;const recovered=!!connectionError&&error===connectionError;if(recovered)error='';connectionError='';receive(v);if(recovered&&visible)render();}}catch(e){
+ async function poll(){
+   if(!rid||document.hidden||!window.ErisPlatform?.api)return false;
+   if(polling)return polling.done;
+   let finish,ok=false;
+   const token={done:new Promise(r=>{finish=r;})};
+   polling=token;
+   const id=rid,gen=epoch;
+   try{const v=await api();if(id===rid&&gen===epoch){turboDeniedUntil=0;const recovered=!!connectionError&&error===connectionError;if(recovered)error='';connectionError='';receive(v);if(recovered&&visible)render();ok=true;}}catch(e){
      if(id===rid&&gen===epoch){
        if([401,403].includes(e.status))
          turboDeniedUntil=Date.now()+30000;
@@ -799,7 +805,11 @@
          render();
        }
      }
-   }finally{if(polling===token)polling=null;}
+   }finally{
+     if(polling===token)polling=null;
+     finish(ok);
+   }
+   return ok;
  }
  async function send(action,extra={},key=null,placement=null){if(pending||!rid)return;pending=true;error='';render();const id=rid,gen=epoch;
    const body={action,round_id:state()?.round_id||'',version:state()?.version||0,request_key:key||crypto.randomUUID(),...extra};
@@ -1619,7 +1629,36 @@
    if(a==='open'){const pairs=groups.every(g=>g.kind==='pair'),value=pairs?groups.length:groups.reduce((n,g)=>n+g.faces.reduce((a,f)=>a+f[1],0),0),limit=pairs?s.pair_threshold:s.threshold;if(!me().opened&&value<limit)return notice('Açılış yetersiz: '+value+' / '+limit+'. Tek seferde bitiyorsan Aç ve bitir seçeneğini kullan.');return send('open',{groups});}
  }
  function clock(){const s=state();host()?.querySelectorAll('[data-clock]').forEach(n=>n.textContent=s?.status==='playing'?Math.max(0,Math.ceil(s.deadline-(Date.now()/1000+offset)))+' sn':'');}
- async function open(){if(window.ErisUnoActive||host()?.classList.contains('ludo-mode')){window.toast?.((globalThis.window?.LidyaI18n?.t?.("Önce açık oda oyununu kapatın.")??"Önce açık oda oyununu kapatın."));return;}rid=String(window.ErisCurrentRoomId||window.currentRoomId||rid);hidden='';visible=true;await poll();if(!state()||state().status==='closed'){menu=false;render();}}
+ async function open(){if(window.ErisUnoActive||host()?.classList.contains('ludo-mode')){window.toast?.((globalThis.window?.LidyaI18n?.t?.("Önce açık oda oyununu kapatın.")??"Önce açık oda oyununu kapatın."));return;}rid=String(window.ErisCurrentRoomId||window.currentRoomId||rid);hidden='';visible=true;
+   const id=rid,gen=epoch;
+   const ok=await poll();
+
+   if(!ok||id!==rid||gen!==epoch||!visible)return;
+
+   // SHARED_LOBBY_V213
+   if(!state()||state().status==='closed'){
+     menu=false;
+     render();
+
+     if(document.documentElement.dataset.demoGame)return;
+
+     const seat=data.seats.find(
+       q=>q.user_id===data.my_id
+     )?.seat;
+
+     if(
+       data.unlocked&&
+       (data.can_manage||[1,2,3,4].includes(seat))&&
+       !pending&&!hidden&&
+       !window.ErisUnoActive&&
+       !host()?.classList.contains('ludo-mode')
+     ){
+       await send('create',{
+         mode,progressive,
+         hand_count:handCount,penalties
+       });
+     }
+   }}
 
   // ROOM TURBO V1.3 - Adaptive game polling.
   let turboNextIdlePoll=0;
