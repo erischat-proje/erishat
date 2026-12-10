@@ -533,8 +533,7 @@
 
       return r.height >= 200 &&
         r.width >= 200 &&
-        h >= r.height * 0.5 &&
-        w >= r.width * 0.5;
+        h * w > r.height * r.width * 0.5;
     }
 
     function scheduleViewportCheck() {

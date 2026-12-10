@@ -602,3 +602,45 @@ test('Guest cannot close shared Cinema',async()=>{
     assert.equal(calls,0);
   }finally{f.cleanup()}
 });
+
+test('YouTube requires more than half of player area visible', async () => {
+  const f = fixture(true);
+
+  try {
+    await f.panel.ready;
+
+    const mount = f.panel.root.querySelector('.lc-mount');
+
+    mount.getBoundingClientRect = () => ({
+      top: 0, left: 0,
+      right: 320, bottom: 240,
+      width: 320, height: 240
+    });
+
+    for (const [w,h,expected] of [
+      [192,144,false],
+      [320,120,false],
+      [160,240,false],
+      [320,121,true],
+      [256,192,true],
+      [320,240,true]
+    ]) {
+      f.panel.root.getBoundingClientRect = () => ({
+        top: 0, left: 0,
+        right: w, bottom: h,
+        width: w, height: h
+      });
+
+      assert.equal(
+        f.hooks().isVisible(),
+        expected,
+        `${w}x${h}`
+      );
+    }
+
+    console.log('PASS: 6 YouTube viewport assertions');
+
+  } finally {
+    f.cleanup();
+  }
+});

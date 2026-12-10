@@ -850,6 +850,55 @@ def _cinema_active_rooms():
     return active
 
 
+async def _cinema_cache_cleanup_loop():
+    from .room_cinema_cache import CinemaSearchStore
+
+    while True:
+        try:
+            store = CinemaSearchStore()
+
+            for _ in range(10):
+                removed = await run_in_threadpool(
+                    store.purge_expired, 1000
+                )
+
+                if removed < 1000:
+                    break
+
+        except Exception:
+            logger.exception(
+                "Cinema cache cleanup failed"
+            )
+
+        await asyncio.sleep(60)
+
+
+@app.on_event("startup")
+async def start_cinema_cache_cleanup():
+    app.state.cinema_cache_cleanup_task = (
+        asyncio.create_task(
+            _cinema_cache_cleanup_loop()
+        )
+    )
+
+
+@app.on_event("shutdown")
+async def stop_cinema_cache_cleanup():
+    task = getattr(
+        app.state,
+        "cinema_cache_cleanup_task",
+        None
+    )
+
+    if task:
+        task.cancel()
+
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
 @app.on_event("startup")
 async def start_cinema_revision_feed():
     from .room_cinema_revision_feed import revision_loop
