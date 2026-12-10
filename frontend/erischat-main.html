@@ -171,6 +171,33 @@ column-gap:9px
 #home .eris-admin-menu .ea-role{flex:none;margin-left:auto}
 @media(min-width:760px){#home .homeMenu{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:390px){#home .homeMenu{grid-template-columns:repeat(2,minmax(0,1fr))}#home .homeMenuItem{min-height:104px;gap:9px;padding:11px}#home .homeMenuIcon{width:25px;height:25px}#home .homeMenuItem strong{font-size:12px}#home .homeMenuItem small{font-size:9px}}
+
+#home .home-legal-links{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:12px;
+  margin:20px 0 16px;
+  padding:16px 8px;
+  border-top:1px solid var(--ui-line);
+  color:var(--ui-ink);
+}
+#home .home-legal-links a{
+  color:var(--ui-ink);
+  font-size:12px;
+  font-weight:600;
+  text-decoration:underline;
+  text-underline-offset:4px;
+  padding:8px 2px;
+}
+#home .home-legal-az{display:none}
+html[lang="az"] #home .home-legal-tr{
+  display:none
+}
+html[lang="az"] #home .home-legal-az{
+  display:inline-flex
+}
 @media(prefers-reduced-motion:reduce){#home .homeMenuItem{transition:none}}
 </style><style>
 #home .lidya-home-room-heading{gap:12px;flex-wrap:wrap}
@@ -339,6 +366,35 @@ M37.5 10.5L27.5 20.5M20.5 27.5L10.5 37.5"/>
 
 
 
+
+<nav id="lidyaHomeLegal"
+     class="home-legal-links">
+
+  <a class="home-legal-tr"
+     href="https://www.lidyachat.com/privacy.html"
+     target="_blank" rel="noopener noreferrer">
+     Gizlilik Politikası
+  </a>
+
+  <a class="home-legal-tr"
+     href="https://www.lidyachat.com/terms.html"
+     target="_blank" rel="noopener noreferrer">
+     Kullanım Koşulları
+  </a>
+
+  <a class="home-legal-az"
+     href="https://www.lidyachat.com/privacy-az.html"
+     target="_blank" rel="noopener noreferrer">
+     Məxfilik Siyasəti
+  </a>
+
+  <a class="home-legal-az"
+     href="https://www.lidyachat.com/terms-az.html"
+     target="_blank" rel="noopener noreferrer">
+     İstifadə Şərtləri
+  </a>
+
+</nav>
 </section>
 <section id="messages" class="view"><div class="eyebrow">MESAJLAR</div><h1 class="title" data-l10n="Mesajlar">Mesajlar</h1><div class="list"><div class="card" style="padding:16px;color:var(--ui-ink)"><span data-l10n="Konuşmalar yükleniyor…">Konuşmalar yükleniyor…</span></div></div></section>
 <section id="support" class="view"><div class="eyebrow" data-l10n="YARDIM MERKEZİ">YARDIM MERKEZİ</div><h1 class="title" data-l10n="Destek.">Destek.</h1><div id="supportLiveMount"></div></section>
