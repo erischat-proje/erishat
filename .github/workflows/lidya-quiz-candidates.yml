@@ -1,0 +1,76 @@
+name: LidyaChat bilingual quiz candidates
+on:
+  push:
+    branches: [feature-room-quiz-v1]
+    paths: [quiz-data/bulk_tool/run.json]
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: 'Translation time budget per category (1-120 minutes; Actions quota applies)'
+        required: true
+        default: '30'
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: lidya-quiz-candidates-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        category: [azerbaijan, cinema, culture, geography, history, literature, music, nature, science, sports, turkey]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: quiz-data/bulk_tool
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate budget
+        env:
+          BUDGET: ${{ inputs.minutes || '30' }}
+        run: python -c 'import os; assert 1 <= int(os.environ["BUDGET"]) <= 120'
+      - name: Fetch open data
+        run: git clone --depth 1 https://github.com/uberspot/OpenTriviaQA.git /tmp/OpenTriviaQA
+      - name: Install translation runtime
+        run: |
+          python -m pip install 'torch>=2.6,<3' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install 'transformers>=4.48,<5' sentencepiece
+      - name: Translate candidates
+        env:
+          BUDGET: ${{ inputs.minutes || '30' }}
+          CATEGORY: ${{ matrix.category }}
+        run: |
+          python -u quiz-data/bulk_tool/build.py build --category "$CATEGORY" --source /tmp/OpenTriviaQA --revision "$(git -C /tmp/OpenTriviaQA rev-parse HEAD)" --out "result/$CATEGORY" --minutes "$BUDGET"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: quiz-candidate-${{ matrix.category }}
+          path: result/
+          if-no-files-found: warn
+  merge:
+    if: ${{ always() && !cancelled() }}
+    needs: translate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: quiz-data/bulk_tool
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: quiz-candidate-*
+          path: results
+      - name: Merge and report
+        run: python quiz-data/bulk_tool/build.py merge --input results --output output/LidyaChat_Quiz_Cloud_Candidates.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LidyaChat_Quiz_Cloud_Candidates
+          path: output/LidyaChat_Quiz_Cloud_Candidates.zip
