@@ -166,6 +166,26 @@ def clean_text(value, limit, required=True):
     return value
 
 
+def validate_languages(value):
+    if not isinstance(value, list):
+        invalid()
+
+    if not 1 <= len(value) <= 20:
+        invalid()
+
+    if any(
+        not isinstance(lang, str)
+        or not re.fullmatch(r"[a-z]{2,3}", lang)
+        for lang in value
+    ):
+        invalid()
+
+    if len(set(value)) != len(value):
+        invalid()
+
+    return list(value)
+
+
 def validate_entry(entry, hosts):
     if not isinstance(entry, dict):
         invalid()
@@ -182,6 +202,7 @@ def validate_entry(entry, hosts):
     allowed = required | {
         "artist",
         "duration_ms",
+        "languages",
     }
 
     if (
@@ -200,6 +221,10 @@ def validate_entry(entry, hosts):
 
     if entry["approved"] is not True:
         invalid()
+
+    languages = validate_languages(
+        entry.get("languages", ["und"])
+    )
 
     kind = entry["kind"]
 
@@ -237,6 +262,7 @@ def validate_entry(entry, hosts):
             entry["rights_ref"], 256
         ),
         "duration_ms": duration,
+        "languages": languages,
     }
 
 
@@ -295,6 +321,7 @@ def public_view(source):
         "title": source["title"],
         "artist": source["artist"],
         "duration_ms": source["duration_ms"],
+        "languages": list(source.get("languages", ["und"])),
     }
 
 

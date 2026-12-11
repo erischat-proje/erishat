@@ -13,6 +13,30 @@
 })(globalThis,function(){
   'use strict';
 
+  function normalizeLanguage(value){
+    if(typeof value!=='string')return 'und';
+
+    const lang=value.trim().toLowerCase()
+      .replace(/_/g,'-').split('-')[0];
+
+    return /^[a-z]{2,3}$/.test(lang)
+      ?lang:'und';
+  }
+
+  function localizedSources(sources,language){
+    const lang=normalizeLanguage(language);
+
+    if(lang==='und'||!Array.isArray(sources)){
+      return [];
+    }
+
+    return sources.filter(source=>
+      source
+      &&Array.isArray(source.languages)
+      &&source.languages.includes(lang)
+    );
+  }
+
   function permissions(s){
     return {
       available:s?.available===true,
@@ -92,8 +116,14 @@
       'erisRoomSurface'
     );
 
-    const az=()=>win.LidyaI18n
-      ?.language?.()==='az';
+    const language=()=>normalizeLanguage(
+      win.LidyaI18n?.language?.()||'tr'
+    );
+
+    const az=()=>language()==='az';
+
+    const languageSources=state=>
+      localizedSources(state?.sources,language());
 
     const t=(tr,other)=>az()?other:tr;
 
@@ -501,7 +531,7 @@
         !!busy,
         error,
         members,
-        az()
+        language()
       ]);
 
       if(!force&&root&&signature===key){
@@ -757,7 +787,7 @@
           );
 
           const rows=(
-            state.sources||[]
+            languageSources(state)
           ).filter(s=>s.kind===kind);
 
           if(!rows.length){
@@ -885,7 +915,7 @@
 
         if(roles.controller&&index===0){
           const tracks=state.catalog_available===true
-            ?(state.sources||[]).filter(
+            ?languageSources(state).filter(
               source=>source.kind==='finite'
             )
             :[];
@@ -1204,6 +1234,8 @@
 
   return {
     install,
+    normalizeLanguage,
+    localizedSources,
     permissions,
     sessionPayload,
     modePayload,

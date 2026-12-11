@@ -83,6 +83,7 @@ function fixture(t){
       can_assign_dj:false,
       sources:[{
         id:'track1',
+        languages:['tr','az'],
         kind:'finite',
         title:'Test song',
         artist:'Test artist'
@@ -355,6 +356,7 @@ test('song metadata rendered as text not HTML',t=>{
   f.set(f.state({
     sources:[{
       id:'track1',
+      languages:['tr','az'],
       kind:'finite',
       title:'<img src=x onerror=alert(1)>'
     }]
@@ -411,11 +413,13 @@ function matchingState(f,extra={}){
     sources:[
       {
         id:'track1',
+        languages:['tr','az'],
         kind:'finite',
         title:'Approved music'
       },
       {
         id:'station1',
+        languages:['tr','az'],
         kind:'live',
         title:'Live station'
       }
@@ -1001,4 +1005,111 @@ test('volume accessibility label changes language',t=>{
   f.language('az');
 
   assert.equal(label(),'Musiqi səs səviyyəsi');
+});
+
+
+test('V1.1 catalogue follows application language',t=>{
+  const f=fixture(t);
+
+  f.set(f.state({
+    can_control:true,
+
+    sources:[
+      {
+        id:'turkish',
+        kind:'live',
+        title:'Turkish Station',
+        languages:['tr']
+      },
+      {
+        id:'azerbaijani',
+        kind:'live',
+        title:'Azerbaijani Station',
+        languages:['az']
+      },
+      {
+        id:'german',
+        kind:'live',
+        title:'German Station',
+        languages:['de']
+      },
+      {
+        id:'unclassified',
+        kind:'live',
+        title:'Unknown Station',
+        languages:['und']
+      }
+    ]
+  }));
+
+  f.open();
+
+  assert.ok(f.button('Turkish Station'));
+  assert.equal(f.button('Azerbaijani Station'),undefined);
+  assert.equal(f.button('German Station'),undefined);
+  assert.equal(f.button('Unknown Station'),undefined);
+
+  f.language('az');
+
+  assert.ok(f.button('Azerbaijani Station'));
+  assert.equal(f.button('Turkish Station'),undefined);
+  assert.equal(f.button('German Station'),undefined);
+
+  f.language('de');
+
+  assert.ok(f.button('German Station'));
+  assert.equal(f.button('Turkish Station'),undefined);
+  assert.equal(f.button('Azerbaijani Station'),undefined);
+
+  f.language('tr');
+
+  assert.ok(f.button('Turkish Station'));
+  assert.equal(f.button('German Station'),undefined);
+
+  assert.equal(f.calls.length,0);
+});
+
+
+test('V1.1 language switch preserves current shared broadcast',t=>{
+  const f=fixture(t);
+
+  const current=f.state({
+    can_control:true,
+
+    sources:[{
+      id:'track1',
+      kind:'finite',
+      title:'Current shared track',
+      languages:['tr']
+    }]
+  });
+
+  f.set(current);
+  f.open();
+
+  assert.ok(
+    f.panel().textContent.includes(
+      'Current shared track'
+    )
+  );
+
+  f.language('az');
+
+  assert.ok(
+    f.panel().textContent.includes(
+      'Current shared track'
+    )
+  );
+
+  assert.equal(
+    f.button('Current shared track'),
+    undefined
+  );
+
+  assert.equal(
+    current.playback.source_id,
+    'track1'
+  );
+
+  assert.equal(f.calls.length,0);
 });
