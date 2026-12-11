@@ -1,0 +1,50 @@
+knowledge_v1d2_0001|culture|Origami hangi ülkenin geleneksel kâğıt katlama sanatıdır?|Japonya|Çin|Hindistan|İtalya|Oriqami hansı ölkənin ənənəvi kağız qatlama sənətidir?|Yaponiya|Çin|Hindistan|İtaliya
+knowledge_v1d2_0002|culture|Flamenko hangi ülkenin kültürüne aittir?|İspanya|Portekiz|Fransa|Yunanistan|Flamenko hansı ölkənin mədəniyyətinə aiddir?|İspaniya|Portuqaliya|Fransa|Yunanıstan
+knowledge_v1d2_0003|culture|Kilt hangi ülkeyle özdeşleşmiş geleneksel bir giysidir?|İskoçya|Norveç|İsveç|İzlanda|Kilt hansı ölkə ilə əlaqələndirilən ənənəvi geyimdir?|Şotlandiya|Norveç|İsveç|İslandiya
+knowledge_v1d2_0004|culture|Samba hangi ülkeyle özdeşleşmiştir?|Brezilya|Meksika|Peru|Kanada|Samba hansı ölkə ilə daha çox əlaqələndirilir?|Braziliya|Meksika|Peru|Kanada
+knowledge_v1d2_0005|culture|Kimono hangi ülkenin geleneksel giysisidir?|Japonya|Vietnam|Tayland|Nepal|Kimono hansı ölkənin ənənəvi geyimidir?|Yaponiya|Vyetnam|Tailand|Nepal
+knowledge_v1d2_0006|history|Magna Carta hangi yıl imzalanmıştır?|1215|1453|1492|1789|Maqna Karta hansı ildə imzalanıb?|1215|1453|1492|1789
+knowledge_v1d2_0007|history|Berlin Duvarı hangi yıl yıkılmıştır?|1989|1979|1999|1969|Berlin divarı hansı ildə sökülüb?|1989|1979|1999|1969
+knowledge_v1d2_0008|history|Pompei antik kentini hangi yanardağ örtmüştür?|Vezüv|Etna|Fuji|Kilimanjaro|Pompey qədim şəhərini hansı vulkan örtüb?|Vezuvi|Etna|Fudzi|Kilimancaro
+knowledge_v1d2_0009|history|Rosetta Taşı hangi eski yazının çözülmesine yardımcı olmuştur?|Mısır hiyeroglifleri|Latin alfabesi|Kiril alfabesi|Arap alfabesi|Rozetta daşı hansı qədim yazının oxunmasına kömək edib?|Misir heroqlifləri|Latın əlifbası|Kiril əlifbası|Ərəb əlifbası
+knowledge_v1d2_0010|history|Rönesans ilk olarak hangi ülkede başlamıştır?|İtalya|Almanya|İngiltere|İsveç|İntibah dövrü ilk olaraq hansı ölkədə başlayıb?|İtaliya|Almaniya|İngiltərə|İsveç
+knowledge_v1d2_0011|science|Watt hangi fiziksel büyüklüğün birimidir?|Güç|Basınç|Kütle|Sıcaklık|Vatt hansı fiziki kəmiyyətin vahididir?|Güc|Təzyiq|Kütlə|Temperatur
+knowledge_v1d2_0012|science|İnsan vücudunda insülin üreten organ hangisidir?|Pankreas|Akciğer|Kalp|Dalak|İnsan orqanizmində insulin istehsal edən orqan hansıdır?|Mədəaltı vəzi|Ağciyər|Ürək|Dalaq
+knowledge_v1d2_0013|science|Ag hangi elementin simgesidir?|Gümüş|Altın|Demir|Bakır|Ag hansı elementin simvoludur?|Gümüş|Qızıl|Dəmir|Mis
+knowledge_v1d2_0014|science|Ses boşlukta yayılabilir mi?|Hayır|Her zaman|Yalnız geceleri|Yalnız yüksek sıcaklıkta|Səs vakuumda yayıla bilərmi?|Xeyr|Həmişə|Yalnız gecələr|Yalnız yüksək temperaturda
+knowledge_v1d2_0015|science|Ozon molekülünde kaç oksijen atomu bulunur?|3|2|4|5|Ozon molekulunda neçə oksigen atomu var?|3|2|4|5
+knowledge_v1d2_0016|sports|Voleybolda bir takım sahada kaç oyuncuyla bulunur?|6|5|7|9|Voleybolda bir komanda meydançada neçə oyunçu ilə iştirak edir?|6|5|7|9
+knowledge_v1d2_0017|sports|Wimbledon hangi spor dalıyla ilgilidir?|Tenis|Golf|Basketbol|Yüzme|Uimbldon hansı idman növünə aiddir?|Tennis|Qolf|Basketbol|Üzgüçülük
+knowledge_v1d2_0018|sports|Tour de France hangi spor dalının yarışıdır?|Bisiklet|Koşu|Kayak|Kürek|Tur de Frans hansı idman növünün yarışıdır?|Velosiped|Qaçış|Xizək|Avarçəkmə
+knowledge_v1d2_0019|sports|Badminton oyununda kullanılan topa ne ad verilir?|Tüytop|Disk|Gülle|Lobut|Badminton oyununda istifadə edilən top necə adlanır?|Volan|Disk|Nüvə|Gürz
+knowledge_v1d2_0020|sports|Satrançta oyunun başında her oyuncunun kaç piyonu vardır?|8|6|10|12|Şahmatda oyunun əvvəlində hər oyunçunun neçə piyadası olur?|8|6|10|12
+knowledge_v1d2_0021|cinema|Jurassic Park filminin yönetmeni kimdir?|Steven Spielberg|James Cameron|Peter Jackson|Ridley Scott|Yura dövrü parkı filminin rejissoru kimdir?|Stiven Spilberq|Ceyms Kemeron|Piter Cekson|Ridli Skott
+knowledge_v1d2_0022|cinema|Yüzüklerin Efendisi film üçlemesinin yönetmeni kimdir?|Peter Jackson|George Lucas|Christopher Nolan|Martin Scorsese|Üzüklərin hökmdarı film trilogiyasının rejissoru kimdir?|Piter Cekson|Corc Lukas|Kristofer Nolan|Martin Skorseze
+knowledge_v1d2_0023|cinema|Charlie Chaplin'in ünlü karakterinin adı nedir?|Şarlo|Rocky|Rambo|Tarzan|Çarli Çaplinin məşhur obrazı necə adlanır?|Şarlo|Rokki|Rembo|Tarzan
+knowledge_v1d2_0024|cinema|Ratatuy animasyonunda Remy hangi hayvandır?|Fare|Kedi|Köpek|Tavşan|Ratatuy animasiyasında Remi hansı heyvandır?|Siçovul|Pişik|İt|Dovşan
+knowledge_v1d2_0025|cinema|Matrix filminde Neo karakterini kim canlandırmıştır?|Keanu Reeves|Tom Cruise|Brad Pitt|Matt Damon|Matrisa filmində Neo obrazını kim canlandırıb?|Kianu Rivz|Tom Kruz|Bred Pitt|Mett Deymon
+knowledge_v1d2_0026|music|Standart bir modern piyanoda kaç tuş vardır?|88|66|72|96|Standart müasir pianoda neçə klaviş var?|88|66|72|96
+knowledge_v1d2_0027|music|Dört Mevsim eserinin bestecisi kimdir?|Antonio Vivaldi|Mozart|Beethoven|Bach|Dörd fəsil əsərinin bəstəkarı kimdir?|Antonio Vivaldi|Motsart|Bethoven|Bax
+knowledge_v1d2_0028|music|Çello hangi çalgı grubundadır?|Yaylı çalgılar|Vurmalı çalgılar|Nefesli çalgılar|Elektronik çalgılar|Violonçel hansı musiqi alətləri qrupuna aiddir?|Simli-yaylı alətlər|Zərb alətləri|Nəfəs alətləri|Elektron alətlər
+knowledge_v1d2_0029|music|Kuğu Gölü balesinin bestecisi kimdir?|Çaykovski|Vivaldi|Chopin|Verdi|Qu gölü baletinin bəstəkarı kimdir?|Çaykovski|Vivaldi|Şopen|Verdi
+knowledge_v1d2_0030|music|Metronom neyi ölçmek için kullanılır?|Müzikal tempo|Hava basıncı|Ses yüksekliği|Sıcaklık|Metronom nəyi müəyyən etmək üçün istifadə olunur?|Musiqi tempi|Hava təzyiqi|Səsin ucalığı|Temperatur
+knowledge_v1d2_0031|literature|Don Kişot romanının yazarı kimdir?|Miguel de Cervantes|Victor Hugo|Jules Verne|Charles Dickens|Don Kixot romanının müəllifi kimdir?|Migel de Servantes|Viktor Hüqo|Jül Vern|Çarlz Dikkens
+knowledge_v1d2_0032|literature|Hamlet eserini kim yazmıştır?|William Shakespeare|Dante|Tolstoy|Goethe|Hamlet əsərini kim yazıb?|Uilyam Şekspir|Dante|Tolstoy|Höte
+knowledge_v1d2_0033|literature|Sefiller romanının yazarı kimdir?|Victor Hugo|Balzac|Dostoyevski|Gogol|Səfillər romanının müəllifi kimdir?|Viktor Hüqo|Balzak|Dostoyevski|Qoqol
+knowledge_v1d2_0034|literature|Küçük Prens eserinin yazarı kimdir?|Antoine de Saint-Exupéry|Jules Verne|Mark Twain|Jack London|Balaca şahzadə əsərinin müəllifi kimdir?|Antuan de Sent-Ekzüperi|Jül Vern|Mark Tven|Cek London
+knowledge_v1d2_0035|literature|Robinson Crusoe romanının yazarı kimdir?|Daniel Defoe|George Orwell|Ernest Hemingway|Oscar Wilde|Robinzon Kruzo romanının müəllifi kimdir?|Daniel Defo|Corc Oruell|Ernest Heminquey|Oskar Uayld
+knowledge_v1d2_0036|nature|Ahtapotun kaç kolu vardır?|8|6|10|12|Səkkizayağın neçə qolu var?|8|6|10|12
+knowledge_v1d2_0037|nature|Koalanın temel besin kaynağı nedir?|Okaliptüs yaprakları|Bambu|Çam kozalağı|Buğday|Koalanın əsas qida mənbəyi nədir?|Evkalipt yarpaqları|Bambuk|Şam qozası|Buğda
+knowledge_v1d2_0038|nature|Hangi hayvan bir memelidir?|Yunus|Ahtapot|Timsah|Penguen|Hansı heyvan məməlidir?|Delfin|Səkkizayaq|Timsah|Pinqvin
+knowledge_v1d2_0039|nature|Kelebek yaşam döngüsünde tırtıldan sonraki evre hangisidir?|Pupa|Yumurta|Yetişkin kelebek|Tohum|Kəpənəyin həyat dövründə tırtıldan sonrakı mərhələ hansıdır?|Pup|Yumurta|Yetkin kəpənək|Toxum
+knowledge_v1d2_0040|nature|Dünyanın en büyük yaşayan kuş türü hangisidir?|Devekuşu|Kartal|Albatros|Penguen|Dünyada yaşayan ən böyük quş növü hansıdır?|Dəvəquşu|Qartal|Albatros|Pinqvin
+knowledge_v1d2_0041|turkey|Safranbolu hangi ile bağlıdır?|Karabük|Bolu|Bursa|Çorum|Safranbolu Türkiyənin hansı vilayətinə aiddir?|Karabük|Bolu|Bursa|Çorum
+knowledge_v1d2_0042|turkey|Mevlana Müzesi hangi şehirdedir?|Konya|Kayseri|Sivas|Edirne|Mövlana muzeyi hansı şəhərdədir?|Konya|Kayseri|Sivas|Ədirnə
+knowledge_v1d2_0043|turkey|Nemrut Dağı'ndaki ünlü heykeller hangi ildedir?|Adıyaman|Van|Kars|Aydın|Nemrut dağındakı məşhur heykəllər hansı vilayətdədir?|Adıyaman|Van|Qars|Aydın
+knowledge_v1d2_0044|turkey|Cumalıkızık köyü hangi şehirdedir?|Bursa|İzmir|Ankara|Trabzon|Cumalıkızık kəndi hansı şəhərdədir?|Bursa|İzmir|Ankara|Trabzon
+knowledge_v1d2_0045|turkey|Divriği Ulu Camii hangi ildedir?|Sivas|Tokat|Amasya|Erzurum|Divriği Ulu məscidi hansı vilayətdədir?|Sivas|Tokat|Amasya|Ərzurum
+knowledge_v1d2_0046|azerbaijan|Şeki Han Sarayı hangi şehirdedir?|Şeki|Bakü|Gence|Lenkeran|Şəki Xan sarayı hansı şəhərdədir?|Şəki|Bakı|Gəncə|Lənkəran
+knowledge_v1d2_0047|azerbaijan|Azerbaycan'ın milli müzik türlerinden Muğam hangi sanat dalına aittir?|Müzik|Heykel|Mimarlık|Resim|Azərbaycanın milli muğamı hansı sənət sahəsinə aiddir?|Musiqi|Heykəltəraşlıq|Memarlıq|Rəssamlıq
+knowledge_v1d2_0048|azerbaijan|Koroğlu operasının bestecisi kimdir?|Üzeyir Hacıbeyli|Fikret Amirov|Kara Karayev|Tofik Guliyev|Koroğlu operasının bəstəkarı kimdir?|Üzeyir Hacıbəyli|Fikrət Əmirov|Qara Qarayev|Tofiq Quliyev
+knowledge_v1d2_0049|azerbaijan|Göygöl Milli Parkı hangi ülkededir?|Azerbaycan|Gürcistan|Türkiye|Kazakistan|Göygöl Milli Parkı hansı ölkədədir?|Azərbaycan|Gürcüstan|Türkiyə|Qazaxıstan
+knowledge_v1d2_0050|azerbaijan|Azerbaycan'daki Yanardağ doğal olayı hangi maddeyle ilişkilidir?|Doğal gaz|Deniz suyu|Demir cevheri|Buz|Azərbaycandakı Yanardağ təbiət hadisəsi hansı maddə ilə əlaqəlidir?|Təbii qaz|Dəniz suyu|Dəmir filizi|Buz

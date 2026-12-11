@@ -324,6 +324,7 @@ def _initialize_database() -> None:
     from . import room_radio_models
     from . import room_radio_queue_models
     from . import room_radio_playback_models
+    from . import room_quiz_models
     Base.metadata.create_all(bind=engine)
 
     # CINEMA_V1E5: transaction-bound revocations.
