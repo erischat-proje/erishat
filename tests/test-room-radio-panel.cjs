@@ -147,3 +147,47 @@ test('unavailable radio permissions',()=>{
   assert.equal(p.controller,false);
   assert.equal(p.assign,false);
 });
+
+
+require('node:test')(
+  'Radio V1.1 dynamic catalogue language filtering',
+  ()=>{
+    const assert=require('node:assert/strict');
+    const radio=require('../frontend/room-radio-panel.js');
+
+    const sources=[
+      {id:'tr',languages:['tr']},
+      {id:'az',languages:['az']},
+      {id:'en',languages:['en']},
+      {id:'de',languages:['de']},
+      {id:'ru',languages:['ru']},
+      {id:'ar',languages:['ar']},
+      {id:'shared',languages:['tr','az']},
+      {id:'unknown',languages:['und']},
+      {id:'legacy'}
+    ];
+
+    const ids=language=>
+      radio.localizedSources(sources,language)
+        .map(s=>s.id);
+
+    assert.deepEqual(ids('tr'),['tr','shared']);
+    assert.deepEqual(ids('az'),['az','shared']);
+    assert.deepEqual(ids('tr-TR'),['tr','shared']);
+    assert.deepEqual(ids('az_AZ'),['az','shared']);
+
+    for(const language of ['en','de','ru','ar']){
+      assert.deepEqual(ids(language),[language]);
+    }
+
+    for(const language of ['fr','und','',null,'../']){
+      assert.deepEqual(ids(language),[]);
+    }
+
+    assert.equal(sources.length,9);
+
+    assert.deepEqual(
+      radio.localizedSources(null,'tr'),[]
+    );
+  }
+);
