@@ -159,6 +159,10 @@ class StagePolicyTests(unittest.TestCase):
 class StageFinalSecurityTests(unittest.TestCase):
 
     def test_mode_conflicts(self):
+        import sys
+        from types import ModuleType
+        from unittest.mock import patch
+
         state = {
             "available": True,
             "active": False,
@@ -168,10 +172,17 @@ class StageFinalSecurityTests(unittest.TestCase):
             "cinema_active": False
         }
 
+        radio = ModuleType("app.room_radio_mode")
+        radio.radio_mode_requested = MagicMock(
+            return_value=False
+        )
+
         env = load(
             "room_stage_mode.py",
             ["set_mode"],
             {
+                "__name__": "app.room_stage_mode",
+                "__package__": "app",
                 "HTTPException": HTTPException,
                 "mode_view": lambda *args: state
             }
@@ -183,8 +194,24 @@ class StageFinalSecurityTests(unittest.TestCase):
         )
         owner = SimpleNamespace(id="owner")
 
-        for key in ("camera_active", "cinema_active"):
-            state[key] = True
+        with patch.dict(sys.modules, {
+            "app.room_radio_mode": radio
+        }):
+            for key in ("camera_active", "cinema_active"):
+                state[key] = True
+
+                with self.assertRaises(HTTPException) as e:
+                    env["set_mode"](
+                        db, room, owner, True,
+                        "stage-epoch-test", 5
+                    )
+
+                self.assertEqual(e.exception.status_code, 409)
+                self.assertEqual(e.exception.detail, "stage_mode_conflict")
+
+                state[key] = False
+
+            radio.radio_mode_requested.return_value = True
 
             with self.assertRaises(HTTPException) as e:
                 env["set_mode"](
@@ -192,11 +219,12 @@ class StageFinalSecurityTests(unittest.TestCase):
                     "stage-epoch-test", 5
                 )
 
-            self.assertEqual(
-                e.exception.status_code, 409
-            )
+            self.assertEqual(e.exception.status_code, 409)
+            self.assertEqual(e.exception.detail, "stage_radio_conflict")
 
-            state[key] = False
+            radio.radio_mode_requested.assert_called_with(
+                db, room.id
+            )
 
     def test_stale_activation_and_revision(self):
         state = {

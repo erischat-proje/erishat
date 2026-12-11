@@ -116,6 +116,11 @@ def set_mode(db, room, user, active,
             409, "cinema_stale_revision"
         )
 
+    from .room_radio_mode import radio_mode_requested
+
+    if active and radio_mode_requested(db, room.id):
+        raise HTTPException(409, "cinema_radio_conflict")
+
     from .room_stage_mode import stage_mode_requested
 
     if active and stage_mode_requested(db, room.id):

@@ -49,6 +49,11 @@ def require_cinema_compatible(db, room, mode):
     if mode != "camera":
         return
 
+    from .room_radio_mode import radio_mode_requested
+
+    if radio_mode_requested(db, room.id):
+        raise CameraSettingsError("camera_radio_conflict")
+
     from .room_stage_mode import stage_mode_requested
 
     if stage_mode_requested(db, room.id):

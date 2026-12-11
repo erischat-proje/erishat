@@ -321,6 +321,9 @@ def _initialize_database() -> None:
     from . import room_camera_models
     from . import room_cinema_models
     from . import room_stage_models
+    from . import room_radio_models
+    from . import room_radio_queue_models
+    from . import room_radio_playback_models
     Base.metadata.create_all(bind=engine)
 
     # CINEMA_V1E5: transaction-bound revocations.
@@ -940,6 +943,14 @@ from . import room_stage_api
 
 app.include_router(
     room_stage_api.register_auth(current_user)
+)
+
+
+# ROOM_RADIO_V1_API
+from . import room_radio_api
+
+app.include_router(
+    room_radio_api.register_auth(current_user)
 )
 
 
@@ -3473,6 +3484,15 @@ def _touch_room_live_presence_v2(room_id: str, user_id: str, ghost: bool = False
             user_id,
             datetime.now(timezone.utc),
         )
+        from .room_radio_lifecycle import (
+            prepare_presence_touch as prepare_radio_presence
+        )
+
+        row = prepare_radio_presence(
+            db, room_id, user_id,
+            datetime.now(timezone.utc), row
+        )
+
         if row is None:
             row = RoomLivePresence(room_id=room_id, user_id=user_id, last_seen_at=datetime.now(timezone.utc))
             db.add(row)
@@ -3519,6 +3539,18 @@ def _clear_disconnected_room_seat(room_id: str, user_id: str) -> None:
         if not room:
             return
 
+        from .room_radio_activation import activation_epoch
+        from .room_radio_lifecycle import on_departure
+        from .seat_workflow import lock_room
+
+        radio_enabled = bool(activation_epoch())
+
+        if radio_enabled:
+            room = lock_room(db, room)
+
+            if room is None:
+                return
+
         from . import room_charisma_flags
         from . import room_charisma_service
 
@@ -3534,6 +3566,11 @@ def _clear_disconnected_room_seat(room_id: str, user_id: str) -> None:
         remaining = db.scalar(select(func.count(RoomMember.id)).where(
             RoomMember.room_id == room_id, RoomMember.ghost.is_(False))) or 0
         room.is_active = remaining > 0
+
+        if radio_enabled:
+            on_departure(
+                db, room_id, user_id, int(remaining)
+            )
 
         if charisma_enabled:
             room_charisma_service.on_departure(
