@@ -4,7 +4,7 @@
 <meta name="google-adsense-account" content="ca-pub-9842221080536523">
 <meta charset="utf-8">
 <link rel="stylesheet" href="./lidya-i18n.css?v=1">
-<script src="./lidya-i18n.js?v=language-v1412e-v1413a4-v1414final-v1415deep-followearn-v21-v2full-v21visual-v22final-v22audit-v22complete-catalogfinal-visualfinal-profile-v24-messages-v26-admin-v27-admob-v1552-discovery-v46-giftpayout-v21-social-safety-v212-camera-v111final-camera-v116c-camera-v119a-referral-v15"></script>
+<script src="./lidya-i18n.js?v=language-v1412e-v1413a4-v1414final-v1415deep-followearn-v21-v2full-v21visual-v22final-v22audit-v22complete-catalogfinal-visualfinal-profile-v24-messages-v26-admin-v27-admob-v1552-discovery-v46-giftpayout-v21-social-safety-v212-camera-v111final-camera-v116c-camera-v119a-referral-v15-telegram-link-v7i4e"></script>
 <script defer src="./lidya-art-catalog.js?v=1"></script>
 <script defer src="./lidya-art-elegance.js?v=1"></script>
 
@@ -232,6 +232,7 @@ html[lang="az"] #home .home-legal-az{
 <link rel="stylesheet" href="./follow-earn.css?v=follow-earn-v21-contactfix-v252">
 <link rel="stylesheet" href="./profile-fit-v24.css?v=ui-v32-24">
 <link rel="stylesheet" href="./paid-avatar-fit-v22.css?v=227">
+<link rel="stylesheet" href="./telegram-link-v7i4e.css?v=1">
 </head><body>
 <main class="app"><header class="top"><div class="brand eris-brand"><img class="eris-brand-image lidya-brand-light" src="./assets/lidya-menu/light-logo.png?v=lidya-horizontal-v2" alt="LidyaChat" width="1800" height="386" decoding="async"><img class="eris-brand-image lidya-brand-dark" src="./assets/lidya-menu/dark-logo.png?v=lidya-horizontal-v2" alt="" aria-hidden="true" width="1800" height="405" decoding="async"></div><div class="actions"><div class="balance" id="demoBalance">0 Lidya</div>
 <button type="button"
@@ -408,6 +409,36 @@ M37.5 10.5L27.5 20.5M20.5 27.5L10.5 37.5"/>
     <option value="az">Azərbaycan dili</option>
   </select>
 </div>
+<section id="lidyaTelegramLinkV7I4E" hidden aria-label="Telegram">
+  <button type="button" class="tgl-button" data-tgl="open" aria-expanded="false" aria-controls="lidyaTelegramLinkPanelV7I4E"><span data-l10n="Telegram hesabını bağla">Telegram hesabını bağla</span><svg class="tgl-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 2 7 12l5 2 2 5 8-17zM7 12l-5-2 20-8M12 14l10-12"/></svg></button>
+  <div id="lidyaTelegramLinkPanelV7I4E" data-tgl="panel" class="tgl-panel" hidden>
+    <p class="tgl-status" data-tgl="status" role="status" aria-live="polite" data-l10n="Telegram bağlantı durumunu kontrol edin.">Telegram bağlantı durumunu kontrol edin.</p>
+    <p data-l10n="Bağlantı yalnızca hesap eşleştirmesidir; giriş veya ödeme yetkisi vermez.">Bağlantı yalnızca hesap eşleştirmesidir; giriş veya ödeme yetkisi vermez.</p>
+    <button type="button" class="tgl-button" data-tgl="refresh"><span data-l10n="Bağlantı durumunu yenile">Bağlantı durumunu yenile</span><svg class="tgl-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+    <p data-l10n="Yeni kod oluşturmak önceki kodu geçersiz kılar. Kopyalanan kodu kimseyle paylaşmayın.">Yeni kod oluşturmak önceki kodu geçersiz kılar. Kopyalanan kodu kimseyle paylaşmayın.</p>
+    <button type="button" class="tgl-button" data-tgl="issue" hidden><span data-tgl="issueLabel" data-l10n="Bağlantı kodu oluştur">Bağlantı kodu oluştur</span><svg class="tgl-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="8" cy="8" r="5"/><path d="m12 12 8 8m-4-4 3-3m-1 5 3-3"/></svg></button>
+    <div class="tgl-group" data-tgl="ticketBox" hidden>
+      <label for="lidyaTelegramTicketV7I4E" data-l10n="Botun özel sohbetine gönderilecek komut">Botun özel sohbetine gönderilecek komut</label>
+      <input id="lidyaTelegramTicketV7I4E" data-tgl="ticket" readonly autocomplete="off" spellcheck="false" autocapitalize="off" dir="ltr">
+      <button type="button" class="tgl-button" data-tgl="copy"><span data-l10n="Bağlantı komutunu kopyala">Bağlantı komutunu kopyala</span><svg class="tgl-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg></button>
+      <a class="tgl-button" href="https://t.me/LidyaChatSecurityBot" target="_blank" rel="noopener noreferrer"><span data-l10n="Telegram botunu aç">Telegram botunu aç</span><svg class="tgl-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 2 7 12l5 2 2 5 8-17zM7 12l-5-2 20-8"/></svg></a>
+      <p data-l10n="Bot ikinci kodu verdiğinde bu ekrana dönüp bağlantı durumunu yenileyin.">Bot ikinci kodu verdiğinde bu ekrana dönüp bağlantı durumunu yenileyin.</p>
+    </div>
+    <output class="tgl-clock" data-tgl="clock" hidden aria-label="Telegram bağlantı kodunun kalan süresi" data-l10n-aria-label="Telegram bağlantı kodunun kalan süresi"></output>
+    <div class="tgl-group" data-tgl="identityBox" hidden>
+      <label for="lidyaTelegramIdentityV7I4E" data-l10n="Telegram kullanıcı kimliği">Telegram kullanıcı kimliği</label>
+      <input id="lidyaTelegramIdentityV7I4E" data-tgl="identity" readonly autocomplete="off" dir="ltr">
+    </div>
+    <div class="tgl-group" data-tgl="confirmBox" hidden>
+      <label for="lidyaTelegramConfirmV7I4E" data-l10n="Telegram botunun verdiği ikinci kod">Telegram botunun verdiği ikinci kod</label>
+      <input id="lidyaTelegramConfirmV7I4E" data-tgl="confirmation" type="password" maxlength="22" autocomplete="off" spellcheck="false" autocapitalize="off" dir="ltr">
+      <p data-l10n="Yalnızca kendi Telegram hesabınızdan aldığınız kodu onaylayın. Kod süresi sunucuda denetlenir.">Yalnızca kendi Telegram hesabınızdan aldığınız kodu onaylayın. Kod süresi sunucuda denetlenir.</p>
+      <button type="button" class="tgl-button" data-tgl="confirm"><span data-l10n="Telegram bağlantısını onayla">Telegram bağlantısını onayla</span><svg class="tgl-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></svg></button>
+    </div>
+    <button type="button" class="tgl-button" data-tgl="close"><span data-l10n="Bağlantı ekranını kapat">Bağlantı ekranını kapat</span><svg class="tgl-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+  </div>
+</section>
+
 <section id="erisThemeControl" aria-labelledby="erisThemeTitle">
   <h3 id="erisThemeTitle" data-l10n="Görünüm">Görünüm</h3>
   <p data-l10n="Lidya tasarımını açık veya koyu renklerle kullan.">Lidya tasarımını açık veya koyu renklerle kullan.</p>
@@ -863,4 +894,5 @@ async function sendChat(){
 <script defer src="./room-camera-live.js?v=camera-v119b"></script>
 <link rel="stylesheet" href="./room-toolbar.css?v=15">
 <script defer src="./room-toolbar.js?v=15"></script>
+<script defer src="./telegram-link-v7i4e.js?v=1"></script>
 </body><link rel="stylesheet" href="./referral-lidya.css?v=20261018"><script defer src="./referral-lidya.js?v=custom-referral-unicode-v14-v2full-profile-v24"></script><link rel="stylesheet" href="./award-bubble-readable-v2.css?v=20261111-v8-framewell"></html>
