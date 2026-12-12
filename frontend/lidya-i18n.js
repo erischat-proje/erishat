@@ -4,6 +4,36 @@
   const STORAGE='lidya_language_v1';
 
   const AZ=Object.freeze({
+    // TELEGRAM_LINK_V7I4E
+    "Telegram hesabını bağla": "Telegram hesabını bağla",
+    "Telegram bağlantı durumunu kontrol edin.": "Telegram bağlantısının vəziyyətini yoxlayın.",
+    "Telegram bağlantısı kontrol ediliyor…": "Telegram bağlantısı yoxlanılır…",
+    "Telegram hesabınız bağlı değil.": "Telegram hesabınız bağlı deyil.",
+    "Kodu botun özel sohbetine gönderin.": "Kodu botun şəxsi söhbətinə göndərin.",
+    "Telegram kimliğini kontrol edip ikinci kodu onaylayın.": "Telegram kimliyini yoxlayıb ikinci kodu təsdiqləyin.",
+    "Telegram hesabınız bağlandı.": "Telegram hesabınız bağlandı.",
+    "Bağlantı kodunun süresi doldu. Yeni kod oluşturun.": "Bağlantı kodunun vaxtı bitdi. Yeni kod yaradın.",
+    "Telegram hesap bağlantısı şu anda kullanılamıyor.": "Telegram hesabı bağlantısı hazırda əlçatan deyil.",
+    "İşlem doğrulanamadı. Durumu kontrol edin; otomatik tekrar yapılmadı.": "Əməliyyat təsdiqlənmədi. Vəziyyəti yoxlayın; avtomatik təkrar edilmədi.",
+    "İkinci doğrulama kodu 22 karakter olmalıdır.": "İkinci təsdiq kodu 22 simvol olmalıdır.",
+    "Komut kopyalandı. Kodu kimseyle paylaşmayın.": "Əmr kopyalandı. Kodu heç kimlə paylaşmayın.",
+    "Kopyalanamadı. Kodu elle seçip kopyalayın.": "Kopyalama alınmadı. Kodu əl ilə seçib kopyalayın.",
+    "Bağlantı yalnızca hesap eşleştirmesidir; giriş veya ödeme yetkisi vermez.": "Bağlantı yalnızca hesabların əlaqələndirilməsidir; giriş və ya ödəniş səlahiyyəti vermir.",
+    "Bağlantı durumunu yenile": "Bağlantının vəziyyətini yenilə",
+    "Bağlantı kodu oluştur": "Bağlantı kodu yarat",
+    "Yeni bağlantı kodu oluştur": "Yeni bağlantı kodu yarat",
+    "Botun özel sohbetine gönderilecek komut": "Botun şəxsi söhbətinə göndəriləcək əmr",
+    "Yeni kod oluşturmak önceki kodu geçersiz kılar. Kopyalanan kodu kimseyle paylaşmayın.": "Yeni kod yaratmaq əvvəlki kodu etibarsız edir. Kopyalanan kodu heç kimlə paylaşmayın.",
+    "Bağlantı komutunu kopyala": "Bağlantı əmrini kopyala",
+    "Telegram botunu aç": "Telegram botunu aç",
+    "Bot ikinci kodu verdiğinde bu ekrana dönüp bağlantı durumunu yenileyin.": "Bot ikinci kodu verdikdə bu ekrana qayıdıb bağlantının vəziyyətini yeniləyin.",
+    "Telegram kullanıcı kimliği": "Telegram istifadəçi kimliyi",
+    "Telegram botunun verdiği ikinci kod": "Telegram botunun verdiyi ikinci kod",
+    "Yalnızca kendi Telegram hesabınızdan aldığınız kodu onaylayın. Kod süresi sunucuda denetlenir.": "Yalnız öz Telegram hesabınızdan aldığınız kodu təsdiqləyin. Kodun müddəti serverdə yoxlanılır.",
+    "Telegram bağlantısını onayla": "Telegram bağlantısını təsdiqlə",
+    "Bağlantı ekranını kapat": "Bağlantı ekranını bağla",
+    "Telegram bağlantı kodunun kalan süresi": "Telegram bağlantı kodunun qalan müddəti",
+
     // REFERRAL_LANGUAGE_V15
     "Özel Referans Kodlarım": "Xüsusi Referal Kodlarım",
     "Özel Referans Kodu Atama": "Xüsusi Referal Kodunun Təyin Edilməsi",

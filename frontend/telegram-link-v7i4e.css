@@ -1,0 +1,14 @@
+/* Shared theme tokens; scoped to own profile. Icons on the right. */
+#lidyaTelegramLinkV7I4E{margin:12px auto;max-width:790px;min-width:0;color:var(--ui-ink)}
+#lidyaTelegramLinkV7I4E [hidden],#lidyaTelegramLinkV7I4E[hidden]{display:none!important}
+#lidyaTelegramLinkV7I4E .tgl-panel{margin:10px 0;padding:16px;border:1px solid var(--ui-line);border-radius:20px;background:var(--ui-panel);display:grid;gap:12px;min-width:0}
+#lidyaTelegramLinkV7I4E .tgl-button{display:flex;align-items:center;justify-content:space-between;gap:10px;box-sizing:border-box;width:100%;min-height:44px;border:1px solid var(--ui-line);border-radius:14px;padding:10px 13px;background:var(--ui-raised);color:var(--ui-ink);font:inherit;font-weight:650;text-align:left;text-decoration:none;white-space:normal;overflow-wrap:anywhere}
+#lidyaTelegramLinkV7I4E .tgl-button:disabled{opacity:.55;cursor:wait}
+#lidyaTelegramLinkV7I4E .tgl-button>span:first-child{min-width:0;flex:1}
+#lidyaTelegramLinkV7I4E .tgl-icon{flex:none;width:22px;height:22px;color:var(--ui-gold);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#lidyaTelegramLinkV7I4E input{width:100%;min-width:0;box-sizing:border-box;padding:12px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-panel);color:var(--ui-ink);font:inherit;font-size:16px}
+#lidyaTelegramLinkV7I4E label,#lidyaTelegramLinkV7I4E p{font-size:12px;line-height:1.55;overflow-wrap:anywhere;margin:0}
+#lidyaTelegramLinkV7I4E .tgl-group{display:grid;gap:8px;min-width:0}
+#lidyaTelegramLinkV7I4E .tgl-status{color:var(--ui-ink);min-height:2em}
+#lidyaTelegramLinkV7I4E .tgl-clock{font-variant-numeric:tabular-nums;color:var(--ui-gold);font-weight:750;text-align:center}
+#lidyaTelegramLinkV7I4E :focus-visible{outline:2px solid var(--ui-gold);outline-offset:2px}
