@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     initial_da_public_ids: str = ""
     google_client_id: str = ""
     google_play_package_name: str = "com.erischat.app"
+    telegram_linking_enabled: bool = False
+    telegram_link_service_secret: str = ""
+    telegram_link_bot_id: int = 0
     woocommerce_linking_enabled: bool = False
     woocommerce_service_secret: str = ""
     # V5 is always disabled until a reviewed payment adapter is deployed.
